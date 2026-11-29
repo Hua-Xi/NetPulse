@@ -1,3 +1,6 @@
+import { usePageEvidence } from "./evidence";
+import { estimateScan } from "./estimate";
+import { RoleBadge } from "./CanvasTools";
 import { useEffect, useState } from "react";
 export type Prefill = { ip: string; index: number; prefix: number };
 type Device = {
@@ -274,12 +277,21 @@ export function NativePanel({
       <div className="alpha-controls">
         <button
           disabled={!fieldAPI || busy || !targets.trim() || !ports.trim()}
+          data-probe-start
           onClick={() => void run()}
         >
           开始原生扫描
         </button>
+        <small className="scan-estimate" aria-live="polite">
+          {type === "udp"
+            ? estimateScan(targets, "", ports, "", false)
+                .replace("TCP", "UDP")
+                .replace("次握手", "次探测")
+            : estimateScan(targets, "", ports, "", false)}
+        </small>
         {busy && (
           <button
+            data-probe-stop
             onClick={() =>
               void fieldAPI?.CancelServiceCheck().catch((e) => say(String(e)))
             }
@@ -315,6 +327,7 @@ export function DiscoveryPage({
     [seconds, time] = useState(3),
     [rounds, roundCount] = useState(3),
     [msg, say] = useState("");
+  usePageEvidence("discovery", index);
   useEffect(() => {
     if (o?.adapters.length && !index) choose(o.adapters[0].index);
   }, [o, index]);
@@ -421,11 +434,18 @@ export function DiscoveryPage({
         <p className="subtle">未安装 Npcap，仍可使用五种 UDP 发现协议。</p>
       )}
       <div className="alpha-controls">
-        <button disabled={busy || !index} onClick={() => void run()}>
+        <button
+          disabled={busy || !index}
+          data-probe-start
+          onClick={() => void run()}
+        >
           {r?.rounds ? "继续补扫（累加合并）" : "在本网卡发现设备"}
         </button>
         {busy && (
-          <button onClick={() => void fieldAPI?.StopDiscovery()}>
+          <button
+            data-probe-stop
+            onClick={() => void fieldAPI?.StopDiscovery()}
+          >
             停止发现
           </button>
         )}
@@ -490,6 +510,9 @@ export function DiscoveryPage({
                         (d.sameSubnet ? "与所选网卡同网段" : "非本机网段")}
                     </td>
                     <td>
+                      <RoleBadge
+                        value={[d.vendor, d.model, ...d.protocols].join(" ")}
+                      />{" "}
                       {d.vendor} {d.model}
                       <div>{d.activation && "激活状态 " + d.activation}</div>
                     </td>

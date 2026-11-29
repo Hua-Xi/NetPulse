@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { pagePacket } from "./evidence";
+import { AIRoutes } from "./AIRoutes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Mode, ProbeConfig } from "./types";
 import "./assistant.css";
@@ -205,8 +208,26 @@ function PresetEditor({
           保存时清除原 Key
         </label>
       )}
-      <label>回复话风<select value={p.voice||"buddy"} onChange={e=>field("voice",e.target.value)}><option value="buddy">大肥鱼口语搭子</option><option value="report">极简专业报告</option></select></label>
-      <label>自定义系统提示词<textarea rows={3} maxLength={2500} value={p.systemPrompt||""} onChange={e=>field("systemPrompt",e.target.value)} placeholder="例如：先给结论，再列两条实测依据"/></label>
+      <label>
+        回复话风
+        <select
+          value={p.voice || "buddy"}
+          onChange={(e) => field("voice", e.target.value)}
+        >
+          <option value="buddy">大肥鱼口语搭子</option>
+          <option value="report">极简专业报告</option>
+        </select>
+      </label>
+      <label>
+        自定义系统提示词
+        <textarea
+          rows={3}
+          maxLength={2500}
+          value={p.systemPrompt || ""}
+          onChange={(e) => field("systemPrompt", e.target.value)}
+          placeholder="例如：先给结论，再列两条实测依据"
+        />
+      </label>
       <div className="ai-fields">
         {(
           [
@@ -291,6 +312,9 @@ function PresetEditor({
   );
 }
 type Props = {
+  host?: HTMLElement | null;
+  full?: boolean;
+  draft?: { text: string; seq: number };
   page: Mode;
   id: string;
   round: number;
@@ -307,6 +331,9 @@ type Props = {
   ) => void;
 };
 export function Assistant({
+  full = false,
+  draft,
+  host,
   page,
   id,
   round,
@@ -328,6 +355,9 @@ export function Assistant({
     [note, setNote] = useState(""),
     [sending, setSending] = useState(false),
     [auto, setAuto] = useState(false);
+  useEffect(() => {
+    if (draft) setPrompt(draft.text);
+  }, [draft]);
   const seenTrigger = useRef(0),
     mounted = useRef(true),
     lock = useRef(false);
@@ -376,10 +406,11 @@ export function Assistant({
         return;
       }
       const evidence = attach
-        ? await assistant.AIPacket(
+        ? await pagePacket(
             automatic ? "monitor" : page,
             automatic ? "" : id,
             automatic ? 0 : round,
+            assistant,
           )
         : "";
       const targets = scope.split(/[\s,，]+/).filter(Boolean);
@@ -442,20 +473,24 @@ export function Assistant({
     }
   }
   if (!open) return null;
-  return (
-    <aside className="ai-drawer" aria-label="AI 诊断助手">
+  const content = (
+    <aside
+      className={full ? "ai-drawer ai-full" : "ai-drawer"}
+      aria-label="AI 诊断助手"
+    >
       <header>
         <div>
-          <small>NETPULSE</small>
-          <h2>诊断助手</h2>
+          <h2>{full ? "当前会话" : "诊断助手"}</h2>
         </div>
-        <button
-          title="收起诊断助手"
-          aria-label="收起诊断助手"
-          onClick={() => setOpen(false)}
-        >
-          ×
-        </button>
+        {!full && (
+          <button
+            title="收起诊断助手"
+            aria-label="收起诊断助手"
+            onClick={() => setOpen(false)}
+          >
+            ×
+          </button>
+        )}
       </header>
       <div className="ai-scroll">
         <div className="ai-model">
@@ -546,7 +581,14 @@ export function Assistant({
         {view?.previous?.map((h, i) => (
           <details key={i}>
             <summary>{h.prompt}</summary>
-            <Markdown text={h.answer}/>
+            <Markdown text={h.answer} />
+            <AIRoutes
+              text={h.answer}
+              jump={(p) => {
+                jump(p);
+                setOpen(false);
+              }}
+            />
           </details>
         ))}
         {view?.turnId ? (
@@ -633,7 +675,18 @@ export function Assistant({
                 </article>
               );
             })}
-            {view.text && <Markdown text={view.text}/>}
+            {view.text && (
+              <>
+                <Markdown text={view.text} />
+                <AIRoutes
+                  text={view.text}
+                  jump={(p) => {
+                    jump(p);
+                    setOpen(false);
+                  }}
+                />
+              </>
+            )}
             {view.error && (
               <p role="alert" className="ai-note">
                 {view.error}
@@ -661,6 +714,23 @@ export function Assistant({
           />
           随问题附上本页实测数据
         </label>
+        <div className="prompt-chips">
+          {[
+            "翻译成发给客户/领导的汇报话术",
+            "生成电信/联通/移动报障举证话术",
+          ].map((q) => (
+            <button
+              key={q}
+              onClick={() =>
+                setPrompt(
+                  q + "。请引用本次会话的实测证据，标明尚未核实的部分。",
+                )
+              }
+            >
+              {q}
+            </button>
+          ))}
+        </div>
         <textarea
           aria-label="现场问题或补充线索"
           maxLength={8192}
@@ -685,4 +755,5 @@ export function Assistant({
       </footer>
     </aside>
   );
+  return full && host ? createPortal(content, host) : content;
 }

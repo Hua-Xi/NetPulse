@@ -1,3 +1,4 @@
+import {useDecision} from "./Dialog";
 import { useCallback, useEffect, useState } from "react";
 import { fieldAPI } from "./FieldPages";
 type Asset = Awaited<
@@ -67,6 +68,7 @@ export function InventoryPage({
   current: string;
   command: (s: string) => void;
 }) {
+ const ask=useDecision();
   const [assets, list] = useState<Asset[]>([]),
     [draft, edit] = useState<Asset>(),
     [q, search] = useState(""),
@@ -268,8 +270,8 @@ export function InventoryPage({
             <button onClick={() => edit(undefined)}>取消</button>
             <button
               disabled={busy}
-              onClick={() => {
-                if (confirm("从资产台账移除此设备？扫描历史仍可查看。"))
+              onClick={async () => {
+                if (await ask("从资产台账移除此设备？扫描历史仍可查看。"))
                   void act(async () => {
                     await fieldAPI!.InventoryDelete(draft.key);
                     edit(undefined);
@@ -323,8 +325,8 @@ export function InventoryPage({
           </button>
           <button
             disabled={busy}
-            onClick={() => {
-              if (confirm("删除巡检计划 " + p.name + "？"))
+            onClick={async () => {
+              if (await ask("删除巡检计划 " + p.name + "？"))
                 void act(() => fieldAPI!.DeleteInspection(p.name));
             }}
           >

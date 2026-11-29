@@ -26,7 +26,7 @@ import (
 	"netpulse/internal/storage"
 )
 
-const version = "0.2.0"
+const version = "0.2.1-alpha.1"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
@@ -35,7 +35,7 @@ func main() {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, `NetPulse 0.2.0 — Windows 网络诊断
+	fmt.Fprintln(w, `NetPulse 0.2.1-alpha.1 — Windows 网络诊断
 用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|version> [参数]
   各子命令 -h 查看完整参数。参数必须写在位置目标之前，推荐使用 -target。
 示例:

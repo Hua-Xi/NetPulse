@@ -16,6 +16,7 @@ import (
 	"netpulse/internal/probeops"
 	"netpulse/internal/session"
 	"netpulse/internal/toolbox"
+	"strconv"
 	"time"
 )
 
@@ -280,6 +281,18 @@ func (a *App) AIPacket(page, id string, round int) (string, error) {
 	var e error
 	provider := diagnostics{a}
 	switch page {
+	case "discovery":
+		if index, err := strconv.Atoi(id); err == nil && index > 0 {
+			v, e = a.DiscoveryFor(index)
+		} else {
+			v = a.DiscoveryLast()
+		}
+	case "inventory":
+		v, e = a.InventoryList()
+	case "hosts":
+		v, e = a.LocalHosts()
+	case "mac", "cidr", "wol":
+		v = ai.Object{"status": "当前页尚无计算结果"}
 	case "matrix", "topology", "toolbox", "baseline":
 		key := map[string]string{"matrix": "compare_scan_matrix", "topology": "get_topology_state", "toolbox": "get_local_ports", "baseline": "compare_health_baseline"}[page]
 		v, e = provider.Read(a.ctx, key)

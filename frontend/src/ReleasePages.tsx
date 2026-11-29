@@ -1,3 +1,8 @@
+import { GraphCanvas, PhotoPin, roleOf, exportFloor } from "./CanvasTools";
+import { usePageEvidence } from "./evidence";
+import { Overview } from "./WorkspaceNav";
+import { Icon } from "./Icon";
+import { useDecision } from "./Dialog";
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { topology } from "../wailsjs/go/models";
@@ -65,6 +70,17 @@ export function MatrixPage({ analyze }: { analyze: () => void }) {
   }
   return (
     <section className="panel rel">
+      <Overview
+        title={matrix ? "快照对比完成" : "选择快照开始对比"}
+        detail={
+          matrix
+            ? matrix.columns.length +
+              " 次快照 · " +
+              matrix.rows.length +
+              " 台设备"
+            : "已勾选 " + ids.length + " / 8 条，至少选择 2 条"
+        }
+      />
       <div className="rel-toolbar">
         <h2>扫描快照</h2>
         <button onClick={refresh}>刷新</button>
@@ -202,6 +218,7 @@ export function MatrixPage({ analyze }: { analyze: () => void }) {
   );
 }
 export function BaselinePage() {
+  const ask = useDecision();
   const [ips, edit] = useState(""),
     [saved, setSaved] = useState<Async<typeof api.HealthSaved>>(),
     [diff, setDiff] = useState<Async<typeof api.CompareHealth>>();
@@ -211,6 +228,17 @@ export function BaselinePage() {
   }, [run]);
   return (
     <section className="panel rel">
+      <Overview
+        tone={diff?.items.length ? "warn" : "info"}
+        title={
+          diff
+            ? diff.items.length + " 项变化"
+            : saved?.time
+              ? "已保存健康基准"
+              : "等待建立基准"
+        }
+        detail={saved?.time ? when(saved.time) : "在网络健康时保存当前状态"}
+      />
       <h2>当前健康基准</h2>
       <p>
         {saved?.time
@@ -228,8 +256,8 @@ export function BaselinePage() {
       <div className="rel-toolbar">
         <button
           disabled={busy}
-          onClick={() => {
-            if (saved?.time && !confirm("覆盖当前健康基准？")) return;
+          onClick={async () => {
+            if (saved?.time && !(await ask("覆盖当前健康基准？"))) return;
             void run(async () => {
               setSaved(
                 await api.SaveHealth(
@@ -298,8 +326,15 @@ export function BaselinePage() {
     </section>
   );
 }
-export function ToolboxPage({ selectedMAC = "" }: { selectedMAC?: string }) {
-  const [tab, setTab] = useState(selectedMAC ? "WOL" : "端口"),
+export function ToolboxPage({
+  selectedMAC = "",
+  tool,
+}: {
+  selectedMAC?: string;
+  tool?: string;
+}) {
+  const ask = useDecision();
+  const [tab, setTab] = useState(tool || (selectedMAC ? "WOL" : "端口")),
     [ports, p] = useState<Async<typeof api.LocalPorts>>([]),
     [hosts, h] = useState<Async<typeof api.LocalHosts>>([]),
     [assets, a] = useState<Async<typeof api.InventoryList>>([]),
@@ -310,6 +345,9 @@ export function ToolboxPage({ selectedMAC = "" }: { selectedMAC?: string }) {
     [net, res] = useState<Async<typeof api.CalculateSubnet>>(),
     [fmt, format] = useState<Async<typeof api.FormatMAC>>();
   const { busy, message, run, say } = useAction();
+  usePageEvidence("cidr", net);
+  usePageEvidence("mac", fmt);
+  usePageEvidence("wol", { mac, status: message || "等待操作" });
   const load = () =>
     run(async () => {
       if (tab === "端口") p((await api.LocalPorts()) || []);
@@ -321,20 +359,34 @@ export function ToolboxPage({ selectedMAC = "" }: { selectedMAC?: string }) {
   }, [tab]);
   return (
     <section className="panel rel">
-      <div className="rel-tabs">
-        {["端口", "CIDR", "MAC", "WOL", "Hosts"].map((k) => (
-          <button
-            key={k}
-            aria-pressed={tab === k}
-            onClick={() => {
-              setTab(k);
-              say("");
-            }}
-          >
-            {k}
-          </button>
-        ))}
-      </div>
+      <Overview
+        title={
+          tab === "端口"
+            ? ports.length + " 条本机端口记录"
+            : tab === "Hosts"
+              ? hosts.length + " 条生效映射"
+              : tab === "WOL"
+                ? "唤醒前需确认目标"
+                : "本地计算"
+        }
+        detail={busy ? "正在读取…" : message || tab}
+      />
+      {!tool && (
+        <div className="rel-tabs">
+          {["端口", "CIDR", "MAC", "WOL", "Hosts"].map((k) => (
+            <button
+              key={k}
+              aria-pressed={tab === k}
+              onClick={() => {
+                setTab(k);
+                say("");
+              }}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+      )}
       {tab === "端口" && (
         <>
           <div className="rel-toolbar">
@@ -464,8 +516,8 @@ export function ToolboxPage({ selectedMAC = "" }: { selectedMAC?: string }) {
               </label>
               <button
                 disabled={!mac || busy}
-                onClick={() => {
-                  if (confirm("向 " + mac + " 发送一个局域网唤醒报文？"))
+                onClick={async () => {
+                  if (await ask("向 " + mac + " 发送一个局域网唤醒报文？"))
                     void run(async () => {
                       await api.WakeDevice(mac, true);
                       say("报文已发送，请核实设备是否上线");
@@ -502,6 +554,7 @@ export function ToolboxPage({ selectedMAC = "" }: { selectedMAC?: string }) {
 }
 
 export function TopologyPage() {
+  const ask = useDecision();
   const [tab, show] = useState("拓扑"),
     [graph, g] = useState<Async<typeof api.Topology>>(),
     [map, m] = useState<topology.Map>(),
@@ -621,7 +674,7 @@ export function TopologyPage() {
             <p>在工程宝发现中选定网卡补扫，或完成一次 MTR，以添加链路证据。</p>
           )}
           <div className="rel-canvas">
-            <svg width={w} height={height} aria-label="设备观测拓扑图">
+            <GraphCanvas width={w} height={height}>
               {list.map((n) => {
                 const a = pos.get(n.id),
                   b = n.peer && pos.get(n.peer);
@@ -632,7 +685,7 @@ export function TopologyPage() {
                     y1={a.y + 40}
                     x2={b.x + 96}
                     y2={b.y}
-                    stroke="#a391d9"
+                    stroke="var(--violet)"
                     strokeDasharray="2 5"
                   >
                     <title>路由跳点与资产使用同一 IP</title>
@@ -648,7 +701,7 @@ export function TopologyPage() {
                       key={n.id}
                       d={`M${a.x + 192} ${a.y + 20} C${a.x + 200} ${a.y + 20},${b.x - 12} ${b.y + 20},${b.x} ${b.y + 20}`}
                       fill="none"
-                      stroke={n.manual ? "#56d6b7" : "#63809a"}
+                      stroke={n.manual ? "var(--accent)" : "var(--muted)"}
                       strokeDasharray={n.manual ? "" : "4 3"}
                     />
                   )
@@ -669,10 +722,23 @@ export function TopologyPage() {
                       width="192"
                       height="42"
                       rx="6"
-                      fill={n.fog ? "#39414a" : "#173845"}
-                      stroke={child === n.id ? "#ffbd5c" : "#527181"}
+                      fill={n.fog ? "var(--hover)" : "var(--raised)"}
+                      stroke={
+                        child === n.id ? "var(--warning)" : "var(--muted)"
+                      }
                     />
-                    <text x="9" y="16">
+                    <g
+                      transform="translate(7 6)"
+                      color={
+                        "var(--" + roleOf(n.label + " " + n.evidence).tone + ")"
+                      }
+                    >
+                      <Icon
+                        name={roleOf(n.label + " " + n.evidence).icon}
+                        size={15}
+                      />
+                    </g>
+                    <text x="28" y="17">
                       {(n.label || n.ip || n.mac).slice(0, 24)}
                     </text>
                     <text className="rel-svg-sub" x="9" y="33">
@@ -685,7 +751,7 @@ export function TopologyPage() {
                   </g>
                 );
               })}
-            </svg>
+            </GraphCanvas>
           </div>
           <div className="rel-toolbar">
             <button disabled={!page} onClick={() => pg(page - 1)}>
@@ -741,14 +807,14 @@ export function TopologyPage() {
             <input
               type="file"
               accept="image/png,image/jpeg"
-              onChange={(e) => {
+              onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
                 if (f.size > 4 * 1024 * 1024) {
                   say("图片超过 4 MiB");
                   return;
                 }
-                if (map?.photo && !confirm("替换底图并清除原图上的标点？"))
+                if (map?.photo && !(await ask("替换底图并清除原图上的标点？")))
                   return;
                 void run(async () => {
                   const data = await new Promise<string>((resolve, reject) => {
@@ -778,6 +844,21 @@ export function TopologyPage() {
                 填写 IP
                 后点击底图定位。绿点表示收到响应，红点表示本次探测失败，灰点表示等待首次测量。
               </p>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const path = await exportFloor(
+                      map.photo,
+                      map.pins || [],
+                      status,
+                    );
+                    if (path) say("已导出 " + path);
+                  })
+                }
+              >
+                导出巡检平面图 PNG
+              </button>
               <div
                 className="rel-photo"
                 onClick={(e) => {
@@ -800,30 +881,26 @@ export function TopologyPage() {
                 }}
               >
                 <img src={map.photo} alt="现场设备底图" />
-                {map.pins?.map((p) => {
-                  const v = status.find((v) => v.ip === p.ip);
-                  return (
-                    <span
-                      key={p.ip}
-                      style={{
-                        left: p.x * 100 + "%",
-                        top: p.y * 100 + "%",
-                        borderColor: !v
-                          ? "#87949c"
-                          : v.status === "success"
-                            ? "#3cd0a1"
-                            : "#fb847d",
-                      }}
-                    >
-                      {p.label || p.ip} ·{" "}
-                      {!v
-                        ? "待测"
-                        : v.status === "success"
-                          ? v.ms + " ms"
-                          : "未响应"}
-                    </span>
-                  );
-                })}
+                {map.pins?.map((p) => (
+                  <PhotoPin
+                    key={p.ip}
+                    pin={p}
+                    status={status.find((v) => v.ip === p.ip)}
+                    disabled={busy}
+                    move={(x, y) =>
+                      void run(async () =>
+                        save(
+                          map.photo,
+                          map.pins.map((v) =>
+                            v.ip === p.ip
+                              ? new topology.Pin({ ...v, x, y })
+                              : v,
+                          ),
+                        ),
+                      )
+                    }
+                  />
+                ))}
               </div>
               {map.pins?.map((p) => (
                 <div key={p.ip}>

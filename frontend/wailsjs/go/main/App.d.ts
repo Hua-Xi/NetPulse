@@ -156,6 +156,8 @@ export function SaveHealth(arg1:Array<string>):Promise<baseline.Snapshot>;
 
 export function SaveInspection(arg1:inventory.Plan):Promise<void>;
 
+export function SaveInspectionPNG(arg1:string):Promise<string>;
+
 export function SavePhotoMap(arg1:topology.Map):Promise<void>;
 
 export function SaveWorkspace(arg1:monitor.Workspace):Promise<void>;
@@ -193,6 +195,8 @@ export function StopSession(arg1:string):Promise<void>;
 export function TestNotification(arg1:boolean):Promise<void>;
 
 export function Topology():Promise<topology.Graph>;
+
+export function UIActivity():Promise<Array<session.Activity>>;
 
 export function WakeDevice(arg1:string,arg2:boolean):Promise<void>;
 

@@ -2206,6 +2206,22 @@ export namespace scanner {
 
 export namespace session {
 	
+	export class Activity {
+	    id: string;
+	    kind: string;
+	    target: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Activity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.target = source["target"];
+	    }
+	}
 	export class MTRFrame {
 	    round: number;
 	    time: string;

@@ -49,14 +49,14 @@ export function Playback({session,round,changed,onRound,onChanged}:{session?:Ses
    <svg className="alpha-chart alpha-playback" viewBox={"0 0 "+width+" "+height} preserveAspectRatio="none" aria-label="按轮次排列的 MTR 时间轴" onPointerDown={e=>{
     e.currentTarget.setPointerCapture(e.pointerId);const j=point(e);setAnchor(j);select(j,j);
    }} onPointerMove={e=>{if(anchor!==undefined)select(Math.min(anchor,frames.length-1),point(e))}} onPointerUp={()=>setAnchor(undefined)} onPointerCancel={()=>setAnchor(undefined)}>
-    <line x1="20" x2="980" y1="75" y2="75" stroke="#3a515e"/>
-    {range&&<rect x={x(idx(range[0]))-3} y="8" width={Math.max(6,x(idx(range[1]))-x(idx(range[0]))+6)} height="76" fill="#26495d" stroke="#77aaca"/>}
+    <line x1="20" x2="980" y1="75" y2="75" stroke="var(--line)"/>
+    {range&&<rect x={x(idx(range[0]))-3} y="8" width={Math.max(6,x(idx(range[1]))-x(idx(range[0]))+6)} height="76" fill="var(--hover)" stroke="var(--muted)"/>}
     {frames.map((f,i)=>{
      const end=f.hops.find(h=>h.reached)||f.hops[f.hops.length-1];
      const loss=end?.lossPercent||0;
-     return <line key={f.round} x1={x(i)} x2={x(i)} y1="75" y2={loss?14:48} stroke={loss?"#fa7887":"#51d4ae"} strokeWidth={round===f.round?4:2}><title>第 {f.round} 轮 · {time(f.time)} · {loss}%</title></line>;
+     return <line key={f.round} x1={x(i)} x2={x(i)} y1="75" y2={loss?14:48} stroke={loss?"var(--danger)":"var(--accent)"} strokeWidth={round===f.round?4:2}><title>第 {f.round} 轮 · {time(f.time)} · {loss}%</title></line>;
     })}
-    {round!==undefined&&<circle cx={x(idx(round))} cy="85" r="4" fill="#efbd6f"/>}
+    {round!==undefined&&<circle cx={x(idx(round))} cy="85" r="4" fill="var(--warning)"/>}
    </svg>
    <div className="alpha-axis"><span>{time(frames[0].time)}</span><span>{time(latest.time)}</span></div>
    <label className="alpha-block">当前 {round===undefined?"实时":"回放第 "+round+" 轮"}{range&&" · 选区 "+range[0]+"–"+range[1]+" 轮"}

@@ -8,7 +8,7 @@ export type Mode =
   | "size"
   | "monitor"
   | "netcard"
-  | "scanner" | "matrix" | "topology" | "toolbox" | "baseline";
+  | "home" | "ai" | "discovery" | "inventory" | "ports" | "hosts" | "cidr" | "mac" | "wol" | "scanner" | "matrix" | "topology" | "toolbox" | "baseline";
 export interface ProbeConfig {
   target: string;
   protocol: "icmp" | "tcp" | "http" | "udp" | "dns";

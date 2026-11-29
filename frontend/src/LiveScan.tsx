@@ -1,3 +1,4 @@
+import { estimateScan } from "./estimate";
 import { useEffect, useState } from "react";
 import { Help } from "./glossary";
 import ranked from "../../internal/scanner/tcp_rank.txt?raw";
@@ -336,12 +337,28 @@ export function LiveScan({
         <button
           className="alpha-primary"
           disabled={!api || busy || !c.targets.trim()}
+          data-probe-start
           onClick={() => void start()}
         >
           开始实时扫描
         </button>
+        <small className="scan-estimate" aria-live="polite">
+          {estimateScan(
+            c.targets,
+            c.exclude,
+            c.ports ||
+              (c.preset === "camera"
+                ? camera
+                : ranks
+                    .slice(0, c.preset === "top1000" ? 1000 : 100)
+                    .join(",")),
+            c.excludePorts,
+            hostOnly,
+          )}
+        </small>
         {busy && (
           <button
+            data-probe-stop
             onClick={() =>
               void api?.CancelServiceCheck().catch((e) => say(String(e)))
             }

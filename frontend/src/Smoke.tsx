@@ -1,3 +1,4 @@
+import { ScopeCursor } from "./ScopeCursor";
 import { useId, useMemo } from "react";
 import type { Sample } from "./types";
 export function quantile(sorted: number[], p: number) {
@@ -88,7 +89,11 @@ export function SmokeChart({
       ? width / 2
       : left + ((width - left - right) * (n - start)) / (end - start);
   const color = (loss: number) =>
-    loss === 0 ? "#62dfc2" : loss < 0.4 ? "#ebbd72" : "#fb818b";
+    loss === 0
+      ? "var(--accent)"
+      : loss < 0.4
+        ? "var(--warning)"
+        : "var(--danger)";
   return (
     <div>
       <svg
@@ -113,9 +118,9 @@ export function SmokeChart({
               x2={width - right}
               y1={y(t * max)}
               y2={y(t * max)}
-              stroke="#30434c"
+              stroke="var(--line)"
             />
-            <text x="2" y={y(t * max) + 3} fill="#9cb2bd">
+            <text x="2" y={y(t * max) + 3} fill="var(--secondary)">
               {(max * t).toFixed(2)}
             </text>
           </g>
@@ -131,17 +136,6 @@ export function SmokeChart({
             paint = "url(#" + id + i + ")";
           return (
             <g key={b.key}>
-              <title>
-                {[
-                  new Date(b.time).toLocaleTimeString(),
-                  b.count + " 包",
-                  "中位 " +
-                    (b.values.length ? b.median.toFixed(2) : "—") +
-                    " ms",
-                  "峰值 " + (b.values.at(-1)?.toFixed(2) || "—") + " ms",
-                  "丢包 " + Math.round(b.loss * 100) + "%",
-                ].join(" · ")}
-              </title>
               {b.values.length > 0 && (
                 <>
                   {[0, 0.1, 0.25, 0.4].map((q, j) => {
@@ -193,7 +187,7 @@ export function SmokeChart({
                   {b.values.at(-1)! > max && (
                     <path
                       d={"M" + (px - 4) + " " + (top + 6) + "l4 -6 4 6z"}
-                      fill="#efbc77"
+                      fill="var(--warning)"
                     />
                   )}
                 </>
@@ -210,6 +204,21 @@ export function SmokeChart({
             </g>
           );
         })}
+        <ScopeCursor
+          points={bins.map((b) => ({
+            x: x(b.key),
+            value: b.values.length ? b.median : undefined,
+            heading: new Date(b.time).toLocaleTimeString("zh-CN"),
+            detail: "丢包 " + (b.loss * 100).toFixed(0) + "%",
+          }))}
+          width={width}
+          top={top}
+          bottom={bottom}
+          left={left}
+          right={right}
+          y={y}
+          values={bins.flatMap((b) => b.values)}
+        />
       </svg>
       <div className="alpha-axis">
         <span>{new Date(bins[0].time).toLocaleTimeString()}</span>

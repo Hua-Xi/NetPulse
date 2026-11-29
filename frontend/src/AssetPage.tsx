@@ -1,3 +1,4 @@
+import { RoleBadge } from "./CanvasTools";
 import { useEffect, useMemo, useState } from "react";
 import {
   DiscoveryPage,
@@ -84,11 +85,13 @@ const labels: Record<string, string> = {
   unfiltered: "可达，开放性未定",
 };
 export function AssetPage({
+  section,
   id,
   setID,
   command,
   jump,
 }: {
+  section?: "scanner" | "discovery" | "inventory";
   jump?: (v: Prefill) => void;
   id: string;
   setID: (s: string) => void;
@@ -114,13 +117,19 @@ export function AssetPage({
       live = false;
     };
   }, [id]);
-  const [tab, setTab] = useState("live"),
+  const [inner, setTab] = useState("live"),
     [ep, setEP] = useState<Endpoint>({
       target: "",
       port: 443,
       protocol: "tcp",
       timeoutMs: 1500,
     });
+  const tab =
+    section === "discovery"
+      ? "field"
+      : section === "inventory"
+        ? "inventory"
+        : inner;
   const [preset, setPreset] = useState("inventory"),
     [file, setFile] = useState<File>(),
     [filter, setFilter] = useState<Filter>({
@@ -240,40 +249,44 @@ export function AssetPage({
   return (
     <div className="alpha-stack">
       <section key={tab} className="panel alpha-panel">
-        <div className="alpha-controls">
-          <button
-            className={tab === "live" ? "alpha-selected" : ""}
-            onClick={() => setTab("live")}
-          >
-            实时网段/端口扫描
-          </button>
-          <button
-            className={tab === "service" ? "alpha-selected" : ""}
-            onClick={() => setTab("service")}
-          >
-            已知服务核验
-          </button>
-          <button
-            className={tab === "import" ? "alpha-selected" : ""}
-            onClick={() => setTab("import")}
-          >
-            导入 Nmap XML
-          </button>
-        </div>
-        <div className="alpha-controls">
-          <button
-            className={tab === "field" ? "alpha-selected" : ""}
-            onClick={() => setTab("field")}
-          >
-            工程宝发现
-          </button>
-          <button
-            className={tab === "inventory" ? "alpha-selected" : ""}
-            onClick={() => setTab("inventory")}
-          >
-            资产台账与巡检
-          </button>
-        </div>
+        {(!section || section === "scanner") && (
+          <div className="alpha-controls">
+            <button
+              className={tab === "live" ? "alpha-selected" : ""}
+              onClick={() => setTab("live")}
+            >
+              实时网段/端口扫描
+            </button>
+            <button
+              className={tab === "service" ? "alpha-selected" : ""}
+              onClick={() => setTab("service")}
+            >
+              已知服务核验
+            </button>
+            <button
+              className={tab === "import" ? "alpha-selected" : ""}
+              onClick={() => setTab("import")}
+            >
+              导入 Nmap XML
+            </button>
+          </div>
+        )}
+        {!section && (
+          <div className="alpha-controls">
+            <button
+              className={tab === "field" ? "alpha-selected" : ""}
+              onClick={() => setTab("field")}
+            >
+              工程宝发现
+            </button>
+            <button
+              className={tab === "inventory" ? "alpha-selected" : ""}
+              onClick={() => setTab("inventory")}
+            >
+              资产台账与巡检
+            </button>
+          </div>
+        )}
         {tab === "field" ? (
           <DiscoveryPage jump={jump} command={command} />
         ) : tab === "inventory" ? (
@@ -368,6 +381,7 @@ export function AssetPage({
             <div className="alpha-controls">
               <button
                 className="alpha-primary"
+                data-probe-start
                 disabled={!backend || busy || !ep.target.trim()}
                 onClick={() =>
                   void act(async () =>
@@ -379,6 +393,7 @@ export function AssetPage({
               </button>
               {busy && (
                 <button
+                  data-probe-stop
                   onClick={() =>
                     void backend
                       ?.CancelServiceCheck()
@@ -581,6 +596,9 @@ export function AssetPage({
                               {h.name !== h.address ? h.name : ""} {h.vendor}
                             </div>
                             <small>
+                              <RoleBadge
+                                value={h.kind + " " + h.name + " " + h.vendor}
+                              />{" "}
                               {h.kind} {h.mac}
                             </small>
                           </td>
@@ -679,7 +697,8 @@ function HostList({ hosts }: { hosts: Host[] }) {
               : h.state === "down"
                 ? "离线"
                 : "待核实"}{" "}
-            · {h.vendor} {h.kind} ·{" "}
+            · <RoleBadge value={h.kind + " " + h.name + " " + h.vendor} />{" "}
+            {h.vendor} {h.kind} ·{" "}
             {h.services.filter((s) => s.state === "open").length} 个开放端口
           </summary>
           {expanded === h.address && (

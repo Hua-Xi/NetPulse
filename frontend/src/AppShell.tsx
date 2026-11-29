@@ -1,0 +1,425 @@
+import { useEffect, useRef, useState } from "react";
+import { DecisionProvider } from "./Dialog";
+import {
+  Sidebar,
+  GroupTabs,
+  Home,
+  ToolHub,
+  CommandSearch,
+} from "./WorkspaceNav";
+import { StatusBar, useActivity } from "./StatusBar";
+import { applyTheme, getTheme } from "./preferences";
+import { routes, groups, evidencePage } from "./navigation";
+import { GlossaryContext } from "./glossary";
+import { useWorkbench } from "./useWorkbench";
+import { Icon } from "./Icon";
+import { PageActions } from "./PageActions";
+import { Notices } from "./Notices";
+import { EnvironmentView } from "./EnvironmentPage";
+import { HistoryPage } from "./HistoryPage";
+import { ProbePage } from "./ProbePage";
+import { ProbeOperations } from "./ProbeOperations";
+import { MonitorPage } from "./Advanced";
+import { AssetPage } from "./AssetPage";
+import { NetcardPage } from "./Netcard";
+import {
+  MatrixPage,
+  BaselinePage,
+  TopologyPage,
+  ToolboxPage,
+} from "./ReleasePages";
+import { Assistant, assistant } from "./Assistant";
+import { pagePacket } from "./evidence";
+import { api } from "./format";
+import { TableLinks } from "./TableLinks";
+import type { Mode } from "./types";
+
+const toolNames = {
+  ports: "端口",
+  hosts: "Hosts",
+  mac: "MAC",
+  cidr: "CIDR",
+  wol: "WOL",
+};
+export function AppShell() {
+  return (
+    <DecisionProvider>
+      <Shell />
+    </DecisionProvider>
+  );
+}
+function Shell() {
+  const m = useWorkbench(),
+    { mode } = m,
+    r = routes[mode],
+    activity = useActivity();
+  const [theme, setTheme] = useState(getTheme),
+    [search, setSearch] = useState(false),
+    [compact, setCompact] = useState(false),
+    [seed, setSeed] = useState(""),
+    [draft, setDraft] = useState<{ text: string; seq: number }>(),
+    [host, setHost] = useState<HTMLDivElement | null>(null);
+  const replay = useRef<MutationObserver>();
+  const replayTimer = useRef<ReturnType<typeof setTimeout>>();
+  function cancelReplay() {
+    replay.current?.disconnect();
+    clearTimeout(replayTimer.current);
+    replay.current = undefined;
+  }
+  useEffect(() => cancelReplay, [mode]);
+  const last = useRef({
+    page: "environment" as Mode,
+    id: "",
+    round: 0,
+    target: "",
+  });
+  if (mode !== "ai")
+    last.current = {
+      page: evidencePage(mode),
+      id: mode === "scanner" ? m.scanID : m.matching?.id || "",
+      round: m.playedRound || 0,
+      target:
+        m.matching?.target ||
+        (["ping", "mtr"].includes(mode) ? m.config.target : ""),
+    };
+  const ctx = last.current;
+  function go(k: Mode) {
+    m.setMode(k);
+    m.setAssistantOpen(false);
+    setCompact(false);
+    setSearch(false);
+  }
+  function analyze() {
+    m.setAssistantOpen(true);
+    m.setAITrigger((n) => n + 1);
+  }
+  async function copyPacket() {
+    try {
+      if (!assistant) throw Error("桌面后端尚未连接");
+      await navigator.clipboard.writeText(
+        await pagePacket(ctx.page, ctx.id, ctx.round, assistant),
+      );
+      m.notify("已复制本页诊断包", false);
+    } catch (e) {
+      m.notify(String(e));
+    }
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.isComposing || e.repeat) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        if (document.querySelector("dialog[open]") && !search) return;
+        e.preventDefault();
+        setSearch((s) => !s);
+        return;
+      }
+      if (
+        document.querySelector("dialog[open], [data-row-menu]") ||
+        e.defaultPrevented
+      )
+        return;
+      const focus = e.target as HTMLElement;
+      if (
+        focus.closest(".ai-drawer,textarea,[contenteditable=true]") ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey
+      )
+        return;
+      if (e.key === "Escape") {
+        cancelReplay();
+        if (m.assistantOpen) {
+          m.setAssistantOpen(false);
+          return;
+        }
+        if (compact) {
+          setCompact(false);
+          return;
+        }
+        const stop = document.querySelector<HTMLButtonElement>(
+          "[data-probe-stop]:not(:disabled)",
+        );
+        if (stop) stop.click();
+        else if (m.running && m.session?.kind === mode) void m.stop();
+        return;
+      }
+      const re = e.key === "F5";
+      if (!re && e.key !== "Enter") return;
+      if (
+        !re &&
+        focus.closest("form,button,select,summary,a,dialog,[role=button]")
+      )
+        return;
+      if (re) e.preventDefault();
+      if (mode === "ping" || mode === "mtr") {
+        e.preventDefault();
+        if (re && m.running) void m.stop().then(() => m.start(undefined, true));
+        else if (!m.running) void m.start();
+        return;
+      }
+      const run = document.querySelector<HTMLButtonElement>(
+        "[data-probe-start]:not(:disabled)",
+      );
+      if (run) {
+        e.preventDefault();
+        run.click();
+        return;
+      }
+      if (re) {
+        const stop = document.querySelector<HTMLButtonElement>(
+          "[data-probe-stop]:not(:disabled)",
+        );
+        if (!stop || replay.current) return;
+        const root = document.querySelector(".content-inner");
+        if (!root) return;
+        replay.current = new MutationObserver(() => {
+          const next = root.querySelector<HTMLButtonElement>(
+            "[data-probe-start]:not(:disabled)",
+          );
+          if (next && !root.querySelector("[data-probe-stop]")) {
+            cancelReplay();
+            next.click();
+          }
+        });
+        replay.current.observe(root, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ["disabled", "data-probe-start", "data-probe-stop"],
+        });
+        replayTimer.current = setTimeout(cancelReplay, 12000);
+        stop.click();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const tool = toolNames[mode as keyof typeof toolNames];
+  const cmd =
+    (
+      {
+        home: "netpulse-cli -h",
+        ai: "netpulse-cli ai-tools",
+        inventory: "netpulse-cli inventory",
+        ports: "netpulse-cli toolbox ports",
+        hosts: "netpulse-cli toolbox hosts",
+        mac: "netpulse-cli toolbox mac",
+        cidr: "netpulse-cli toolbox cidr",
+        wol: "在工具页选择目标 MAC 并确认唤醒",
+      } as Partial<Record<Mode, string>>
+    )[mode] ||
+    (mode === "discovery" || mode === "monitor"
+      ? m.operationCommand
+      : m.command);
+  return (
+    <GlossaryContext.Provider value={m.glossary}>
+      <div
+        className={
+          "app-shell" + (compact && mode === "monitor" ? " compact-shell" : "")
+        }
+      >
+        <Sidebar mode={mode} go={go} version={m.version} />
+        <main className="workspace">
+          <header className="workspace-bar">
+            <span className="crumb">
+              <Icon name={r.icon} size={16} />
+              {groups.find((g) => g.id === r.group)?.title}
+              {r.group !== "home" && r.group !== "ai" && " / " + r.title}
+            </span>
+            <div>
+              <button onClick={() => setSearch(true)} aria-label="全局快搜">
+                <Icon name="search" size={16} />
+                <kbd>Ctrl K</kbd>
+              </button>
+              <button
+                onClick={() => {
+                  const t = theme === "dark" ? "light" : "dark";
+                  applyTheme(t);
+                  setTheme(t);
+                }}
+                aria-label={
+                  "切换至" + (theme === "dark" ? "户外浅色" : "机房暗色")
+                }
+              >
+                <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
+                {theme === "dark" ? "户外浅色" : "机房暗色"}
+              </button>
+              {mode !== "ai" && (
+                <button
+                  className="assistant-trigger"
+                  onClick={() => m.setAssistantOpen(!m.assistantOpen)}
+                >
+                  <Icon name="spark" size={16} /> AI 助手
+                </button>
+              )}
+            </div>
+          </header>
+          <section className="content">
+            <div className="content-inner" key={mode}>
+              {r.group === "toolbox" && mode !== "toolbox" && (
+                <button className="back-tool" onClick={() => go("toolbox")}>
+                  ← 返回运维工具箱
+                </button>
+              )}
+              <div className="page-heading">
+                <div>
+                  <h1>{r.title}</h1>
+                  <p>{r.sub}</p>
+                </div>
+                <div className="page-tools">
+                  {(
+                    [
+                      "ping",
+                      "mtr",
+                      "mtu",
+                      "size",
+                      "sweep",
+                      "environment",
+                      "history",
+                    ] as Mode[]
+                  ).includes(mode) && <PageActions model={m} />}
+                  {!["home", "ai", "toolbox"].includes(mode) && (
+                    <>
+                      <button
+                        title="复制标准诊断包（Markdown）"
+                        onClick={() => void copyPacket()}
+                      >
+                        <Icon name="copy" size={14} />
+                        诊断包
+                      </button>
+                      <button onClick={analyze}>
+                        <Icon name="spark" size={14} />让 AI 分析当前结果
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              <GroupTabs mode={mode} go={go} />
+              <Notices model={m} />
+              {mode === "home" && (
+                <Home
+                  env={m.environment}
+                  go={go}
+                  target={m.config.target}
+                  onProbe={(s) => {
+                    go("ping");
+                    void m.start(s);
+                  }}
+                  history={m.history}
+                  load={m.loadHistory}
+                  active={activity.length}
+                />
+              )}
+              {mode === "ai" && <div ref={setHost} id="ai-host" />}
+              {["ping", "mtr"].includes(mode) && <ProbePage model={m} />}
+              {["mtu", "size", "sweep"].includes(mode) && (
+                <ProbeOperations model={m} />
+              )}
+              {mode === "monitor" && (
+                <MonitorPage
+                  command={m.setOperationCommand}
+                  compact={compact}
+                  changeCompact={setCompact}
+                  seed={seed}
+                />
+              )}
+              {(mode === "scanner" ||
+                mode === "discovery" ||
+                mode === "inventory") && (
+                <AssetPage
+                  section={mode}
+                  id={m.scanID}
+                  setID={m.setScanID}
+                  command={m.setOperationCommand}
+                  jump={(v) => {
+                    m.setNicDraft(v);
+                    go("netcard");
+                  }}
+                />
+              )}
+              {mode === "matrix" && <MatrixPage analyze={analyze} />}
+              {mode === "baseline" && <BaselinePage />}
+              {mode === "topology" && <TopologyPage />}
+              {mode === "toolbox" && <ToolHub go={go} />}
+              {mode === "netcard" && (
+                <NetcardPage
+                  prefill={m.nicDraft}
+                  consume={() => m.setNicDraft(undefined)}
+                />
+              )}
+              {tool && <ToolboxPage tool={tool} selectedMAC={m.wakeMAC} />}
+              {mode === "environment" && (
+                <EnvironmentView
+                  environment={m.environment}
+                  loading={m.envBusy}
+                />
+              )}
+              {mode === "history" && <HistoryPage model={m} />}
+            </div>
+          </section>
+        </main>
+        <StatusBar
+          env={m.environment}
+          rows={activity}
+          command={cmd}
+          notify={m.notify}
+        />
+        {search && <CommandSearch close={() => setSearch(false)} go={go} />}
+        <TableLinks
+          action={(page, ip, mac) => {
+            if (page === "ai") {
+              setDraft({
+                text:
+                  "请帮我分析这个设备 " + [ip, mac].filter(Boolean).join(" / "),
+                seq: Date.now(),
+              });
+              m.setAssistantOpen(true);
+              return;
+            }
+            if (page === "monitor") setSeed(ip);
+            if (page === "wol") m.setWakeMAC(mac);
+            if (ip && ["ping", "mtr"].includes(page)) {
+              m.setSelected(undefined);
+              m.setConfig((c) => ({ ...c, target: ip, protocol: "icmp" }));
+            }
+            go(page);
+          }}
+        />
+        <Assistant
+          full={mode === "ai"}
+          host={host}
+          draft={draft}
+          open={mode === "ai" || m.assistantOpen}
+          setOpen={m.setAssistantOpen}
+          trigger={m.aiTrigger}
+          {...ctx}
+          jump={(p, id) => {
+            go(p);
+            if (p === "scanner") {
+              if (id) m.setScanID(id);
+            } else if (id && api)
+              void api
+                .GetSession(id)
+                .then(m.setSelected)
+                .catch((e) => m.notify(String(e)));
+          }}
+          fill={(page, target, protocol, port) => {
+            go(page);
+            m.setSelected(undefined);
+            m.setPrefill({ page, target });
+            if (page === "monitor") setSeed(target);
+            if (page === "ping" || page === "mtr")
+              m.setConfig((c) => ({
+                ...c,
+                target,
+                protocol,
+                port:
+                  port ||
+                  (protocol === "dns" ? 53 : protocol === "udp" ? 7 : 80),
+              }));
+          }}
+        />
+      </div>
+    </GlossaryContext.Provider>
+  );
+}

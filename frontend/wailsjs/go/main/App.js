@@ -278,6 +278,10 @@ export function SaveInspection(arg1) {
   return window['go']['main']['App']['SaveInspection'](arg1);
 }
 
+export function SaveInspectionPNG(arg1) {
+  return window['go']['main']['App']['SaveInspectionPNG'](arg1);
+}
+
 export function SavePhotoMap(arg1) {
   return window['go']['main']['App']['SavePhotoMap'](arg1);
 }
@@ -352,6 +356,10 @@ export function TestNotification(arg1) {
 
 export function Topology() {
   return window['go']['main']['App']['Topology']();
+}
+
+export function UIActivity() {
+  return window['go']['main']['App']['UIActivity']();
 }
 
 export function WakeDevice(arg1, arg2) {

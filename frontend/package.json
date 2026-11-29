@@ -1,9 +1,24 @@
 {
   "name": "netpulse-frontend",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1-alpha.1",
   "type": "module",
-  "scripts": { "test": "node tests/render.test.mjs", "dev": "vite --host 127.0.0.1", "build": "tsc --noEmit && vite build", "preview": "vite preview --host 127.0.0.1", "check": "tsc --noEmit" },
-  "dependencies": { "react": "18.3.1", "react-dom": "18.3.1" },
-  "devDependencies": { "@types/react": "18.3.27", "@types/react-dom": "18.3.7", "typescript": "5.7.3", "vite": "6.4.6" }
+  "scripts": {
+    "test": "node tests/render.test.mjs && node tests/workspace.test.mjs",
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.27",
+    "@types/react-dom": "18.3.7",
+    "playwright-core": "1.56.1",
+    "typescript": "5.7.3",
+    "vite": "6.4.6"
+  }
 }

@@ -1,0 +1,317 @@
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { createServer } from "vite";
+import { chromium } from "playwright-core";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const source = new URL("../src/", import.meta.url);
+for (const file of await readdir(source)) {
+  if (!/\.tsx?$/.test(file)) continue;
+  const code = await readFile(new URL(file, source), "utf8");
+  assert.doesNotMatch(
+    code,
+    /\b(?:window\s*\.\s*)?(?:confirm|alert)\s*\(|dangerouslySetInnerHTML/,
+    file,
+  );
+}
+const server = await createServer({
+  server: { host: "127.0.0.1", port: 0 },
+  logLevel: "error",
+});
+let browser;
+try {
+  globalThis.window = {};
+  const load = (name) => server.ssrLoadModule("/src/" + name);
+  const { estimateScan } = await load("estimate.ts");
+  assert.match(
+    estimateScan(
+      "192.0.2.0/29,192.0.2.1",
+      "192.0.2.2",
+      "80,443,8000-8001",
+      "8001",
+      false,
+    ),
+    /5 台主机测 3 个 TCP 端口（约 15/,
+  );
+  assert.match(estimateScan("10.0.0.0/8", "", "80", "", false), /4096/);
+  const { readAddresses } = await load("TableLinks.tsx");
+  assert.deepEqual(readAddresses("192.0.2.3 00:11:22:33:44:55"), {
+    ip: "192.0.2.3",
+    mac: "00:11:22:33:44:55",
+  });
+  assert.equal(readAddresses("2001:db8::9").ip, "2001:db8::9");
+  const { latencyTone } = await load("ScopeCursor.tsx");
+  assert.deepEqual(
+    [29.99, 30, 100, 100.01].map((x) => latencyTone(x)),
+    ["accent", "warning", "warning", "danger"],
+  );
+  assert.equal(latencyTone(0, true), "danger");
+  const { AIRoutes } = await load("AIRoutes.tsx");
+  const html = renderToStaticMarkup(
+    createElement(AIRoutes, {
+      text: "工程宝发现 http://evil.invalid",
+      jump() {},
+    }),
+  );
+  assert.match(html, /前往「工程宝发现」/);
+  assert(!html.includes("evil.invalid"));
+  const { groups, toolGroups } = await load("navigation.ts");
+  assert.equal(groups.length, 6);
+  assert.equal(toolGroups.length, 4);
+  if (process.platform === "win32" || process.env.NETPULSE_TEST_BROWSER) {
+    await server.listen();
+    browser = await chromium.launch(
+      process.env.NETPULSE_TEST_BROWSER
+        ? { executablePath: process.env.NETPULSE_TEST_BROWSER, headless: true }
+        : { channel: "msedge", headless: true },
+    );
+    const page = await browser.newPage({
+      viewport: { width: 1360, height: 800 },
+    });
+    const errors = [];
+    page.setDefaultTimeout(9000);
+    page.on("pageerror", (e) => {
+      errors.push(e.message);
+      console.error(e.message);
+    });
+    await page.addInitScript(() => {
+      const map = document.createElement("canvas");
+      map.width = 640;
+      map.height = 300;
+      const fixture = {
+        Topology: { nodes: {} },
+        PhotoMap: {
+          photo: map.toDataURL(),
+          pins: [{ ip: "192.0.2.9", label: "摄像头", x: 0.25, y: 0.4 }],
+        },
+        PinStatus: [{ ip: "192.0.2.9", status: "success", ms: 12.34 }],
+        StartPing: "fixture",
+        GetSession: {
+          id: "fixture",
+          kind: "ping",
+          state: "completed",
+          target: "192.0.2.1",
+          config: "{}",
+          stats: {
+            sent: 3,
+            received: 3,
+            minMs: 2,
+            avgMs: 12,
+            p95Ms: 23,
+            jitterMs: 1,
+            lossPercent: 0,
+          },
+          samples: [2, 11, 23].map((rttMs, i) => ({
+            seq: i + 1,
+            time: new Date(i * 1000).toISOString(),
+            status: "success",
+            rttMs,
+            address: "192.0.2.1",
+          })),
+        },
+
+        GetVersion: "0.2.1-alpha.1",
+        CheckEnvironment: {
+          hostname: "FIELD-01",
+          interfaces: [
+            {
+              up: true,
+              index: 8,
+              name: "以太网",
+              gateways: ["192.0.2.1"],
+              addresses: ["192.0.2.5"],
+              linkSpeedMbps: 1000,
+            },
+          ],
+          checks: [],
+          capabilities: {},
+        },
+        GetGlossary: {},
+        ListHistory: [],
+        UIActivity: [],
+        SentinelStatus: { running: false },
+        AISettings: { active: "", presets: [] },
+        AIView: {
+          turnId: 1,
+          state: "done",
+          text: "请前往**工程宝发现**。",
+          previous: [],
+          cards: [],
+          question: "看一下线路",
+        },
+        FieldOptions: { adapters: [], nmap: false, npcap: false },
+        ScannerOptions: { adapters: [] },
+        DiscoveryLast: {},
+        LiveScanStatus: { running: false, progress: { done: 0, total: 0 } },
+        MonitorGatewayExample: "192.0.2.1",
+        WorkspaceNames: [],
+        MonitorState: { running: false, frames: [], marks: [], events: [] },
+        RecentScans: [],
+        InventoryList: [],
+        LocalPorts: [
+          {
+            protocol: "tcp",
+            address: "127.0.0.1",
+            port: 80,
+            pid: 42,
+            process: "demo",
+          },
+        ],
+      };
+      window.go = {
+        main: {
+          App: new Proxy(
+            {},
+            {
+              get:
+                (_, key) =>
+                async (...args) => {
+                  if (key === "SaveInspectionPNG") {
+                    window.inspectionImage = args[0];
+                    return "inspection.png";
+                  }
+                  if (key === "SavePhotoMap") fixture.PhotoMap = args[0];
+                  return fixture[key] ?? [];
+                },
+            },
+          ),
+        },
+      };
+    });
+    await page.goto(server.resolvedUrls.local[0]);
+    const heading = (s) =>
+      page.getByRole("heading", { name: s, exact: true }).first().waitFor();
+    await heading("首页总览");
+    assert.equal(
+      await page
+        .getByRole("navigation", { name: "主导航", exact: true })
+        .getByRole("button")
+        .count(),
+      6,
+    );
+    if (process.env.NETPULSE_QA_SHOTS)
+      await page.screenshot({
+        path: process.env.NETPULSE_QA_SHOTS + "/home-dark.png",
+      });
+    await page.getByRole("button", { name: "切换至户外浅色" }).click();
+    await page.reload();
+    assert.equal(
+      await page.locator("html").getAttribute("data-theme"),
+      "light",
+    );
+    await page
+      .getByRole("button", { name: "运维工具箱", exact: false })
+      .first()
+      .click();
+    await heading("运维工具箱");
+    assert.equal(await page.locator(".tool-group").count(), 4);
+    await page.getByRole("textbox", { name: "搜索工具" }).fill("CIDR");
+    assert.equal(await page.locator(".tool-group").count(), 1);
+    await page.locator(".tool-group button").click();
+    await heading("CIDR 计算");
+    await page
+      .getByRole("button", { name: "返回运维工具箱", exact: false })
+      .click();
+    async function jump(name) {
+      await page.keyboard.press("Control+k");
+      await page.getByRole("textbox", { name: "搜索功能或工具" }).fill(name);
+      await page.keyboard.press("Enter");
+      await heading(name);
+    }
+    await jump("AI 指挥台");
+    await page
+      .getByRole("button", { name: "翻译成发给客户/领导的汇报话术" })
+      .click();
+    const draft = await page
+      .getByRole("textbox", { name: "现场问题或补充线索" })
+      .inputValue();
+    assert(draft.includes("实测证据"));
+    await page.getByRole("button", { name: "前往「工程宝发现」" }).click();
+    await heading("工程宝发现");
+    await page.getByRole("button", { name: "AI 助手", exact: true }).click();
+    assert.equal(
+      await page
+        .getByRole("textbox", { name: "现场问题或补充线索" })
+        .inputValue(),
+      draft,
+    );
+    await page.getByRole("button", { name: "收起诊断助手" }).click();
+    await jump("多目标同屏监控");
+    await page
+      .getByRole("button", { name: "精简挂机视图", exact: false })
+      .click();
+    await heading("监控挂机视图");
+    assert.equal(await page.locator(".sidebar").isVisible(), false);
+    await page.keyboard.press("Escape");
+    await heading("多目标同屏监控");
+    await jump("单目标深度 Ping");
+    await page.getByRole("button", { name: "一键测默认网关" }).waitFor();
+    await page.getByRole("button", { name: "一键测默认网关" }).click();
+    const plot = page.locator(".scope-layer rect[tabindex]").first();
+    await plot.hover();
+    await page.locator(".scope-layer").getByText(/ms/).first().waitFor();
+    await page.locator(".scope-layer > g > rect").waitFor();
+    await jump("监听端口查进程");
+    await page
+      .getByRole("cell", { name: "127.0.0.1", exact: true })
+      .click({ button: "right" });
+    await page.getByRole("button", { name: "追路由 (MTR)" }).click();
+    await heading("逐跳路由追踪");
+    assert.equal(
+      await page.locator(".target-field input").inputValue(),
+      "127.0.0.1",
+    );
+    await jump("现场网络拓扑");
+    await page.getByRole("button", { name: "放大拓扑" }).click();
+    assert.match(
+      await page.locator(".pan-canvas > g").getAttribute("transform"),
+      /1.25/,
+    );
+    await page.getByRole("button", { name: "一键居中" }).click();
+    assert.match(
+      await page.locator(".pan-canvas > g").getAttribute("transform"),
+      /scale\(1\)/,
+    );
+    await page.getByRole("button", { name: "现场底图", exact: true }).click();
+    const pin = page.getByRole("button", { name: "调整标点 192.0.2.9" });
+    await pin.scrollIntoViewIfNeeded();
+    const b = await pin.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + 38, b.y + b.height / 2 - 13, {
+      steps: 5,
+    });
+    await page.mouse.up();
+    await page.waitForFunction(
+      () => parseFloat(document.querySelector(".photo-pin").style.left) > 26,
+    );
+    await page.getByRole("button", { name: "导出巡检平面图 PNG" }).click();
+    await page.waitForFunction(() =>
+      window.inspectionImage?.startsWith("iVBORw0KGgo"),
+    );
+    await jump("首页总览");
+    await page.setViewportSize({ width: 720, height: 720 });
+    if (process.env.NETPULSE_QA_SHOTS)
+      await page.screenshot({
+        path: process.env.NETPULSE_QA_SHOTS + "/home-light-720.png",
+      });
+    const sizes = await page.evaluate(() => {
+      const n = document.querySelector(".sidebar nav"),
+        p = document.querySelector(".content");
+      return [n.clientHeight, n.scrollHeight, p.clientWidth, p.scrollWidth];
+    });
+    assert(sizes[1] <= sizes[0] + 1, "小屏导航溢出 " + sizes);
+    assert(sizes[3] <= sizes[2] + 1, "小屏首页横向溢出 " + sizes);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS Edge · theme persistence, six navigation groups, tool search/back, Ctrl+K, AI route and shared draft, compact monitor, 720px",
+    );
+  }
+  console.log(
+    "PASS safe UI, address parsing, scan estimates, latency thresholds, internal route cards",
+  );
+} finally {
+  await browser?.close();
+  await server.close();
+}

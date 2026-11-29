@@ -1,3 +1,4 @@
+import {latencyTone} from "./ScopeCursor";
 import { useEffect, useMemo, useState } from "react";
 import type { DesktopAPI, Mode, Session } from "./types";
 import { Help } from "./glossary";
@@ -63,10 +64,10 @@ export function Operations({
   const quote = (s: string) => "'" + s.replace(/'/g, "''") + "'";
   const command =
     mode === "sweep"
-      ? `netpulse-cli sweep --targets ${quote(targets)} --concurrency ${concurrency} --timeout ${timeout}`
+      ? `netpulse-cli sweep -targets ${quote(targets)} -concurrency ${concurrency} -timeout ${timeout}`
       : mode === "mtu"
-        ? `netpulse-cli mtu --target ${quote(target)} --min ${minMTU} --max ${maxMTU} --timeout ${timeout}${source ? ` --source ${quote(source)}` : ""}`
-        : `netpulse-cli size --target ${quote(target)} --start-size ${startSize} --end-size ${endSize} --step ${step} --count ${count} --interval ${interval} --timeout ${timeout}${source ? ` --source ${quote(source)}` : ""}`;
+        ? `netpulse-cli mtu -target ${quote(target)} -min ${minMTU} -max ${maxMTU} -timeout ${timeout}${source ? ` -source ${quote(source)}` : ""}`
+        : `netpulse-cli size -target ${quote(target)} -start-size ${startSize} -end-size ${endSize} -step ${step} -count ${count} -interval ${interval} -timeout ${timeout}${source ? ` -source ${quote(source)}` : ""}`;
   // The command is derived from the same parameters sent to the desktop backend.
   useEffect(() => {
     onCommand(command);
@@ -205,7 +206,7 @@ export function Operations({
               type={running ? "button" : "submit"}
               className={`button primary start-button ${running ? "is-running" : ""}`}
               disabled={!api || busy}
-              onClick={running ? onStop : undefined}
+              data-probe-start={running?undefined:true} data-probe-stop={running?true:undefined} onClick={running ? onStop : undefined}
             >
               {busy ? "请稍候…" : running ? "■ 停止探测" : "▷ 开始探测"}
             </button>
@@ -415,7 +416,7 @@ export function Operations({
                       <td className={r.online ? "text-green" : "text-amber"}>
                         {r.online ? "在线响应" : "未回应"}
                       </td>
-                      <td className="mono">
+                      <td className="mono" data-tone={latencyTone(r.rttMs,!r.online)}>
                         {r.online ? `${n(r.rttMs)} ms` : "—"}
                       </td>
                       <td className="mono dim">{r.mac || "—"}</td>
@@ -480,7 +481,7 @@ export function Operations({
                     <tr key={i}>
                       <td className="mono">{t.mtu} bytes</td>
                       <td>{t.status}</td>
-                      <td className="mono">{n(t.rttMs)} ms</td>
+                      <td className="mono" data-tone={latencyTone(t.rttMs,t.status!=="success")}>{n(t.rttMs)} ms</td>
                     </tr>
                   ))}
                 </tbody>
@@ -540,15 +541,15 @@ export function Operations({
                     </td>
                     <td
                       className={
-                        r.stats.lossPercent > 0 ? "text-amber" : "text-green"
+                        r.stats.lossPercent > 0 ? "text-danger" : "text-green"
                       }
                     >
                       {r.stats.lossPercent.toFixed(1)}%
                     </td>
-                    <td className="mono">
+                    <td className="mono" data-tone={r.stats.received?latencyTone(r.stats.avgMs||0):"muted"}>
                       {r.stats.received ? n(r.stats.avgMs) : "—"}
                     </td>
-                    <td className="mono">
+                    <td className="mono" data-tone={r.stats.received?latencyTone(r.stats.p95Ms||0):"muted"}>
                       {r.stats.received ? n(r.stats.p95Ms) : "—"}
                     </td>
                     <td className="mono dim">

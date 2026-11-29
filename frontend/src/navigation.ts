@@ -1,0 +1,200 @@
+import type { Mode } from "./types";
+export type Group = "home" | "ai" | "probes" | "assets" | "maps" | "toolbox";
+export const groups: {
+  id: Group;
+  title: string;
+  sub: string;
+  icon: string;
+  entry: Mode;
+}[] = [
+  { id: "home", title: "首页总览", sub: "工作台", icon: "home", entry: "home" },
+  {
+    id: "ai",
+    title: "AI 指挥台",
+    sub: "对话与排障",
+    icon: "spark",
+    entry: "ai",
+  },
+  {
+    id: "probes",
+    title: "探测与监控",
+    sub: "Ping / MTR",
+    icon: "pulse",
+    entry: "ping",
+  },
+  {
+    id: "assets",
+    title: "扫描与资产",
+    sub: "设备发现 / Nmap",
+    icon: "scan",
+    entry: "scanner",
+  },
+  {
+    id: "maps",
+    title: "拓扑与基线",
+    sub: "链路与变化",
+    icon: "network",
+    entry: "topology",
+  },
+  {
+    id: "toolbox",
+    title: "运维工具箱",
+    sub: "现场工具",
+    icon: "tools",
+    entry: "toolbox",
+  },
+];
+type Route = { title: string; sub: string; icon: string; group: Group };
+export const routes: Record<Mode, Route> = {
+  home: {
+    title: "首页总览",
+    sub: "本机状态与现场诊断入口",
+    icon: "home",
+    group: "home",
+  },
+  ai: {
+    title: "AI 指挥台",
+    sub: "诊断会话、实测证据与排障建议",
+    icon: "spark",
+    group: "ai",
+  },
+  ping: {
+    title: "单目标深度 Ping",
+    sub: "测延迟、抖动与丢包",
+    icon: "pulse",
+    group: "probes",
+  },
+  monitor: {
+    title: "多目标同屏监控",
+    sub: "时间轴对齐与异常告警",
+    icon: "monitor",
+    group: "probes",
+  },
+  sweep: {
+    title: "网段批量 Ping",
+    sub: "IP Sweep",
+    icon: "scan",
+    group: "probes",
+  },
+  mtu: {
+    title: "最大包长检测",
+    sub: "Path MTU",
+    icon: "bolt",
+    group: "probes",
+  },
+  size: {
+    title: "不同包长梯度测",
+    sub: "Size Sweep",
+    icon: "bars",
+    group: "probes",
+  },
+  mtr: { title: "逐跳路由追踪", sub: "MTR", icon: "route", group: "probes" },
+  scanner: {
+    title: "设备与端口扫描",
+    sub: "内置引擎 · 兼容 Nmap",
+    icon: "scan",
+    group: "assets",
+  },
+  discovery: {
+    title: "工程宝发现",
+    sub: "本地链路设备发现",
+    icon: "radar",
+    group: "assets",
+  },
+  matrix: {
+    title: "多轮出席矩阵",
+    sub: "扫描快照对比",
+    icon: "grid",
+    group: "assets",
+  },
+  inventory: {
+    title: "资产台账",
+    sub: "资产归档与定时巡检",
+    icon: "folder",
+    group: "assets",
+  },
+  topology: {
+    title: "现场网络拓扑",
+    sub: "链路证据与照片标点",
+    icon: "network",
+    group: "maps",
+  },
+  baseline: {
+    title: "健康基线对比",
+    sub: "对比网关、路由与资产变化",
+    icon: "bars",
+    group: "maps",
+  },
+  toolbox: {
+    title: "运维工具箱",
+    sub: "按现场任务选择工具",
+    icon: "tools",
+    group: "toolbox",
+  },
+  netcard: {
+    title: "工程宝网卡管家",
+    sub: "IP、链路协商与路由 Metric",
+    icon: "network",
+    group: "toolbox",
+  },
+  ports: {
+    title: "监听端口查进程",
+    sub: "TCP / UDP / PID",
+    icon: "terminal",
+    group: "toolbox",
+  },
+  hosts: {
+    title: "Hosts 速查",
+    sub: "本机域名映射",
+    icon: "folder",
+    group: "toolbox",
+  },
+  cidr: {
+    title: "CIDR 计算",
+    sub: "子网拆分与地址范围",
+    icon: "grid",
+    group: "toolbox",
+  },
+  mac: {
+    title: "MAC 互转",
+    sub: "四种地址格式",
+    icon: "swap",
+    group: "toolbox",
+  },
+  wol: {
+    title: "WOL 唤醒",
+    sub: "向选定设备发送 Magic Packet",
+    icon: "bolt",
+    group: "toolbox",
+  },
+  environment: {
+    title: "环境体检",
+    sub: "网卡、权限与可选组件",
+    icon: "shield",
+    group: "toolbox",
+  },
+  history: {
+    title: "探测历史",
+    sub: "回看本机会话与报告",
+    icon: "history",
+    group: "toolbox",
+  },
+};
+export const toolGroups: { title: string; items: Mode[] }[] = [
+  { title: "本机与网卡", items: ["netcard", "ports", "hosts"] },
+  { title: "排障与现场辅助", items: ["wol"] },
+  { title: "计算与转换", items: ["cidr", "mac"] },
+  { title: "记录与体检", items: ["environment", "history"] },
+];
+export const searchRoutes = (q: string) =>
+  (Object.keys(routes) as Mode[]).filter((k) =>
+    (routes[k].title + routes[k].sub + k)
+      .toLowerCase()
+      .includes(q.trim().toLowerCase()),
+  );
+export const evidencePage = (mode: Mode): Mode =>
+  (
+    ({ home: "environment", ai: "history", ports: "toolbox" }) as Partial<
+      Record<Mode, Mode>
+    >
+  )[mode] || mode;
