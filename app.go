@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"netpulse/internal/blackbox"
 	"netpulse/internal/datadir"
 	"os"
 	"path/filepath"
@@ -31,6 +32,8 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	site             onsite
+	box              *blackbox.Recorder
 	perfView         serverView
 	fieldJobs        auditJobs
 	catalog          *storage.Store
@@ -85,6 +88,8 @@ func (a *App) startup(ctx context.Context) {
 	} else {
 		a.catalog, _ = storage.Open(filepath.Join(root, "history.db"))
 	}
+	a.box, _ = blackbox.Open(a.dataDir, false)
+	a.startOnsite()
 	a.manager = session.New(ctx, a.store)
 	a.presets = &ai.Presets{Store: a.catalog}
 	a.agent = ai.NewEngine(ctx, ai.NewRegistry(diagnostics{a}, diagnostics{a}))
@@ -106,6 +111,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 func (a *App) shutdown(context.Context) {
+	a.closeOnsite()
 	a.fieldJobs.close()
 	a.StopBlame()
 	a.health.stopAndWait()

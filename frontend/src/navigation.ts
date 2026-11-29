@@ -46,6 +46,24 @@ export const groups: {
 ];
 type Route = { title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
+  fieldserv: {
+    title: "临时现场服务",
+    sub: "Syslog · TFTP · HTTP 共享",
+    icon: "folder",
+    group: "toolbox",
+  },
+  blackbox: {
+    title: "故障黑匣子",
+    sub: "连续巡检与故障时间轴",
+    icon: "history",
+    group: "toolbox",
+  },
+  about: {
+    title: "设置与关于",
+    sub: "托盘常驻 · 免费开源许可",
+    icon: "shield",
+    group: "toolbox",
+  },
   perf: {
     title: "双端带宽测速",
     sub: "吞吐、单向丢包与抖动",
@@ -240,11 +258,15 @@ export const toolGroups: { title: string; items: Mode[] }[] = [
       "perf",
       "traffic",
       "cctv",
+      "fieldserv",
       "wol",
     ],
   },
   { title: "计算与转换", items: ["cidr", "mac"] },
-  { title: "记录与体检", items: ["environment", "history"] },
+  {
+    title: "记录与体检",
+    items: ["environment", "history", "blackbox", "about"],
+  },
 ];
 export const searchRoutes = (q: string) =>
   (Object.keys(routes) as Mode[]).filter((k) =>

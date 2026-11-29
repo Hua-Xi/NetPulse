@@ -1,5 +1,20 @@
 # NetPulse 交付验证
 
+## 0.3.0 正式版 · Windows x64
+
+| 验收项 | 验证及结果 |
+| --- | --- |
+| P0 原生 ICMP | Win64 检查 RequestOptions 大小和指针偏移（16 / 8 字节），在 IPv4、IPv6 回环各运行 16 个并发任务，每任务 12 次请求，连续 5 轮通过。另以 Windows 386 测试程序运行 ABI 断言（8 / 4 字节）。 |
+| CAD | DXF 单测覆盖七类图元、两种多段线、图层切换、文本转义与容量拒绝。Edge 回归覆盖上传替换、缩放、标点拖动和 PNG 导出。使用 LibreDWG 的 entities-2d.dwg 在生产静态资源上实测 WASM 读取。通过单独的 WebView2 验收程序驱动同一组资源和 Wails 接口，转换并保存 5 个图元与 1 个标点。Go 测试验证 CAD 及隐藏图层、标点随项目交接包往返。 |
+| 临时服务 | 回环验证 Syslog 分级与 500 条日志容量。TFTP 验证 RRQ、WRQ 拒绝、整块文件的零长度尾块和 ACK。HTTP 验证目录列表、文件下载、拒绝写入、无令牌访问及令牌重放。当前用户没有创建 Windows 符号链接的权限，额外创建真实 NTFS 目录联接并验证读取联接及其子文件均被拒绝。 |
+| 成品 CLI | 实际启动三个 serve 子命令，HTTP 成功下载并拒绝链接重放，TFTP 完成文件传输，Syslog 正确记录 Warn。各子进程收到控制台中断后均以退出码 0 结束。 |
+| 黑匣子 | 验证目标限额、间隔、断线/丢包/高延迟/抖动分类、连续段聚合、十天前旧段清理、文本导出、重复启动、暂停、恢复、关闭与 CLI 状态读取。保留期由模拟历史时间验证。 |
+| 原生托盘 | 在隔离数据目录启动桌面成品。默认关闭窗口正常退出。开启托盘后，真实 Windows 消息循环完成隐藏、显示、暂停、恢复及彻底退出。原进程退出码为 0，CLI 随后读到 stopped。 |
+| 回归与构建 | Windows PowerShell 5.1.19041.3803，Go 1.22.12。三个 PowerShell 脚本均带 UTF-8 BOM。运行 scripts/check.ps1，Edge 测试、TypeScript、Vite、go vet 和全仓 go test -race -count=2 ./... 全部通过。运行 scripts/build.ps1，以 CGO_ENABLED=0 构建桌面版与 CLI。 |
+| 计时回归 | 旧版分锅诊断的本机 HTTP 用例曾因首字节计时为零失败。改用高精度时钟并调整起点后，原测试在 -race 下连续 30 次通过。 |
+
+验证范围为本机回环、离线图纸、隔离 SQLite 与实际 Windows 窗口生命周期。未连续挂机七天，也未向现场交换机刷新固件。DWG 样图来自 [LibreDWG 测试集](https://github.com/LibreDWG/libredwg/blob/master/test/test-data/2000/entities-2d.dwg)。
+
 ## 0.3.0-beta.1 · Windows x64
 
 Windows PowerShell 5.1.19041.3803，Go 1.22.12。运行 `scripts/check.ps1` 和 `scripts/build.ps1` 均返回 0。全仓 `go vet ./...`、`go test -race -count=2 ./...`（30 个有测试的 Go 包）、前端组件与 Edge 交互回归、TypeScript 类型检查及 Vite 生产构建通过。桌面版和 CLI 在 `CGO_ENABLED=0` 下构建。

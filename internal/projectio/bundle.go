@@ -278,7 +278,7 @@ func Import(ctx context.Context, c *storage.Store, root string, r io.Reader) (st
 				return e
 			}
 		}
-		if b.Map.Photo != "" || len(b.Map.Pins) > 0 {
+		if b.Map.CAD != nil || b.Map.Photo != "" || len(b.Map.Pins) > 0 {
 			if e := b.Map.Validate(); e != nil {
 				return e
 			}

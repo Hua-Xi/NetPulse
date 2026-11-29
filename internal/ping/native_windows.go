@@ -25,8 +25,7 @@ var (
 	icmp6Send   = iphlpapi.NewProc("Icmp6SendEcho2")
 )
 
-// These byte arrays model the documented wire-facing ABI, not pointer-sized Go
-// structs. IP_OPTION_INFORMATION32 is 8 bytes on Win64. Echo reply status and RTT
+// The outgoing options use native pointer alignment. Reply status and RTT
 // are at offsets 4/8 for IPv4; ICMPV6_ECHO_REPLY has a packed 26-byte address,
 // 2 bytes padding, status at 28 and RTT at 32. No returned data pointer is read.
 // Microsoft SDK IPExport.h brackets IPV6_ADDRESS_EX with pshpack1/poppack:
@@ -34,7 +33,11 @@ var (
 // Its packed scope ID is at offset 22, independently of the outer padding.
 // Microsoft's generated windows-rs binding confirms repr(C, packed(1)):
 // https://github.com/microsoft/windows-rs/blob/master/crates/libs/windows/src/Windows/Win32/NetworkManagement/IpHelper/mod.rs
-const optionSize = 8
+type ipOptionInformation struct {
+	TTL, TOS, Flags, OptionsSize uint8
+	OptionsData                  uintptr
+}
+
 const echoReplySize = 28
 const echo6ReplySize = 36
 
@@ -72,9 +75,9 @@ func nativeProbe(ctx context.Context, c Config, s Sample) Sample {
 	for i := range payload {
 		payload[i] = byte(i % 251)
 	}
-	options := [optionSize]byte{byte(c.TTL), byte(c.TOS), 0, 0, 0, 0, 0, 0}
+	options := ipOptionInformation{TTL: byte(c.TTL), TOS: byte(c.TOS)}
 	if c.DF {
-		options[2] = 0x02
+		options.Flags = 0x02
 	}
 	buffer := make([]byte, c.Size+128)
 	timeout := time.Duration(c.TimeoutMS) * time.Millisecond
@@ -106,7 +109,7 @@ func nativeProbe(ctx context.Context, c Config, s Sample) Sample {
 			s.Error = e.Error()
 			return s
 		}
-		replies, _, callErr = send.Call(handle, 0, 0, 0, uintptr(unsafe.Pointer(&src[0])), uintptr(unsafe.Pointer(&dst[0])), uintptr(unsafe.Pointer(&payload[0])), uintptr(len(payload)), uintptr(unsafe.Pointer(&options[0])), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), timeoutMS)
+		replies, _, callErr = send.Call(handle, 0, 0, 0, uintptr(unsafe.Pointer(&src[0])), uintptr(unsafe.Pointer(&dst[0])), uintptr(unsafe.Pointer(&payload[0])), uintptr(len(payload)), uintptr(unsafe.Pointer(&options)), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), timeoutMS)
 		runtime.KeepAlive(src)
 		runtime.KeepAlive(dst)
 	} else {
@@ -116,10 +119,10 @@ func nativeProbe(ctx context.Context, c Config, s Sample) Sample {
 			src = binary.LittleEndian.Uint32(source.IP.To4())
 		}
 		dst := binary.LittleEndian.Uint32(destination.IP.To4())
-		replies, _, callErr = send.Call(handle, 0, 0, 0, uintptr(src), uintptr(dst), uintptr(unsafe.Pointer(&payload[0])), uintptr(len(payload)), uintptr(unsafe.Pointer(&options[0])), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), timeoutMS)
+		replies, _, callErr = send.Call(handle, 0, 0, 0, uintptr(src), uintptr(dst), uintptr(unsafe.Pointer(&payload[0])), uintptr(len(payload)), uintptr(unsafe.Pointer(&options)), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), timeoutMS)
 	}
 	runtime.KeepAlive(payload)
-	runtime.KeepAlive(options)
+	runtime.KeepAlive(&options)
 	runtime.KeepAlive(buffer)
 	s.RTTMs = preciseMS(probeclock.Since(start))
 	s.TotalMs = s.RTTMs

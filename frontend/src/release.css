@@ -121,3 +121,6 @@
 .sidebar nav {
   overflow-y: auto;
 }
+
+.cad-view{overflow:hidden;touch-action:none;overscroll-behavior:contain;border:1px solid var(--line);background:var(--surface);padding:12px}
+.cad-view .rel-photo{max-width:100%}

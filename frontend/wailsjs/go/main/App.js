@@ -66,6 +66,14 @@ export function AuditCameras(arg1) {
   return window['go']['main']['App']['AuditCameras'](arg1);
 }
 
+export function BlackboxEvents(arg1) {
+  return window['go']['main']['App']['BlackboxEvents'](arg1);
+}
+
+export function BlackboxStatus() {
+  return window['go']['main']['App']['BlackboxStatus']();
+}
+
 export function CableEcho(arg1, arg2) {
   return window['go']['main']['App']['CableEcho'](arg1, arg2);
 }
@@ -134,6 +142,10 @@ export function ExportAttendance(arg1, arg2) {
   return window['go']['main']['App']['ExportAttendance'](arg1, arg2);
 }
 
+export function ExportBlackbox(arg1) {
+  return window['go']['main']['App']['ExportBlackbox'](arg1);
+}
+
 export function ExportMonitorPNG(arg1) {
   return window['go']['main']['App']['ExportMonitorPNG'](arg1);
 }
@@ -146,12 +158,20 @@ export function ExportScan(arg1, arg2) {
   return window['go']['main']['App']['ExportScan'](arg1, arg2);
 }
 
+export function ExportServiceLog(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ExportServiceLog'](arg1, arg2, arg3);
+}
+
 export function ExportSession(arg1, arg2) {
   return window['go']['main']['App']['ExportSession'](arg1, arg2);
 }
 
 export function FieldOptions() {
   return window['go']['main']['App']['FieldOptions']();
+}
+
+export function FieldServiceState(arg1) {
+  return window['go']['main']['App']['FieldServiceState'](arg1);
 }
 
 export function FormatMAC(arg1) {
@@ -306,6 +326,10 @@ export function PhysicalProbeAddress(arg1) {
   return window['go']['main']['App']['PhysicalProbeAddress'](arg1);
 }
 
+export function PickShareRoot() {
+  return window['go']['main']['App']['PickShareRoot']();
+}
+
 export function PinStatus() {
   return window['go']['main']['App']['PinStatus']();
 }
@@ -430,6 +454,18 @@ export function SetTargetBookmark(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetTargetBookmark'](arg1, arg2, arg3);
 }
 
+export function SetTrayEnabled(arg1) {
+  return window['go']['main']['App']['SetTrayEnabled'](arg1);
+}
+
+export function StartBlackbox(arg1) {
+  return window['go']['main']['App']['StartBlackbox'](arg1);
+}
+
+export function StartFieldService(arg1) {
+  return window['go']['main']['App']['StartFieldService'](arg1);
+}
+
 export function StartMTR(arg1) {
   return window['go']['main']['App']['StartMTR'](arg1);
 }
@@ -466,6 +502,10 @@ export function StartupPage() {
   return window['go']['main']['App']['StartupPage']();
 }
 
+export function StopBlackbox() {
+  return window['go']['main']['App']['StopBlackbox']();
+}
+
 export function StopBlame() {
   return window['go']['main']['App']['StopBlame']();
 }
@@ -476,6 +516,10 @@ export function StopDiscovery() {
 
 export function StopFieldAudit(arg1) {
   return window['go']['main']['App']['StopFieldAudit'](arg1);
+}
+
+export function StopFieldService(arg1) {
+  return window['go']['main']['App']['StopFieldService'](arg1);
 }
 
 export function StopMonitor() {
@@ -504,6 +548,10 @@ export function TestNotification(arg1) {
 
 export function Topology() {
   return window['go']['main']['App']['Topology']();
+}
+
+export function TrayEnabled() {
+  return window['go']['main']['App']['TrayEnabled']();
 }
 
 export function UIActivity() {

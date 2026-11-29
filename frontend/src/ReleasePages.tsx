@@ -1,3 +1,5 @@
+import { readDrawing, useDrawingImage, FloorView } from "./CadFloor";
+import type { Drawing } from "./cad";
 import { GraphCanvas, PhotoPin, roleOf, exportFloor } from "./CanvasTools";
 import { usePageEvidence } from "./evidence";
 import { Overview } from "./WorkspaceNav";
@@ -502,22 +504,24 @@ export function ToolboxPage({
                 转换格式
               </button>
               {fmt &&
-                Object.entries(fmt).filter(([key])=>key!=="vendor").map(([k, v], i) => (
-                  <p key={k}>
-                    {["标准", "华为", "思科", "无分隔大写"][i]}　
-                    <code>{v}</code>{" "}
-                    <button
-                      onClick={() =>
-                        run(async () => {
-                          await navigator.clipboard.writeText(String(v));
-                          say("已复制");
-                        })
-                      }
-                    >
-                      复制
-                    </button>
-                  </p>
-                ))}
+                Object.entries(fmt)
+                  .filter(([key]) => key !== "vendor")
+                  .map(([k, v], i) => (
+                    <p key={k}>
+                      {["标准", "华为", "思科", "无分隔大写"][i]}　
+                      <code>{v}</code>{" "}
+                      <button
+                        onClick={() =>
+                          run(async () => {
+                            await navigator.clipboard.writeText(String(v));
+                            say("已复制");
+                          })
+                        }
+                      >
+                        复制
+                      </button>
+                    </p>
+                  ))}
             </>
           ) : (
             <>
@@ -657,10 +661,37 @@ export function TopologyPage() {
   );
   const w = Math.max(680, ...Array.from(pos.values(), (z) => z.x + 210)),
     height = Math.max(280, ...Array.from(pos.values(), (z) => z.y + 65));
-  const save = async (photo: string, pins: topology.Pin[]) => {
-    const next = new topology.Map({ photo, pins });
+  const drawing = map?.cad as Drawing | undefined;
+  const image = useDrawingImage(drawing) || map?.photo || "";
+  const save = async (
+    photo: string,
+    pins: topology.Pin[],
+    cad = photo ? undefined : drawing,
+  ) => {
+    const next = new topology.Map({ photo, pins, cad });
     await api.SavePhotoMap(next);
     m(next);
+  };
+  const upload = async (f?: File) => {
+    if (!f) return;
+    if (f.size > 4 * 1024 * 1024) {
+      say("底图超过 4 MiB");
+      return;
+    }
+    if (image && !(await ask("替换底图并清除原图上的标点？"))) return;
+    void run(async () => {
+      if (/\.(dxf|dwg)$/i.test(f.name)) {
+        await save("", [], await readDrawing(f));
+        return;
+      }
+      const data = await new Promise<string>((res, rej) => {
+        const reader = new FileReader();
+        reader.onload = () => res(String(reader.result));
+        reader.onerror = () => rej(reader.error);
+        reader.readAsDataURL(f);
+      });
+      await save(data, []);
+    });
   };
   return (
     <section className="panel rel">
@@ -825,34 +856,57 @@ export function TopologyPage() {
         </>
       ) : (
         <>
-          <label>
-            底图（本地 JPEG / PNG，最多 4 MiB）
+          <label
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              void upload(e.dataTransfer.files[0]);
+            }}
+          >
+            选择或拖入底图（JPEG / PNG / DXF / DWG，最多 4 MiB）
             <input
               type="file"
-              accept="image/png,image/jpeg"
-              onChange={async (e) => {
+              accept="image/png,image/jpeg,.dxf,.dwg"
+              onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (!f) return;
-                if (f.size > 4 * 1024 * 1024) {
-                  say("图片超过 4 MiB");
-                  return;
-                }
-                if (map?.photo && !(await ask("替换底图并清除原图上的标点？")))
-                  return;
-                void run(async () => {
-                  const data = await new Promise<string>((resolve, reject) => {
-                    const r = new FileReader();
-                    r.onload = () => resolve(String(r.result));
-                    r.onerror = () => reject(r.error);
-                    r.readAsDataURL(f);
-                  });
-                  await save(data, []);
-                });
+                e.target.value = "";
+                void upload(f);
               }}
             />
           </label>
-          {map?.photo && (
+          {image && map && (
             <>
+              {drawing && (
+                <details>
+                  <summary>
+                    图层 · {new Set(drawing.shapes.map((s) => s.layer)).size}
+                  </summary>
+                  {Array.from(new Set(drawing.shapes.map((s) => s.layer))).map(
+                    (layer) => (
+                      <label key={layer}>
+                        <input
+                          type="checkbox"
+                          disabled={busy}
+                          checked={!(drawing.hidden || []).includes(layer)}
+                          onChange={() =>
+                            void run(() =>
+                              save("", map.pins || [], {
+                                ...drawing,
+                                hidden: (drawing.hidden || []).includes(layer)
+                                  ? (drawing.hidden || []).filter(
+                                      (l) => l !== layer,
+                                    )
+                                  : [...(drawing.hidden || []), layer],
+                              }),
+                            )
+                          }
+                        />
+                        {layer}
+                      </label>
+                    ),
+                  )}
+                </details>
+              )}
               <div className="rel-toolbar">
                 <label>
                   绑定 IP
@@ -872,7 +926,7 @@ export function TopologyPage() {
                 onClick={() =>
                   run(async () => {
                     const path = await exportFloor(
-                      map.photo,
+                      image,
                       map.pins || [],
                       status,
                     );
@@ -882,49 +936,51 @@ export function TopologyPage() {
               >
                 导出巡检平面图 PNG
               </button>
-              <div
-                className="rel-photo"
-                onClick={(e) => {
-                  if (!ip.trim() || busy) return;
-                  const r = e.currentTarget.getBoundingClientRect();
-                  const pin = new topology.Pin({
-                    ip: ip.trim(),
-                    label,
-                    x: (e.clientX - r.left) / r.width,
-                    y: (e.clientY - r.top) / r.height,
-                  });
-                  void run(async () => {
-                    await save(map.photo, [
-                      ...(map.pins || []).filter((p) => p.ip !== pin.ip),
-                      pin,
-                    ]);
-                    bind("");
-                    l("");
-                  });
-                }}
-              >
-                <img src={map.photo} alt="现场设备底图" />
-                {map.pins?.map((p) => (
-                  <PhotoPin
-                    key={p.ip}
-                    pin={p}
-                    status={status.find((v) => v.ip === p.ip)}
-                    disabled={busy}
-                    move={(x, y) =>
-                      void run(async () =>
-                        save(
-                          map.photo,
-                          map.pins.map((v) =>
-                            v.ip === p.ip
-                              ? new topology.Pin({ ...v, x, y })
-                              : v,
+              <FloorView enabled={!!drawing}>
+                <div
+                  className="rel-photo"
+                  onClick={(e) => {
+                    if (!ip.trim() || busy) return;
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const pin = new topology.Pin({
+                      ip: ip.trim(),
+                      label,
+                      x: (e.clientX - r.left) / r.width,
+                      y: (e.clientY - r.top) / r.height,
+                    });
+                    void run(async () => {
+                      await save(map.photo, [
+                        ...(map.pins || []).filter((p) => p.ip !== pin.ip),
+                        pin,
+                      ]);
+                      bind("");
+                      l("");
+                    });
+                  }}
+                >
+                  <img src={image} alt="现场设备底图" />
+                  {map.pins?.map((p) => (
+                    <PhotoPin
+                      key={p.ip}
+                      pin={p}
+                      status={status.find((v) => v.ip === p.ip)}
+                      disabled={busy}
+                      move={(x, y) =>
+                        void run(async () =>
+                          save(
+                            map.photo,
+                            map.pins.map((v) =>
+                              v.ip === p.ip
+                                ? new topology.Pin({ ...v, x, y })
+                                : v,
+                            ),
                           ),
-                        ),
-                      )
-                    }
-                  />
-                ))}
-              </div>
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              </FloorView>
               {map.pins?.map((p) => (
                 <div key={p.ip}>
                   {p.ip} {p.label}{" "}

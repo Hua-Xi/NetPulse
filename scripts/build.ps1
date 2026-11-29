@@ -14,5 +14,5 @@ try {
     $dataOutput=Join-Path $projectRoot 'build/bin/data'
     New-Item -ItemType Directory -Force -Path $dataOutput | Out-Null
     Get-ChildItem -LiteralPath data | Where-Object { $_.Extension -ne '.go' } | Copy-Item -Destination $dataOutput -Recurse -Force
-    Copy-Item -LiteralPath VERSION,README.md -Destination build/bin -Force
+    Copy-Item -LiteralPath VERSION,README.md,LICENSE -Destination build/bin -Force
 } finally { $env:CGO_ENABLED=$oldCGO; Pop-Location }

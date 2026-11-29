@@ -111,7 +111,7 @@ func (a *App) NetcardGuardStatus() netcard.GuardStatus    { return a.netcard.Gua
 func (a *App) ConfirmNetworkNormal(backupID string) error { return a.netcard.ConfirmNetwork(backupID) }
 
 func (a *App) RestartAsAdmin() error {
-	return a.restartAsAdmin(launchElevated, func() { runtime.Quit(a.ctx) })
+	return a.restartAsAdmin(launchElevated, func() { a.forceExit() })
 }
 
 // Only request shutdown after Windows has accepted the administrator launch.

@@ -33,6 +33,8 @@ func TestIsolatedTransfer(t *testing.T) {
 	}
 	must(s.SetTargetBookmark(ctx, "192.0.2.1", "网关", true))
 	must(s.PutDocument(ctx, "topology", "graph", topology.Graph{Nodes: map[string]topology.Node{"a": {ID: "a", IP: "192.0.2.1"}}}))
+	cad := topology.Map{CAD: &topology.Drawing{Shapes: []topology.Shape{{Kind: "circle", Layer: "一层", Radius: 10, Points: []topology.Vertex{{X: 1, Y: 2}}}}, Hidden: []string{"一层"}}, Pins: []topology.Pin{{IP: "127.0.0.1", X: .2, Y: .3}}}
+	must(s.PutDocument(ctx, "topology", "map", cad))
 	slot := vault.Slot{Namespace: "snmp", Name: "sw1"}
 	must(slot.Put(ctx, s, []byte("private-example-value")))
 	made := scanner.Report{ID: "sample", Time: "2026-11-29T00:00:00Z", Source: "local", Hosts: []scanner.Host{{Address: "192.0.2.1", State: "up", Services: []scanner.Service{{Port: 443, Protocol: "tcp", State: "open", Title: "private-example-value"}}}}}
@@ -57,6 +59,11 @@ func TestIsolatedTransfer(t *testing.T) {
 	second, e := storage.Open(filepath.Join(dir, "history.db"))
 	must(e)
 	defer second.Close()
+	var restored topology.Map
+	must(second.Document(ctx, "topology", "map", &restored))
+	if restored.CAD == nil || len(restored.CAD.Hidden) != 1 || len(restored.Pins) != 1 {
+		t.Fatal(restored)
+	}
 	rows, e := second.TargetBookmarks(ctx)
 	must(e)
 	if len(rows) != 1 {

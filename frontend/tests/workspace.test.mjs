@@ -23,6 +23,59 @@ let browser;
 try {
   globalThis.window = {};
   const load = (name) => server.ssrLoadModule("/src/" + name);
+  const { parseDXF, drawingImage } = await load("cad.ts");
+  const ent = (type, ...pairs) => [0, type, ...pairs];
+  const dxf = [
+    0,
+    "SECTION",
+    2,
+    "ENTITIES",
+    ...ent("LINE", 8, "Walls", 10, 0, 20, 0, 11, 6, 21, 7),
+    ...ent(
+      "LWPOLYLINE",
+      8,
+      "Walls",
+      70,
+      1,
+      10,
+      0,
+      20,
+      0,
+      42,
+      0.2,
+      10,
+      3,
+      20,
+      3,
+    ),
+    ...ent("POLYLINE", 8, "Walls"),
+    ...ent("VERTEX", 10, 3, 20, 3),
+    ...ent("VERTEX", 10, 6, 20, 6),
+    ...ent("SEQEND"),
+    ...ent("CIRCLE", 10, 2, 20, 4, 40, 1),
+    ...ent("ARC", 10, 2, 20, 2, 40, 1, 50, 350, 51, 30),
+    ...ent("TEXT", 8, "Notes", 10, 0, 20, 0, 40, 1, 1, "<valve>"),
+    ...ent("MTEXT", 10, 2, 20, 2, 40, 2, 3, "rack", 1, "A"),
+    0,
+    "ENDSEC",
+    0,
+    "EOF",
+  ].join("\n");
+  const drawing = parseDXF(dxf);
+  assert.deepEqual(
+    drawing.shapes.map((v) => v.kind),
+    ["line", "poly", "poly", "circle", "arc", "text", "text"],
+  );
+  assert.match(
+    decodeURIComponent(drawingImage(drawing, false)),
+    /&lt;valve&gt;/,
+  );
+  assert.doesNotMatch(
+    decodeURIComponent(drawingImage({ ...drawing, hidden: ["Notes"] }, true)),
+    /valve/,
+  );
+  assert.throws(() => parseDXF("0\nEOF"));
+  assert.throws(() => parseDXF("0".repeat(4194305)));
   const { estimateScan } = await load("estimate.ts");
   assert.match(
     estimateScan(
@@ -108,6 +161,10 @@ try {
       map.width = 640;
       map.height = 300;
       const fixture = {
+        TrayEnabled: false,
+        BlackboxStatus: { mode: "stopped" },
+        BlackboxEvents: [],
+        FieldServiceState: { kind: "syslog", logs: [] },
         RunPerf: {
           protocol: "UDP",
           up: {
@@ -245,7 +302,7 @@ try {
           })),
         },
 
-        GetVersion: "0.3.0-beta.1",
+        GetVersion: "0.3.0",
         CheckEnvironment: {
           hostname: "FIELD-01",
           interfaces: [
@@ -556,6 +613,43 @@ try {
     await page.waitForFunction(() =>
       window.inspectionImage?.startsWith("iVBORw0KGgo"),
     );
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name: "hall.dxf",
+        mimeType: "application/dxf",
+        buffer: Buffer.from(dxf),
+      });
+    await page.getByRole("button", { name: "确认执行" }).click();
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".rel-photo img")
+        ?.src.startsWith("data:image/svg+xml"),
+    );
+    await page.getByText(/图层 ·/).click();
+    await page.getByLabel("Walls", { exact: true }).uncheck();
+    await page.getByRole("button", { name: "放大", exact: true }).click();
+    await page.getByText("150%", { exact: true }).waitFor();
+    await jump("临时现场服务");
+    await page.getByRole("button", { name: "启动 SYSLOG" }).waitFor();
+    await page.getByRole("button", { name: "TFTP", exact: true }).click();
+    assert.ok(
+      await page.getByRole("button", { name: "启动 TFTP" }).isDisabled(),
+    );
+    await jump("故障黑匣子");
+    await page.getByText("此时段没有故障记录").waitFor();
+    await jump("设置与关于");
+    assert.equal(
+      await page
+        .getByRole("checkbox", { name: "关闭主窗口时最小化到系统托盘" })
+        .isChecked(),
+      false,
+    );
+    await page.getByText("查看完整开源许可证").click();
+    await page
+      .locator("pre")
+      .filter({ hasText: "GNU GENERAL PUBLIC LICENSE" })
+      .waitFor();
     await jump("单目标深度 Ping");
     await page
       .getByRole("textbox", { name: "目标地址", exact: true })

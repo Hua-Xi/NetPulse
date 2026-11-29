@@ -3,6 +3,7 @@
 import {ai} from '../models';
 import {inventory} from '../models';
 import {cctv} from '../models';
+import {blackbox} from '../models';
 import {main} from '../models';
 import {toolbox} from '../models';
 import {envcheck} from '../models';
@@ -11,6 +12,7 @@ import {baseline} from '../models';
 import {storage} from '../models';
 import {discovery} from '../models';
 import {diag} from '../models';
+import {fieldserv} from '../models';
 import {session} from '../models';
 import {monitor} from '../models';
 import {netcard} from '../models';
@@ -58,6 +60,10 @@ export function Attendance(arg1:Array<string>):Promise<inventory.Matrix>;
 
 export function AuditCameras(arg1:cctv.Request):Promise<Array<cctv.Result>>;
 
+export function BlackboxEvents(arg1:number):Promise<Array<blackbox.Event>>;
+
+export function BlackboxStatus():Promise<blackbox.Status>;
+
 export function CableEcho(arg1:string,arg2:number):Promise<main.CableSample>;
 
 export function CalculateSubnet(arg1:string,arg2:number):Promise<toolbox.Network>;
@@ -92,15 +98,21 @@ export function Explain(arg1:string,arg2:number):Promise<diag.Explanation>;
 
 export function ExportAttendance(arg1:Array<string>,arg2:string):Promise<string>;
 
+export function ExportBlackbox(arg1:number):Promise<string>;
+
 export function ExportMonitorPNG(arg1:number):Promise<string>;
 
 export function ExportProject():Promise<string>;
 
 export function ExportScan(arg1:string,arg2:string):Promise<string>;
 
+export function ExportServiceLog(arg1:string,arg2:string,arg3:string):Promise<string>;
+
 export function ExportSession(arg1:string,arg2:string):Promise<string>;
 
 export function FieldOptions():Promise<main.FieldOptions>;
+
+export function FieldServiceState(arg1:string):Promise<fieldserv.State>;
 
 export function FormatMAC(arg1:string):Promise<toolbox.Formats>;
 
@@ -178,6 +190,8 @@ export function PhotoMap():Promise<topology.Map>;
 
 export function PhysicalProbeAddress(arg1:boolean):Promise<fieldtarget.Selection>;
 
+export function PickShareRoot():Promise<string>;
+
 export function PinStatus():Promise<Array<baseline.Reading>>;
 
 export function Projects():Promise<Array<storage.Project>>;
@@ -240,6 +254,12 @@ export function SetServicePermit(arg1:scanner.Endpoint):Promise<void>;
 
 export function SetTargetBookmark(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
+export function SetTrayEnabled(arg1:boolean):Promise<void>;
+
+export function StartBlackbox(arg1:blackbox.Config):Promise<void>;
+
+export function StartFieldService(arg1:fieldserv.Config):Promise<fieldserv.State>;
+
 export function StartMTR(arg1:mtr.Config):Promise<string>;
 
 export function StartMTU(arg1:probeops.MTUConfig):Promise<string>;
@@ -258,11 +278,15 @@ export function StartSweep(arg1:probeops.SweepConfig):Promise<string>;
 
 export function StartupPage():Promise<string>;
 
+export function StopBlackbox():Promise<void>;
+
 export function StopBlame():Promise<void>;
 
 export function StopDiscovery():Promise<void>;
 
 export function StopFieldAudit(arg1:string):Promise<void>;
+
+export function StopFieldService(arg1:string):Promise<void>;
 
 export function StopMonitor():Promise<void>;
 
@@ -277,6 +301,8 @@ export function TargetBookmarks():Promise<Array<storage.TargetBookmark>>;
 export function TestNotification(arg1:boolean):Promise<void>;
 
 export function Topology():Promise<topology.Graph>;
+
+export function TrayEnabled():Promise<boolean>;
 
 export function UIActivity():Promise<Array<session.Activity>>;
 

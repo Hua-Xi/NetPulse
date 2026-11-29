@@ -1,3 +1,4 @@
+import { FieldServices, Blackbox, About } from "./OnsitePages";
 import { NetworkTool } from "./NetworkTools";
 import "./share.css";
 import { FieldAudit } from "./FieldAudits";
@@ -236,6 +237,9 @@ function Shell() {
       {
         home: "netpulse-cli -h",
         ai: "netpulse-cli ai-tools",
+        fieldserv: "netpulse-cli serve syslog -h",
+        blackbox: "netpulse-cli blackbox events -hours 24",
+        about: "netpulse-cli version",
         cable: "在寻线页选择单个 IP 和探测节拍",
         inventory: "netpulse-cli inventory",
         ports: "netpulse-cli toolbox ports",
@@ -245,7 +249,10 @@ function Shell() {
         wol: "在工具页选择目标 MAC 并确认唤醒",
       } as Partial<Record<Mode, string>>
     )[mode] ||
-    (mode === "perf" || mode === "traffic" || mode === "cctv" || mode === "radar" ||
+    (mode === "perf" ||
+    mode === "traffic" ||
+    mode === "cctv" ||
+    mode === "radar" ||
     mode === "snmp" ||
     mode === "discovery" ||
     mode === "monitor"
@@ -452,9 +459,18 @@ function Shell() {
                   command={m.setOperationCommand}
                 />
               )}
-              {(mode==="perf"||mode==="traffic"||mode==="cctv") && <NetworkTool key={mode} mode={mode} command={m.setOperationCommand}/>}
+              {(mode === "perf" || mode === "traffic" || mode === "cctv") && (
+                <NetworkTool
+                  key={mode}
+                  mode={mode}
+                  command={m.setOperationCommand}
+                />
+              )}
               {mode === "cable" && <CableLocator seed={wireIP} />}
               {mode === "blame" && <BlamePage notify={m.notify} />}
+              {mode === "fieldserv" && <FieldServices />}
+              {mode === "blackbox" && <Blackbox />}
+              {mode === "about" && <About />}
               {mode === "toolbox" && <ToolHub go={go} />}
               {mode === "netcard" && (
                 <NetcardPage

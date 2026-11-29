@@ -13,6 +13,7 @@ import (
 	"netpulse/internal/envcheck"
 	"netpulse/internal/mtr"
 	"netpulse/internal/ping"
+	"netpulse/internal/probeclock"
 	"strconv"
 	"strings"
 	"sync"
@@ -83,7 +84,9 @@ func parse(raw string) (endpoint, error) {
 	}
 	return v, nil
 }
-func elapsed(t time.Time) float64 { return float64(time.Since(t).Microseconds()) / 1000 }
+func elapsed(t probeclock.Instant) float64 {
+	return float64(probeclock.Since(t)) / float64(time.Millisecond)
+}
 func echo(ctx context.Context, host string) Echo {
 	var v Echo
 	lo, hi := 1e9, 0.
@@ -152,7 +155,7 @@ func diagnose(parent context.Context, target string, active func() (envcheck.Lin
 		wg.Add(1)
 		go func() { defer wg.Done(); r.Local = echo(ctx, link.Gateway) }()
 	}
-	start := time.Now()
+	start := probeclock.Now()
 	if ip := net.ParseIP(v.host); ip != nil {
 		r.IPs = []string{ip.String()}
 	} else {
@@ -169,7 +172,7 @@ func diagnose(parent context.Context, target string, active func() (envcheck.Lin
 		d := net.Dialer{Timeout: 3 * time.Second}
 		addr := net.JoinHostPort(r.IPs[0], v.port)
 		if v.website == "" {
-			t := time.Now()
+			t := probeclock.Now()
 			var c net.Conn
 			c, e = d.DialContext(ctx, "tcp", addr)
 			r.TCPMS = elapsed(t)
@@ -179,11 +182,12 @@ func diagnose(parent context.Context, target string, active func() (envcheck.Lin
 			}
 		} else {
 			var timesMu sync.Mutex
-			var tlsStart, sent time.Time
+			var tlsStart, sent probeclock.Instant
+			var wroteHeaders bool
 			var tcpMS, tlsMS, ttfb float64
 			var connected bool
 			tr := &http.Transport{DisableKeepAlives: true, TLSHandshakeTimeout: 3 * time.Second, ResponseHeaderTimeout: 4 * time.Second, DialContext: func(c context.Context, _, _ string) (net.Conn, error) {
-				t := time.Now()
+				t := probeclock.Now()
 				conn, err := d.DialContext(c, "tcp", addr)
 				timesMu.Lock()
 				tcpMS = elapsed(t)
@@ -191,9 +195,9 @@ func diagnose(parent context.Context, target string, active func() (envcheck.Lin
 				timesMu.Unlock()
 				return conn, err
 			}}
-			trace := &httptrace.ClientTrace{TLSHandshakeStart: func() { timesMu.Lock(); tlsStart = time.Now(); timesMu.Unlock() }, TLSHandshakeDone: func(tls.ConnectionState, error) { timesMu.Lock(); tlsMS = elapsed(tlsStart); timesMu.Unlock() }, WroteRequest: func(httptrace.WroteRequestInfo) { timesMu.Lock(); sent = time.Now(); timesMu.Unlock() }, GotFirstResponseByte: func() {
+			trace := &httptrace.ClientTrace{TLSHandshakeStart: func() { timesMu.Lock(); tlsStart = probeclock.Now(); timesMu.Unlock() }, TLSHandshakeDone: func(tls.ConnectionState, error) { timesMu.Lock(); tlsMS = elapsed(tlsStart); timesMu.Unlock() }, WroteHeaders: func() { timesMu.Lock(); sent = probeclock.Now(); wroteHeaders = true; timesMu.Unlock() }, GotFirstResponseByte: func() {
 				timesMu.Lock()
-				if !sent.IsZero() {
+				if wroteHeaders {
 					ttfb = elapsed(sent)
 				}
 				timesMu.Unlock()

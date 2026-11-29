@@ -1,8 +1,26 @@
 # NetPulse（网脉）
 
-**0.3.0-beta.1** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
+**0.3.0** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
 
 Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 Go SQLite。静态资源、白话词典和 OUI 厂商库随软件携带；运行时不加载 CDN、远程字体或外部脚本。常规探测访问用户指定的目标与其 DNS，工程宝发现使用所选网卡的本地链路组播；反向 DNS、自动 TCP 甄别均可关闭。
+
+## V0.3.0 正式版
+
+在「现场网络拓扑 → 现场底图」选择或拖入 DXF、DWG、PNG 或 JPEG。矢量底图支持图层显隐、缩放平移、拖动标点和导出带状态的 PNG。DWG 通过随应用分发的本地 WASM 转换。原始文件限 4 MiB，项目交接包保存可编辑的二维几何、图层选择与设备坐标。
+
+「运维工具箱 → 排障与现场辅助 → 临时现场服务」手动启动 Syslog、只读 TFTP 或 HTTP。选择明确的本机网卡 IP 供同网设备访问。HTTP 首次领取链接后使用浏览器会话，停服即失效。TFTP 仅适合现场可信网络，选定目录中的文件均可被可达客户端读取。
+
+「记录与体检 → 故障黑匣子」可巡检 1–8 个关键 IP。界面支持 24 小时和 7 天故障时间轴、完整文本导出与微信简报。需要收起窗口继续挂机时，在「设置与关于」开启托盘常驻。默认关闭窗口即退出。
+
+```powershell
+netpulse-cli serve syslog -listen 127.0.0.1:5514
+netpulse-cli serve tftp -listen 192.168.1.20:69 -root C:\FieldShare
+netpulse-cli serve http -listen 192.168.1.20:8080 -root C:\FieldShare
+netpulse-cli blackbox status
+netpulse-cli blackbox events -hours 168
+```
+
+NetPulse 免费开源，采用 GNU GPL 第 3 版（GPL-3.0-only）。许可证全文随源码和 Windows 构建一同分发，可在「设置与关于」离线查看。[许可证全文](LICENSE)
 
 ## 0.3.0-beta.1 现场入口
 

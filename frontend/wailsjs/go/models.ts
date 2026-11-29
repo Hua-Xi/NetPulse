@@ -283,6 +283,89 @@ export namespace baseline {
 
 }
 
+export namespace blackbox {
+	
+	export class Config {
+	    targets: string[];
+	    interval: number;
+	    days: number;
+	    threshold: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Config(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.targets = source["targets"];
+	        this.interval = source["interval"];
+	        this.days = source["days"];
+	        this.threshold = source["threshold"];
+	    }
+	}
+	export class Event {
+	    start: number;
+	    end: number;
+	    target: string;
+	    kind: string;
+	    rounds: number;
+	    peakMs: number;
+	    lossPercent: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Event(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.start = source["start"];
+	        this.end = source["end"];
+	        this.target = source["target"];
+	        this.kind = source["kind"];
+	        this.rounds = source["rounds"];
+	        this.peakMs = source["peakMs"];
+	        this.lossPercent = source["lossPercent"];
+	    }
+	}
+	export class Status {
+	    mode: string;
+	    config: Config;
+	    updated: number;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mode = source["mode"];
+	        this.config = this.convertValues(source["config"], Config);
+	        this.updated = source["updated"];
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace blamesplit {
 	
 	export class Echo {
@@ -818,6 +901,85 @@ export namespace envcheck {
 	        this.checks = this.convertValues(source["checks"], CheckResult);
 	        this.capabilities = this.convertValues(source["capabilities"], Capabilities);
 	        this.dataDir = source["dataDir"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace fieldserv {
+	
+	export class Config {
+	    kind: string;
+	    listen: string;
+	    root: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Config(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.listen = source["listen"];
+	        this.root = source["root"];
+	    }
+	}
+	export class Entry {
+	    sequence: number;
+	    time: string;
+	    level: string;
+	    peer: string;
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Entry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sequence = source["sequence"];
+	        this.time = source["time"];
+	        this.level = source["level"];
+	        this.peer = source["peer"];
+	        this.text = source["text"];
+	    }
+	}
+	export class State {
+	    kind: string;
+	    address: string;
+	    url: string;
+	    downloads: number;
+	    logs: Entry[];
+	
+	    static createFrom(source: any = {}) {
+	        return new State(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.address = source["address"];
+	        this.url = source["url"];
+	        this.downloads = source["downloads"];
+	        this.logs = this.convertValues(source["logs"], Entry);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -3477,6 +3639,100 @@ export namespace toolbox {
 
 export namespace topology {
 	
+	export class Vertex {
+	    x: number;
+	    y: number;
+	    bulge?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Vertex(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.x = source["x"];
+	        this.y = source["y"];
+	        this.bulge = source["bulge"];
+	    }
+	}
+	export class Shape {
+	    kind: string;
+	    layer: string;
+	    points: Vertex[];
+	    closed?: boolean;
+	    radius?: number;
+	    start?: number;
+	    end?: number;
+	    height?: number;
+	    text?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Shape(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.layer = source["layer"];
+	        this.points = this.convertValues(source["points"], Vertex);
+	        this.closed = source["closed"];
+	        this.radius = source["radius"];
+	        this.start = source["start"];
+	        this.end = source["end"];
+	        this.height = source["height"];
+	        this.text = source["text"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Drawing {
+	    shapes: Shape[];
+	    hidden: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Drawing(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.shapes = this.convertValues(source["shapes"], Shape);
+	        this.hidden = source["hidden"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Node {
 	    peer?: string;
 	    id: string;
@@ -3558,6 +3814,7 @@ export namespace topology {
 	    }
 	}
 	export class Map {
+	    cad?: Drawing;
 	    photo: string;
 	    pins: Pin[];
 	
@@ -3567,6 +3824,7 @@ export namespace topology {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cad = this.convertValues(source["cad"], Drawing);
 	        this.photo = source["photo"];
 	        this.pins = this.convertValues(source["pins"], Pin);
 	    }
@@ -3589,6 +3847,8 @@ export namespace topology {
 		    return a;
 		}
 	}
+	
+	
 	
 
 }

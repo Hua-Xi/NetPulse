@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"net"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -13,7 +14,7 @@ import (
 )
 
 func TestWindowsABI(t *testing.T) {
-	if optionSize != 8 || echoReplySize != 28 || echo6ReplySize != 36 {
+	if unsafe.Sizeof(ipOptionInformation{}) != 2*unsafe.Sizeof(uintptr(0)) || unsafe.Offsetof(ipOptionInformation{}.OptionsData) != unsafe.Sizeof(uintptr(0)) || echoReplySize != 28 || echo6ReplySize != 36 {
 		t.Fatal("Windows ICMP ABI sizes changed")
 	}
 	a, e := sockaddr6Address("::1")
@@ -120,5 +121,30 @@ func TestNativeLoopbackUsesHighResolutionClock(t *testing.T) {
 			t.Fatalf("native call lost its submillisecond elapsed time: %+v", s)
 		}
 		t.Logf("QPC IPv4 loopback RTT %.2f ms", s.RTTMs)
+	}
+}
+
+func TestNativeConcurrentOptions(t *testing.T) {
+	for _, ip := range []string{"127.0.0.1", "::1"} {
+		t.Run(ip, func(t *testing.T) {
+			if ip == "::1" && Probe(context.Background(), Config{Target: ip}, 1).Status != "success" {
+				t.Skip("IPv6 loopback unavailable")
+			}
+			var wg sync.WaitGroup
+			for w := 0; w < 16; w++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for n := 0; n < 12; n++ {
+						s := Probe(context.Background(), Config{Target: ip, Size: 64 + n, TTL: 64, DF: ip == "127.0.0.1", TimeoutMS: 1500}, n+1)
+						if s.Status != "success" {
+							t.Errorf("loopback: %+v", s)
+							return
+						}
+					}
+				}()
+			}
+			wg.Wait()
+		})
 	}
 }

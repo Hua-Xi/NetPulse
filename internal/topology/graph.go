@@ -157,25 +157,35 @@ type Pin struct {
 	Y     float64 `json:"y"`
 }
 type Map struct {
-	Photo string `json:"photo"`
-	Pins  []Pin  `json:"pins"`
+	CAD   *Drawing `json:"cad,omitempty"`
+	Photo string   `json:"photo"`
+	Pins  []Pin    `json:"pins"`
 }
 
 func (m Map) Validate() error {
 	if len(m.Pins) > 64 {
 		return errors.New("每张图最多 64 个标点")
 	}
-	prefix, b64, ok := strings.Cut(m.Photo, ",")
-	if !ok || len(b64) > 6<<20 || (prefix != "data:image/png;base64" && prefix != "data:image/jpeg;base64") {
-		return errors.New("请选择不超过 4 MiB 的 PNG 或 JPEG")
-	}
-	data, e := base64.StdEncoding.DecodeString(b64)
-	if e != nil || len(data) > 4<<20 {
-		return errors.New("图片编码或大小无效")
-	}
-	c, f, e := image.DecodeConfig(bytes.NewReader(data))
-	if e != nil || "data:image/"+f+";base64" != prefix || int64(c.Width)*int64(c.Height) > 24000000 {
-		return errors.New("底图格式或分辨率无效")
+	if m.CAD != nil {
+		if m.Photo != "" {
+			return errors.New("只能选择一种底图")
+		}
+		if e := m.CAD.validate(); e != nil {
+			return e
+		}
+	} else {
+		prefix, b64, ok := strings.Cut(m.Photo, ",")
+		if !ok || len(b64) > 6<<20 || (prefix != "data:image/png;base64" && prefix != "data:image/jpeg;base64") {
+			return errors.New("请选择不超过 4 MiB 的 PNG 或 JPEG")
+		}
+		data, e := base64.StdEncoding.DecodeString(b64)
+		if e != nil || len(data) > 4<<20 {
+			return errors.New("图片编码或大小无效")
+		}
+		c, f, e := image.DecodeConfig(bytes.NewReader(data))
+		if e != nil || "data:image/"+f+";base64" != prefix || int64(c.Width)*int64(c.Height) > 24000000 {
+			return errors.New("底图格式或分辨率无效")
+		}
 	}
 	seen := map[string]bool{}
 	for _, p := range m.Pins {

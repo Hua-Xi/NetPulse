@@ -58,7 +58,7 @@ func (a *App) SwitchProject(id string) error {
 		return e
 	}
 	a.elevating = true
-	runtime.Quit(a.ctx)
+	a.forceExit()
 	return nil
 }
 func (a *App) ExportProject() (string, error) {

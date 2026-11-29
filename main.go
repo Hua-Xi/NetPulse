@@ -39,11 +39,14 @@ func main() {
 	var windowCtx context.Context
 	uiReady := make(chan struct{})
 	err := wails.Run(&options.App{
-		Title: "NetPulse 网脉 · 0.3.0-beta.1", Width: 1440, Height: 940, MinWidth: 720, MinHeight: 720,
+		Title: "NetPulse 网脉 · 0.3.0", Width: 1440, Height: 940, MinWidth: 720, MinHeight: 720,
 		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: instanceID, OnSecondInstanceLaunch: func(options.SecondInstanceData) { <-uiReady; runtime.WindowShow(windowCtx) }},
-		OnDomReady:         func(ctx context.Context) { once.Do(func() { windowCtx = ctx; close(uiReady); release() }) },
-		BackgroundColour:   &options.RGBA{R: 11, G: 17, B: 26, A: 255},
-		AssetServer:        &assetserver.Options{Assets: assets}, OnStartup: a.startup, OnShutdown: a.shutdown, Bind: []interface{}{a},
+		OnBeforeClose:      a.beforeClose,
+		OnDomReady: func(ctx context.Context) {
+			once.Do(func() { windowCtx = ctx; close(uiReady); release(); a.restoreTray() })
+		},
+		BackgroundColour: &options.RGBA{R: 11, G: 17, B: 26, A: 255},
+		AssetServer:      &assetserver.Options{Assets: assets}, OnStartup: a.startup, OnShutdown: a.shutdown, Bind: []interface{}{a},
 		Windows: &windows.Options{Theme: windows.Dark, WebviewUserDataPath: datadir.Current().WebViewDir()},
 	})
 	if err != nil {
