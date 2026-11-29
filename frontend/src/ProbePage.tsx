@@ -1,3 +1,7 @@
+import { cleanTarget } from "./targets";
+import { DualStackHint } from "./QuickHealth";
+import { IPBadge, TargetMenu, DomesticAdvice } from "./TargetControls";
+import "./target-controls.css";
 import { MonitorGatewayExample as gateway } from "../wailsjs/go/main/App";
 import { latencyTone } from "./ScopeCursor";
 import type { ProbeConfig } from "./types";
@@ -81,12 +85,41 @@ export function ProbePage({ model }: { model: Workbench }) {
             >
               <div className="target-row">
                 <label className="target-field">
-                  <span>目标地址</span>
+                  <span>
+                    目标地址 <IPBadge value={config.target} />
+                  </span>
                   <div className="input-with-icon">
                     <Icon name="network" size={18} />
                     <input
                       value={config.target}
                       onChange={(e) => setField("target", e.target.value)}
+                      onBlur={(e) =>
+                        setField(
+                          "target",
+                          cleanTarget(
+                            e.target.value,
+                            mode === "mtr" ? "mtr" : config.protocol,
+                          ),
+                        )
+                      }
+                      onPaste={(e) => {
+                        const t = e.clipboardData.getData("text");
+                        if (t) {
+                          e.preventDefault();
+                          const el = e.currentTarget;
+                          setField(
+                            "target",
+                            cleanTarget(
+                              el.value.slice(0, el.selectionStart ?? 0) +
+                                t +
+                                el.value.slice(
+                                  el.selectionEnd ?? el.value.length,
+                                ),
+                              mode === "mtr" ? "mtr" : config.protocol,
+                            ),
+                          );
+                        }
+                      }}
                       disabled={!!running}
                       placeholder={
                         mode === "ping" && config.protocol === "http"
@@ -151,6 +184,44 @@ export function ProbePage({ model }: { model: Workbench }) {
                   <span>快速预设</span>
                   <button
                     type="button"
+                    disabled={!!running || busy}
+                    onClick={async () => {
+                      try {
+                        const ip = await gateway();
+                        if (!ip) throw Error("未找到默认网关");
+                        await start(ip);
+                      } catch (e) {
+                        model.notify(String(e));
+                      }
+                    }}
+                  >
+                    测当前网关
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!running || busy}
+                    onClick={() => void start("223.5.5.5")}
+                  >
+                    测阿里 DNS
+                  </button>
+                  {mode === "ping" && (
+                    <button
+                      type="button"
+                      disabled={!!running || busy}
+                      onClick={() =>
+                        void start("https://www.baidu.com", false, {
+                          protocol: "http",
+                          source: "",
+                          port: 443,
+                          df: false,
+                        })
+                      }
+                    >
+                      测百度 HTTPS
+                    </button>
+                  )}
+                  <button
+                    type="button"
                     disabled={!!running}
                     onClick={() => setConfig({ ...initial })}
                   >
@@ -186,7 +257,7 @@ export function ProbePage({ model }: { model: Workbench }) {
                       }))
                     }
                   >
-                    1400B 大包
+                    1400B 大包 + DF
                   </button>
                 </div>
                 <button
@@ -453,6 +524,18 @@ export function ProbePage({ model }: { model: Workbench }) {
                 </div>
               )}
             </form>
+            <TargetMenu
+              target={cleanTarget(config.target, config.protocol)}
+              select={(s) =>
+                setField("target", cleanTarget(s, config.protocol))
+              }
+              history={model.history}
+              refresh={model.refreshHistory}
+              notify={model.notify}
+              disabled={!!running}
+            />
+            <DualStackHint session={matching} />
+            <DomesticAdvice session={matching} />
           </section>
           {selected && matching && (
             <div className="history-view-banner">
@@ -474,7 +557,12 @@ export function ProbePage({ model }: { model: Workbench }) {
                 className={`status-dot ${matching?.state === "running" ? "green" : matching?.state === "failed" ? "amber" : "muted"}`}
               />
               {matching ? stateNames[matching.state] : "等待开始"}{" "}
-              {matching && <b>{matching.target}</b>}
+              {matching && (
+                <b>
+                  {matching.target}
+                  <IPBadge value={matching.target} />
+                </b>
+              )}
             </span>
             <span>
               {matching
@@ -799,28 +887,61 @@ export function ProbePage({ model }: { model: Workbench }) {
                           <td>
                             <span className="hop-number">{h.ttl}</span>
                           </td>
-                          <td className="mono">{h.address || "*"}</td>
+                          <td className="mono">
+                            {h.address || "*"}{" "}
+                            <IPBadge value={h.address || ""} />
+                          </td>
                           <td className="mono dim">
                             {h.sent} / {h.received}
                           </td>
                           <td
-                            className="mono" data-tone={h.sent?latencyTone(0,h.lossPercent>0):"muted"}
+                            className="mono"
+                            data-tone={
+                              h.sent
+                                ? latencyTone(0, h.lossPercent > 0)
+                                : "muted"
+                            }
                           >
                             {h.sent ? number(h.lossPercent) : "—"}%
                           </td>
-                          <td className="mono" data-tone={h.received?latencyTone(h.lastMs||0):"muted"}>
+                          <td
+                            className="mono"
+                            data-tone={
+                              h.received ? latencyTone(h.lastMs || 0) : "muted"
+                            }
+                          >
                             {h.received ? number(h.lastMs) : "—"}
                           </td>
-                          <td className="mono" data-tone={h.received?latencyTone(h.avgMs||0):"muted"}>
+                          <td
+                            className="mono"
+                            data-tone={
+                              h.received ? latencyTone(h.avgMs || 0) : "muted"
+                            }
+                          >
                             {h.received ? number(h.avgMs) : "—"}
                           </td>
-                          <td className="mono" data-tone={h.received?latencyTone(h.bestMs||0):"muted"}>
+                          <td
+                            className="mono"
+                            data-tone={
+                              h.received ? latencyTone(h.bestMs || 0) : "muted"
+                            }
+                          >
                             {h.received ? number(h.bestMs) : "—"}
                           </td>
-                          <td className="mono" data-tone={h.received?latencyTone(h.worstMs||0):"muted"}>
+                          <td
+                            className="mono"
+                            data-tone={
+                              h.received ? latencyTone(h.worstMs || 0) : "muted"
+                            }
+                          >
                             {h.received ? number(h.worstMs) : "—"}
                           </td>
-                          <td className="mono" data-tone={h.received?latencyTone(h.p95Ms||0):"muted"}>
+                          <td
+                            className="mono"
+                            data-tone={
+                              h.received ? latencyTone(h.p95Ms || 0) : "muted"
+                            }
+                          >
                             {h.received ? number(h.p95Ms) : "—"}
                           </td>
                           <td className="dim">

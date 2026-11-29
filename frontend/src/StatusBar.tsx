@@ -1,3 +1,4 @@
+import { presentedText } from "./sharePrivacy";
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import type { Environment } from "./types";
@@ -94,7 +95,7 @@ export function StatusBar({
           <button
             onClick={() =>
               void navigator.clipboard
-                .writeText(command)
+                .writeText(presentedText(command))
                 .then(() => notify("已复制命令", false))
                 .catch((e) => notify(String(e)))
             }

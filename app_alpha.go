@@ -27,10 +27,13 @@ func (a *App) LoadWorkspace(name string) (monitor.Workspace, error) {
 }
 func (a *App) MonitorPreset(kind, ip, dns string, port int) (monitor.Workspace, error) {
 	switch kind {
-	case "office":
+	case "office", "dnsweb":
 		inv, err := a.netcard.Inspect(a.ctx)
 		if err != nil {
 			return monitor.Workspace{}, err
+		}
+		if kind == "dnsweb" {
+			return monitor.DNSWeb(inv)
 		}
 		return monitor.Office(inv, ip, dns)
 	case "camera":
@@ -92,4 +95,36 @@ func (a *App) MonitorGatewayExample() (string, error) {
 	}
 	gw, _, err := monitor.DefaultGateway(inv)
 	return gw, err
+}
+
+// StartupPage accepts a fixed page name for the administrator relaunch.
+func (a *App) StartupPage() string {
+	for _, arg := range os.Args[1:] {
+		if arg == "--page=netcard" {
+			return "netcard"
+		}
+	}
+	return "home"
+}
+
+func (a *App) NetcardGuardStatus() netcard.GuardStatus    { return a.netcard.GuardStatus() }
+func (a *App) ConfirmNetworkNormal(backupID string) error { return a.netcard.ConfirmNetwork(backupID) }
+
+func (a *App) RestartAsAdmin() error {
+	return a.restartAsAdmin(launchElevated, func() { runtime.Quit(a.ctx) })
+}
+
+// Only request shutdown after Windows has accepted the administrator launch.
+func (a *App) restartAsAdmin(launch func() error, quit func()) error {
+	a.elevationMu.Lock()
+	defer a.elevationMu.Unlock()
+	if a.elevating {
+		return errors.New("正在等待管理员实例启动")
+	}
+	if err := launch(); err != nil {
+		return err
+	}
+	a.elevating = true
+	quit()
+	return nil
 }

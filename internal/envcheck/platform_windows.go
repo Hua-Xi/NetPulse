@@ -74,6 +74,15 @@ func enrichInterfaces(items []Adapter) error {
 				if uint32(items[i].Index) != a.IfIndex && uint32(items[i].Index) != a.Ipv6IfIndex {
 					continue
 				}
+				items[i].Wireless = a.IfType == 71 // IF_TYPE_IEEE80211
+				items[i].guid = windows.BytePtrToString(a.AdapterName)
+				for dns := a.FirstDnsServerAddress; dns != nil; dns = dns.Next {
+					if dns.Address.Sockaddr != nil {
+						if ip := dns.Address.IP(); ip != nil && !ip.IsUnspecified() {
+							items[i].DNS = append(items[i].DNS, ip.String())
+						}
+					}
+				}
 				if a.TransmitLinkSpeed != ^uint64(0) {
 					items[i].LinkSpeedMbps = float64(a.TransmitLinkSpeed) / 1e6
 				}

@@ -1,4 +1,6 @@
-import {latencyTone} from "./ScopeCursor";
+import { cleanTarget, cleanTargetList } from "./targets";
+import { PhysicalProbeAddress } from "../wailsjs/go/main/App";
+import { latencyTone } from "./ScopeCursor";
 import { useEffect, useMemo, useState } from "react";
 import type { DesktopAPI, Mode, Session } from "./types";
 import { Help } from "./glossary";
@@ -6,7 +8,8 @@ import { Help } from "./glossary";
 type Operation = "sweep" | "mtu" | "size";
 const n = (v: number | undefined) => (Number.isFinite(v) ? v!.toFixed(3) : "—");
 export function Operations({
-  mode, prefill,
+  mode,
+  prefill,
   api,
   session,
   running,
@@ -16,7 +19,7 @@ export function Operations({
   onCommand,
 }: {
   mode: Operation;
-  prefill?: {page:Mode;target:string};
+  prefill?: { page: Mode; target: string };
   api?: DesktopAPI;
   session?: Session;
   running: boolean;
@@ -27,7 +30,12 @@ export function Operations({
 }) {
   const [target, setTarget] = useState("127.0.0.1");
   const [targets, setTargets] = useState("127.0.0.1");
-  useEffect(()=>{if(prefill?.page===mode){if(mode==="sweep")setTargets(prefill.target);else setTarget(prefill.target)}},[prefill,mode]);
+  useEffect(() => {
+    if (prefill?.page === mode) {
+      if (mode === "sweep") setTargets(prefill.target);
+      else setTarget(prefill.target);
+    }
+  }, [prefill, mode]);
   const [timeout, setTimeoutMS] = useState(1000);
   const [source, setSource] = useState("");
   const [minMTU, setMinMTU] = useState(576),
@@ -48,7 +56,11 @@ export function Operations({
         .filter(
           (r) =>
             (filter === "all" ||
-              (filter === "online" ? r.online : filter === "candidate" ? !r.online && !r.mac : !r.online)) &&
+              (filter === "online"
+                ? r.online
+                : filter === "candidate"
+                  ? !r.online && !r.mac
+                  : !r.online)) &&
             `${r.address} ${r.mac} ${r.vendor}`
               .toLowerCase()
               .includes(search.toLowerCase()),
@@ -127,7 +139,7 @@ export function Operations({
       const id =
         mode === "sweep"
           ? await api.StartSweep({
-              targets: targets.trim(),
+              targets: cleanTargetList(targets),
               concurrency,
               timeoutMs: timeout,
             })
@@ -190,6 +202,7 @@ export function Operations({
                   value={targets}
                   disabled={running}
                   onChange={(e) => setTargets(e.target.value)}
+                  onBlur={(e) => setTargets(cleanTargetList(e.target.value))}
                   placeholder="192.168.1.0/24 或多个 IP（逗号、空格或换行分隔）"
                   rows={2}
                 />
@@ -198,15 +211,39 @@ export function Operations({
                   value={target}
                   disabled={running}
                   onChange={(e) => setTarget(e.target.value)}
+                  onBlur={(e) => setTarget(cleanTarget(e.target.value, "icmp"))}
                   placeholder="IP 地址或主机名"
                 />
               )}
             </label>
+            {mode === "sweep" && (
+              <button
+                className="fill-network"
+                type="button"
+                disabled={running}
+                onClick={async () => {
+                  try {
+                    const a = await PhysicalProbeAddress(false);
+                    setTargets(a.cidr);
+                    onNotice(
+                      "已填入 " + a.interface + " 所在网段 " + a.cidr,
+                      false,
+                    );
+                  } catch (e) {
+                    onNotice(String(e));
+                  }
+                }}
+              >
+                自动填入本机所在网段
+              </button>
+            )}
             <button
               type={running ? "button" : "submit"}
               className={`button primary start-button ${running ? "is-running" : ""}`}
               disabled={!api || busy}
-              data-probe-start={running?undefined:true} data-probe-stop={running?true:undefined} onClick={running ? onStop : undefined}
+              data-probe-start={running ? undefined : true}
+              data-probe-stop={running ? true : undefined}
+              onClick={running ? onStop : undefined}
             >
               {busy ? "请稍候…" : running ? "■ 停止探测" : "▷ 开始探测"}
             </button>
@@ -392,7 +429,12 @@ export function Operations({
                 </select>
               </div>
             </div>
-            {filter==='candidate'&&<div className="mtr-note">未响应且无本地 ARP 记录，仅作候选；分配前需复核，不能证明 IP 空闲。</div>}
+            {filter === "candidate" && (
+              <div className="mtr-note">
+                未响应且无本地 ARP 记录，仅作候选；分配前需复核，不能证明 IP
+                空闲。
+              </div>
+            )}
             <div className="mtr-note">
               MAC 与厂商来自本机邻居缓存及离线 OUI
               库。跨路由或缓存缺失时可能为空；未回应不代表地址可分配。
@@ -416,7 +458,10 @@ export function Operations({
                       <td className={r.online ? "text-green" : "text-amber"}>
                         {r.online ? "在线响应" : "未回应"}
                       </td>
-                      <td className="mono" data-tone={latencyTone(r.rttMs,!r.online)}>
+                      <td
+                        className="mono"
+                        data-tone={latencyTone(r.rttMs, !r.online)}
+                      >
                         {r.online ? `${n(r.rttMs)} ms` : "—"}
                       </td>
                       <td className="mono dim">{r.mac || "—"}</td>
@@ -481,7 +526,12 @@ export function Operations({
                     <tr key={i}>
                       <td className="mono">{t.mtu} bytes</td>
                       <td>{t.status}</td>
-                      <td className="mono" data-tone={latencyTone(t.rttMs,t.status!=="success")}>{n(t.rttMs)} ms</td>
+                      <td
+                        className="mono"
+                        data-tone={latencyTone(t.rttMs, t.status !== "success")}
+                      >
+                        {n(t.rttMs)} ms
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -546,10 +596,24 @@ export function Operations({
                     >
                       {r.stats.lossPercent.toFixed(1)}%
                     </td>
-                    <td className="mono" data-tone={r.stats.received?latencyTone(r.stats.avgMs||0):"muted"}>
+                    <td
+                      className="mono"
+                      data-tone={
+                        r.stats.received
+                          ? latencyTone(r.stats.avgMs || 0)
+                          : "muted"
+                      }
+                    >
                       {r.stats.received ? n(r.stats.avgMs) : "—"}
                     </td>
-                    <td className="mono" data-tone={r.stats.received?latencyTone(r.stats.p95Ms||0):"muted"}>
+                    <td
+                      className="mono"
+                      data-tone={
+                        r.stats.received
+                          ? latencyTone(r.stats.p95Ms || 0)
+                          : "muted"
+                      }
+                    >
                       {r.stats.received ? n(r.stats.p95Ms) : "—"}
                     </td>
                     <td className="mono dim">

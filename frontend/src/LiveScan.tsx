@@ -1,3 +1,4 @@
+import { cleanTargetList } from "./targets";
 import { estimateScan } from "./estimate";
 import { useEffect, useState } from "react";
 import { Help } from "./glossary";
@@ -234,6 +235,12 @@ export function LiveScan({
                   c.preset === "camera" ? camera : "例如 22,80,443,8000-8010"
                 }
                 onChange={(e) => field("ports", e.target.value)}
+                onBlur={(e) =>
+                  field(
+                    "ports",
+                    cleanTargetList(e.target.value).replaceAll("\n", ","),
+                  )
+                }
               />
             </label>
           )}
@@ -247,6 +254,7 @@ export function LiveScan({
               "每行一个 IP、域名、CIDR 或范围\n192.168.0.0/24\n10.10.20.1-50"
             }
             onChange={(e) => field("targets", e.target.value)}
+            onBlur={(e) => field("targets", cleanTargetList(e.target.value))}
           />
         </label>
         <details>
@@ -259,6 +267,9 @@ export function LiveScan({
                 rows={2}
                 value={c.exclude}
                 onChange={(e) => field("exclude", e.target.value)}
+                onBlur={(e) =>
+                  field("exclude", cleanTargetList(e.target.value))
+                }
               />
             </label>
             <label>
@@ -266,6 +277,12 @@ export function LiveScan({
               <input
                 value={c.excludePorts}
                 onChange={(e) => field("excludePorts", e.target.value)}
+                onBlur={(e) =>
+                  field(
+                    "excludePorts",
+                    cleanTargetList(e.target.value).replaceAll("\n", ","),
+                  )
+                }
               />
             </label>
             <label>

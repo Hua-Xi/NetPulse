@@ -420,6 +420,8 @@ export namespace discovery {
 export namespace envcheck {
 	
 	export class Adapter {
+	    dns?: string[];
+	    wireless?: boolean;
 	    name: string;
 	    index: number;
 	    addresses: string[];
@@ -436,6 +438,8 @@ export namespace envcheck {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dns = source["dns"];
+	        this.wireless = source["wireless"];
 	        this.name = source["name"];
 	        this.index = source["index"];
 	        this.addresses = source["addresses"];
@@ -482,6 +486,66 @@ export namespace envcheck {
 	        this.status = source["status"];
 	        this.detail = source["detail"];
 	    }
+	}
+	export class WiFi {
+	    ssid: string;
+	    band: string;
+	    signal: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WiFi(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ssid = source["ssid"];
+	        this.band = source["band"];
+	        this.signal = source["signal"];
+	    }
+	}
+	export class Link {
+	    name: string;
+	    index: number;
+	    gateway: string;
+	    dns: string[];
+	    speed: number;
+	    wireless: boolean;
+	    wifi?: WiFi;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Link(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.index = source["index"];
+	        this.gateway = source["gateway"];
+	        this.dns = source["dns"];
+	        this.speed = source["speed"];
+	        this.wireless = source["wireless"];
+	        this.wifi = this.convertValues(source["wifi"], WiFi);
+	        this.note = source["note"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class Report {
 	    os: string;
@@ -530,6 +594,27 @@ export namespace envcheck {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace fieldtarget {
+	
+	export class Selection {
+	    interface: string;
+	    source: string;
+	    cidr: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Selection(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.interface = source["interface"];
+	        this.source = source["source"];
+	        this.cidr = source["cidr"];
+	    }
 	}
 
 }
@@ -791,6 +876,38 @@ export namespace inventory {
 
 export namespace main {
 	
+	export class Acceptance {
+	    title: string;
+	    at: string;
+	    scope: string;
+	    conclusion: string;
+	    evidence: string;
+	    next: string;
+	    project: string;
+	    tester: string;
+	    note: string;
+	    columns: string[];
+	    rows: string[][];
+	
+	    static createFrom(source: any = {}) {
+	        return new Acceptance(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.at = source["at"];
+	        this.scope = source["scope"];
+	        this.conclusion = source["conclusion"];
+	        this.evidence = source["evidence"];
+	        this.next = source["next"];
+	        this.project = source["project"];
+	        this.tester = source["tester"];
+	        this.note = source["note"];
+	        this.columns = source["columns"];
+	        this.rows = source["rows"];
+	    }
+	}
 	export class FieldOptions {
 	    nmap: boolean;
 	    npcap: boolean;
@@ -825,6 +942,63 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class HealthStep {
+	    title: string;
+	    status: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HealthStep(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class HealthProgress {
+	    running: boolean;
+	    steps: HealthStep[];
+	    conclusion: string;
+	    wifiAdvice?: string;
+	    linkIndex?: number;
+	    ssid?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HealthProgress(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.running = source["running"];
+	        this.steps = this.convertValues(source["steps"], HealthStep);
+	        this.conclusion = source["conclusion"];
+	        this.wifiAdvice = source["wifiAdvice"];
+	        this.linkIndex = source["linkIndex"];
+	        this.ssid = source["ssid"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class LiveStatus {
 	    progress: scanner.Progress;
 	    running: boolean;
@@ -1424,6 +1598,7 @@ export namespace netcard {
 		}
 	}
 	export class Change {
+	    remoteGuard?: boolean;
 	    index: number;
 	    id: string;
 	    mode: string;
@@ -1439,6 +1614,7 @@ export namespace netcard {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.remoteGuard = source["remoteGuard"];
 	        this.index = source["index"];
 	        this.id = source["id"];
 	        this.mode = source["mode"];
@@ -1466,6 +1642,26 @@ export namespace netcard {
 		    }
 		    return a;
 		}
+	}
+	export class GuardStatus {
+	    backupId: string;
+	    adapter: string;
+	    state: string;
+	    deadlineMs: number;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new GuardStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.backupId = source["backupId"];
+	        this.adapter = source["adapter"];
+	        this.state = source["state"];
+	        this.deadlineMs = source["deadlineMs"];
+	        this.detail = source["detail"];
+	    }
 	}
 	export class Inventory {
 	    admin: boolean;
@@ -1612,6 +1808,7 @@ export namespace ping {
 	    }
 	}
 	export class Sample {
+	    dualStackHint?: string;
 	    seq: number;
 	    target: string;
 	    address: string;
@@ -1648,6 +1845,7 @@ export namespace ping {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dualStackHint = source["dualStackHint"];
 	        this.seq = source["seq"];
 	        this.target = source["target"];
 	        this.address = source["address"];
@@ -2395,6 +2593,20 @@ export namespace storage {
 	        this.source = source["source"];
 	        this.hosts = source["hosts"];
 	        this.services = source["services"];
+	    }
+	}
+	export class TargetBookmark {
+	    target: string;
+	    note: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TargetBookmark(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.target = source["target"];
+	        this.note = source["note"];
 	    }
 	}
 

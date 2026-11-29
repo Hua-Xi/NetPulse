@@ -82,6 +82,14 @@ export function CompareHealth() {
   return window['go']['main']['App']['CompareHealth']();
 }
 
+export function ConfirmNetworkNormal(arg1) {
+  return window['go']['main']['App']['ConfirmNetworkNormal'](arg1);
+}
+
+export function CurrentWiFi() {
+  return window['go']['main']['App']['CurrentWiFi']();
+}
+
 export function DeleteInspection(arg1) {
   return window['go']['main']['App']['DeleteInspection'](arg1);
 }
@@ -202,6 +210,10 @@ export function LocalPorts() {
   return window['go']['main']['App']['LocalPorts']();
 }
 
+export function MACVendor(arg1) {
+  return window['go']['main']['App']['MACVendor'](arg1);
+}
+
 export function MonitorCompare(arg1, arg2) {
   return window['go']['main']['App']['MonitorCompare'](arg1, arg2);
 }
@@ -238,6 +250,10 @@ export function NetcardChange(arg1, arg2) {
   return window['go']['main']['App']['NetcardChange'](arg1, arg2);
 }
 
+export function NetcardGuardStatus() {
+  return window['go']['main']['App']['NetcardGuardStatus']();
+}
+
 export function NetcardInventory() {
   return window['go']['main']['App']['NetcardInventory']();
 }
@@ -254,12 +270,24 @@ export function PhotoMap() {
   return window['go']['main']['App']['PhotoMap']();
 }
 
+export function PhysicalProbeAddress(arg1) {
+  return window['go']['main']['App']['PhysicalProbeAddress'](arg1);
+}
+
 export function PinStatus() {
   return window['go']['main']['App']['PinStatus']();
 }
 
+export function QuickHealthProgress() {
+  return window['go']['main']['App']['QuickHealthProgress']();
+}
+
 export function RecentScans() {
   return window['go']['main']['App']['RecentScans']();
+}
+
+export function RestartAsAdmin() {
+  return window['go']['main']['App']['RestartAsAdmin']();
 }
 
 export function RunLiveScan(arg1) {
@@ -268,6 +296,10 @@ export function RunLiveScan(arg1) {
 
 export function RunNativeScan(arg1, arg2) {
   return window['go']['main']['App']['RunNativeScan'](arg1, arg2);
+}
+
+export function SaveAcceptanceHTML(arg1) {
+  return window['go']['main']['App']['SaveAcceptanceHTML'](arg1);
 }
 
 export function SaveHealth(arg1) {
@@ -284,6 +316,10 @@ export function SaveInspectionPNG(arg1) {
 
 export function SavePhotoMap(arg1) {
   return window['go']['main']['App']['SavePhotoMap'](arg1);
+}
+
+export function SaveResultPNG(arg1) {
+  return window['go']['main']['App']['SaveResultPNG'](arg1);
 }
 
 export function SaveWorkspace(arg1) {
@@ -314,6 +350,10 @@ export function SetServicePermit(arg1) {
   return window['go']['main']['App']['SetServicePermit'](arg1);
 }
 
+export function SetTargetBookmark(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetTargetBookmark'](arg1, arg2, arg3);
+}
+
 export function StartMTR(arg1) {
   return window['go']['main']['App']['StartMTR'](arg1);
 }
@@ -330,12 +370,20 @@ export function StartPing(arg1) {
   return window['go']['main']['App']['StartPing'](arg1);
 }
 
+export function StartQuickHealth() {
+  return window['go']['main']['App']['StartQuickHealth']();
+}
+
 export function StartSizeSweep(arg1) {
   return window['go']['main']['App']['StartSizeSweep'](arg1);
 }
 
 export function StartSweep(arg1) {
   return window['go']['main']['App']['StartSweep'](arg1);
+}
+
+export function StartupPage() {
+  return window['go']['main']['App']['StartupPage']();
 }
 
 export function StopDiscovery() {
@@ -346,8 +394,16 @@ export function StopMonitor() {
   return window['go']['main']['App']['StopMonitor']();
 }
 
+export function StopQuickHealth() {
+  return window['go']['main']['App']['StopQuickHealth']();
+}
+
 export function StopSession(arg1) {
   return window['go']['main']['App']['StopSession'](arg1);
+}
+
+export function TargetBookmarks() {
+  return window['go']['main']['App']['TargetBookmarks']();
 }
 
 export function TestNotification(arg1) {

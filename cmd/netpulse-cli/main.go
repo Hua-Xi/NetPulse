@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"netpulse/internal/datadir"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -26,7 +27,7 @@ import (
 	"netpulse/internal/storage"
 )
 
-const version = "0.2.1-alpha.1"
+const version = "0.2.1"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
@@ -35,7 +36,7 @@ func main() {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, `NetPulse 0.2.1-alpha.1 — Windows 网络诊断
+	fmt.Fprintln(w, `NetPulse 0.2.1 — Windows 网络诊断
 用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|version> [参数]
   各子命令 -h 查看完整参数。参数必须写在位置目标之前，推荐使用 -target。
 示例:
@@ -50,19 +51,7 @@ func usage(w io.Writer) {
   输出为 JSON；-stream 提供逐秒 JSONL 快照，Ctrl+C 停止并输出最终快照。
   -export report.html -format html 可导出 CSV / JSON / 离线 HTML。`)
 }
-func homeDir() string {
-	if dir := os.Getenv("NETPULSE_HOME"); dir != "" {
-		return dir
-	}
-	base := os.Getenv("LOCALAPPDATA")
-	if base == "" {
-		base, _ = os.UserConfigDir()
-	}
-	if base == "" {
-		base = os.TempDir()
-	}
-	return filepath.Join(base, "NetPulse")
-}
+func homeDir() string { return datadir.Current().Path }
 func run(args []string, out, errout io.Writer) error {
 	if len(args) == 0 {
 		usage(out)

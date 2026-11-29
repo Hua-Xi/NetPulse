@@ -1,9 +1,10 @@
+import { PhysicalSource } from "./TargetControls";
 import { Icon } from "./Icon";
 import type { Workbench } from "./useWorkbench";
 import { api } from "./format";
 
 export function Notices({ model }: { model: Workbench }) {
-  const { matching, notice, setNotice, tunnel } = model;
+  const { matching, notice, setNotice } = model;
   return (
     <>
       {!api && (
@@ -44,11 +45,7 @@ export function Notices({ model }: { model: Workbench }) {
           </span>
         </div>
       )}
-      {tunnel && (
-        <p className="tun-advice" role="status">
-          {tunnel}
-        </p>
-      )}
+      <PhysicalSource model={model} />
     </>
   );
 }

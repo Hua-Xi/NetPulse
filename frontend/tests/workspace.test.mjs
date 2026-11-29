@@ -16,7 +16,7 @@ for (const file of await readdir(source)) {
   );
 }
 const server = await createServer({
-  server: { host: "127.0.0.1", port: 0 },
+  server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
   logLevel: "error",
 });
 let browser;
@@ -80,6 +80,13 @@ try {
       map.width = 640;
       map.height = 300;
       const fixture = {
+        TargetBookmarks: [],
+        PhysicalProbeAddress: {
+          source: "192.0.2.5",
+          cidr: "192.0.2.0/24",
+          interface: "以太网",
+        },
+        MACVendor: "TP-Link",
         Topology: { nodes: {} },
         PhotoMap: {
           photo: map.toDataURL(),
@@ -111,7 +118,7 @@ try {
           })),
         },
 
-        GetVersion: "0.2.1-alpha.1",
+        GetVersion: "0.2.1",
         CheckEnvironment: {
           hostname: "FIELD-01",
           interfaces: [
@@ -170,6 +177,14 @@ try {
                   if (key === "SaveInspectionPNG") {
                     window.inspectionImage = args[0];
                     return "inspection.png";
+                  }
+                  if (key === "SetTargetBookmark") {
+                    const [target, note, star] = args;
+                    fixture.TargetBookmarks = fixture.TargetBookmarks.filter(
+                      (s) => s.target !== target,
+                    );
+                    if (star) fixture.TargetBookmarks.push({ target, note });
+                    return;
                   }
                   if (key === "SavePhotoMap") fixture.PhotoMap = args[0];
                   return fixture[key] ?? [];
@@ -290,6 +305,27 @@ try {
     await page.waitForFunction(() =>
       window.inspectionImage?.startsWith("iVBORw0KGgo"),
     );
+    await jump("单目标深度 Ping");
+    await page
+      .getByRole("textbox", { name: "目标地址", exact: true })
+      .fill("ｈｔｔｐｓ：／／１９２．１６８．１．９／路由器");
+    await page.locator(".target-menu summary").click();
+    await page.getByPlaceholder("例如：机房主路由").fill("机房路由");
+    await page.getByRole("button", { name: "☆ 收藏当前目标" }).click();
+    await page.waitForFunction(() =>
+      document
+        .querySelector('.target-menu option[value="192.168.1.9"]')
+        ?.textContent.includes("机房路由"),
+    );
+    await jump("网段批量 Ping");
+    await page.getByRole("button", { name: "自动填入本机所在网段" }).click();
+    assert.equal(
+      await page.locator(".target-field textarea").inputValue(),
+      "192.0.2.0/24",
+    );
+    await jump("MAC 互转");
+    await page.getByPlaceholder("00:11:22:33:44:55").fill("7439-8900-0001");
+    await page.getByText("厂商 · TP-Link").waitFor();
     await jump("首页总览");
     await page.setViewportSize({ width: 720, height: 720 });
     if (process.env.NETPULSE_QA_SHOTS)

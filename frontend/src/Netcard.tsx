@@ -1,3 +1,7 @@
+import { RemoteGuard } from "./RemoteGuard";
+import { WiFiStatus } from "./QuickHealth";
+import { Icon } from "./Icon";
+import { RestartAsAdmin } from "../wailsjs/go/main/App";
 import { Dialog } from "./Dialog";
 import { useEffect, useState } from "react";
 import { advancedAPI } from "./Advanced";
@@ -80,6 +84,8 @@ export function NetcardPage({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<{ change: Change; label: string }>();
+  const [remoteGuard, setRemoteGuard] = useState(false),
+    [revision, setRevision] = useState(0);
   const [review, setReview] = useState(false);
   const [sentinel, setSentinel] =
     useState<Awaited<ReturnType<NonNullable<typeof api>["SentinelStatus"]>>>();
@@ -171,6 +177,8 @@ export function NetcardPage({
     );
   return (
     <div className="alpha-stack">
+      <RemoteGuard revision={revision} refresh={refresh} />
+      <WiFiStatus />
       <Panel title="网口物理链路">
         <div className="alpha-controls">
           <button disabled={busy} onClick={() => void act(refresh)}>
@@ -183,6 +191,15 @@ export function NetcardPage({
                 : "普通权限 · 如需修改，请以管理员身份重新启动"
               : "正在读取权限"}
           </span>
+          {inv && !inv.admin && (
+            <button
+              disabled={busy}
+              onClick={() => void act(() => RestartAsAdmin())}
+            >
+              <Icon name="shield" size={16} />
+              以管理员身份重启并返回网卡管家
+            </button>
+          )}
         </div>
         <div className="table-scroll">
           <table>
@@ -317,6 +334,14 @@ export function NetcardPage({
             办公 DHCP
           </label>
         </div>
+        <label className="alpha-toggle">
+          <input
+            type="checkbox"
+            checked={remoteGuard}
+            onChange={(e) => setRemoteGuard(e.target.checked)}
+          />
+          远程防失联模式：15 秒内未点击“确认网络正常”则自动还原上一份备份
+        </label>
         {!draft.dhcp && (
           <div className="alpha-grid">
             <label>
@@ -586,6 +611,12 @@ export function NetcardPage({
           {confirm.change.profile?.addresses.length ? (
             <p>{configured(confirm.change.profile).replaceAll("\n", "、")}</p>
           ) : null}
+          {confirm.change.mode === "profile" && remoteGuard && (
+            <p>
+              变更成功后开始 15
+              秒倒计时。远程连接仍可用时，请点击「确认网络正常」保留配置。
+            </p>
+          )}
           {confirm.change.metric && (
             <p>
               {confirm.change.metric.automatic
@@ -615,13 +646,17 @@ export function NetcardPage({
               className="alpha-primary"
               disabled={!review || busy}
               onClick={() => {
-                const change = confirm.change;
+                const change = {
+                  ...confirm.change,
+                  remoteGuard: remoteGuard && confirm.change.mode === "profile",
+                };
                 setConfirm(undefined);
                 void act(async () => {
                   const b = await api.NetcardChange(change, true);
-                  await refresh();
+                  setRevision((v) => v + 1);
                   setBackup(b.id);
                   setNotice("已应用变更并保存备份 " + b.id);
+                  await refresh();
                 });
               }}
             >

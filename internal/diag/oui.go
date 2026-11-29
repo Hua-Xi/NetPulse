@@ -25,7 +25,7 @@ var ouiPrefixes = func() map[string]string {
 	return m
 }()
 
-// LookupVendor uses a small, offline IEEE MA-L prefix sample. Unknown prefixes
+// LookupVendor uses the offline IEEE MA-L prefix table. Unknown prefixes
 // remain unknown; an OUI describes the registered organization, not a reliable
 // device model, and locally administered addresses do not identify a vendor.
 func LookupVendor(mac string) string {

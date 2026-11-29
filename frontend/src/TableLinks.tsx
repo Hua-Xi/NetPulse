@@ -1,3 +1,4 @@
+import { rawDisplayText, presentedText } from "./sharePrivacy";
 import { useEffect, useState } from "react";
 import { BrowserOpenURL } from "../wailsjs/runtime/runtime";
 import type { Mode } from "./types";
@@ -43,7 +44,7 @@ export function TableLinks({
     function click(e: MouseEvent) {
       const node = cell(e.target);
       if (!node || e.button !== 0 || window.getSelection()?.toString()) return;
-      const value = readAddresses(node.innerText);
+      const value = readAddresses(rawDisplayText(node));
       if (!value.ip && !value.mac) return;
       const doc = document as Document & {
           caretRangeFromPoint?: (x: number, y: number) => Range | null;
@@ -51,7 +52,7 @@ export function TableLinks({
         caret = doc.caretRangeFromPoint?.(e.clientX, e.clientY);
       let exact = "";
       if (caret?.startContainer.nodeType === Node.TEXT_NODE) {
-        const str = caret.startContainer.textContent || "",
+        const str = rawDisplayText(caret.startContainer),
           off = caret.startOffset;
         for (const match of str.matchAll(/[a-f\d:.\-]+/gi)) {
           if (match.index! <= off && off <= match.index! + match[0].length) {
@@ -65,7 +66,7 @@ export function TableLinks({
         return;
       e.stopPropagation();
       void navigator.clipboard
-        .writeText(exact || value.ip || value.mac)
+        .writeText(presentedText(exact || value.ip || value.mac))
         .then(() => setToast("已复制 " + (exact || value.ip || value.mac)))
         .catch(() => setToast("复制失败，请选择地址手动复制"));
     }
@@ -75,9 +76,7 @@ export function TableLinks({
       const row = node.closest("tr,summary");
       if (!row) return;
       const v = readAddresses(
-        Array.from(row.children)
-          .map((n) => n.textContent)
-          .join(" ") ||
+        Array.from(row.children).map(rawDisplayText).join(" ") ||
           row.textContent ||
           "",
       );

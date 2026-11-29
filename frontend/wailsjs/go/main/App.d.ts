@@ -14,6 +14,7 @@ import {monitor} from '../models';
 import {storage} from '../models';
 import {netcard} from '../models';
 import {topology} from '../models';
+import {fieldtarget} from '../models';
 import {mtr} from '../models';
 import {probeops} from '../models';
 import {ping} from '../models';
@@ -57,6 +58,10 @@ export function CheckEnvironment():Promise<envcheck.Report>;
 export function CheckService(arg1:scanner.Endpoint):Promise<scanner.Report>;
 
 export function CompareHealth():Promise<baseline.Diff>;
+
+export function ConfirmNetworkNormal(arg1:string):Promise<void>;
+
+export function CurrentWiFi():Promise<envcheck.Link>;
 
 export function DeleteInspection(arg1:string):Promise<void>;
 
@@ -118,6 +123,8 @@ export function LocalHosts():Promise<Array<toolbox.Mapping>>;
 
 export function LocalPorts():Promise<Array<toolbox.Port>>;
 
+export function MACVendor(arg1:string):Promise<string>;
+
 export function MonitorCompare(arg1:number,arg2:number):Promise<Array<monitor.Comparison>>;
 
 export function MonitorGatewayExample():Promise<string>;
@@ -136,6 +143,8 @@ export function NetcardBackups():Promise<Array<netcard.Backup>>;
 
 export function NetcardChange(arg1:netcard.Change,arg2:boolean):Promise<netcard.Backup>;
 
+export function NetcardGuardStatus():Promise<netcard.GuardStatus>;
+
 export function NetcardInventory():Promise<netcard.Inventory>;
 
 export function NetcardProfiles():Promise<Array<netcard.Profile>>;
@@ -144,13 +153,21 @@ export function NetcardSaveProfile(arg1:netcard.Profile):Promise<void>;
 
 export function PhotoMap():Promise<topology.Map>;
 
+export function PhysicalProbeAddress(arg1:boolean):Promise<fieldtarget.Selection>;
+
 export function PinStatus():Promise<Array<baseline.Reading>>;
 
+export function QuickHealthProgress():Promise<main.HealthProgress>;
+
 export function RecentScans():Promise<Array<storage.ScanRecord>>;
+
+export function RestartAsAdmin():Promise<void>;
 
 export function RunLiveScan(arg1:scanner.BatchConfig):Promise<string>;
 
 export function RunNativeScan(arg1:scanner.BatchConfig,arg2:scanner.NativeOptions):Promise<string>;
+
+export function SaveAcceptanceHTML(arg1:main.Acceptance):Promise<string>;
 
 export function SaveHealth(arg1:Array<string>):Promise<baseline.Snapshot>;
 
@@ -159,6 +176,8 @@ export function SaveInspection(arg1:inventory.Plan):Promise<void>;
 export function SaveInspectionPNG(arg1:string):Promise<string>;
 
 export function SavePhotoMap(arg1:topology.Map):Promise<void>;
+
+export function SaveResultPNG(arg1:string):Promise<string>;
 
 export function SaveWorkspace(arg1:monitor.Workspace):Promise<void>;
 
@@ -174,6 +193,8 @@ export function SetSentinel(arg1:boolean):Promise<void>;
 
 export function SetServicePermit(arg1:scanner.Endpoint):Promise<void>;
 
+export function SetTargetBookmark(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
 export function StartMTR(arg1:mtr.Config):Promise<string>;
 
 export function StartMTU(arg1:probeops.MTUConfig):Promise<string>;
@@ -182,15 +203,23 @@ export function StartMonitor(arg1:monitor.Workspace):Promise<void>;
 
 export function StartPing(arg1:ping.Config):Promise<string>;
 
+export function StartQuickHealth():Promise<void>;
+
 export function StartSizeSweep(arg1:probeops.SizeConfig):Promise<string>;
 
 export function StartSweep(arg1:probeops.SweepConfig):Promise<string>;
+
+export function StartupPage():Promise<string>;
 
 export function StopDiscovery():Promise<void>;
 
 export function StopMonitor():Promise<void>;
 
+export function StopQuickHealth():Promise<void>;
+
 export function StopSession(arg1:string):Promise<void>;
+
+export function TargetBookmarks():Promise<Array<storage.TargetBookmark>>;
 
 export function TestNotification(arg1:boolean):Promise<void>;
 

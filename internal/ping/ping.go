@@ -49,10 +49,13 @@ type Config struct {
 	DNSName         string `json:"dnsName,omitempty"`
 	DNSType         string `json:"dnsType,omitempty"`
 	Keyword         string `json:"keyword,omitempty"`
+	compareFamilies bool
+	alternateV6     string
 	resolveMS       float64
 }
 
 type Sample struct {
+	DualStackHint  string   `json:"dualStackHint,omitempty"`
 	Seq            int      `json:"seq"`
 	Target         string   `json:"target"`
 	Address        string   `json:"address"`
@@ -312,6 +315,15 @@ func Resolve(ctx context.Context, c Config) (Config, error) {
 		return c, errors.New("目标与源地址的 IP 协议版本不匹配，或没有可用地址")
 	}
 	c.Address = selected.String()
+	c.alternateV6 = ""
+	if c.compareFamilies && source == nil && selected.IP.To4() != nil {
+		for _, a := range addresses {
+			if a.IP.To4() == nil && a.IP.To16() != nil && !a.IP.IsLinkLocalUnicast() {
+				c.alternateV6 = a.String()
+				break
+			}
+		}
+	}
 	c.resolveMS = preciseMS(probeclock.Since(resolveStart))
 	if c.Protocol == "icmp" && selected.IP.To4() == nil && (c.DF || c.TOS != 0) {
 		return c, errors.New("IPv6 使用 Hop Limit；本版本不对 IPv6 提供 IPv4 的 DF/TOS 选项")
@@ -365,6 +377,9 @@ func Probe(ctx context.Context, c Config, seq int) Sample {
 	if c.Protocol == "http" {
 		s.TotalMs = preciseMS(probeclock.Since(probeStart))
 		s.RTTMs = s.TotalMs
+	}
+	if c.compareFamilies && seq == 1 && c.Source == "" && s.Status == "success" && ctx.Err() == nil {
+		s.DualStackHint = familyHint(ctx, c, s, applicationProbe, routeTo)
 	}
 	if c.ReverseDNS && s.Address != "" && s.Address != "*" && ctx.Err() == nil {
 		rctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
@@ -588,6 +603,7 @@ func certRemainingDays(cert *x509.Certificate) int {
 // statistics are preserved, with FallbackPort/Status/RTTMs attached separately.
 func Run(ctx context.Context, c Config, onSample func(Sample, Stats)) error {
 	c = c.Normalize()
+	c.compareFamilies = c.Protocol == "http" || c.Protocol == "dns"
 	if err := Validate(c); err != nil {
 		return err
 	}

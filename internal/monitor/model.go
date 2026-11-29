@@ -69,10 +69,18 @@ func (w Workspace) Normalize() (Workspace, error) {
 		t.Group = strings.TrimSpace(t.Group)
 		t.Protocol = strings.ToLower(strings.TrimSpace(t.Protocol))
 		a := net.ParseIP(t.IP)
-		if a == nil || a.IsMulticast() || a.IsUnspecified() || t.IP == "255.255.255.255" {
-			return w, fmt.Errorf("第 %d 个目标需为单播 IPv4 / IPv6 地址", i+1)
+		if a == nil && t.Protocol == "https" {
+			// Accept hostnames in HTTPS workspaces; port is a separate field.
+			if len(t.IP) > 253 || strings.ContainsAny(t.IP, "/@?#:%[]") || !validHTTPSHost(t.IP) {
+				return w, fmt.Errorf("第 %d 个 HTTPS 主机名无效", i+1)
+			}
+			t.IP = strings.ToLower(t.IP)
+		} else {
+			if a == nil || a.IsMulticast() || a.IsUnspecified() || t.IP == "255.255.255.255" {
+				return w, fmt.Errorf("第 %d 个目标需为单播 IPv4 / IPv6 地址", i+1)
+			}
+			t.IP = a.String()
 		}
-		t.IP = a.String()
 		if len(t.Name) > 128 || len(t.Group) > 128 {
 			return w, errors.New("目标名和分组最多128字节")
 		}
@@ -95,12 +103,16 @@ func (w Workspace) Normalize() (Workspace, error) {
 			if t.Port == 0 {
 				t.Port = 80
 			}
+		case "https":
+			if t.Port == 0 {
+				t.Port = 443
+			}
 		case "dns":
 			if t.Port == 0 {
 				t.Port = 53
 			}
 		default:
-			return w, fmt.Errorf("第 %d 个目标仅支持 ICMP / TCP / DNS", i+1)
+			return w, fmt.Errorf("第 %d 个目标仅支持 ICMP / TCP / DNS / HTTPS", i+1)
 		}
 		if t.Port < 0 || t.Port > 65535 {
 			return w, fmt.Errorf("第 %d 个目标端口超出范围", i+1)
@@ -227,4 +239,18 @@ func value(p ping.Sample) float64 {
 		return p.RTTMs
 	}
 	return -1
+}
+
+func validHTTPSHost(s string) bool {
+	for _, part := range strings.Split(s, ".") {
+		if len(part) == 0 || len(part) > 63 || part[0] == '-' || part[len(part)-1] == '-' {
+			return false
+		}
+		for _, r := range part {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }

@@ -13,6 +13,9 @@ import (
 )
 
 type Adapter struct {
+	DNS              []string `json:"dns,omitempty"`
+	Wireless         bool     `json:"wireless,omitempty"`
+	guid             string
 	Name             string   `json:"name"`
 	Index            int      `json:"index"`
 	Addresses        []string `json:"addresses"`

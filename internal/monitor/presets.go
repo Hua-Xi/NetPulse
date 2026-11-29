@@ -77,3 +77,37 @@ func DefaultGateway(inv netcard.Inventory) (string, netcard.Adapter, error) {
 	}
 	return gateway, nic, nil
 }
+
+// DNSWeb contrasts the same web hostname across resolvers. Shared DNS servers
+// appear once under a combined label so their loss is never counted twice.
+func DNSWeb(inv netcard.Inventory) (Workspace, error) {
+	gw, nic, err := DefaultGateway(inv)
+	if err != nil {
+		return Workspace{}, err
+	}
+	w := Workspace{Name: "网页打不开 / DNS 专查", Targets: []Target{{IP: gw, Name: "默认网关", Protocol: "icmp", Role: "gateway", Group: "本机出口"}}}
+	add := func(ip, name, role string) {
+		for i, t := range w.Targets {
+			if t.Protocol == "dns" && t.IP == ip {
+				w.Targets[i].Name += " / " + name
+				return
+			}
+		}
+		w.Targets = append(w.Targets, Target{IP: ip, Name: name, Protocol: "dns", Group: "DNS", Role: role})
+	}
+	local := ""
+	for _, d := range nic.DNS {
+		if ip := net.ParseIP(d); ip != nil {
+			local = ip.String()
+			break
+		}
+	}
+	if local == "" {
+		return Workspace{}, errors.New("默认出口网卡没有配置系统 DNS，请核对网卡设置")
+	}
+	add(local, "系统 DNS", "lan-dns")
+	add("223.5.5.5", "阿里 DNS", "wan-dns")
+	add("119.29.29.29", "腾讯 DNS", "wan-dns")
+	w.Targets = append(w.Targets, Target{IP: "www.baidu.com", Name: "百度 HTTPS", Protocol: "https", Port: 443, Group: "网页访问", Role: "destination"})
+	return w.Normalize()
+}

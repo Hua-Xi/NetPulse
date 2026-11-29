@@ -725,11 +725,12 @@ export function MonitorPage({
             {(
               [
                 ["office", "上网 / 办公卡顿专查"],
+                ["dnsweb", "网页打不开 / DNS 专查"],
                 ["camera", "监控摄像头 / 视频流卡顿专查"],
               ] as const
             ).map(([key, label]) => (
               <button
-                disabled={locked || !ip.trim()}
+                disabled={locked || (key !== "dnsweb" && !ip.trim())}
                 key={key}
                 onClick={() =>
                   void act(async () => {
@@ -769,7 +770,8 @@ export function MonitorPage({
           </div>
           <p className="subtle">
             办公室专查会探测所填公网 DNS。摄像头专查并行发送 DF 大包、64B
-            小包和所选 TCP 握手。
+            小包和所选 TCP 握手。DNS 专查同时测试网关、系统 / 阿里 / 腾讯 DNS
+            和百度 HTTPS。
           </p>
         </Panel>
       )}
@@ -874,7 +876,10 @@ export function MonitorPage({
                     .map((r) => (
                       <span
                         key={r.label}
-                        data-tone={latencyTone(r.metrics.median,r.metrics.loss>0)}
+                        data-tone={latencyTone(
+                          r.metrics.median,
+                          r.metrics.loss > 0,
+                        )}
                       >
                         {r.label} · 丢包 {fmt(r.metrics.loss)}% · 抖动{" "}
                         {fmt(r.metrics.jitter)}ms · P95 {fmt(r.metrics.p95)}ms ·

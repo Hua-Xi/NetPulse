@@ -1,3 +1,4 @@
+import { cleanTarget } from "./targets";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import type {
   Mode,
@@ -11,7 +12,7 @@ import { assistant } from "./Assistant";
 import { restoreProbe, rememberProbe } from "./preferences";
 export function useWorkbench() {
   const [mode, setMode] = useState<Mode>("home");
-  const [version, setVersion] = useState("0.2.1-alpha.1");
+  const [version, setVersion] = useState("0.2.1");
   const [config, setConfig] = useState<ProbeConfig>(() =>
     restoreProbe(initial),
   );
@@ -157,11 +158,19 @@ export function useWorkbench() {
     };
   }, [session?.id, session?.state, notify]);
 
-  async function start(override?: string, afterStop = false) {
+  async function start(
+    override?: string,
+    afterStop = false,
+    preset?: Partial<ProbeConfig>,
+  ) {
     const current = override
-      ? { ...config, target: override, protocol: "icmp" as const }
-      : config;
-    if (override) setConfig(current);
+      ? { ...config, target: override, protocol: "icmp" as const, ...preset }
+      : { ...config };
+    current.target = cleanTarget(
+      current.target,
+      mode === "mtr" ? "mtr" : current.protocol,
+    );
+    if (override || current.target !== config.target) setConfig(current);
     if (!api || (running && !afterStop) || busy) return;
     if (!current.target.trim())
       return notify("请填写目标主机、IP 地址或 HTTP URL。");

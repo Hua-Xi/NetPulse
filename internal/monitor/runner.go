@@ -319,8 +319,20 @@ type plan struct {
 
 func plans(w Workspace) []plan {
 	out := []plan{}
+	dnsName := "example.com"
+	for _, t := range w.Targets {
+		if t.Protocol == "https" && net.ParseIP(t.IP) == nil {
+			dnsName = t.IP
+			break
+		}
+	}
 	for i, t := range w.Targets {
-		c := ping.Config{Target: t.IP, Address: t.IP, Protocol: t.Protocol, Port: t.Port, TimeoutMS: 700, DNSName: "example.com"}
+		c := ping.Config{Target: t.IP, Address: t.IP, Protocol: t.Protocol, Port: t.Port, TimeoutMS: 700, DNSName: dnsName}
+		if t.Protocol == "https" {
+			c.Protocol = "http"
+			c.Address = ""
+			c.Target = "https://" + net.JoinHostPort(t.IP, fmt.Sprint(t.Port)) + "/"
+		}
 		n := 1
 		if t.Protocol == "icmp" {
 			c.Size = w.Payload

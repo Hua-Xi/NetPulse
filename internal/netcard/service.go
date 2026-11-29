@@ -65,15 +65,16 @@ type Profile struct {
 	Gateway   string    `json:"gateway"`
 }
 type Change struct {
-	Index   int     `json:"index"`
-	ID      string  `json:"id"`
-	Mode    string  `json:"mode"`
-	Profile Profile `json:"profile"`
-	Metric  Metric  `json:"metric"`
-	Target  string  `json:"target"`
-	Prefix  int     `json:"prefix"`
-	Backup  string  `json:"backup"`
-	restore Adapter
+	RemoteGuard bool    `json:"remoteGuard,omitempty"`
+	Index       int     `json:"index"`
+	ID          string  `json:"id"`
+	Mode        string  `json:"mode"`
+	Profile     Profile `json:"profile"`
+	Metric      Metric  `json:"metric"`
+	Target      string  `json:"target"`
+	Prefix      int     `json:"prefix"`
+	Backup      string  `json:"backup"`
+	restore     Adapter
 }
 type Backup struct {
 	MetricFamily string  `json:"metricFamily,omitempty"`
@@ -87,6 +88,8 @@ type Executor interface {
 	Apply(context.Context, Adapter, Change) error
 }
 type Service struct {
+	guard    rollbackGuard
+	closed   bool
 	Exec     Executor
 	Store    *storage.Store
 	mu       sync.Mutex
@@ -202,6 +205,15 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return Backup{}, errors.New("网卡管理服务已关闭")
+	}
+	if s.guard.status.State == "pending" {
+		return Backup{}, errors.New("请先确认网络正常，或等待 15 秒自动还原")
+	}
+	if c.RemoteGuard && c.Mode != "profile" {
+		return Backup{}, errors.New("远程防失联模式用于修改 IP 方案")
+	}
 	state, err := s.Exec.Inspect(ctx)
 	if err != nil {
 		return Backup{}, err
@@ -332,6 +344,9 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 			return b, fmt.Errorf("变更失败：%v；自动回滚失败：%v；请使用备份 %s", err, repair, b.ID)
 		}
 		return b, fmt.Errorf("变更失败，已恢复备份：%w", err)
+	}
+	if c.RemoteGuard {
+		s.armGuard(b)
 	}
 	return b, nil
 }

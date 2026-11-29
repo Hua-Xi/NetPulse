@@ -346,6 +346,24 @@ export function ToolboxPage({
     [fmt, format] = useState<Async<typeof api.FormatMAC>>();
   const { busy, message, run, say } = useAction();
   usePageEvidence("cidr", net);
+  const [vendor, setVendor] = useState("");
+  useEffect(() => {
+    let active = true;
+    setVendor("");
+    if (tab !== "MAC" || !mac.trim() || !window.go?.main?.App) return;
+    const timer = setTimeout(() => {
+      void api
+        .MACVendor(mac)
+        .then((v) => {
+          if (active) setVendor(v);
+        })
+        .catch(() => {});
+    }, 120);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [mac, tab]);
   usePageEvidence("mac", fmt);
   usePageEvidence("wol", { mac, status: message || "等待操作" });
   const load = () =>
@@ -468,6 +486,11 @@ export function ToolboxPage({
               onChange={(e) => setMac(e.target.value)}
               placeholder="00:11:22:33:44:55"
             />
+            {tab === "MAC" && (
+              <span className="target-mac-vendor" role="status">
+                {vendor ? "厂商 · " + vendor : ""}
+              </span>
+            )}
           </label>
           {tab === "MAC" ? (
             <>

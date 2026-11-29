@@ -1,3 +1,6 @@
+import "./share.css";
+import { ShareActions } from "./ShareActions";
+import { presentedText, useSharePrivacy } from "./sharePrivacy";
 import { useEffect, useRef, useState } from "react";
 import { DecisionProvider } from "./Dialog";
 import {
@@ -59,6 +62,34 @@ function Shell() {
     [seed, setSeed] = useState(""),
     [draft, setDraft] = useState<{ text: string; seq: number }>(),
     [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [shareMask, setShareMask] = useState(() => {
+    try {
+      return localStorage.getItem("netpulse.shareMask") === "on";
+    } catch {
+      return false;
+    }
+  });
+  useSharePrivacy(shareMask);
+  useEffect(() => {
+    try {
+      localStorage.setItem("netpulse.shareMask", shareMask ? "on" : "off");
+    } catch {}
+  }, [shareMask]);
+  useEffect(() => {
+    let live = true;
+    const app = window.go?.main?.App as
+      | { StartupPage?: () => Promise<string> }
+      | undefined;
+    app
+      ?.StartupPage?.()
+      .then((page) => {
+        if (live && page === "netcard") m.setMode("netcard");
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [m.setMode]);
   const replay = useRef<MutationObserver>();
   const replayTimer = useRef<ReturnType<typeof setTimeout>>();
   function cancelReplay() {
@@ -97,7 +128,7 @@ function Shell() {
     try {
       if (!assistant) throw Error("桌面后端尚未连接");
       await navigator.clipboard.writeText(
-        await pagePacket(ctx.page, ctx.id, ctx.round, assistant),
+        presentedText(await pagePacket(ctx.page, ctx.id, ctx.round, assistant)),
       );
       m.notify("已复制本页诊断包", false);
     } catch (e) {
@@ -227,6 +258,32 @@ function Shell() {
               {r.group !== "home" && r.group !== "ai" && " / " + r.title}
             </span>
             <div>
+              <button
+                aria-label="外发打码"
+                title={
+                  shareMask
+                    ? "恢复显示设备地址"
+                    : "隐藏 IP、MAC 和现场底图后截图"
+                }
+                aria-pressed={shareMask}
+                onClick={() => setShareMask((v) => !v)}
+              >
+                <svg
+                  className="eye-indicator"
+                  viewBox="0 0 24 24"
+                  width="17"
+                  height="17"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  aria-hidden="true"
+                >
+                  <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7S2 12 2 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                  {shareMask && <path d="M3 3l18 18" />}
+                </svg>
+                <span className="eye-label">外发打码</span>
+              </button>
               <button onClick={() => setSearch(true)} aria-label="全局快搜">
                 <Icon name="search" size={16} />
                 <kbd>Ctrl K</kbd>
@@ -296,6 +353,26 @@ function Shell() {
               </div>
               <GroupTabs mode={mode} go={go} />
               <Notices model={m} />
+              {[
+                "ping",
+                "mtr",
+                "size",
+                "mtu",
+                "sweep",
+                "scanner",
+                "discovery",
+                "monitor",
+              ].includes(mode) &&
+                !compact && (
+                  <ShareActions
+                    mode={mode}
+                    title={r.title}
+                    session={mode === "mtr" ? m.mtrView : m.matching}
+                    scanID={m.scanID}
+                    masked={shareMask}
+                    notify={m.notify}
+                  />
+                )}
               {mode === "home" && (
                 <Home
                   env={m.environment}

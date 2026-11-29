@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"netpulse/internal/datadir"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -21,6 +22,10 @@ func Notify(ctx context.Context, message string, toast, sound bool) error {
 	}
 	if !toast {
 		return nil
+	}
+	// Portable installations use a transient tray icon and do not register a Start Menu shortcut.
+	if datadir.Current().Portable {
+		return powerShell(ctx, portableBalloon, map[string]string{"message": message}, nil, 8*time.Second)
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -88,4 +93,17 @@ $doc=New-Object Windows.Data.Xml.Dom.XmlDocument
 $doc.LoadXml('<toast><visual><binding template="ToastGeneric"><text>NetPulse 网脉</text><text>'+$text+'</text></binding></visual><audio silent="true"/></toast>')
 $notice=[Windows.UI.Notifications.ToastNotification]::new($doc)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier([string]$p.appId).Show($notice)
+`
+
+const portableBalloon = `
+$p=[Console]::In.ReadToEnd()|ConvertFrom-Json
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$icon=New-Object System.Windows.Forms.NotifyIcon
+try {
+ $icon.Icon=[Drawing.SystemIcons]::Information
+ $icon.Visible=$true
+ $icon.ShowBalloonTip(3000,'NetPulse 网脉',[string]$p.message,[Windows.Forms.ToolTipIcon]::Info)
+ Start-Sleep -Milliseconds 3200
+} finally { $icon.Visible=$false; $icon.Dispose() }
 `

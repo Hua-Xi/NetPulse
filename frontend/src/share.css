@@ -1,0 +1,160 @@
+.share-actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+.share-actions button {
+  padding: 6px 12px;
+  min-height: 32px;
+}
+.share-actions button:last-child {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.workspace-bar button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.eye-label {
+  white-space: nowrap;
+}
+.eye-indicator {
+  flex: none;
+}
+:root[data-share-mask="on"] [data-masked-field] {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: transparent !important;
+  text-shadow: none !important;
+  background-image: var(--masked-value) !important;
+  background-position: 8px center !important;
+  background-origin: padding-box !important;
+  background-repeat: no-repeat !important;
+}
+:root[data-share-mask="on"] textarea[data-masked-field] {
+  background-position: 8px 6px !important;
+}
+:root[data-share-mask="on"] [data-masked-field]::selection {
+  color: transparent;
+  background: transparent;
+}
+:root[data-share-mask="on"] .rel-photo img {
+  visibility: hidden;
+}
+:root[data-share-mask="on"] .rel-photo {
+  background: var(--raised);
+}
+:root[data-share-mask="on"] .rel-photo:before {
+  content: "打码中 · 现场底图已隐藏";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+.accept-fields {
+  display: grid;
+  gap: 9px;
+}
+.accept-fields label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.accept-fields input,
+.accept-fields textarea {
+  width: 100%;
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 7px;
+  border-radius: var(--radius-control);
+}
+.np-print {
+  display: none;
+}
+@media (max-width: 840px) {
+  .eye-label {
+    display: none;
+  }
+  .workspace-bar .crumb {
+    min-width: 0;
+  }
+  .workspace-bar > div {
+    flex: none;
+  }
+}
+@page {
+  size: A4;
+  margin: 15mm;
+}
+@media print {
+  body:has(.np-print) {
+    background: #fff;
+    color: #182d33;
+    font:
+      12pt/1.5 "Microsoft YaHei",
+      sans-serif;
+    min-width: 0;
+    overflow: visible;
+    height: auto;
+  }
+  body:has(.np-print) > :not(.np-print) {
+    display: none !important;
+  }
+  body:has(.np-print) dialog,
+  body:has(.np-print) dialog::backdrop {
+    display: none !important;
+  }
+  .np-print {
+    display: block !important;
+  }
+  .accept-sheet h1 {
+    color: #193c34;
+    margin: 0;
+    border-bottom: 2px solid #296755;
+    font-size: 23pt;
+  }
+  .accept-sheet h2 {
+    font-size: 14pt;
+    color: #192e35;
+    margin: 14pt 0 4pt;
+  }
+  .accept-sheet dl {
+    display: grid;
+    grid-template-columns: 25mm auto;
+  }
+  .accept-sheet dd {
+    margin: 0;
+  }
+  .accept-sheet td,
+  .accept-sheet p,
+  .accept-sheet dd {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .accept-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10pt;
+  }
+  .accept-sheet thead {
+    display: table-header-group;
+  }
+  .accept-sheet tr {
+    break-inside: avoid;
+  }
+  .accept-sheet th,
+  .accept-sheet td {
+    padding: 3pt 5pt;
+    border: 1px solid #b4c3c4;
+    color: #172d34;
+    background: #fff;
+    text-align: left;
+  }
+  .accept-sheet footer {
+    margin-top: 22pt;
+  }
+}

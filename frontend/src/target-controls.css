@@ -1,0 +1,52 @@
+.ip-badge {
+  display: inline-block;
+  margin-inline-start: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  font: var(--font-note) var(--ui-font);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.target-menu {
+  margin: 0.65rem 0;
+  color: var(--secondary);
+}
+.target-menu summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.target-menu-body,
+.tun-advice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.target-menu-body {
+  padding: 0.65rem;
+  background: var(--raised);
+  border-radius: var(--radius-control);
+}
+.target-menu-body label {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 100%;
+}
+.target-menu-body select {
+  max-width: 28rem;
+}
+.target-menu-body button,
+.tun-advice button,
+.fill-network {
+  padding: 5px 10px;
+}
+.tun-advice > span {
+  flex: 1;
+  min-width: 12rem;
+}
+.target-mac-vendor {
+  color: var(--accent);
+  margin-inline-start: 0.4rem;
+}

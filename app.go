@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"netpulse/internal/datadir"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,9 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	health           quickCheck
+	elevationMu      sync.Mutex
+	elevating        bool
 	topoMu           sync.Mutex
 	matrixIDs        []string
 	inspectionNotify func(context.Context, string, bool, bool) error
@@ -58,22 +62,8 @@ type App struct {
 	mu               sync.Mutex
 }
 
-func NewApp() *App { return &App{} }
-func userDataDir() string {
-	if dir := os.Getenv("NETPULSE_HOME"); dir != "" {
-		if abs, e := filepath.Abs(dir); e == nil {
-			return abs
-		}
-	}
-	dir := os.Getenv("LOCALAPPDATA")
-	if dir == "" {
-		dir, _ = os.UserConfigDir()
-	}
-	if dir == "" {
-		dir = os.TempDir()
-	}
-	return filepath.Join(dir, "NetPulse")
-}
+func NewApp() *App        { return &App{} }
+func userDataDir() string { return datadir.Current().Path }
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.dataDir = userDataDir()
@@ -103,6 +93,10 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 func (a *App) shutdown(context.Context) {
+	a.health.stopAndWait()
+	if a.netcard != nil {
+		a.netcard.Close()
+	}
 	a.scanMu.Lock()
 	a.scanClosing = true
 	if a.discoveryCancel != nil {

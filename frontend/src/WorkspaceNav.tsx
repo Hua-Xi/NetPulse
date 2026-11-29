@@ -1,3 +1,5 @@
+import { QuickHealth } from "./QuickHealth";
+import { cleanTarget } from "./targets";
 import { useState } from "react";
 import type { Mode, Environment, HistoryRecord } from "./types";
 import { groups, routes, toolGroups, searchRoutes } from "./navigation";
@@ -225,6 +227,7 @@ export function Home({
     gw = nic?.gateways?.[0];
   return (
     <>
+      <QuickHealth />
       <div className="home-summary">
         {[
           [env?.hostname || "待检测", "本机主机", "monitor"],
@@ -259,6 +262,7 @@ export function Home({
               aria-label="快速探测目标"
               value={address}
               onChange={(e) => set(e.target.value)}
+              onBlur={(e) => set(cleanTarget(e.target.value, "icmp"))}
               placeholder="目标 IP 或域名"
               required
             />

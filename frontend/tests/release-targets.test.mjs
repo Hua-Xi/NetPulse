@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { createServer } from "vite";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+const server = await createServer({
+  server: { middlewareMode: true, watch: null },
+  optimizeDeps: { noDiscovery: true, include: [] },
+  logLevel: "error",
+});
+try {
+  globalThis.window = {};
+  const { cleanTarget, cleanTargetList, ipLabel } =
+    await server.ssrLoadModule("/src/targets.ts");
+  assert.equal(
+    cleanTarget(
+      "　ｈｔｔｐｓ：／／１９２．１６８．１．１：４４３／管理　",
+      "tcp",
+    ),
+    "192.168.1.1",
+  );
+  assert.equal(
+    cleanTarget("http://[2001:db8::1]:8080/path", "icmp"),
+    "2001:db8::1",
+  );
+  assert.equal(cleanTarget(" example.org/admin ", "icmp"), "example.org");
+  assert.equal(
+    cleanTarget(" https://example.org/a?b=c ", "http"),
+    "https://example.org/a?b=c",
+  );
+  assert.equal(cleanTarget(" 192 . 168 . 2 . 1 ", "icmp"), "192.168.2.1");
+  assert.equal(
+    cleanTargetList(
+      "　１９２．１６８．１．１－２５４；\t10.0.0.0 / 28，https://example.org/admin",
+    ),
+    "192.168.1.1-254\n10.0.0.0/28\nexample.org",
+  );
+  for (const [ip, expected] of [
+    ["100.64.0.0", "运营商 CGNAT"],
+    ["100.127.255.255", "运营商 CGNAT"],
+    ["100.128.0.0", undefined],
+    ["172.16.0.1", "私有局域网"],
+    ["172.32.0.1", undefined],
+    ["198.19.255.255", "代理虚拟网卡候选"],
+    ["198.20.0.1", undefined],
+    ["223.5.5.5", "阿里公共 DNS"],
+    ["119.29.29.29", "腾讯公共 DNS"],
+    ["fd02:39::1", "私有局域网"],
+    ["::1", "本机回环"],
+  ])
+    assert.equal(ipLabel(ip)?.label, expected, ip);
+  const { IPBadge, DomesticAdvice } = await server.ssrLoadModule(
+    "/src/TargetControls.tsx",
+  );
+  const markup = (component, props) =>
+    renderToStaticMarkup(createElement(component, props));
+  assert.match(markup(IPBadge, { value: "100.88.0.3" }), /运营商 CGNAT/);
+  assert.equal(markup(IPBadge, { value: "bad input" }), "");
+  const s = { samples: [{ protocol: "dns", answers: ["198.19.0.4"] }] };
+  assert.match(markup(DomesticAdvice, { session: s }), /代理接管 DNS/);
+  const tcp = {
+    config: JSON.stringify({ port: 443 }),
+    samples: [{ protocol: "tcp", status: "timeout" }],
+  };
+  assert.match(markup(DomesticAdvice, { session: tcp }), /安全狗/);
+  assert.equal(
+    markup(DomesticAdvice, { session: { ...tcp, config: '{"port":80}' } }),
+    "",
+  );
+  console.log(
+    "PASS target cleaning, abbreviated ranges, offline IPv4/IPv6 badges, DNS and TCP advice",
+  );
+} finally {
+  await server.close();
+}

@@ -1,3 +1,4 @@
+import { presentedText } from "./sharePrivacy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { SaveInspectionPNG } from "../wailsjs/go/main/App";
@@ -189,7 +190,10 @@ export async function exportFloor(
   c.height = Math.max(1, Math.round(img.height * ratio));
   const ctx = c.getContext("2d");
   if (!ctx) throw Error("无法创建导出画布");
-  ctx.drawImage(img, 0, 0, c.width, c.height);
+  if (document.documentElement.dataset.shareMask === "on") {
+    ctx.fillStyle = "#24323a";
+    ctx.fillRect(0, 0, c.width, c.height);
+  } else ctx.drawImage(img, 0, 0, c.width, c.height);
   const font = Math.max(11, Math.round(c.width / 100));
   ctx.font = font + "px sans-serif";
   for (const pin of pins) {
@@ -197,8 +201,7 @@ export async function exportFloor(
       x = pin.x * (c.width - 1),
       y = pin.y * (c.height - 1),
       label =
-        (pin.label ? pin.label + " · " : "") +
-        pin.ip +
+        presentedText((pin.label ? pin.label + " · " : "") + pin.ip) +
         " · " +
         (r?.status === "success" ? r.ms + " ms" : r ? "未响应" : "待测");
     const w = Math.min(c.width, ctx.measureText(label).width + 22),

@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import type { Mode } from "./types";
 // Keep the selected page's measured result available for the shared AI session after navigation.
 const current = new Map<Mode, unknown>();
+export const selectedDiscoveryInterface = () =>
+  Number(current.get("discovery") || 0);
 export function usePageEvidence(page: Mode, value: unknown) {
   useEffect(() => {
     current.set(page, value);
