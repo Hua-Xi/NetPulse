@@ -10,7 +10,7 @@ import (
 type Slot struct{ Namespace, Name string }
 
 func (s Slot) valid() bool {
-	return (s.Namespace == "ai" || s.Namespace == "ssh" || s.Namespace == "snmp") && s.Name != "" && len(s.Name) <= 128
+	return (s.Namespace == "cctv" || s.Namespace == "ai" || s.Namespace == "ssh" || s.Namespace == "snmp") && s.Name != "" && len(s.Name) <= 128
 }
 func (s Slot) Cipher(ctx context.Context, db *storage.Store) ([]byte, error) {
 	if !s.valid() {

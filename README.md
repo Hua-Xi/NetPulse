@@ -1,8 +1,26 @@
 # NetPulse（网脉）
 
-**0.3.0-alpha.2** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
+**0.3.0-beta.1** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
 
 Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 Go SQLite。静态资源、白话词典和 OUI 厂商库随软件携带；运行时不加载 CDN、远程字体或外部脚本。常规探测访问用户指定的目标与其 DNS，工程宝发现使用所选网卡的本地链路组播；反向 DNS、自动 TCP 甄别均可关闭。
+
+## 0.3.0-beta.1 现场入口
+
+在「运维工具箱 → 排障与现场辅助」打开双端带宽测速、流量 Top N 或摄像头 RTSP 体检。三个入口均支持停止采样。使用外发打码后再复制简报，可隐藏 IP 和 MAC。
+
+```powershell
+# 接收端输出监听地址与一次性口令。客户端按提示输入口令。
+netpulse-cli perf serve -listen :19520
+netpulse-cli perf test -target 192.168.1.20:19520 -seconds 3 -direction both
+# 新开一轮监听后测 UDP；该端口的 TCP 控制连接和 UDP 数据都需要可达。
+netpulse-cli perf test -target 192.168.1.20:19520 -seconds 3 -udp
+netpulse-cli traffic -seconds 2
+netpulse-cli cctv -target rtsp://192.168.1.80:554/stream -seconds 3
+```
+
+测速方向以客户端为参照。TCP 使用每方向一个数据流，UDP 每方向以 5 毫秒节拍发送 1200 字节探针，用对端实收包数计算丢包。监听等待上限五分钟，口令只能成功使用一次。请在可信测试网络中传递口令。
+
+摄像头批量体检支持每行一个地址，单次最多 16 路，同时采样最多 3 路。可在界面单独填写用户名和密码，成功鉴权后按需记入当前现场凭据库。CLI 会读取同一凭据库。先在界面保存凭据，再用无凭据 URL 运行 CLI，可以避免终端历史留下密码。
 
 ## 0.3.0-alpha.2 现场入口
 

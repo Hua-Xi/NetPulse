@@ -30,13 +30,27 @@ func CheckVault(ctx context.Context, db *storage.Store, data []byte) error {
 		}
 		return nil
 	}
-	for _, ns := range []string{"ai", "ssh", "snmp"} {
+	for _, ns := range []string{"ai", "ssh", "snmp", "cctv"} {
 		names, e := db.DocumentNames(ctx, "vault-"+ns)
 		if e != nil {
 			return e
 		}
 		for _, name := range names {
-			if e = check((vault.Slot{Namespace: ns, Name: name}).Get(ctx, db)); e != nil {
+			slot := vault.Slot{Namespace: ns, Name: name}
+			if ns == "cctv" {
+				b, err := slot.Get(ctx, db)
+				var cred struct{ User, Password string }
+				if err != nil || json.Unmarshal(b, &cred) != nil {
+					clear(b)
+					return errors.New("无法校验摄像头凭据")
+				}
+				clear(b)
+				if err = check([]byte(cred.Password), nil); err != nil {
+					return err
+				}
+				continue
+			}
+			if e = check(slot.Get(ctx, db)); e != nil {
 				return e
 			}
 		}

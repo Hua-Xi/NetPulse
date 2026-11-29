@@ -1,3 +1,4 @@
+import { NetworkTool } from "./NetworkTools";
 import "./share.css";
 import { FieldAudit } from "./FieldAudits";
 import { CableLocator } from "./CableLocator";
@@ -244,7 +245,7 @@ function Shell() {
         wol: "在工具页选择目标 MAC 并确认唤醒",
       } as Partial<Record<Mode, string>>
     )[mode] ||
-    (mode === "radar" ||
+    (mode === "perf" || mode === "traffic" || mode === "cctv" || mode === "radar" ||
     mode === "snmp" ||
     mode === "discovery" ||
     mode === "monitor"
@@ -451,6 +452,7 @@ function Shell() {
                   command={m.setOperationCommand}
                 />
               )}
+              {(mode==="perf"||mode==="traffic"||mode==="cctv") && <NetworkTool key={mode} mode={mode} command={m.setOperationCommand}/>}
               {mode === "cable" && <CableLocator seed={wireIP} />}
               {mode === "blame" && <BlamePage notify={m.notify} />}
               {mode === "toolbox" && <ToolHub go={go} />}

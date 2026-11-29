@@ -46,6 +46,24 @@ export const groups: {
 ];
 type Route = { title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
+  perf: {
+    title: "双端带宽测速",
+    sub: "吞吐、单向丢包与抖动",
+    icon: "route",
+    group: "toolbox",
+  },
+  traffic: {
+    title: "流量 Top N",
+    sub: "网卡、进程与本口可见主机",
+    icon: "radar",
+    group: "toolbox",
+  },
+  cctv: {
+    title: "摄像头 RTSP 体检",
+    sub: "帧率、丢包与现场避坑库",
+    icon: "radar",
+    group: "toolbox",
+  },
   radar: {
     title: "二层网络雷达",
     sub: "环路、视频洪泛、STP 与 DHCP",
@@ -214,7 +232,16 @@ export const toolGroups: { title: string; items: Mode[] }[] = [
   { title: "本机与网卡", items: ["netcard", "ports", "hosts"] },
   {
     title: "排障与现场辅助",
-    items: ["blame", "radar", "snmp", "cable", "wol"],
+    items: [
+      "blame",
+      "radar",
+      "snmp",
+      "cable",
+      "perf",
+      "traffic",
+      "cctv",
+      "wol",
+    ],
   },
   { title: "计算与转换", items: ["cidr", "mac"] },
   { title: "记录与体检", items: ["environment", "history"] },

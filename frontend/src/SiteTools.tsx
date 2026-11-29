@@ -194,7 +194,9 @@ export function IPAMPage({
           IPv4 /24 网段
           <input value={cidr} onChange={(e) => set(e.target.value)} />
         </label>
-        <button disabled={busy}>查看地址矩阵</button>
+        <button className="primary" disabled={busy}>
+          查看地址矩阵
+        </button>
       </form>
       {data && (
         <>
@@ -278,6 +280,26 @@ export function IPAMPage({
   );
 }
 type Diagnosis = Awaited<ReturnType<typeof api.RunBlame>>;
+type Echo = { sent: number; received: number; spreadMs: number };
+function echoState(v: Echo) {
+  return !v.sent
+    ? "未测"
+    : !v.received
+      ? "异常"
+      : v.received < v.sent || v.spreadMs > 20
+        ? "抖动"
+        : "正常";
+}
+function Layer({ state, title }: { state: string; title: string }) {
+  return (
+    <dt>
+      <span className="layer-status" data-level={state}>
+        {state}
+      </span>
+      {title}
+    </dt>
+  );
+}
 export function BlamePage({
   notify,
 }: {
@@ -320,7 +342,9 @@ export function BlamePage({
             placeholder="https://业务域名"
           />
         </label>
-        <button disabled={busy || !target.trim()}>开始分层诊断</button>
+        <button className="primary" disabled={busy || !target.trim()}>
+          开始分层诊断
+        </button>
         {busy && (
           <button type="button" onClick={() => void api.StopBlame()}>
             停止
@@ -331,11 +355,14 @@ export function BlamePage({
         <>
           <div className="overview-bar">{r.conclusion}</div>
           <dl className="blame-steps">
-            <dt>本机链路</dt>
+            <Layer title="本机链路" state={echoState(r.local)} />
             <dd>
               {r.interface} · 网关 {r.gateway || "未知"} · {ratio(r.local)}
             </dd>
-            <dt>解析与路径</dt>
+            <Layer
+              title="解析与路径"
+              state={!r.ips?.length ? "异常" : echoState(r.remote)}
+            />
             <dd>
               {r.ips?.join(" / ")} · DNS {r.dnsMs.toFixed(2)} ms · 目标{" "}
               {ratio(r.remote)}
@@ -348,12 +375,25 @@ export function BlamePage({
                 ))}
               </details>
             </dd>
-            <dt>TCP / TLS</dt>
+            <Layer title="TCP / TLS" state={r.connected ? "正常" : "异常"} />
             <dd>
               {r.connected ? "已建立连接" : "未连通"} · TCP {r.tcpMs.toFixed(2)}{" "}
               ms · TLS {r.tlsMs ? r.tlsMs.toFixed(2) + " ms" : "未测得"}
             </dd>
-            <dt>业务响应</dt>
+            <Layer
+              title="业务响应"
+              state={
+                !r.http
+                  ? r.error
+                    ? "异常"
+                    : "未测"
+                  : r.http >= 400
+                    ? "异常"
+                    : r.ttfbMs > 1000
+                      ? "偏慢"
+                      : "正常"
+              }
+            />
             <dd>
               {r.http
                 ? "HTTP " + r.http + " · 首字节 " + r.ttfbMs.toFixed(2) + " ms"

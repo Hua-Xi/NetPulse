@@ -8,7 +8,7 @@ export type Mode =
   | "size"
   | "monitor"
   | "netcard"
-  | "radar" | "snmp" | "cable" | "blame" | "ipam" | "home" | "ai" | "discovery" | "inventory" | "ports" | "hosts" | "cidr" | "mac" | "wol" | "scanner" | "matrix" | "topology" | "toolbox" | "baseline";
+  | "perf" | "traffic" | "cctv" | "radar" | "snmp" | "cable" | "blame" | "ipam" | "home" | "ai" | "discovery" | "inventory" | "ports" | "hosts" | "cidr" | "mac" | "wol" | "scanner" | "matrix" | "topology" | "toolbox" | "baseline";
 export interface ProbeConfig {
   target: string;
   protocol: "icmp" | "tcp" | "http" | "udp" | "dns";

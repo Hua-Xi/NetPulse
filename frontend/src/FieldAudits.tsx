@@ -69,10 +69,13 @@ function Copy({ text }: { text: string }) {
 function Table({
   headers,
   rows,
+  empty = "本次未观察到记录",
 }: {
   headers: string[];
   rows: (string | number)[][];
+  empty?: string;
 }) {
+  if (!rows.length) return empty ? <p>{empty}</p> : null;
   return (
     <div className="audit-scroll">
       <table>
@@ -242,6 +245,7 @@ export function FieldAudit({
             </>
           )}
           <button
+            className="primary"
             disabled={mode === "radar" ? !!missing || !idx : !target.trim()}
           >
             {mode === "radar" ? "开始采集" : "读取交换机"}
@@ -363,41 +367,47 @@ export function FieldAudit({
             </p>
           ))}
           <h3>端口利用率与协商</h3>
-          <div className="audit-scroll">
-            <table>
-              <thead>
-                <tr>
-                  {[
-                    "端口",
-                    "状态",
-                    "协商 Mbps",
-                    "收 / 发 Mbps",
-                    "利用率",
-                    "提示",
-                  ].map((s) => (
-                    <th key={s}>{s}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {audit.ports.map((p) => (
-                  <tr
-                    key={p.index}
-                    className={p.flags?.length ? "audit-alert" : ""}
-                  >
-                    <td>{p.name || p.index}</td>
-                    <td>{p.up ? "Up" : "Down"}</td>
-                    <td>{p.speed || "未知"}</td>
-                    <td>
-                      {p.inMbps ?? "—"} / {p.outMbps ?? "—"}
-                    </td>
-                    <td>{p.utilization != null ? p.utilization + "%" : "—"}</td>
-                    <td>{p.flags?.join(" · ")}</td>
+          {audit.ports.length ? (
+            <div className="audit-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      "端口",
+                      "状态",
+                      "协商 Mbps",
+                      "收 / 发 Mbps",
+                      "利用率",
+                      "提示",
+                    ].map((s) => (
+                      <th key={s}>{s}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {audit.ports.map((p) => (
+                    <tr
+                      key={p.index}
+                      className={p.flags?.length ? "audit-alert" : ""}
+                    >
+                      <td>{p.name || p.index}</td>
+                      <td>{p.up ? "Up" : "Down"}</td>
+                      <td>{p.speed || "未知"}</td>
+                      <td>
+                        {p.inMbps ?? "—"} / {p.outMbps ?? "—"}
+                      </td>
+                      <td>
+                        {p.utilization != null ? p.utilization + "%" : "—"}
+                      </td>
+                      <td>{p.flags?.join(" · ")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p>设备未返回接口记录</p>
+          )}
           <h3>错包与丢包榜</h3>
           <Table
             headers={["端口", "指标", "累计", "本轮新增"]}
@@ -406,6 +416,7 @@ export function FieldAudit({
           <h3>光模块</h3>
           <p>{audit.ddm}</p>
           <Table
+            empty=""
             headers={["实体 / 接口索引", "方向", "功率 dBm", "筛查"]}
             rows={(audit.optics || []).map((s) => [
               s.index,
@@ -417,6 +428,7 @@ export function FieldAudit({
           <h3>CPU 负载</h3>
           {!audit.cpu?.length && <p>设备未开放 CPU 指标</p>}
           <Table
+            empty=""
             headers={["处理器 / 实体", "负载", "等级"]}
             rows={(audit.cpu || []).map((c) => [
               c.index,

@@ -1,3 +1,20 @@
+# NetPulse 0.3.0-beta.1
+
+| 入口 | 本版变化 |
+| --- | --- |
+| 双端带宽测速 | 两台 NetPulse 配对。TCP 支持上行、下行与双向并发；UDP 分方向列出已发、实收、乱序、丢包率与到达抖动。每轮 1–30 秒。 |
+| 流量 Top N | Windows IP Helper 采样本机网卡 Mbps/PPS，按 PID 汇总已建立 TCP、独立远端 IP 和 UDP 本地端点。Npcap 可用时，在所选网口按源/目的 MAC 与 IP 分别排名。 |
+| 摄像头 RTSP 体检 | 优先 TCP 交错，设备返回 461 时可退回 UDP。支持 Basic、Digest、H.264/H.265 的 SDP 轨道与尺寸解析。每个地址采样第一路支持的视频轨道，对照 RTP 序号、标记位、时间戳和关键帧计算各项指标。 |
+| 现场建议 | 离线库新增 14 条规则，按编码、关键帧间隔、序号缺口、到达抖动及握手结果列出后续核查动作。页内可展开全部规则。 |
+| 界面细节 | 地址矩阵、分层诊断、二层雷达、交换机与新增三项工具的主按钮使用统一样式。四层诊断显示语义状态，空子表收成单行说明。 |
+| AI 与保密 | 新增只读工具 `run_traffic`、`run_cctv_audit`。摄像头凭据可选存入当前现场的 `cctv` 加密槽。发送给 AI 的实测结果与简报仅含 RTSP 主机端点，省略用户信息、路径和查询参数。 |
+
+**如何读数**
+
+- UDP 的单向抖动来自同一方向相邻包的到达间隔变化，无需同步两端的墙上时钟。上下行各用接收端的计数，重复包只记一次。TCP 字节数为接收端应用层实收值。
+- 局域网榜单统计所选网卡能看到的帧。普通交换机接入口和镜像口的可见范围不同。Windows UDP 端点表提供本地端口和 PID，进程榜只对 TCP 展示远端数量。[Microsoft UDP 端点表](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedudptable)
+- RTP 丢包率对应采样窗口首末序号之间的缺口，窗口外缺包无法计算。FPS 用不同时间戳的帧结束标记估算，码率取实收 RTP 字节。关键帧间隔至少需要两帧，间隔波动至少需要三帧；样本不足显示短横线。TCP 重传可能表现为到达抖动。未收到 RTP 时单独报告采样失败。[RTSP](https://www.rfc-editor.org/rfc/rfc2326) · [RTP](https://www.rfc-editor.org/rfc/rfc3550) · [HEVC RTP 负载](https://www.rfc-editor.org/rfc/rfc7798)
+
 # NetPulse 0.3.0-alpha.2
 
 | 功能 | 观测范围与结果 |

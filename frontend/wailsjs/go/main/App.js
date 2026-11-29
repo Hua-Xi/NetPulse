@@ -62,12 +62,20 @@ export function Attendance(arg1) {
   return window['go']['main']['App']['Attendance'](arg1);
 }
 
+export function AuditCameras(arg1) {
+  return window['go']['main']['App']['AuditCameras'](arg1);
+}
+
 export function CableEcho(arg1, arg2) {
   return window['go']['main']['App']['CableEcho'](arg1, arg2);
 }
 
 export function CalculateSubnet(arg1, arg2) {
   return window['go']['main']['App']['CalculateSubnet'](arg1, arg2);
+}
+
+export function CameraRules() {
+  return window['go']['main']['App']['CameraRules']();
 }
 
 export function CancelServiceCheck() {
@@ -286,6 +294,10 @@ export function NetcardSaveProfile(arg1) {
   return window['go']['main']['App']['NetcardSaveProfile'](arg1);
 }
 
+export function PerfStatus() {
+  return window['go']['main']['App']['PerfStatus']();
+}
+
 export function PhotoMap() {
   return window['go']['main']['App']['PhotoMap']();
 }
@@ -310,6 +322,10 @@ export function ReadIPAM(arg1) {
   return window['go']['main']['App']['ReadIPAM'](arg1);
 }
 
+export function ReadTraffic(arg1, arg2) {
+  return window['go']['main']['App']['ReadTraffic'](arg1, arg2);
+}
+
 export function RecentScans() {
   return window['go']['main']['App']['RecentScans']();
 }
@@ -332,6 +348,10 @@ export function RunLiveScan(arg1) {
 
 export function RunNativeScan(arg1, arg2) {
   return window['go']['main']['App']['RunNativeScan'](arg1, arg2);
+}
+
+export function RunPerf(arg1, arg2) {
+  return window['go']['main']['App']['RunPerf'](arg1, arg2);
 }
 
 export function RunRadar(arg1, arg2, arg3) {
@@ -420,6 +440,10 @@ export function StartMTU(arg1) {
 
 export function StartMonitor(arg1) {
   return window['go']['main']['App']['StartMonitor'](arg1);
+}
+
+export function StartPerfServer(arg1) {
+  return window['go']['main']['App']['StartPerfServer'](arg1);
 }
 
 export function StartPing(arg1) {

@@ -8,6 +8,7 @@ import (
 	"netpulse/internal/ai"
 	"netpulse/internal/baseline"
 	"netpulse/internal/blamesplit"
+	"netpulse/internal/cctv"
 	"netpulse/internal/diag"
 	"netpulse/internal/discovery"
 	"netpulse/internal/envcheck"
@@ -135,6 +136,12 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 		return ai.Result{}, ctx.Err()
 	}
 	switch name {
+	case "run_traffic":
+		v, e := d.a.readTraffic(ctx, 2, 0)
+		return ai.Result{Page: "traffic", Data: v}, e
+	case "run_cctv_audit":
+		v, e := d.a.auditCameras(ctx, cctv.Request{Targets: []string{target}, Seconds: 3})
+		return ai.Result{Page: "cctv", Data: v}, e
 	case "run_l2_radar":
 		v, e := d.a.runRadar(ctx, int(args["interface"].(float64)), 5, false)
 		return ai.Result{Page: "radar", Data: v}, e

@@ -35,6 +35,18 @@ func LocalHosts() ([]Mapping, error) {
 	return Hosts(f)
 }
 func LocalPorts(ctx context.Context) ([]Port, error) {
+	s, e := portRows(ctx, false)
+	if e != nil {
+		return nil, e
+	}
+	out := make([]Port, 0, len(s))
+	for _, v := range s {
+		out = append(out, v.PortInfo)
+	}
+	return out, nil
+}
+func ActiveSockets(ctx context.Context) ([]Socket, error) { return portRows(ctx, true) }
+func portRows(ctx context.Context, active bool) ([]Socket, error) {
 	names := map[int]string{}
 	snap, e := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if e == nil {
@@ -46,12 +58,15 @@ func LocalPorts(ctx context.Context) ([]Port, error) {
 		}
 	}
 	dll := windows.NewLazySystemDLL("iphlpapi.dll")
-	out := []Port{}
+	out := []Socket{}
 	for _, x := range []struct {
 		name, proc            string
 		family, cls           uintptr
 		size, addr, port, pid int
 	}{{"TCP", "GetExtendedTcpTable", 2, 3, 24, 4, 8, 20}, {"UDP", "GetExtendedUdpTable", 2, 1, 12, 0, 4, 8}, {"TCP6", "GetExtendedTcpTable", 23, 3, 56, 0, 20, 52}, {"UDP6", "GetExtendedUdpTable", 23, 1, 28, 0, 20, 24}} {
+		if active && x.cls == 3 {
+			x.cls = 4
+		}
 		buf := make([]byte, 4096)
 		for tries := 0; ; tries++ {
 			if ctx.Err() != nil {
@@ -89,16 +104,29 @@ func LocalPorts(ctx context.Context) ([]Port, error) {
 					}
 				}
 				pid := int(binary.LittleEndian.Uint32(row[x.pid:]))
-				out = append(out, Port{x.name, address, int(binary.BigEndian.Uint16(row[x.port:])), pid, portName(pid, names)})
+				remote := ""
+				if active && x.cls == 4 {
+					state := 0
+					off := 12
+					if length == 16 {
+						state = 48
+						off = 24
+					}
+					if binary.LittleEndian.Uint32(row[state:]) != 5 {
+						continue
+					}
+					remote = net.IP(row[off : off+length]).String()
+				}
+				out = append(out, Socket{PortInfo: Port{x.name, address, int(binary.BigEndian.Uint16(row[x.port:])), pid, portName(pid, names)}, Remote: remote})
 			}
 			break
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Port != out[j].Port {
-			return out[i].Port < out[j].Port
+		if out[i].PortInfo.Port != out[j].PortInfo.Port {
+			return out[i].PortInfo.Port < out[j].PortInfo.Port
 		}
-		return out[i].Protocol < out[j].Protocol
+		return out[i].PortInfo.Protocol < out[j].PortInfo.Protocol
 	})
 	return out, nil
 }

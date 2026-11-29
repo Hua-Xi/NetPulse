@@ -31,6 +31,7 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	perfView         serverView
 	fieldJobs        auditJobs
 	catalog          *storage.Store
 	siteID           string

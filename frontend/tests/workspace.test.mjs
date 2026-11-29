@@ -76,17 +76,81 @@ try {
       console.error(e.message);
     });
     await page.addInitScript(() => {
-      window.tones=[];
-      window.AudioContext=class {
-        state="running";currentTime=0;destination={};
-        async resume(){} async close(){this.state="closed"}
-        createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}}}
-        createOscillator(){return {frequency:{value:0},connect(){},disconnect(){},start(){window.tones.push(this.frequency.value)},stop(){}}}
+      window.tones = [];
+      window.AudioContext = class {
+        state = "running";
+        currentTime = 0;
+        destination = {};
+        async resume() {}
+        async close() {
+          this.state = "closed";
+        }
+        createGain() {
+          return {
+            connect() {},
+            disconnect() {},
+            gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+          };
+        }
+        createOscillator() {
+          return {
+            frequency: { value: 0 },
+            connect() {},
+            disconnect() {},
+            start() {
+              window.tones.push(this.frequency.value);
+            },
+            stop() {},
+          };
+        }
       };
       const map = document.createElement("canvas");
       map.width = 640;
       map.height = 300;
       const fixture = {
+        RunPerf: {
+          protocol: "UDP",
+          up: {
+            mbps: 1.9,
+            bytes: 240000,
+            seconds: 1,
+            sent: 201,
+            received: 200,
+            lossPercent: 0.498,
+            jitterMs: 0.6,
+            reordered: 1,
+          },
+        },
+        ReadTraffic: {
+          seconds: 2,
+          lan: {
+            note: "当前仅展示本机进程连接与网卡吞吐，安装 Npcap 后可解锁局域网主机流量 Top N",
+          },
+          interfaces: [
+            { name: "现场以太网", rxMbps: 12, txMbps: 2, rxPps: 30, txPps: 15 },
+          ],
+          processes: [],
+        },
+        CameraRules: [
+          { id: "gop", title: "关键帧间隔偏长", action: "核对 GOP" },
+        ],
+        AuditCameras: [
+          {
+            endpoint: "rtsp://192.0.2.80",
+            transport: "TCP",
+            tracks: [{ codec: "H264", width: 1920, height: 1080 }],
+            metrics: {
+              packets: 3,
+              missing: 1,
+              gaps: 1,
+              lossPercent: 25,
+              fps: 3,
+              mbps: 0.01,
+              keyframes: 1,
+            },
+            tips: [],
+          },
+        ],
         CurrentProject: "default",
         Projects: [{ id: "default", name: "默认现场" }],
         ReadIPAM: {
@@ -181,7 +245,7 @@ try {
           })),
         },
 
-        GetVersion: "0.3.0-alpha.2",
+        GetVersion: "0.3.0-beta.1",
         CheckEnvironment: {
           hostname: "FIELD-01",
           interfaces: [
@@ -330,6 +394,28 @@ try {
     await page
       .locator('select[aria-label="当前现场"] option[value="site-2"]')
       .waitFor({ state: "attached" });
+    await jump("双端带宽测速");
+    await page.getByLabel("对端地址").fill("127.0.0.1:19520");
+    await page.getByLabel("一次性口令", { exact: true }).fill("test-session");
+    await page.getByRole("button", { name: "开始测速" }).click();
+    await page.getByRole("cell", { name: "0.498%" }).waitFor();
+    await jump("流量 Top N");
+    await page.getByRole("button", { name: "采集流量" }).click();
+    await page.getByRole("cell", { name: "现场以太网" }).waitFor();
+    await page.getByText(/安装 Npcap 后可解锁/).waitFor();
+    await jump("摄像头 RTSP 体检");
+    await page
+      .getByLabel(/RTSP 视频地址/)
+      .fill("rtsp://user:fake-secret@192.0.2.80/live");
+    await page.getByRole("button", { name: "开始摄像头体检" }).click();
+    await page.getByRole("cell", { name: "25%" }).waitFor();
+    assert.ok(
+      !(await page.getByLabel(/RTSP 视频地址/).inputValue()).includes(
+        "fake-secret",
+      ),
+    );
+    await page.getByText("离线监控避坑库（1 条）").click();
+    await page.getByText("关键帧间隔偏长", { exact: true }).waitFor();
     await jump("IPAM 地址矩阵");
     await page.getByRole("button", { name: "查看地址矩阵" }).click();
     await page.getByText(/网段地址池即将耗尽/).waitFor();
@@ -377,16 +463,16 @@ try {
     await page.getByLabel("声音", { exact: true }).selectOption("off");
     await page.getByRole("button", { name: "开始寻线" }).click();
     await page.getByText("● 目标失联", { exact: true }).waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.tones),[]);
-    await page.getByLabel("声音",{exact:true}).selectOption("alarm");
-    await page.waitForFunction(()=>window.tones.includes(820));
+    assert.deepEqual(await page.evaluate(() => window.tones), []);
+    await page.getByLabel("声音", { exact: true }).selectOption("alarm");
+    await page.waitForFunction(() => window.tones.includes(820));
     await page.evaluate(() => {
       window.restoreCable = true;
     });
     await page.getByText(/· 恢复/).waitFor();
-    assert(!await page.evaluate(()=>window.tones.includes(320)));
-    await page.getByLabel("声音",{exact:true}).selectOption("both");
-    await page.waitForFunction(()=>window.tones.includes(320));
+    assert(!(await page.evaluate(() => window.tones.includes(320))));
+    await page.getByLabel("声音", { exact: true }).selectOption("both");
+    await page.waitForFunction(() => window.tones.includes(320));
     await page.getByRole("button", { name: "停止寻线" }).click();
     await page.getByRole("button", { name: "标记对应端口" }).first().click();
     await page.getByLabel("已确认对应端口备注").fill("机柜 7 口");

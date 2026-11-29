@@ -5,3 +5,6 @@ import _ "embed"
 
 //go:embed ports_zh.json
 var Ports []byte
+
+//go:embed cctv_bugs_zh.json
+var CCTV []byte

@@ -88,3 +88,9 @@
     grid-template-columns: repeat(12, minmax(0, 1fr));
   }
 }
+
+.layer-status{display:inline-flex;align-items:center;gap:.35em;margin-right:.7em;font-size:12px;color:var(--muted)}
+.layer-status:before{content:'';background:currentColor;border-radius:50%;width:7px;height:7px}
+.layer-status[data-level="正常"]{color:var(--accent)}
+.layer-status[data-level="异常"]{color:var(--danger)}
+.layer-status[data-level="抖动"],.layer-status[data-level="偏慢"]{color:var(--warning)}

@@ -26,7 +26,7 @@ func PassiveAvailable() bool {
 	return e == nil && f.Mode().IsRegular()
 }
 func listenFrames(ctx context.Context, index int, record func(Device)) error {
-	return capture(ctx, index, false, nil, func(b []byte) {
+	return capture(ctx, index, false, false, nil, func(b []byte, _ int) {
 		if d, ok := Frame(b); ok {
 			record(d)
 		}
@@ -35,9 +35,12 @@ func listenFrames(ctx context.Context, index int, record func(Device)) error {
 
 // CaptureRadar observes the selected Ethernet interface and optionally sends one DHCP discovery frame.
 func CaptureRadar(ctx context.Context, index int, discover []byte, record func([]byte)) error {
-	return capture(ctx, index, true, discover, record)
+	return capture(ctx, index, true, false, discover, func(b []byte, _ int) { record(b) })
 }
-func capture(ctx context.Context, index int, radar bool, discover []byte, record func([]byte)) error {
+func CaptureTraffic(ctx context.Context, index int, record func([]byte, int)) error {
+	return capture(ctx, index, true, true, nil, record)
+}
+func capture(ctx context.Context, index int, radar, all bool, discover []byte, record func([]byte, int)) error {
 	path := dllPath()
 	if path == "" || !PassiveAvailable() {
 		return errors.New("未安装 Npcap，已保留 UDP 发现")
@@ -91,6 +94,9 @@ func capture(ctx context.Context, index int, radar bool, discover []byte, record
 	if radar {
 		expr = "ether multicast or ip or ip6 or vlan"
 	}
+	if all {
+		expr = "len >= 14"
+	}
 	filter, _ := windows.BytePtrFromString(expr)
 	ret, _, _ := procs["pcap_compile"].Call(handle, uintptr(unsafe.Pointer(&program)), uintptr(unsafe.Pointer(filter)), 1, 0xffffffff)
 	if int32(ret) != 0 {
@@ -128,7 +134,7 @@ func capture(ctx context.Context, index int, radar bool, discover []byte, record
 		switch int32(ret) {
 		case 1:
 			if hdr != nil && data != nil && hdr.Cap <= 2048 {
-				record(unsafe.Slice(data, int(hdr.Cap)))
+				record(unsafe.Slice(data, int(hdr.Cap)), int(hdr.Length))
 			}
 		case 0:
 			select {
