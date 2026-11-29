@@ -1,6 +1,6 @@
 # NetPulse（网脉）
 
-**0.1.0-alpha.2 · Step 2** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
+**V0.1.0 正式版** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
 
 Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 Go SQLite。静态资源、白话词典和 OUI 示例库随软件携带；运行时不加载 CDN、远程字体或外部脚本。探测只访问用户指定的目标与其 DNS；反向 DNS、自动 TCP 甄别均可关闭。
 
@@ -14,7 +14,19 @@ Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 G
 - 中文暗色界面、可折叠高级参数、问号白话说明、等效命令复制、实时延迟图、批量筛选、SQLite 历史、CSV/JSON/离线 HTML 报告。
 - `cmd/netpulse-cli` 与桌面共享引擎，提供 `env / ping / tcping / http / udp / dns / mtu / size / sweep / mtr` 子命令。
 
-## Step 2 新用法
+## AI 诊断助手
+
+所有页面右上角都有「让 AI 分析当前结果」和「复制诊断包」。后者复制含时间、页面名称与本地实测值的 Markdown，断网或未配置模型时也能用。MTR 回放会附上选中的轮次。
+
+在「AI 诊断助手 → 配置中心」新建预设，填入服务商提供的 Base URL、模型与 Key，保存并启用后点击「测试连通性」。OpenAI 兼容预设可以填完整的聊天接口或版本前缀，如 `https://api.openai.com/v1`、`http://127.0.0.1:11434/v1`。Gemini 原生预设可填 `https://generativelanguage.googleapis.com/v1beta`。每个预设独立配置超时、脱敏、工具步数和告警分析冷却期。Key 按当前 Windows 用户用 DPAPI 加密后存入 SQLite。可跨重启切换预设，测试使用已保存的配置。
+
+- **教学带路**聚焦一个动作，卡片可执行一步、填表或跳到测量详情。**自主排障**以实测反馈继续排查。工具预算默认 8 次、最多 15 次。暂停会中断当前请求或测量，继续后依据现有证据重新规划。补充线索可以立即转向。
+- 「本轮全部同意只读工具」只对本轮有效。已选地址可自动进行有限次测量，新增目标或服务端口仍显示确认卡。批量 IP（最多 64 个地址、4 并发）、包长递增与四包 1400B 突发均逐次确认。网卡写入沿用网卡管家的备份、管理员权限和二次确认。
+- 遇到模型明确拒绝原生工具时自动改用 JSON 工具协议。模型写出的工具名、参数与预算都在后端复核。诊断层识别本机 TUN 与首跳回包吻合的情况，并提示使用物理网卡源 IP 复测。
+- 开启内网 IP 脱敏后，问题、实测数据、工具结果与追问中的私有地址以稳定别名发送，显示和本地执行时还原。服务商仍会收到用户选择发送的文字、主机名及测量值。密钥、预设配置和对话不属于诊断包内容。
+- 对话保存在当前进程内，跨页保留。可选的监控告警自动分析在监控页接收新事件，默认冷却 300 秒。使用 `netpulse-cli ai-tools` 离线查看全部 14 项工具、参数与风险级别。
+
+## 监控与网卡管家
 
 - 单目标页面可切换烟雾图。每秒成功样本的中位数为主线，分布为烟雾；丢包用三色标识。MOS 用 RTT/2、抖动和丢包估算通话体验，取值 1.00–5.00。提高发包频率能显示每秒内的分布。MTR 保留最近 360 个完整轮次，拖动框选后上方跃点表跟随，并可比较两条路由变化。
 - 在「多目标同屏监控」粘贴五列表格（IP、名称、分组、协议、端口），支持 CSV 和制表符，支持 ICMP、TCP 和 DNS，每个工作区最多 24 个地址。用分组名标记区域/光口以及汇聚或核心管理目标。工作区存 SQLite，每次运行在内存保留最近一小时帧、128 条标记和 256 条事件。普通探测的两个并发名额独立保留。一轮最多每目标突发 8 个包，摄像头专查还包含 50ms 在途发包、64B 对照及 TCP 握手。
@@ -29,7 +41,7 @@ Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 G
 
 ## 构建与启动
 
-准备 Windows x64、Go 1.22+（本 alpha 完整验证使用 Go 1.22.12）、Node.js 20.19+ 或 22.12+、npm、WebView2 Evergreen Runtime。普通发布构建 **不需要 GCC、不需要 CGO、不需要 Npcap/Nmap**。首次下载开发依赖需要网络；锁文件及编译后的 `frontend/dist/` 已提供，成品运行时不联网获取资源。
+准备 Windows x64、Go 1.22+（本版 完整验证使用 Go 1.22.12）、Node.js 20.19+ 或 22.12+、npm、WebView2 Evergreen Runtime。普通发布构建 **不需要 GCC、不需要 CGO、不需要 Npcap/Nmap**。首次下载开发依赖需要网络；锁文件及编译后的 `frontend/dist/` 已提供，成品运行时不联网获取资源。
 
 ```powershell
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.2
@@ -44,7 +56,7 @@ go build -trimpath -o build/bin/netpulse-cli.exe ./cmd/netpulse-cli
 
 也可运行 `powershell -ExecutionPolicy Bypass -File scripts/build.ps1`。产物位于 `build/bin/`。目录部署时将 `data/` 与生成的程序放在同一目录；词典与 OUI 同时有内嵌备份，移动工作目录不影响运行。若电脑未安装 WebView2，需事先安装微软官方离线安装程序；本项目不会自动下载或安装它。
 
-此 alpha 的可复现桌面构建使用 **Go 1.22.12 + Wails CLI 2.10.2**，CI 也使用 Go 1.22。已确认 Wails 2.10.2 的旧绑定分析器与 Go 1.27 不兼容；编译该 alpha 请将 Go 1.22.12 放在 PATH 前部。引擎源码声明 Go 1.22 最低版本，不代表所有后续 Go 与旧版 Wails CLI 的组合都经过验证。
+本版 的可复现桌面构建使用 **Go 1.22.12 + Wails CLI 2.10.2**，CI 也使用 Go 1.22。已确认 Wails 2.10.2 的旧绑定分析器与 Go 1.27 不兼容；编译本版 请将 Go 1.22.12 放在 PATH 前部。引擎源码声明 Go 1.22 最低版本，不代表所有后续 Go 与旧版 Wails CLI 的组合都经过验证。
 
 开发界面：`wails dev`。单独 `npm run dev` 只用于界面开发，会明确显示未连接桌面后端并禁用探测。
 
@@ -78,7 +90,7 @@ go build -trimpath -o build/bin/netpulse-cli.exe ./cmd/netpulse-cli
 - Windows 文档说明 TOS 字段可能被系统忽略；程序提供入参，不承诺线上 DSCP 生效。IPv6 提供 Hop Limit，不使用 IPv4 DF/TOS。
 - HTTP 不跟随重定向；完整保留状态码，503 等响应表示传输可达，服务状态需另看。关键词最多读取 1MiB，超出范围找不到关键词不代表完整页面无此词。证书遵守系统信任验证，不绕过验证。
 - OUI 是 53 条经过来源核对的常见厂商**示例前缀**，不是完整 IEEE 厂商库；本地管理 MAC 不强行归属厂商。数据可独立维护，当前内嵌数据更新需重新编译。
-- AI、原始扫描/NSE、抓包和二层发现保留给后续阶段。
+- 未来的额外协议可通过工具注册表和数据接口扩展。
 
 ## 质量验证
 
@@ -93,7 +105,7 @@ $env:CGO_ENABLED='1'
 go test -race ./...
 ```
 
-完整入口为 `scripts/check.ps1`。覆盖 Step 1 回归及新版监控、统计、报表、网卡模拟验证。两版实机验证范围见 [docs/VALIDATION.md](docs/VALIDATION.md)。
+完整入口为 `scripts/check.ps1`。覆盖 Step 1 回归及新版监控、统计、报表、网卡模拟验证。各版本实机验证范围见 [docs/VALIDATION.md](docs/VALIDATION.md)。
 
 ## 目录
 
@@ -103,6 +115,7 @@ cmd/netpulse-cli/           无界面入口
 internal/envcheck/          Windows 环境、网关/速率、ARP
 internal/ping/              原生 ICMP + TCP/HTTP/UDP/DNS、统计、并发调度
 internal/mtr/               TTL 路由追踪、变化、疑似环路
+internal/ai/                预设、DPAPI、流式协议、脱敏与工具审批
 internal/monitor/           独立监控、事件流、MOS、打点与证据
 internal/netcard/           Windows 网卡与跃点数、备份、哨兵和系统告警
 internal/probeops/          MTU、Size Sweep、IP Sweep

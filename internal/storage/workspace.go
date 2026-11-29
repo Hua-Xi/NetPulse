@@ -55,3 +55,11 @@ func (s *Store) DocumentNames(ctx context.Context, kind string) ([]string, error
 	}
 	return names, rows.Err()
 }
+
+func (s *Store) DeleteDocument(ctx context.Context, kind, name string) error {
+	if s == nil {
+		return errors.New("SQLite 不可用")
+	}
+	_, err := s.db.ExecContext(ctx, "DELETE FROM documents WHERE kind=? AND name=?", kind, name)
+	return err
+}

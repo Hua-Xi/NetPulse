@@ -62,8 +62,12 @@ func Since(start Instant) time.Duration {
 			// Subtract integer counters first, avoiding precision loss from a large
 			// uptime. Floating conversion of this short delta avoids multiplication
 			// overflow and has far more precision than the 0.01ms display unit.
-			return time.Duration(float64(current-start.ticks) * float64(time.Second) / float64(frequency))
+			return ticksToDuration(current-start.ticks, frequency)
 		}
 	}
 	return time.Since(start.fallback)
+}
+
+func ticksToDuration(ticks, hz int64) time.Duration {
+	return time.Duration(float64(ticks) * float64(time.Second) / float64(hz))
 }

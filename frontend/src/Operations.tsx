@@ -5,7 +5,7 @@ import { Help } from "./glossary";
 type Operation = "sweep" | "mtu" | "size";
 const n = (v: number | undefined) => (Number.isFinite(v) ? v!.toFixed(3) : "—");
 export function Operations({
-  mode,
+  mode, prefill,
   api,
   session,
   running,
@@ -15,6 +15,7 @@ export function Operations({
   onCommand,
 }: {
   mode: Operation;
+  prefill?: {page:Mode;target:string};
   api?: DesktopAPI;
   session?: Session;
   running: boolean;
@@ -25,6 +26,7 @@ export function Operations({
 }) {
   const [target, setTarget] = useState("127.0.0.1");
   const [targets, setTargets] = useState("127.0.0.1");
+  useEffect(()=>{if(prefill?.page===mode){if(mode==="sweep")setTargets(prefill.target);else setTarget(prefill.target)}},[prefill,mode]);
   const [timeout, setTimeoutMS] = useState(1000);
   const [source, setSource] = useState("");
   const [minMTU, setMinMTU] = useState(576),

@@ -1,0 +1,231 @@
+// Package ai connects explicitly registered diagnostics to model providers.
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/url"
+	"netpulse/internal/probeops"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+type Risk string
+
+const (
+	ReadOnly Risk = "read_only"
+	HighLoad Risk = "high_load"
+	Mutating Risk = "mutating"
+)
+
+type Object = map[string]any
+type Executor func(context.Context, Object) (Result, error)
+type Result struct {
+	Data      any
+	Page      string
+	SessionID string
+}
+type DataProvider interface {
+	Read(context.Context, string) (any, error)
+}
+type ProbeExecutor interface {
+	Measure(context.Context, string, Object) (Result, error)
+}
+type Tool struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Risk        Risk   `json:"risk"`
+	Schema      Object `json:"parameters"`
+	Page        string `json:"page"`
+	execute     Executor
+}
+type ToolRegistry struct {
+	mu    sync.RWMutex
+	tools map[string]Tool
+}
+
+func (r *ToolRegistry) Register(t Tool, exec Executor) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.tools == nil {
+		r.tools = map[string]Tool{}
+	}
+	if err := validateSchema(t.Schema); err != nil {
+		return err
+	}
+	if t.Name == "" || t.Schema == nil || r.tools[t.Name].Name != "" || (t.Risk != Mutating && exec == nil) || (t.Risk != ReadOnly && t.Risk != HighLoad && t.Risk != Mutating) {
+		return errors.New("工具注册无效")
+	}
+	if t.Risk != Mutating {
+		t.execute = exec
+	}
+	r.tools[t.Name] = t
+	return nil
+}
+func (r *ToolRegistry) List() []Tool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]Tool, 0, len(r.tools))
+	for _, t := range r.tools {
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
+	r := &ToolRegistry{tools: map[string]Tool{}}
+	for _, entry := range []struct {
+		name, desc, page string
+		risk             Risk
+	}{
+		{"get_env_and_nics", "读取本机环境、接口和网关", "environment", ReadOnly},
+		{"get_routes_and_metrics", "读取本机路由与接口 Metric", "netcard", ReadOnly},
+		{"get_monitor_state_and_events", "读取监控状态、近期事件和打点", "monitor", ReadOnly},
+		{"get_recent_history", "查看最近的探测会话与摘要", "history", ReadOnly},
+		{"run_ping", "四次 ICMP 往返测量", "ping", ReadOnly}, {"run_tcping", "测量指定服务端口的 TCP 握手", "ping", ReadOnly},
+		{"run_http_ping", "对指定 HTTP(S) URL 取一次响应计时", "ping", ReadOnly},
+		{"run_udp_dns_ping", "向指定服务发一次 UDP 或 DNS 请求", "ping", ReadOnly},
+		{"run_mtu_probe", "探测指定路径的 IPv4 MTU", "mtu", ReadOnly}, {"run_mtr", "逐跳测量一轮路径，最多 16 跳", "mtr", ReadOnly},
+		{"run_ip_sweep", "测量明确指定的最多 64 个地址，最多 4 个并发", "sweep", HighLoad},
+		{"run_size_sweep", "按 32 至 1400 字节递增测量单一目标", "size", HighLoad},
+		{"run_burst_ping", "向单一目标同时发出四个 1400B ICMP 包", "ping", HighLoad},
+		{"propose_nic_ip_or_metric_change", "生成网卡改动方案，交由用户在网卡管家核对与确认", "netcard", Mutating},
+	} {
+		name := entry.name
+		props := Object{}
+		req := []string{}
+		field := func(key string, rule Object, required bool) {
+			props[key] = rule
+			if required {
+				req = append(req, key)
+			}
+		}
+		str := func(desc string) Object { return Object{"type": "string", "description": desc} }
+		switch {
+		case entry.risk == Mutating:
+			field("plan", str("网卡、现状、拟设 IP 或 Metric、理由与还原步骤"), true)
+		case strings.HasPrefix(name, "run_"):
+			field("target", str("用户指定的完整目标或其脱敏别名"), true)
+			if name == "run_tcping" || name == "run_udp_dns_ping" {
+				field("port", Object{"type": "integer", "minimum": 1, "maximum": 65535}, name == "run_tcping")
+			}
+			if name == "run_udp_dns_ping" {
+				field("protocol", Object{"type": "string", "enum": []string{"udp", "dns"}}, false)
+			}
+		}
+		t := Tool{Name: name, Description: entry.desc, Page: entry.page, Risk: entry.risk, Schema: Object{"type": "object", "properties": props, "required": req, "additionalProperties": false}}
+		err := r.Register(t, func(ctx context.Context, a Object) (Result, error) {
+			if strings.HasPrefix(name, "get_") {
+				if data == nil {
+					return Result{}, errors.New("数据源未连接")
+				}
+				v, e := data.Read(ctx, name)
+				return Result{Data: v, Page: t.Page}, e
+			}
+			if probes == nil {
+				return Result{}, errors.New("探测引擎未连接")
+			}
+			return probes.Measure(ctx, name, a)
+		})
+		if err != nil {
+			panic(err)
+		}
+	}
+	return r
+}
+func (r *ToolRegistry) check(name string, raw string) (Tool, Object, error) {
+	r.mu.RLock()
+	t, ok := r.tools[name]
+	r.mu.RUnlock()
+	if !ok {
+		return t, nil, errors.New("请求的工具未注册")
+	}
+	var a Object
+	if len(raw) > 4096 || json.Unmarshal([]byte(raw), &a) != nil || a == nil {
+		return t, nil, errors.New("工具参数不是有效 JSON 对象")
+	}
+	props := t.Schema["properties"].(Object)
+	for _, k := range t.Schema["required"].([]string) {
+		if a[k] == nil {
+			return t, nil, errors.New("缺少必填工具参数")
+		}
+	}
+	for k, v := range a {
+		rule, ok := props[k].(Object)
+		if !ok {
+			return t, nil, errors.New("工具参数不在白名单中")
+		}
+		switch rule["type"] {
+		case "string":
+			val, ok := v.(string)
+			if !ok || strings.TrimSpace(val) == "" || len(val) > 2048 || strings.ContainsAny(val, "\x00\r\n") && k != "plan" {
+				return t, nil, errors.New("工具字符串参数无效")
+			}
+			if choices, ok := rule["enum"].([]string); ok {
+				found := false
+				for _, item := range choices {
+					if val == item {
+						found = true
+					}
+				}
+				if !found {
+					return t, nil, errors.New("未知选项")
+				}
+			}
+		case "integer":
+			n, ok := v.(float64)
+			if !ok || n != float64(int(n)) || n < float64(rule["minimum"].(int)) || n > float64(rule["maximum"].(int)) {
+				return t, nil, errors.New("工具数值参数越界")
+			}
+		default:
+			return t, nil, errors.New("不支持的参数类型")
+		}
+	}
+	if name == "run_ip_sweep" {
+		hosts, e := probeops.ParseTargets(a["target"].(string))
+		if e != nil || len(hosts) > 64 {
+			return t, nil, errors.New("AI 批量测量须为有效的 1–64 个地址")
+		}
+	}
+	return t, a, nil
+}
+
+// Only user-selected exact endpoints are eligible for unattended read-only
+// measurements. A tool response can never enlarge this scope.
+func inScope(name string, a Object, scope []string) bool {
+	target, ok := a["target"].(string)
+	if !ok {
+		return true
+	}
+	sought := target
+	if name == "run_tcping" || name == "run_udp_dns_ping" {
+		port := 53
+		if a["protocol"] == "udp" {
+			port = 7
+		}
+		if v, ok := a["port"].(float64); ok {
+			port = int(v)
+		}
+		sought = net.JoinHostPort(target, strconv.Itoa(port))
+	}
+	for _, entry := range scope {
+		if entry == sought {
+			return true
+		}
+	}
+	if name == "run_http_ping" {
+		u, e := url.Parse(target)
+		if e == nil && u.User == nil && u.Port() == "" && (u.Path == "" || u.Path == "/") && u.RawQuery == "" && u.Fragment == "" {
+			for _, entry := range scope {
+				if entry == u.Hostname() {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}

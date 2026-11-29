@@ -12,7 +12,7 @@ func TestExportedStatsRoundWithoutChangingAccumulators(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, part := range []string{`"avgMs":0.123`, `"jitterMs":0.02`, `"p95Ms":2`, `"lossPercent":33.333`} {
+	for _, part := range []string{`"avgMs":0.12,`, `"jitterMs":0.02`, `"p95Ms":2`, `"lossPercent":33.33,`} {
 		if !strings.Contains(string(data), part) {
 			t.Fatal(string(data), part)
 		}

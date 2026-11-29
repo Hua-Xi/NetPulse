@@ -1,3 +1,176 @@
+export namespace ai {
+	
+	export class Card {
+	    id: number;
+	    name: string;
+	    risk: string;
+	    args: string;
+	    status: string;
+	    summary: string;
+	    durationMs: number;
+	    page: string;
+	    sessionId: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Card(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.risk = source["risk"];
+	        this.args = source["args"];
+	        this.status = source["status"];
+	        this.summary = source["summary"];
+	        this.durationMs = source["durationMs"];
+	        this.page = source["page"];
+	        this.sessionId = source["sessionId"];
+	    }
+	}
+	export class Exchange {
+	    prompt: string;
+	    answer: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Exchange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.prompt = source["prompt"];
+	        this.answer = source["answer"];
+	    }
+	}
+	export class Preset {
+	    name: string;
+	    protocol: string;
+	    baseUrl: string;
+	    model: string;
+	    timeout: number;
+	    maxSteps: number;
+	    cooldown: number;
+	    mask: boolean;
+	    hasKey: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Preset(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.protocol = source["protocol"];
+	        this.baseUrl = source["baseUrl"];
+	        this.model = source["model"];
+	        this.timeout = source["timeout"];
+	        this.maxSteps = source["maxSteps"];
+	        this.cooldown = source["cooldown"];
+	        this.mask = source["mask"];
+	        this.hasKey = source["hasKey"];
+	    }
+	}
+	export class Settings {
+	    active: string;
+	    presets: Preset[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.presets = this.convertValues(source["presets"], Preset);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Turn {
+	    prompt: string;
+	    mode: string;
+	    evidence: string;
+	    scope: string[];
+	    allRead: boolean;
+	    automatic: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Turn(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.prompt = source["prompt"];
+	        this.mode = source["mode"];
+	        this.evidence = source["evidence"];
+	        this.scope = source["scope"];
+	        this.allRead = source["allRead"];
+	        this.automatic = source["automatic"];
+	    }
+	}
+	export class View {
+	    question: string;
+	    turnId: number;
+	    state: string;
+	    paused: boolean;
+	    text: string;
+	    error: string;
+	    cards: Card[];
+	    previous: Exchange[];
+	
+	    static createFrom(source: any = {}) {
+	        return new View(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.question = source["question"];
+	        this.turnId = source["turnId"];
+	        this.state = source["state"];
+	        this.paused = source["paused"];
+	        this.text = source["text"];
+	        this.error = source["error"];
+	        this.cards = this.convertValues(source["cards"], Card);
+	        this.previous = this.convertValues(source["previous"], Exchange);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace diag {
 	
 	export class Explanation {

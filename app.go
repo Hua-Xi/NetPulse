@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"netpulse/internal/ai"
 	"netpulse/internal/diag"
 	"netpulse/internal/envcheck"
 	"netpulse/internal/monitor"
@@ -26,6 +27,8 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	agent          *ai.Engine
+	presets        *ai.Presets
 	monitor        *monitor.Runner
 	netcard        *netcard.Service
 	sentinel       *netcard.Sentinel
@@ -62,11 +65,16 @@ func (a *App) startup(ctx context.Context) {
 		a.storageWarning = "历史数据库不可用，仍可运行探测：" + err.Error()
 	}
 	a.manager = session.New(ctx, a.store)
+	a.presets = &ai.Presets{Store: a.store}
+	a.agent = ai.NewEngine(ctx, ai.NewRegistry(diagnostics{a}, diagnostics{a}))
 	a.netcard = &netcard.Service{Exec: netcard.WindowsExecutor{}, Store: a.store}
 	a.monitor = monitor.New(ctx, a.dataDir, netcard.Notify)
 	a.sentinel = netcard.NewSentinel(ctx, a.netcard.Exec, func(ctx context.Context, message string, sound bool) { _ = netcard.Notify(ctx, message, true, sound) })
 }
 func (a *App) shutdown(context.Context) {
+	if a.agent != nil {
+		a.agent.Close()
+	}
 	if a.monitor != nil {
 		a.monitor.Close()
 	}

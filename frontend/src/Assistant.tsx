@@ -1,0 +1,681 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Mode, ProbeConfig } from "./types";
+import "./assistant.css";
+
+type Preset = {
+  name: string;
+  protocol: string;
+  baseUrl: string;
+  model: string;
+  timeout: number;
+  maxSteps: number;
+  cooldown: number;
+  mask: boolean;
+  hasKey: boolean;
+};
+type Settings = { active: string; presets: Preset[] };
+type Card = {
+  id: number;
+  name: string;
+  risk: string;
+  args: string;
+  status: string;
+  summary: string;
+  durationMs: number;
+  page: Mode;
+  sessionId: string;
+};
+type View = {
+  turnId: number;
+  state: string;
+  paused: boolean;
+  text: string;
+  error: string;
+  cards: Card[];
+  previous: { prompt: string; answer: string }[];
+  question: string;
+};
+type AIBackend = {
+  AISettings(): Promise<Settings>;
+  AISavePreset(p: Preset, key: string, clear: boolean): Promise<void>;
+  AISelectPreset(name: string): Promise<void>;
+  AIDeletePreset(name: string): Promise<void>;
+  AITestPreset(name: string): Promise<void>;
+  AIPacket(page: string, id: string, round: number): Promise<string>;
+  AITunnelHint(id: string, round: number): Promise<string>;
+  AIView(): Promise<View>;
+  AIApprove(turn: number, card: number, allow: boolean): Promise<void>;
+  AIControl(turn: number, action: string, clue: string): Promise<void>;
+  AIStart(t: {
+    prompt: string;
+    mode: string;
+    evidence: string;
+    scope: string[];
+    allRead: boolean;
+    automatic: boolean;
+  }): Promise<void>;
+};
+export const assistant = window.go?.main?.App as unknown as
+  | AIBackend
+  | undefined;
+const blank: Preset = {
+  name: "",
+  protocol: "openai",
+  baseUrl: "",
+  model: "",
+  timeout: 60,
+  maxSteps: 8,
+  cooldown: 300,
+  mask: true,
+  hasKey: false,
+};
+const empty: Settings = { active: "", presets: [] };
+const stateLabel: Record<string, string> = {
+  idle: "待命",
+  thinking: "正在分析",
+  approval: "等待确认",
+  measuring: "正在测量",
+  done: "已完成",
+  failed: "未完成",
+  stopped: "已停止",
+  pending: "等待确认",
+  running: "执行中",
+  completed: "已完成",
+  declined: "未批准",
+  blocked: "已拦截",
+  proposal: "待人工确认方案",
+  interrupted: "已中断",
+};
+function PresetEditor({
+  settings,
+  refresh,
+  report,
+}: {
+  settings: Settings;
+  refresh: () => Promise<void>;
+  report: (s: string) => void;
+}) {
+  const [p, set] = useState<Preset>(
+    settings.presets.find((v) => v.name === settings.active) || blank,
+  );
+  const [key, setKey] = useState(""),
+    [clear, setClear] = useState(false),
+    [busy, setBusy] = useState(false),
+    [deleting, setDeleting] = useState(false);
+  const edit = (v: Preset) => {
+    set(v);
+    setKey("");
+    setClear(false);
+    setDeleting(false);
+  };
+  function field<K extends keyof Preset>(k: K, v: Preset[K]) {
+    set((old) => ({ ...old, [k]: v }));
+  }
+  const act = async (f: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await f();
+      await refresh();
+    } catch (e) {
+      report(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="ai-editor">
+      <h3>API 配置中心</h3>
+      <label>
+        已有预设
+        <select
+          value={settings.presets.some((x) => x.name === p.name) ? p.name : ""}
+          onChange={(e) =>
+            edit(
+              settings.presets.find((v) => v.name === e.target.value) || blank,
+            )
+          }
+        >
+          <option value="">新增预设</option>
+          {settings.presets.map((v) => (
+            <option key={v.name}>{v.name}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        预设名
+        <input
+          maxLength={64}
+          value={p.name}
+          onChange={(e) => field("name", e.target.value)}
+        />
+      </label>
+      <label>
+        协议
+        <select
+          value={p.protocol}
+          onChange={(e) => field("protocol", e.target.value)}
+        >
+          <option value="openai">OpenAI 兼容</option>
+          <option value="gemini">Google Gemini 原生</option>
+        </select>
+      </label>
+      <label>
+        Base URL
+        <input
+          value={p.baseUrl}
+          placeholder={
+            p.protocol === "gemini"
+              ? "https://generativelanguage.googleapis.com/v1beta"
+              : "https://api.openai.com/v1"
+          }
+          onChange={(e) => field("baseUrl", e.target.value)}
+        />
+      </label>
+      <label>
+        模型标识
+        <input
+          value={p.model}
+          placeholder="服务商提供的模型名"
+          onChange={(e) => field("model", e.target.value)}
+        />
+      </label>
+      <label>
+        API Key
+        <input
+          type="password"
+          autoComplete="new-password"
+          spellCheck={false}
+          value={key}
+          placeholder={p.hasKey ? "已安全保存，留空保留" : "本机免密服务可留空"}
+          onChange={(e) => setKey(e.target.value)}
+        />
+      </label>
+      {p.hasKey && (
+        <label className="ai-check">
+          <input
+            type="checkbox"
+            checked={clear}
+            onChange={(e) => setClear(e.target.checked)}
+          />
+          保存时清除原 Key
+        </label>
+      )}
+      <div className="ai-fields">
+        {(
+          [
+            ["timeout", "超时 / 秒", 180],
+            ["maxSteps", "工具步数", 15],
+            ["cooldown", "冷却 / 秒", 86400],
+          ] as const
+        ).map(([k, l, max]) => (
+          <label key={k}>
+            {l}
+            <input
+              type="number"
+              min={1}
+              max={max}
+              value={p[k]}
+              onChange={(e) => field(k, Number(e.target.value))}
+            />
+          </label>
+        ))}
+      </div>
+      <label className="ai-check">
+        <input
+          type="checkbox"
+          checked={p.mask}
+          onChange={(e) => field("mask", e.target.checked)}
+        />
+        发送前隐藏内网 IP，显示时还原
+      </label>
+      <div className="ai-actions">
+        <button
+          className="ai-primary"
+          disabled={busy || !assistant}
+          onClick={() =>
+            void act(async () => {
+              await assistant!.AISavePreset(p, key, clear);
+              setKey("");
+              setClear(false);
+              await assistant!.AISelectPreset(p.name.trim());
+              edit({
+                ...p,
+                name: p.name.trim(),
+                hasKey: !!key || (!clear && p.hasKey),
+              });
+              report("预设已保存并启用");
+            })
+          }
+        >
+          保存并启用
+        </button>
+        <button
+          disabled={busy || !settings.presets.some((x) => x.name === p.name)}
+          onClick={() =>
+            void act(async () => {
+              await assistant!.AITestPreset(p.name);
+              report("已保存的预设通过测试，模型已响应");
+            })
+          }
+        >
+          测试连通性
+        </button>
+        <button onClick={() => edit(blank)}>新增</button>
+        {settings.presets.some((v) => v.name === p.name) && (
+          <button
+            disabled={busy}
+            onClick={() => {
+              if (!deleting) {
+                setDeleting(true);
+                return;
+              }
+              void act(async () => {
+                await assistant!.AIDeletePreset(p.name);
+                edit(blank);
+                report("预设已删除");
+              });
+            }}
+          >
+            {deleting ? "确认删除" : "删除"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+type Props = {
+  page: Mode;
+  id: string;
+  round: number;
+  target: string;
+  open: boolean;
+  setOpen: (b: boolean) => void;
+  trigger: number;
+  jump: (p: Mode, id?: string) => void;
+  fill: (
+    p: Mode,
+    target: string,
+    protocol: ProbeConfig["protocol"],
+    port?: number,
+  ) => void;
+};
+export function Assistant({
+  page,
+  id,
+  round,
+  target,
+  open,
+  setOpen,
+  trigger,
+  jump,
+  fill,
+}: Props) {
+  const [settings, setSettings] = useState<Settings>(empty),
+    [edit, setEdit] = useState(false),
+    [mode, setMode] = useState("teach"),
+    [all, setAll] = useState(false),
+    [prompt, setPrompt] = useState(""),
+    [scope, setScope] = useState(""),
+    [cross, setCross] = useState(false);
+  const [view, setView] = useState<View>(),
+    [note, setNote] = useState(""),
+    [sending, setSending] = useState(false),
+    [auto, setAuto] = useState(false);
+  const seenTrigger = useRef(0),
+    mounted = useRef(true),
+    lock = useRef(false);
+  const refresh = useCallback(async () => {
+    if (assistant) setSettings(await assistant.AISettings());
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    void refresh().catch((e) => setNote(String(e)));
+    return () => {
+      mounted.current = false;
+    };
+  }, [refresh]);
+  const active = ["approval", "thinking", "measuring"].includes(
+    view?.state || "",
+  );
+  useEffect(() => {
+    if (!assistant || (!open && !active)) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const v = await assistant!.AIView();
+        if (live) setView(v);
+      } catch (e) {
+        if (live) setNote(String(e));
+      } finally {
+        if (live) timer = setTimeout(poll, 240);
+      }
+    };
+    void poll();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [open, active]);
+  async function start(question: string, attach: boolean, automatic = false) {
+    if (!assistant || lock.current) return;
+    lock.current = true;
+    setSending(true);
+    setNote("");
+    try {
+      if (!settings.active) {
+        setEdit(true);
+        setNote("请先启用一个 API 预设，也可复制本页诊断包离线分析。");
+        return;
+      }
+      const evidence = attach
+        ? await assistant.AIPacket(
+            automatic ? "monitor" : page,
+            automatic ? "" : id,
+            automatic ? 0 : round,
+          )
+        : "";
+      const targets = scope.split(/[\s,，]+/).filter(Boolean);
+      if (attach && target && !automatic) targets.push(target);
+      await assistant.AIStart({
+        prompt: question.trim(),
+        evidence,
+        scope: automatic ? [] : targets,
+        mode,
+        allRead: !automatic && mode === "agent" && all,
+        automatic,
+      });
+      setView(await assistant.AIView());
+      setPrompt("");
+      setAll(false);
+      setOpen(true);
+    } catch (e) {
+      setNote(String(e));
+    } finally {
+      lock.current = false;
+      if (mounted.current) setSending(false);
+    }
+  }
+  useEffect(() => {
+    if (trigger === seenTrigger.current) return;
+    seenTrigger.current = trigger;
+    setOpen(true);
+    if (active) {
+      setNote("当前轮正在运行。可停止后分析新页面，或补充线索。");
+      return;
+    }
+    void start("分析本页实测结果，引用测量值，并给出下一步排查方法。", true);
+  }, [trigger]);
+  useEffect(() => {
+    if (!auto) return;
+    const onEvent = () => {
+      if (!active && !lock.current && settings.active)
+        void start("分析最新监控告警，给出证据和下一步。", true, true);
+    };
+    window.addEventListener("netpulse-monitor-alert", onEvent);
+    return () => window.removeEventListener("netpulse-monitor-alert", onEvent);
+  }, [auto, active, settings.active, mode]);
+  async function control(action: string) {
+    if (!view || !assistant) return;
+    try {
+      await assistant.AIControl(view.turnId, action, prompt);
+      if (action === "steer") setPrompt("");
+      setView(await assistant.AIView());
+    } catch (e) {
+      setNote(String(e));
+    }
+  }
+  async function approve(c: Card, ok: boolean) {
+    if (!view || !assistant) return;
+    try {
+      await assistant.AIApprove(view.turnId, c.id, ok);
+      setView(await assistant.AIView());
+    } catch (e) {
+      setNote(String(e));
+    }
+  }
+  if (!open) return null;
+  return (
+    <aside className="ai-drawer" aria-label="AI 诊断助手">
+      <header>
+        <div>
+          <small>NETPULSE</small>
+          <h2>诊断助手</h2>
+        </div>
+        <button
+          title="收起诊断助手"
+          aria-label="收起诊断助手"
+          onClick={() => setOpen(false)}
+        >
+          ×
+        </button>
+      </header>
+      <div className="ai-scroll">
+        <div className="ai-model">
+          <select
+            aria-label="启用的 AI 预设"
+            value={settings.active}
+            onChange={async (e) => {
+              try {
+                await assistant!.AISelectPreset(e.target.value);
+                await refresh();
+              } catch (err) {
+                setNote(String(err));
+              }
+            }}
+          >
+            <option disabled value="">
+              尚未配置 API
+            </option>
+            {settings.presets.map((p) => (
+              <option key={p.name}>{p.name}</option>
+            ))}
+          </select>
+          <button aria-expanded={edit} onClick={() => setEdit(!edit)}>
+            配置中心
+          </button>
+        </div>
+        {note && (
+          <p role="status" className="ai-note">
+            {note}
+          </p>
+        )}
+        {edit && (
+          <PresetEditor
+            settings={settings}
+            refresh={refresh}
+            report={setNote}
+          />
+        )}
+        <div className="ai-tabs">
+          {[
+            ["teach", "教学带路"],
+            ["agent", "自主排障"],
+          ].map(([k, name]) => (
+            <button
+              key={k}
+              aria-pressed={mode === k}
+              disabled={active}
+              onClick={() => setMode(k)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <p className="ai-muted">
+          {mode === "teach"
+            ? "每次聚焦一步，确认后执行测量。"
+            : "根据现场实测连续排查，在每张工具卡中查看依据。"}
+        </p>
+        <details>
+          <summary>本轮授权与告警分析</summary>
+          <label>
+            自动测量目标
+            <input
+              value={scope}
+              placeholder="IP、完整 URL 或 IP:端口，以空格分隔"
+              onChange={(e) => setScope(e.target.value)}
+            />
+          </label>
+          {mode === "agent" && (
+            <label className="ai-check">
+              <input
+                type="checkbox"
+                checked={all}
+                onChange={(e) => setAll(e.target.checked)}
+              />
+              本轮全部同意只读工具
+            </label>
+          )}
+          <label className="ai-check">
+            <input
+              type="checkbox"
+              checked={auto}
+              onChange={(e) => setAuto(e.target.checked)}
+            />
+            监控页出现新告警时自动分析
+          </label>
+        </details>
+        {view?.previous?.map((h, i) => (
+          <details key={i}>
+            <summary>{h.prompt}</summary>
+            <pre>{h.answer}</pre>
+          </details>
+        ))}
+        {view?.turnId ? (
+          <section className="ai-response">
+            <small>{view.paused ? "已暂停" : stateLabel[view.state]}</small>
+            <h3>{view.question}</h3>
+            {view.cards.map((c) => {
+              let args: { target?: string; protocol?: string; port?: number } =
+                {};
+              try {
+                args = JSON.parse(c.args);
+              } catch {}
+              const protocol =
+                c.name === "run_tcping"
+                  ? "tcp"
+                  : c.name === "run_http_ping"
+                    ? "http"
+                    : c.name === "run_udp_dns_ping"
+                      ? args.protocol === "udp"
+                        ? "udp"
+                        : "dns"
+                      : "icmp";
+              return (
+                <article className={"ai-card risk-" + c.risk} key={c.id}>
+                  <b>{c.name}</b>
+                  <small>
+                    {c.risk} · {stateLabel[c.status]}
+                    {c.status === "completed"
+                      ? " · " + c.durationMs + " ms"
+                      : ""}
+                  </small>
+                  <pre>{c.args}</pre>
+                  {c.summary && (
+                    <details open={c.status === "proposal"}>
+                      <summary>结果摘要</summary>
+                      <pre>{c.summary}</pre>
+                    </details>
+                  )}
+                  <div className="ai-actions">
+                    {c.status === "pending" && (
+                      <>
+                        <button
+                          className="ai-primary"
+                          disabled={view.paused}
+                          onClick={() => void approve(c, true)}
+                        >
+                          同意执行这一步
+                        </button>
+                        <button
+                          disabled={view.paused}
+                          onClick={() => void approve(c, false)}
+                        >
+                          拒绝
+                        </button>
+                      </>
+                    )}
+                    {c.page && (
+                      <button
+                        disabled={c.name.startsWith("run_") && !c.sessionId}
+                        onClick={() => {
+                          jump(c.page, c.sessionId);
+                          setOpen(false);
+                        }}
+                      >
+                        {c.status === "proposal"
+                          ? "去网卡管家核对"
+                          : "查看功能页"}
+                      </button>
+                    )}
+                    {args.target &&
+                      ["ping", "mtr", "mtu", "size", "sweep"].includes(
+                        c.page,
+                      ) && (
+                        <button
+                          onClick={() => {
+                            fill(c.page, args.target!, protocol, args.port);
+                            setOpen(false);
+                          }}
+                        >
+                          填好表单
+                        </button>
+                      )}
+                  </div>
+                </article>
+              );
+            })}
+            {view.text && <pre className="ai-answer">{view.text}</pre>}
+            {view.error && (
+              <p role="alert" className="ai-note">
+                {view.error}
+              </p>
+            )}
+            {active && (
+              <div className="ai-actions">
+                <button
+                  onClick={() => void control(view.paused ? "resume" : "pause")}
+                >
+                  {view.paused ? "继续" : "暂停"}
+                </button>
+                <button onClick={() => void control("stop")}>停止本轮</button>
+              </div>
+            )}
+          </section>
+        ) : null}
+      </div>
+      <footer>
+        <label className="ai-check">
+          <input
+            type="checkbox"
+            checked={cross}
+            onChange={(e) => setCross(e.target.checked)}
+          />
+          随问题附上本页实测数据
+        </label>
+        <textarea
+          aria-label="现场问题或补充线索"
+          maxLength={8192}
+          rows={3}
+          value={prompt}
+          placeholder={
+            active ? "补充新线索或更改排查方向…" : "描述故障、目标和发生时间…"
+          }
+          onChange={(e) => setPrompt(e.target.value)}
+        />
+        <div className="ai-actions">
+          <button
+            className="ai-primary"
+            disabled={!prompt.trim() || sending || !assistant}
+            onClick={() =>
+              active ? void control("steer") : void start(prompt, cross)
+            }
+          >
+            {active ? "补充或转向" : "发送问题"}
+          </button>
+        </div>
+      </footer>
+    </aside>
+  );
+}

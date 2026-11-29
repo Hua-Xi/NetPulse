@@ -1,7 +1,7 @@
 ﻿param([string]$Destination)
 $ErrorActionPreference='Stop'
 $projectRoot=(Resolve-Path (Split-Path -Parent $PSScriptRoot)).Path
-if (-not $Destination) { $Destination=Join-Path (Split-Path -Parent $projectRoot) 'NetPulse-0.1.0-alpha.2-source.zip' }
+if (-not $Destination) { $Destination=Join-Path (Split-Path -Parent $projectRoot) 'NetPulse-0.1.0-source.zip' }
 $archivePath=[IO.Path]::GetFullPath($Destination)
 if ($archivePath.StartsWith($projectRoot+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw '请把源码 ZIP 输出到项目目录之外，避免把 ZIP 自身打入包内。' }
 Add-Type -AssemblyName System.IO.Compression
@@ -12,7 +12,7 @@ try {
     try {
         Get-ChildItem -LiteralPath $projectRoot -File -Recurse -Force | ForEach-Object {
             $relative=$_.FullName.Substring($projectRoot.Length+1).Replace([char]92,[char]47)
-            if ($relative -match '(^|/)(node_modules|[.]git|[.]local|reports)(/|$)' -or $relative -match '^build/bin/' -or $relative -match '[.](exe|syso|db|db-wal|db-shm|test)$') { return }
+            if ($relative -match '(^|/)(node_modules|[.]git|[.]local|reports|screenshots|[.]vite)(/|$)' -or $relative -match '^build/bin/' -or $relative -match '[.](exe|syso|db|db-wal|db-shm|test|md5|tsbuildinfo|log|tmp)$') { return }
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$_.FullName,$relative,[IO.Compression.CompressionLevel]::Optimal) | Out-Null
         }
     } finally { $archive.Dispose() }

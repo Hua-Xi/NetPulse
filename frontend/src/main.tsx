@@ -18,6 +18,7 @@ import type {
 } from "./types";
 import "./style.css";
 import "./alpha.css";
+import {Assistant,assistant} from "./Assistant";
 import { MonitorPage } from "./Advanced";
 import { NetcardPage, SentinelToggle } from "./Netcard";
 import { Playback, SmokeChart } from "./Playback";
@@ -204,8 +205,11 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
 
 function App() {
   const [mode, setMode] = useState<Mode>("ping");
-  const [version, setVersion] = useState("0.1.0-alpha.2");
+  const [version, setVersion] = useState("0.1.0");
   const [config, setConfig] = useState<ProbeConfig>(initial);
+  const [assistantOpen,setAssistantOpen]=useState(false),[aiTrigger,setAITrigger]=useState(0);
+  const [prefill,setPrefill]=useState<{page:Mode;target:string}>();
+  const [tunnel,setTunnel]=useState("");
   const [maxHops, setMaxHops] = useState(30);
   const [advanced, setAdvanced] = useState(false);
   const [session, setSession] = useState<Session>();
@@ -232,6 +236,9 @@ function App() {
   useEffect(()=>{setPlayedRound(undefined);setChangedHops([])},[matching?.id,mode]);
   const played=matching?.playback?.find(f=>f.round===playedRound);
   const mtrView=played&&matching?{...matching,hops:played.hops,round:played.round}:matching;
+  const firstAddress=mode==="mtr"?mtrView?.hops?.[0]?.address:matching?.samples?.slice(-1)[0]?.address;
+  const lastTTL=mode==="ping"?matching?.samples?.slice(-1)[0]?.ttl:undefined;
+  useEffect(()=>{let live=true;setTunnel("");if(assistant&&matching?.id&&firstAddress)void assistant.AITunnelHint(matching.id,playedRound||0).then(v=>{if(live)setTunnel(v)}).catch(()=>{});return()=>{live=false}},[matching?.id,firstAddress,lastTTL,playedRound]);
   const stats = matching?.stats || emptyStats;
   const setField = <K extends keyof ProbeConfig>(
     key: K,
@@ -491,21 +498,7 @@ function App() {
                 {mode === n.id && <span className="nav-active-dot" />}
               </button>
             ))}
-            <div className="nav-label upcoming-label">后续版本</div>
-            {["AI Agent"].map((n) => (
-              <button
-                key={n}
-                className="nav-item upcoming"
-                disabled
-                title="后续版本提供"
-              >
-                <Icon name="folder" size={17} />
-                <span>
-                  <strong>{n}</strong>
-                </span>
-                <small>待开放</small>
-              </button>
-            ))}
+            <button className="nav-item" onClick={()=>setAssistantOpen(true)}><Icon name="bolt"/><span><strong>AI 诊断助手</strong><small>教学带路 · 自主排障</small></span></button>
           </nav>
           <div className="sidebar-bottom">
             <div className="local-card">
@@ -514,7 +507,7 @@ function App() {
               <small>数据保存在此电脑</small>
             </div>
             <div className="version">
-              ALPHA 2 <span>v{version}</span>
+              RELEASE <span>v{version}</span>
             </div>
           </div>
         </aside>
@@ -524,6 +517,10 @@ function App() {
               诊断工作台 <span>/</span> <b>{titles[mode]}</b>
             </span>
             <div className="topbar-right">
+              <div className="ai-entry">
+                <button onClick={()=>{setAssistantOpen(true);setAITrigger(n=>n+1)}}>让 AI 分析当前结果</button>
+                <button title="复制标准诊断包（Markdown）" onClick={async()=>{try{if(!assistant)throw Error("桌面后端未连接");const packet=await assistant.AIPacket(mode,matching?.id||"",playedRound||0);await navigator.clipboard.writeText(packet);notify("已复制本页标准诊断包（Markdown）。",false)}catch(e){notify(String(e))}}}>复制诊断包</button>
+              </div>
               <SentinelToggle/>
               <span className="offline-pill">
                 <span className="status-dot green" /> 离线资源就绪
@@ -537,7 +534,7 @@ function App() {
             <div className="page-heading">
               <div>
                 <div className="eyebrow">
-                  NETWORK DIAGNOSTICS <span>/ STEP 02</span>
+                  NETWORK DIAGNOSTICS <span>/ V0.1.0</span>
                 </div>
                 <h1>
                   {titles[mode]}{" "}
@@ -621,6 +618,7 @@ function App() {
             )}
             {matching?.storageWarning&&<div className="banner warning"><Icon name="info" size={17}/><span>{matching.storageWarning}</span></div>}
             {matching?.truncated&&<div className="banner warning"><Icon name="info" size={17}/><span>当前会话已超过保留上限，界面与报告仅包含最近保留的采样；累计统计仍以会话实际计数为准。</span></div>}
+            {tunnel&&<p className="tun-advice" role="status">{tunnel}</p>}
             {(mode === "ping" || mode === "mtr") && (
               <>
                 <section className="panel config-panel">
@@ -1364,6 +1362,7 @@ function App() {
             {(mode === "sweep" || mode === "mtu" || mode === "size") && (
               <>
                 <Operations
+                  prefill={prefill}
                   mode={mode}
                   api={api}
                   session={viewed}
@@ -1456,7 +1455,7 @@ function App() {
               </section>
             )}
             <div className="scope-note">
-              <span>NETPULSE · 0.1.0-alpha.2</span>
+              <span>NETPULSE · 0.1.0</span>
               包含多目标诊断与网卡管家。探测历史与配置备份保存在本机。
             </div>
           </div>
@@ -1484,6 +1483,9 @@ function App() {
             </span>
           </footer>
         </main>
+        <Assistant open={assistantOpen} setOpen={setAssistantOpen} trigger={aiTrigger} page={mode} id={matching?.id||""} round={playedRound||0} target={matching?.target||(mode==="ping"||mode==="mtr"?config.target:"")}
+          jump={(page,id)=>{if(id&&api)void api.GetSession(id).then(s=>{setSelected(s);setMode(page)}).catch(e=>notify(String(e)));else setMode(page)}}
+          fill={(page,target,protocol,port)=>{setSelected(undefined);setMode(page);setPrefill({page,target});if(page==="ping"||page==="mtr")setConfig({...initial,target,protocol,port:port||(protocol==="dns"?53:protocol==="udp"?7:80)})}}/>
       </div>
     </GlossaryContext.Provider>
   );

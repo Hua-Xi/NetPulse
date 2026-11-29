@@ -56,6 +56,7 @@ function Toggle({label,value,change,disabled}:{label:string;value:boolean;change
 export function MonitorPage(){
  const api=advancedAPI;
  const [draft,setDraft]=useState<Workspace>(empty);
+ const lastAlert=useRef(Math.floor(Date.now()/1000));
  const [view,setView]=useState<MonitorView>();
  const [names,setNames]=useState<string[]>([]);
  const [paste,setPaste]=useState("");
@@ -87,6 +88,8 @@ export function MonitorPage(){
     const next=await api.MonitorView(cursor.current);
     if(!active)return;
     if(requested===generation.current){
+    const newest=next.events?.[next.events.length-1];if(newest&&newest.time>lastAlert.current){lastAlert.current=newest.time;window.dispatchEvent(new Event("netpulse-monitor-alert"))}
+
      const added=next.frames||[];
      if(added.length)cursor.current=added[added.length-1].time;
      setView(old=>({...next,frames:[...(old?.frames||[]),...added].filter((f,i,a)=>i===0||f.time>a[i-1].time).slice(-3600)}));

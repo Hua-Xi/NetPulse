@@ -6,7 +6,7 @@ import (
 )
 
 // RoundMetric rounds exported measurements while leaving accumulators intact.
-func RoundMetric(x float64) float64 { return math.Round(x*1000) / 1000 }
+func RoundMetric(x float64) float64 { return math.Round(x*100) / 100 }
 
 func (s Stats) MarshalJSON() ([]byte, error) {
 	type wire Stats
