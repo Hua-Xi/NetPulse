@@ -599,7 +599,7 @@ export function AssetPage({
                               <RoleBadge
                                 value={h.kind + " " + h.name + " " + h.vendor}
                               />{" "}
-                              {h.kind} {h.mac}
+                              {h.kind === "网关 / 路由器" ? "" : h.kind} {h.mac}
                             </small>
                           </td>
                           <td>
@@ -719,7 +719,7 @@ export function HostList({ hosts }: { hosts: Host[] }) {
             {h.kind && (
               <RoleBadge value={[h.kind, h.name, h.vendor].join(" ")} />
             )}{" "}
-            {h.vendor} {h.kind} {h.name !== h.address ? h.name : ""} ·{" "}
+            {h.vendor} {h.kind === "网关 / 路由器" ? "" : h.kind} {h.name !== h.address ? h.name : ""} ·{" "}
             {(h.services || [])
               .filter((s) => s.state === "open")
               .map((s) => s.port)

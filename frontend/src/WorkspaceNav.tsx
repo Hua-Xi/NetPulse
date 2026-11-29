@@ -1,6 +1,7 @@
 import { QuickHealth } from "./QuickHealth";
 import { cleanTarget } from "./targets";
-import { useState } from "react";
+import {CurrentWiFi} from "../wailsjs/go/main/App";
+import { useEffect, useState } from "react";
 import type { Mode, Environment, HistoryRecord } from "./types";
 import { groups, routes, toolGroups, searchRoutes } from "./navigation";
 import { Icon } from "./Icon";
@@ -208,7 +209,7 @@ export function ToolHub({ go }: { go: Nav }) {
 export function Home({
   env,
   go,
-  target,
+  masked,
   onProbe,
   history,
   load,
@@ -216,21 +217,24 @@ export function Home({
 }: {
   env?: Environment;
   go: Nav;
-  target: string;
+  masked: boolean;
   onProbe: (s: string) => void;
   history: HistoryRecord[];
   load: (id: string) => void;
   active: number;
 }) {
-  const [address, set] = useState(target);
-  const nic = env?.interfaces.find((i) => i.up && i.gateways?.length),
-    gw = nic?.gateways?.[0];
+  const [draft, set] = useState<string>();
+  const [activeLink, setActiveLink]=useState<Awaited<ReturnType<typeof CurrentWiFi>>>();
+  useEffect(()=>{let live=true;CurrentWiFi().then(v=>{if(live)setActiveLink(v)}).catch(()=>{});return ()=>{live=false}},[]);
+  const nic = env?.interfaces.find(i=>i.up && i.index===activeLink?.index) || env?.interfaces.find((i) => i.up && i.gateways?.length),
+    gw = activeLink?.gateway || nic?.gateways?.find(g => /^\d+\./.test(g)) || nic?.gateways?.[0];
+  const address = draft ?? gw ?? "127.0.0.1";
   return (
     <>
-      <QuickHealth />
+      <QuickHealth masked={masked} openHosts={()=>go("hosts")}/>
       <div className="home-summary">
         {[
-          [env?.hostname || "待检测", "本机主机", "monitor"],
+          [masked ? "本机" : env?.hostname || "待检测", "本机主机", "monitor"],
           [nic?.name || "待检测", "活跃网卡", "network"],
           [
             nic?.linkSpeedMbps ? nic.linkSpeedMbps + " Mbps" : "—",
@@ -262,7 +266,7 @@ export function Home({
               aria-label="快速探测目标"
               value={address}
               onChange={(e) => set(e.target.value)}
-              onBlur={(e) => set(cleanTarget(e.target.value, "icmp"))}
+              onBlur={(e) => draft !== undefined && set(cleanTarget(e.target.value, "icmp"))}
               placeholder="目标 IP 或域名"
               required
             />
@@ -292,13 +296,13 @@ export function Home({
       <h2 className="section-title">快捷入口</h2>
       <div className="quick-grid">
         {(
-          ["blame", "discovery", "monitor", "topology", "netcard"] as Mode[]
+          ["blame", "playbook", "discovery", "monitor", "topology", "netcard"] as Mode[]
         ).map((k) => (
           <button key={k} onClick={() => go(k)}>
             <span className="tile-icon">
               <Icon name={routes[k].icon} />
             </span>
-            <strong>{routes[k].title}</strong>
+            <strong>{k==="blame"?"网页打不开排查（分锅诊断）":k==="playbook"?"一键排障剧本":routes[k].title}</strong>
             <span>{routes[k].sub}</span>
             <b>↗</b>
           </button>

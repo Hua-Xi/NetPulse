@@ -31,11 +31,13 @@ export function useActivity() {
   return rows;
 }
 export function StatusBar({
+  masked,
   env,
   rows,
   command,
   notify,
 }: {
+  masked: boolean;
   env?: Environment;
   rows: Activity[];
   command: string;
@@ -75,7 +77,7 @@ export function StatusBar({
         <i />
         离线就绪
       </span>
-      <span title="本机主机名">{env?.hostname || "主机待检测"}</span>
+      <span title="本机主机名">{masked ? "本机" : env?.hostname || "主机待检测"}</span>
       <span className="active-nic" title={nic?.name}>
         {nic?.name || "网卡待检测"}
         {nic?.linkSpeedMbps ? " · " + nic.linkSpeedMbps + " Mbps" : ""}

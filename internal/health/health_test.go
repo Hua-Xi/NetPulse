@@ -91,3 +91,21 @@ func TestCancelHealth(t *testing.T) {
 		t.Fatal(checker.View())
 	}
 }
+
+func TestDisplayHostsCountsAndWiFiIdentity(t *testing.T) {
+	var q Check
+	defer q.Close()
+	in := fakeHealth()
+	in.hosts = func() ([]toolbox.Mapping, error) {
+		return []toolbox.Mapping{
+			{IP: "0.0.0.0", Name: "a", Note: "自定义映射"}, {IP: "::1", Name: "localhost", Note: "本机回环"}, {IP: "192.0.2.2", Name: "baidu.com", Note: "自定义映射"}}, nil
+	}
+	if err := q.start(context.Background(), in, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	<-q.done
+	r := q.View()
+	if r.SSID != "Office" || !strings.Contains(r.Steps[2].Detail, "Hosts 共 3 条规则（其中 2 条指向本机/屏蔽）") || strings.Contains(r.Conclusion, r.Steps[2].Detail) {
+		t.Fatalf("%+v", r)
+	}
+}

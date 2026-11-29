@@ -135,3 +135,30 @@
 .pan-canvas>g {transition:transform .22s ease} .focused-device rect{animation:focusDevice .55s ease-in-out 3}@keyframes focusDevice{50%{stroke:var(--accent);stroke-width:5}}@media(prefers-reduced-motion:reduce){.pan-canvas>g{transition:none}.focused-device rect{animation:none;stroke:var(--accent)}}
 
 .field-kit fieldset,.field-kit label,.driver-links,.pairing{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem}.field-kit fieldset{margin-bottom:1rem}.field-kit label{margin:.5rem 0}.field-kit button,.field-kit details{margin:.3rem .35rem .3rem 0}.field-kit li{padding:.4rem 0}.driver-links{padding:.6rem .85rem;color:var(--muted);border:1px solid var(--line);border-radius:8px}.pairing{margin:1rem 0}.pairing strong{font-size:1.8rem;letter-spacing:.1em}.live-hosts button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+
+.rel label:has(input[type="checkbox"]),
+.alpha-panel label:has(input[type="checkbox"]),
+.alpha-controls label:has(input[type="checkbox"]),
+.rel label:has(input[type="radio"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.rel input:is([type="checkbox"], [type="radio"]),
+.alpha-panel input:is([type="checkbox"], [type="radio"]) {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.rel input[type="number"], .alpha-panel .alpha-controls input[type="number"] {
+  width: 104px;
+  max-width: 100%;
+}
+.rel .primary {height: 35px; padding: 0 13px;}
+.rel .rel-canvas {max-height: min(52vh, 590px); margin-block-end: 12px; overscroll-behavior: contain;}
+.rel .topology-pagination {position: sticky; bottom: 0; z-index: 1; padding: 8px 0; margin: 0 0 12px; background:var(--surface);}
+.quick-health .hosts-shortcut {grid-column: 1 / -1; justify-self: start;}

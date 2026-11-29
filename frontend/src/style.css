@@ -331,7 +331,7 @@ select:focus-visible,
   outline: 2px solid var(--green);
   outline-offset: 3px;
 }
-input,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 select {
   background: var(--field);
   border: 1px solid var(--line);
@@ -349,7 +349,8 @@ select:disabled {
   opacity: 0.6;
 }
 input[type="number"] {
-  width: 100%;
+  width: 104px;
+  max-width: 100%;
 }
 select {
   appearance: auto;

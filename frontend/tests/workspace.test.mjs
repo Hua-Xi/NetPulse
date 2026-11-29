@@ -332,7 +332,7 @@ try {
           interface: "以太网",
         },
         MACVendor: "TP-Link",
-        Topology: { nodes: {} },
+        Topology: { nodes: { "fog":{id:"fog",label:"未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）",ip:"",mac:"",evidence:"当前网口",fog:true,parent:""}, "peer":{id:"peer",label:"192.168.0.100",ip:"192.168.0.100",mac:"",evidence:"ARP",parent:"fog"} } },
         PhotoMap: {
           photo: map.toDataURL(),
           pins: [{ ip: "192.0.2.9", label: "摄像头", x: 0.25, y: 0.4 }],
@@ -363,7 +363,9 @@ try {
           })),
         },
 
-        GetVersion: "0.4.0-alpha.1",
+        GetVersion: "0.4.1",
+        CurrentWiFi:{index:8,gateway:"192.0.2.1"},
+        QuickHealthProgress:{running:false,ssid:"TP-LINK_5G_9D44",steps:["本机链路 / Wi-Fi","默认网关","系统代理与 Hosts","DNS","HTTPS"].map((title,i)=>({title,status:"ok",detail:i===0?"Wi-Fi · TP-LINK_5G_9D44 · 信号 81%":"检查通过"})),conclusion:"五项检查通过"},
         CheckEnvironment: {
           hostname: "FIELD-01",
           interfaces: [
@@ -430,6 +432,7 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if (key === "ReadIPAM") window.lastIPAM=args[0];
                   if (key === "CreateProject")
                     fixture.Projects.push({ id: "site-2", name: args[0] });
                   if (key === "SaveIPAM")
@@ -510,7 +513,30 @@ try {
       await page.keyboard.press("Enter");
       await heading(name);
     }
+    async function checkBox(pageName, label) {
+      await jump(pageName);
+      const box=page.getByRole("checkbox",{name:label}).first();
+      const metrics=await box.evaluate(el=>{const b=el.getBoundingClientRect();const s=getComputedStyle(el.closest("label"));return [b.width,b.height,s.display,s.alignItems,s.flexDirection,s.gap]});
+      assert.ok(metrics[0]>=13 && metrics[0]<=20 && metrics[1]>=13 && metrics[1]<=20,pageName+" "+metrics);
+      assert.ok(["flex","inline-flex"].includes(metrics[2]));assert.deepEqual(metrics.slice(3),["center","row","8px"]);
+    }
+    await checkBox("小白抓包",/DNS/);
+    assert.equal(await page.locator(".panel.rel h2").count(),0);
+    await checkBox("交换机终端",/加密保存/);
+    await checkBox("工程宝发现",/同时读取本机 ARP/);
+    assert.ok(await page.getByRole("button",{name:"在本网卡发现设备"}).evaluate(e=>e.classList.contains("primary")));
+    await checkBox("现场网络拓扑",/展开外网路由路径/);
+    await page.locator(".rel-canvas").getByText("未知连接设备",{exact:true}).waitFor();
+    const node=page.locator(".rel-canvas text").filter({hasText:"可能接在傻瓜交换机 / Wi-Fi"});
+    await node.waitFor();
+    assert.equal(await node.evaluate(el=>el.parentElement.getAttribute("overflow")),"hidden");
+    await page.locator(".topology-pagination").scrollIntoViewIfNeeded();
+    const pager=await page.locator(".topology-pagination").boundingBox();
+    assert.ok(pager && pager.y>=0 && pager.y+pager.height<=await page.locator(".global-status").evaluate(el=>el.getBoundingClientRect().top+1));
+    await jump("设备与端口扫描");await page.getByRole("button",{name:"填入当前网段"}).click();assert.equal(await page.getByLabel("扫描目标",{exact:true}).inputValue(),"192.0.2.0/24");
     await jump("端口闪灯寻线");
+    const seconds=await page.getByLabel("持续秒数").boundingBox();assert.ok(seconds.width>=90 && seconds.width<=120);
+    assert.ok(await page.locator("section.panel.field-kit").count());
     await page.getByLabel("设备 IP").fill("192.168.1.4");
     await page.getByRole("button",{name:"开始闪灯寻线"}).click();
     await page.getByText("寻线结束，发出 12 包，收到 10 个回复。").waitFor();
@@ -523,6 +549,17 @@ try {
     await jump("手机扫码遥控");
     await page.getByRole("button",{name:"开启手机遥控"}).waitFor();
     await jump("首页总览");
+    await page.locator(".quick-health").getByText(/TP-LINK_5G_9D44/).waitFor();
+    assert.equal(await page.locator(".driver-links").count(),0);
+    assert.equal(await page.getByLabel("快速探测目标").inputValue(),"192.0.2.1");
+    assert.deepEqual((await page.locator(".quick-grid button strong").allTextContents()).slice(0,2),["网页打不开排查（分锅诊断）","一键排障剧本"]);
+    assert.equal(await page.locator(".quick-grid button").count(),6);
+    const eye=page.getByRole("button",{name:"外发打码"});await eye.click();
+    await page.locator(".quick-health").getByText(/Wi-Fi #1/).waitFor();
+    assert.equal(await page.locator(".global-status [title='本机主机名']").innerText(),"本机");
+    assert.ok(!(await page.locator("body").innerText()).match(/TP-LINK_5G_9D44|FIELD-01/));
+    await eye.click();await page.locator(".quick-health").getByText(/TP-LINK_5G_9D44/).waitFor();
+    await page.getByRole("button",{name:"Hosts 速查",exact:true}).click();await heading("Hosts 速查");await jump("首页总览");
     await page.getByRole("button", { name: "现场管理", exact: true }).click();
     await page.getByRole("button", { name: "新建", exact: true }).click();
     await page.getByLabel("现场名称").fill("乙现场");
@@ -553,7 +590,13 @@ try {
     await page.getByText("离线监控避坑库（1 条）").click();
     await page.getByText("关键帧间隔偏长", { exact: true }).waitFor();
     await jump("IPAM 地址矩阵");
-    await page.getByRole("button", { name: "查看地址矩阵" }).click();
+    await page.locator(".ipam-grid button").first().waitFor();
+    assert.equal(await page.evaluate(()=>window.lastIPAM),"192.0.2.0/24");
+    await eye.click();
+    const last=page.locator(".ipam-grid .last-byte").last();
+    assert.equal(await last.innerText(),"254");
+    assert.ok(await last.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=11 && getComputedStyle(el,"::after").content!=='"**"'));
+    await eye.click();
     await page.getByText(/网段地址池即将耗尽/).waitFor();
     assert.equal(await page.locator(".ipam-grid button").count(), 254);
     await page.locator(".ipam-grid button").last().click();

@@ -1,5 +1,12 @@
 # NetPulse 交付验证
 
+## 0.4.1 体验补丁 · Windows 本地验收
+
+- 在 Windows PowerShell 5.1.19041.3803 下运行 `scripts/check.ps1` 和 `scripts/build.ps1`，两个脚本均正常退出。
+- 前端通过四组测试、TypeScript 检查和 Vite 生产构建。Edge 使用模拟网卡、网关和 SSID 检查首页、打码切换、IPAM 自动加载、五处控件尺寸与拓扑翻页可见性。
+- `go vet ./...` 通过。全仓 `go test -race -count=2 ./...` 通过，39 个包包含测试，另有 3 个包无独立测试文件。
+- 桌面版与 CLI 均为 Windows amd64、`CGO_ENABLED=0`。运行 CLI 的 `version` 子命令返回 `0.4.1`。
+
 ## 0.4.0 正式版 · Windows 本地验收
 
 在 Windows PowerShell 5.1.19041.3803、Go 1.22.12、Wails 2.10.2 环境完成本地验收。

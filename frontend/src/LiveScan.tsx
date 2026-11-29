@@ -1,3 +1,4 @@
+import {currentSubnet24} from "./localNetwork";
 import { cleanTargetList } from "./targets";
 import { estimateScan } from "./estimate";
 import { useEffect, useState } from "react";
@@ -249,6 +250,7 @@ export function LiveScan({
           扫描目标
           <textarea
             rows={3}
+            aria-label="扫描目标"
             value={c.targets}
             placeholder={
               "每行一个 IP、域名、CIDR 或范围\n192.168.0.0/24\n10.10.20.1-50"
@@ -257,7 +259,8 @@ export function LiveScan({
             onBlur={(e) => field("targets", cleanTargetList(e.target.value))}
           />
         </label>
-        <details>
+        <button type="button" disabled={busy} onClick={async()=>{try{field("targets",await currentSubnet24());say("")}catch(e){say(String(e))}}}>填入当前网段</button>
+      <details>
           <summary>高级参数</summary>
           <div className="asset-filters">
             <label>
@@ -413,9 +416,9 @@ export function LiveScan({
                 ? "已停止"
                 : status.error
               : pr.stage}{" "}
-            · {pr.done}/{pr.total} · 有响应或邻居记录 {pr.online}/{pr.hosts} 台
+            {pr.total > 0 && <> · {pr.done}/{pr.total}</>} {pr.hosts > 0 && <> · 在线 {pr.online}/{pr.hosts} 台</>}
           </span>
-          {busy && <progress value={pr.done} max={pr.total || 1} />}
+          {busy && pr.total > 0 && <progress value={pr.done} max={pr.total || 1} />}
         </div>
       )}
       {msg && (

@@ -127,6 +127,10 @@ func (q *Check) run(ctx context.Context, cancel context.CancelFunc, done chan st
 				s += fmt.Sprintf(" · %.0f Mbps", link.Speed)
 			}
 			if w := link.WiFi; w != nil {
+				q.mu.Lock()
+				q.state.SSID = w.SSID
+				q.state.LinkIndex = link.Index
+				q.mu.Unlock()
 				s += fmt.Sprintf(" · %s %s · 信号 %d%%", w.SSID, w.Band, w.Signal)
 				if h := w.Advice(0); h != "" {
 					return warn(s + "。" + h)
@@ -183,21 +187,23 @@ func (q *Check) run(ctx context.Context, cancel context.CancelFunc, done chan st
 			if he != nil {
 				return warn(info + "；Hosts 读取失败")
 			}
-			unusual, custom := 0, 0
+			unusual, local := 0, 0
 			for _, r := range m {
+				if ip := net.ParseIP(r.IP); ip != nil && (ip.IsLoopback() || ip.IsUnspecified()) {
+					local++
+				}
 				if r.Note == "本机回环" {
 					continue
 				}
-				custom++
 				host := strings.TrimSuffix(strings.ToLower(r.Name), ".")
 				publicOverride := host == "baidu.com" || strings.HasSuffix(host, ".baidu.com") || host == "dns.alidns.com" || host == "doh.pub"
 				if r.Note != "自定义映射" || publicOverride {
 					unusual++
 				}
 			}
-			info += fmt.Sprintf("；Hosts 共 %d 条生效规则，其中 %d 条为自定义映射", len(m), custom)
+			info += fmt.Sprintf("；Hosts 共 %d 条规则（其中 %d 条指向本机/屏蔽）", len(m), local)
 			if unusual > 0 {
-				info += fmt.Sprintf("，其中 %d 条需核对", unusual)
+				info += fmt.Sprintf("，建议核对 %d 条映射", unusual)
 			}
 			if p.Manual || p.PAC || e != nil || unusual > 0 {
 				return warn(info + "。若网页打不开，请核对这些设置。")
@@ -284,7 +290,7 @@ func (q *Check) run(ctx context.Context, cancel context.CancelFunc, done chan st
 	for _, severity := range []string{"warn", "fail"} {
 		for _, s := range q.state.Steps {
 			if s.Status == severity {
-				summary = "先看「" + s.Title + "」：" + s.Detail
+				summary = "先检查「" + s.Title + "」，再单独复测这一项。"
 				break
 			}
 		}

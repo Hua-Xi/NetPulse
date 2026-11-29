@@ -847,22 +847,18 @@ export function TopologyPage() {
                         size={15}
                       />
                     </g>
-                    <text x="28" y="17">
-                      {(n.label || n.ip || n.mac).slice(0, 24)}
-                    </text>
-                    <text className="rel-svg-sub" x="9" y="33">
-                      {(n.fog ? "迷雾 · " : "") +
-                        (n.manual ? "人工挂载" : n.ip || n.evidence).slice(
-                          0,
-                          25,
-                        )}
-                    </text>
+                    <svg x="28" y="0" width="157" height="23" overflow="hidden">
+                      <text x="0" y="17">{n.label?.startsWith("未知连接设备")?"未知连接设备":n.label || n.ip || n.mac}</text>
+                    </svg>
+                    <svg x="9" y="23" width="176" height="18" overflow="hidden">
+                      <text className="rel-svg-sub" x="0" y="11">{n.label?.startsWith("未知连接设备")?"可能接在傻瓜交换机 / Wi-Fi":n.manual?"人工挂载":n.ip || n.evidence}</text>
+                    </svg>
                   </g>
                 );
               })}
             </GraphCanvas>
           </div>
-          <div className="rel-toolbar">
+          <div className="rel-toolbar topology-pagination">
             <button disabled={!page} onClick={() => pg(page - 1)}>
               上一页
             </button>

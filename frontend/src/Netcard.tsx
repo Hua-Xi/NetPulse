@@ -52,9 +52,10 @@ function Panel({
   );
 }
 export function NetcardPage({
+  masked=false,
   prefill,
   consume,
-}: { prefill?: import("./FieldPages").Prefill; consume?: () => void } = {}) {
+}: { masked?:boolean; prefill?: import("./FieldPages").Prefill; consume?: () => void } = {}) {
   const api = advancedAPI;
   const [inv, setInv] = useState<Inventory>();
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -179,7 +180,7 @@ export function NetcardPage({
   return (
     <div className="alpha-stack">
       <RemoteGuard revision={revision} refresh={refresh} />
-      <WiFiStatus />
+      <WiFiStatus masked={masked} />
       <Panel title="网口物理链路">
         <div className="alpha-controls">
           <button

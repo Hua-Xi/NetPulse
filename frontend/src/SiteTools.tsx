@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import {currentSubnet24} from "./localNetwork";
+import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { Dialog, useDecision } from "./Dialog";
 import { presentedText } from "./sharePrivacy";
@@ -161,24 +162,41 @@ export function IPAMPage({
   ping: (ip: string) => void;
   notify: (s: string, b?: boolean) => void;
 }) {
-  const [cidr, set] = useState("192.168.0.0/24"),
+  const [cidr, set] = useState(""),
     [data, got] = useState<Matrix>(),
     [ip, choose] = useState(""),
     [note, edit] = useState(""),
     [reserved, hold] = useState(false),
     [busy, lock] = useState(false);
+  const generation=useRef(0);
+  const [networkHint,hint]=useState("");
+  useEffect(()=>{
+    const token=++generation.current;
+    lock(true);
+    (async()=>{
+      try{
+        const local=await currentSubnet24();
+        if(token!==generation.current)return;
+        set(local);
+        const result=await api.ReadIPAM(local);
+        if(token===generation.current)got(result);
+      }catch(e){if(token===generation.current)hint(String(e))}
+      finally{if(token===generation.current)lock(false)}
+    })();
+    return ()=>{generation.current++};
+  },[]);
   const cell = data?.cells.find((c) => c.ip === ip);
   async function load(save = false) {
-    lock(true);
+    const token=++generation.current;hint("");lock(true);
     try {
       if (save && cell) await api.SaveIPAM({ ip: cell.ip, note, reserved });
       const m = await api.ReadIPAM(save ? data!.cidr : cidr);
-      got(m);
+      if(token!==generation.current)return;got(m);
       choose("");
     } catch (e) {
-      notify(String(e));
+      if(token===generation.current)notify(String(e));
     } finally {
-      lock(false);
+      if(token===generation.current)lock(false);
     }
   }
   return (
@@ -192,12 +210,13 @@ export function IPAMPage({
       >
         <label>
           IPv4 /24 网段
-          <input value={cidr} onChange={(e) => set(e.target.value)} />
+          <input value={cidr} placeholder="输入 IPv4 /24 网段" onChange={(e) => {generation.current++;lock(false);hint("");set(e.target.value)}} />
         </label>
         <button className="primary" disabled={busy}>
           查看地址矩阵
         </button>
       </form>
+      {networkHint && <p role="status">{networkHint}</p>}
       {data && (
         <>
           <div className={"overview-bar " + (data.warning ? "warn" : "info")}>

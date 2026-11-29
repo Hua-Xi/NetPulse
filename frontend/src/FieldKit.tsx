@@ -40,7 +40,7 @@ export function QR({ url }: { url: string }) {
     </svg>
   );
 }
-export function DriverLinks() {
+export function DriverLinks({scanner = false}: {scanner?: boolean}) {
   const [opt, set] = useState<Options>(),
     [files, f] = useState<string[]>([]),
     [msg, m] = useState("");
@@ -55,7 +55,7 @@ export function DriverLinks() {
       .then((v) => f(v || []))
       .catch(() => {});
   }, []);
-  if (!opt || (opt.npcap && opt.nmap)) return null;
+  if (!opt || (opt.npcap && (!scanner || opt.nmap))) return null;
   return (
     <aside className="driver-links">
       {!opt.npcap && (
@@ -82,7 +82,7 @@ export function DriverLinks() {
           ))}
         </>
       )}
-      {!opt.nmap && (
+      {scanner && !opt.nmap && (
         <button onClick={() => api.OpenDriverSite("nmap")}>
           前往 Nmap 官网下载
         </button>
@@ -194,7 +194,7 @@ export function FieldKit({ mode, masked }: { mode: Tool; masked: boolean }) {
       .catch((e) => m(String(e)));
   const selected = books.find((v) => v.name === book);
   return (
-    <section className="rel field-kit">
+    <section className="panel rel field-kit">
       {mode !== "selfcheck" && (
         <fieldset disabled={busy || !!phone?.url}>
           <label>
@@ -319,8 +319,7 @@ export function FieldKit({ mode, masked }: { mode: Tool; masked: boolean }) {
       {mode === "selfcheck" && (
         <>
           <p>
-            把脚本发给现场同事，让对方右键用 PowerShell 运行，再把同目录生成的
-            JSON 发回来。
+            发给同事时附一句：“右键使用 PowerShell 运行，如弹出策略确认请输入 Y。”运行后请对方把同目录生成的 JSON 发回来。
           </p>
           <button
             className="primary"

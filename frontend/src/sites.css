@@ -73,13 +73,6 @@
 .blame-steps dt {
   color: var(--muted);
 }
-:root[data-share-mask="on"] .last-byte {
-  font-size: 0;
-}
-:root[data-share-mask="on"] .last-byte::after {
-  content: "**";
-  font-size: 12px;
-}
 @media (max-width: 860px) {
   .workspace-bar .crumb {
     display: none;

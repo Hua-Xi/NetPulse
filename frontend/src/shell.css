@@ -272,7 +272,7 @@ button:hover:not(:disabled) {
 }
 .home-summary,
 .quick-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .home-summary .panel {
   padding: 15px 17px;

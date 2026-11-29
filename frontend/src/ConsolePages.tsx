@@ -93,8 +93,7 @@ export function CapturePage() {
   }
   const rows = (result?.packets || []).filter((p) => !only || p.issue);
   return (
-    <section className="rel">
-      <h2>小白抓包</h2>
+    <section className="panel rel">
       <p>
         选择正在排障的网卡。每次最多采集 60 秒、5000 包或 32
         MiB，先达到上限即停止。
@@ -410,8 +409,7 @@ export function SwitchPage() {
     result(v || []);
   }
   return (
-    <section className="rel">
-      <h2>交换机终端</h2>
+    <section className="panel rel">
       <form
         onSubmit={(e) => {
           e.preventDefault();

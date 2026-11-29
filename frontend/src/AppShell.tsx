@@ -394,20 +394,12 @@ function Shell() {
                     notify={m.notify}
                   />
                 )}
-              {[
-                "home",
-                "environment",
-                "discovery",
-                "scanner",
-                "capture",
-                "radar",
-                "traffic",
-              ].includes(mode) && <DriverLinks />}
+              {["scanner","capture","radar","traffic"].includes(mode) && <DriverLinks scanner={mode==="scanner"}/>} 
               {mode === "home" && (
                 <Home
                   env={m.environment}
                   go={go}
-                  target={m.config.target}
+                  masked={shareMask}
                   onProbe={(s) => {
                     go("ping");
                     void m.start(s);
@@ -495,7 +487,7 @@ function Shell() {
               {mode === "about" && <About />}
               {mode === "toolbox" && <ToolHub go={go} />}
               {mode === "netcard" && (
-                <NetcardPage
+                <NetcardPage masked={shareMask}
                   prefill={m.nicDraft}
                   consume={() => m.setNicDraft(undefined)}
                 />
@@ -511,7 +503,7 @@ function Shell() {
             </div>
           </section>
         </main>
-        <StatusBar
+        <StatusBar masked={shareMask}
           env={m.environment}
           rows={activity}
           command={cmd}

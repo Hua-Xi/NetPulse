@@ -36,7 +36,7 @@ function backend() {
     ? undefined
     : (window.go?.main?.App as unknown as API | undefined);
 }
-export function WiFiStatus() {
+export function WiFiStatus({masked=false}:{masked?:boolean}={}) {
   const [link, setLink] = useState<Link>();
   const [last, setLast] = useState<Progress>();
   useEffect(() => {
@@ -70,7 +70,7 @@ export function WiFiStatus() {
     <div className={"overview-bar " + (w && w.signal < 50 ? "warn" : "info")}>
       <Icon name="wifi" size={17} />
       <strong>
-        {link.name} · {w?.ssid || "无线网络"}
+        {link.name} · {masked && w?.ssid ? "Wi-Fi #1" : w?.ssid || "无线网络"}
       </strong>
       <span>
         {w
@@ -82,7 +82,7 @@ export function WiFiStatus() {
     </div>
   );
 }
-export function QuickHealth() {
+export function QuickHealth({masked=false,openHosts}:{masked?:boolean;openHosts?:()=>void}={}) {
   const [state, setState] = useState<Progress>(),
     [error, say] = useState(""),
     [busy, wait] = useState(false),
@@ -157,7 +157,8 @@ export function QuickHealth() {
             <b>
               {i + 1}. {s.title}
             </b>
-            {s.detail && <small>{s.detail}</small>}
+            {s.detail && <small>{masked && state?.ssid ? s.detail.split(state.ssid).join("Wi-Fi #1") : s.detail}</small>}
+            {i===2 && openHosts && <button type="button" className="hosts-shortcut" onClick={openHosts}>Hosts 速查</button>}
           </li>
         ))}
       </ol>

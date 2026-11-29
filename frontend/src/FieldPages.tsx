@@ -448,6 +448,7 @@ export function DiscoveryPage({
       )}
       <div className="alpha-controls">
         <button
+          className="button primary alpha-primary"
           disabled={busy || !index}
           data-probe-start
           onClick={() => void run()}
