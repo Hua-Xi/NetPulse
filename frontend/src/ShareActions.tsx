@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { selectedDiscoveryInterface } from "./evidence";
 import { Dialog } from "./Dialog";
@@ -21,6 +21,7 @@ import { renderResultImage } from "./resultImage";
 import { maskAddresses } from "./sharePrivacy";
 
 type ShareAPI = {
+  AcceptanceFingerprint(data:Omit<ResultReport,"wave"> & AcceptanceFields):Promise<string>;
   LoadScan(id: string): Promise<ScanView>;
   DiscoveryFor(index: number): Promise<DiscoveryShare>;
   MonitorView(since: number): Promise<MonitorShareView>;
@@ -38,7 +39,7 @@ type Props = {
   masked: boolean;
   notify: (msg: string, error?: boolean) => void;
 };
-function Sheet({ r, fields }: { r: ResultReport; fields: AcceptanceFields }) {
+function Sheet({ r, fields, digest }: { r: ResultReport; fields: AcceptanceFields; digest:string }) {
   return (
     <article className="accept-sheet">
       <h1>网络现场验收单</h1>
@@ -87,7 +88,7 @@ function Sheet({ r, fields }: { r: ResultReport; fields: AcceptanceFields }) {
         </tbody>
       </table>
       <footer>
-        现场签收 ____________________　　 日期 ____________________
+        现场签收 ____________________　　 日期 ____________________<br/>内容 SHA-256　{digest}
       </footer>
     </article>
   );
@@ -104,6 +105,7 @@ export function ShareActions({
   const [busy, setBusy] = useState(false),
     [snapshot, save] = useState<ResultReport>(),
     [fields, setFields] = useState<AcceptanceFields>(noFields);
+  const [digest,setDigest]=useState("");
   const lock = useRef(false);
   const api = window.go?.main?.App as unknown as ShareAPI | undefined;
   async function capture() {
@@ -150,6 +152,15 @@ export function ShareActions({
       }
     : fields;
   const safe = snapshot ? protectReport(snapshot, masked) : undefined;
+  useEffect(()=>{
+    let current=true;setDigest("");
+    if(safe&&api?.AcceptanceFingerprint){
+      const {wave,...r}=safe;
+      api.AcceptanceFingerprint({...r,...protectedFields}).then(h=>{if(current&&typeof h==="string")setDigest(h)}).catch(()=>{if(current)setDigest("")});
+    }
+    return()=>{current=false};
+  },[snapshot,masked,fields,api]);
+
   return (
     <>
       <div className="share-actions">
@@ -234,7 +245,7 @@ export function ShareActions({
               {safe.rows.length} 条实测明细{masked ? " · 外发地址已打码" : ""}
             </p>
             <footer>
-              <button onClick={() => window.print()}>打印 / 另存 PDF</button>
+              <button disabled={!digest} onClick={() => window.print()}>打印 / 另存 PDF</button>
               <button
                 className="button primary"
                 disabled={busy || !api}
@@ -258,7 +269,7 @@ export function ShareActions({
           </Dialog>
           {createPortal(
             <div className="np-print">
-              <Sheet r={safe} fields={protectedFields} />
+              <Sheet r={safe} fields={protectedFields} digest={digest} />
             </div>,
             document.body,
           )}

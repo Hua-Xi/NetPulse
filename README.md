@@ -2,7 +2,9 @@
 
 NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版和命令行。摄像头跳帧时，可以把网关延迟、交换机端口计数和 RTSP 实收帧率放在一起看。故障发生在夜间时，可以让黑匣子在托盘持续记录，次日按时间回查。
 
-**当前源码版本为 V0.7.0-alpha.1。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
+**当前源码版本为 V0.7.0。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
+
+V0.7.0 可把当前现场的资产、254 格地址表、交换机与监控读数整理成 Excel 和 A4 交付包。在「拓扑与基线 → 现场交付」保存进离场记录，在「运维工具箱 → Wi-Fi 信道雷达」查看无线环境。新增的防火墙速查位于「监听端口查进程」。[正式版使用说明](docs/UPDATE_V0.7.0.md) · [Windows 验收记录](docs/VALIDATION.md)
 
 ## 界面预览
 

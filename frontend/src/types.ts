@@ -17,6 +17,8 @@ export type Mode =
   | "netcard"
   | "fieldserv"
   | "blackbox"
+  | "handover"
+  | "wifi"
   | "about"
   | "perf"
   | "traffic"

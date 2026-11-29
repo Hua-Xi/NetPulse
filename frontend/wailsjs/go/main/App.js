@@ -46,6 +46,10 @@ export function AIView() {
   return window['go']['main']['App']['AIView']();
 }
 
+export function AcceptanceFingerprint(arg1) {
+  return window['go']['main']['App']['AcceptanceFingerprint'](arg1);
+}
+
 export function ApplyCameraBatch(arg1, arg2) {
   return window['go']['main']['App']['ApplyCameraBatch'](arg1, arg2);
 }
@@ -92,6 +96,10 @@ export function CableEcho(arg1, arg2) {
 
 export function CalculateSubnet(arg1, arg2) {
   return window['go']['main']['App']['CalculateSubnet'](arg1, arg2);
+}
+
+export function CameraEvidence(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['CameraEvidence'](arg1, arg2, arg3, arg4);
 }
 
 export function CameraExportFrames(arg1, arg2) {
@@ -146,8 +154,16 @@ export function CheckService(arg1) {
   return window['go']['main']['App']['CheckService'](arg1);
 }
 
+export function CompareConfigs(arg1, arg2) {
+  return window['go']['main']['App']['CompareConfigs'](arg1, arg2);
+}
+
 export function CompareHealth() {
   return window['go']['main']['App']['CompareHealth']();
+}
+
+export function ConfigBackups() {
+  return window['go']['main']['App']['ConfigBackups']();
 }
 
 export function ConfirmNetworkNormal(arg1) {
@@ -198,6 +214,14 @@ export function ExportBlackbox(arg1) {
   return window['go']['main']['App']['ExportBlackbox'](arg1);
 }
 
+export function ExportHandover(arg1) {
+  return window['go']['main']['App']['ExportHandover'](arg1);
+}
+
+export function ExportLabels(arg1) {
+  return window['go']['main']['App']['ExportLabels'](arg1);
+}
+
 export function ExportMonitorPNG(arg1) {
   return window['go']['main']['App']['ExportMonitorPNG'](arg1);
 }
@@ -242,6 +266,10 @@ export function FieldServiceState(arg1) {
   return window['go']['main']['App']['FieldServiceState'](arg1);
 }
 
+export function FirewallStatus(arg1, arg2) {
+  return window['go']['main']['App']['FirewallStatus'](arg1, arg2);
+}
+
 export function FormatMAC(arg1) {
   return window['go']['main']['App']['FormatMAC'](arg1);
 }
@@ -260,6 +288,14 @@ export function GetSession(arg1) {
 
 export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
+}
+
+export function HandoverStage(arg1) {
+  return window['go']['main']['App']['HandoverStage'](arg1);
+}
+
+export function HandoverView(arg1) {
+  return window['go']['main']['App']['HandoverView'](arg1);
 }
 
 export function HealApply(arg1, arg2, arg3) {
@@ -296,6 +332,10 @@ export function ImportScanXML(arg1, arg2, arg3) {
 
 export function ImportSelfcheck() {
   return window['go']['main']['App']['ImportSelfcheck']();
+}
+
+export function ImportSwitchBackup(arg1) {
+  return window['go']['main']['App']['ImportSwitchBackup'](arg1);
 }
 
 export function InspectionLogs() {
@@ -356,6 +396,10 @@ export function LocalNpcapInstallers() {
 
 export function LocalPorts() {
   return window['go']['main']['App']['LocalPorts']();
+}
+
+export function LocationSettings() {
+  return window['go']['main']['App']['LocationSettings']();
 }
 
 export function MACVendor(arg1) {
@@ -506,6 +550,10 @@ export function RestartAsAdmin() {
   return window['go']['main']['App']['RestartAsAdmin']();
 }
 
+export function RoamingView() {
+  return window['go']['main']['App']['RoamingView']();
+}
+
 export function RunBlame(arg1) {
   return window['go']['main']['App']['RunBlame'](arg1);
 }
@@ -606,8 +654,16 @@ export function ScanHistoryPage(arg1) {
   return window['go']['main']['App']['ScanHistoryPage'](arg1);
 }
 
+export function SecurityBudget(arg1) {
+  return window['go']['main']['App']['SecurityBudget'](arg1);
+}
+
 export function SelectDiscoveryNIC(arg1) {
   return window['go']['main']['App']['SelectDiscoveryNIC'](arg1);
+}
+
+export function SensitiveEvents() {
+  return window['go']['main']['App']['SensitiveEvents']();
 }
 
 export function SentinelStatus() {
@@ -670,6 +726,10 @@ export function StartRemote(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartRemote'](arg1, arg2, arg3);
 }
 
+export function StartRoaming(arg1) {
+  return window['go']['main']['App']['StartRoaming'](arg1);
+}
+
 export function StartSizeSweep(arg1) {
   return window['go']['main']['App']['StartSizeSweep'](arg1);
 }
@@ -712,6 +772,10 @@ export function StopQuickHealth() {
 
 export function StopRemote() {
   return window['go']['main']['App']['StopRemote']();
+}
+
+export function StopRoaming() {
+  return window['go']['main']['App']['StopRoaming']();
 }
 
 export function StopSession(arg1) {
@@ -800,6 +864,10 @@ export function UIActivity() {
 
 export function WakeDevice(arg1, arg2) {
   return window['go']['main']['App']['WakeDevice'](arg1, arg2);
+}
+
+export function WirelessScan() {
+  return window['go']['main']['App']['WirelessScan']();
 }
 
 export function WorkspaceNames() {

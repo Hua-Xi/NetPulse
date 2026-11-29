@@ -91,7 +91,7 @@ func (a *App) executeHeal(ctx context.Context, index int, id, tool string, confi
 		a.healView.view.At = time.Now().Format(time.RFC3339)
 		a.healView.Unlock()
 	}
-	return r, err
+	return r, a.auditAction(ctx, "heal", err)
 }
 func (a *App) HealApply(index int, id string, confirmed bool) (autoheal.Outcome, error) {
 	return a.executeHeal(a.ctx, index, id, "", confirmed)
@@ -103,12 +103,15 @@ func (a *App) HealUndoProxy(backup string, confirmed bool) error {
 	}
 	defer end()
 	if err := a.heal.UndoProxy(ctx, backup, confirmed); err != nil {
+		if confirmed {
+			return a.auditAction(ctx, "heal", err)
+		}
 		return err
 	}
 	a.healView.Lock()
 	a.healView.view.Action = ""
 	a.healView.Unlock()
-	return nil
+	return a.auditAction(ctx, "heal", nil)
 }
 func (a *App) FiberSpecs() []fiber.Spec { return fiber.Specs() }
 func (a *App) FiberCalculate(input fiber.PowerInput) (fiber.PowerResult, error) {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"netpulse/internal/cctv"
+	"netpulse/internal/handover"
 	"netpulse/internal/perf"
 	"netpulse/internal/storage"
 	"netpulse/internal/traffic"
@@ -59,6 +60,9 @@ func betaCLI(cmd string, args []string, out, errout io.Writer) error {
 		}
 		defer s.Close()
 		r, e := cctv.Audit(ctx, s, cctv.Request{Targets: strings.Fields(*target), Seconds: *n, Transport: *transport, Remember: *remember})
+		if e == nil {
+			e = handover.SaveCameras(ctx, s, r)
+		}
 		if e != nil {
 			return e
 		}

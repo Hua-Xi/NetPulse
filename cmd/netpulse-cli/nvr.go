@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"netpulse/internal/cameradesk"
 	"netpulse/internal/cctvprov"
+	"netpulse/internal/handover"
 	"netpulse/internal/nvr"
 	"netpulse/internal/storage"
 	"os"
@@ -58,6 +59,9 @@ func nvrCLI(args []string, out, errout io.Writer) error {
 	}
 	r, err := nvr.Read(ctx, dev, cr)
 	if err != nil {
+		return err
+	}
+	if err = handover.SaveNVR(ctx, db, dev.IP, r); err != nil {
 		return err
 	}
 	return json.NewEncoder(out).Encode(r)

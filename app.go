@@ -36,6 +36,7 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	roaming          roamMonitor
 	fiberMu          sync.Mutex
 	heal             *autoheal.Engine
 	healView         healCache
@@ -132,6 +133,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 func (a *App) shutdown(context.Context) {
+	a.roaming.stop(true)
 	a.phone.guard.Lock()
 	a.phone.closing = true
 	a.stopPhone()

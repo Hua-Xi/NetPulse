@@ -131,7 +131,11 @@ func (a *App) SwitchSend(line string, confirmed bool) error {
 	if e != nil {
 		return e
 	}
-	return s.Send(line, confirmed)
+	err := s.Send(line, confirmed)
+	if risk, _ := switchcli.NeedsApproval(line); risk && confirmed {
+		return a.auditAction(a.ctx, "switch", err)
+	}
+	return err
 }
 func (a *App) SwitchInspect(vendor, task, port string, approved bool) ([]switchcli.Pair, error) {
 	if task == "poe-cycle" {
@@ -158,6 +162,7 @@ func (a *App) SwitchInspect(vendor, task, port string, approved bool) ([]switchc
 	peer := a.switchPeer(s)
 	if task == "tdr" {
 		pairs, err := s.Measure(ctx, vendor, port, approved)
+		err = a.auditAction(ctx, "switch", err)
 		if err == nil {
 			err = a.rememberCable(ctx, CableEvidence{Source: "TDR 测距", Device: peer, Port: port, Pairs: pairs})
 		}
@@ -211,5 +216,12 @@ func (a *App) SwitchBackup(vendor string) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	return path, projectio.Write(path, cipher)
+	if e = projectio.Write(path, cipher); e != nil {
+		return "", e
+	}
+	peer := snapshotPeer(a.switchPeer(s), out)
+	if peer == "" {
+		return path, errors.New("加密文件已保存。无法识别交换机，未登记为可对比快照")
+	}
+	return path, retainConfig(ctx, a.store, peer, vendor, cipher)
 }

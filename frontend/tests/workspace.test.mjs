@@ -203,6 +203,14 @@ try {
       map.width = 640;
       map.height = 300;
       const fixture = {
+        WirelessScan:{aps:[{ssid:"测试热点",bssid:"02:00:00:00:00:01",band:"2.4GHz",channel:1,rssi:-54,quality:91,interface:"Wi-Fi"}],channels:[{band:"2.4GHz",channel:1,count:1,load:91},{band:"2.4GHz",channel:6,count:0,load:0}],recommended24:6,locationDenied:false},
+        RoamingView:{running:false,events:[]},FirewallStatus:{networks:[{name:"以太网",profile:"专用"}],profiles:[{name:"专用",enabled:true}],rules:[],conclusion:"选择要检查的端口"},
+        ConfigBackups:[{id:"new",device:"192.0.2.2",vendor:"h3c",at:"2026-11-29T12:00:00Z"},{id:"old",device:"192.0.2.2",vendor:"h3c",at:"2026-11-28T12:00:00Z"}],
+        CompareConfigs:{added:1,removed:1,lines:[{kind:"delete",text:"description old",old:2},{kind:"add",text:"description new",new:2}]},
+        HandoverView:{project:"交付测试",assets:[{id:"NP-DEMO",name:"东门",ip:"192.0.2.10",mac:"02:00:00:00:00:10",state:"在线",area:"东区",port:"7"}],comparison:[{ip:"192.0.2.10",before:"离线",after:"在线",result:"新增上线"}],stageNote:"已对比"},
+        SensitiveEvents:[{kind:"poe",summary:"端口重新供电",at:"2026-11-29T12:00:00Z",ok:true}],
+        ExportHandover:"交付测试.zip",SecurityBudget:{videoMbps:64,gbMargin:876,tenGbMargin:9336,storageTB:20.74,disks4:6,disks8:3,disks16:2,poeW:228,poePercent:95,poeWarning:true},
+        CameraEvidence:{target:"192.0.2.10",rtsp:"24 FPS",ping:"抖动 5 ms",port:"端口 7",conclusion:"近期读数已对齐"},
         TrayEnabled: false,
         BlackboxStatus: { mode: "stopped" },
         BlackboxEvents: [],
@@ -378,7 +386,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "0.7.0-alpha.1",
+        GetVersion: "0.7.0",
         CurrentWiFi:{index:8,gateway:"192.0.2.1"},
         QuickHealthProgress:{running:false,ssid:"TP-LINK_5G_9D44",steps:["本机链路 / Wi-Fi","默认网关","系统代理与 Hosts","DNS","HTTPS"].map((title,i)=>({title,status:"ok",detail:i===0?"Wi-Fi · TP-LINK_5G_9D44 · 信号 81%":"检查通过"})),conclusion:"五项检查通过"},
         CheckEnvironment: {
@@ -448,6 +456,11 @@ try {
                 (_, key) =>
                 async (...args) => {
                   if(key==="HealApply")window.healCalls=(window.healCalls||0)+1;
+                  if(key==="WirelessScan"&&window.denyLocation)return {locationDenied:true,note:"请打开位置权限",aps:[],channels:[]};
+                  if(key==="LocationSettings"){window.openedLocation=true;return}
+                  if(key==="FirewallStatus"&&args[1]>0)return {networks:[],profiles:[],protocol:args[0],port:args[1],rules:[{name:"现场服务",action:"放行",conditional:true}],conclusion:"规则对程序有限制",guidance:"请核对服务程序"};
+                  if(key==="StartRoaming"){fixture.RoamingView={running:true,events:[{at:"2026-11-29T12:00:00Z",kind:"roam",note:"切换接入点",quality:72}]};return}
+                  if(key==="StopRoaming"){fixture.RoamingView.running=false;return}
                   if(key==="SwitchPoECycle"){window.poeCalls=(window.poeCalls||0)+1;return "已重新供电"}
                   if(key==="CameraLens"){window.lensAction=args[2];return}
                   if(key==="ApplyCameraBatch")window.cameraApplies=(window.cameraApplies||0)+1;
@@ -692,6 +705,7 @@ try {
     await page.getByLabel("只读团体名").fill("test-local-key");
     await page.getByRole("button", { name: "读取交换机" }).click();
     await page.getByText("设备未开放标准 DDM 指标").waitFor();
+    assert.equal(await page.locator(".jack-grid .jack").count(),24);await page.getByLabel("面板端口数").selectOption("48");assert.equal(await page.locator(".jack-grid .jack").count(),48);
     assert.equal(await page.getByLabel("只读团体名").inputValue(), "");
     await jump("IPAM 地址矩阵");
     await page.getByRole("button", { name: "查看地址矩阵" }).click();
@@ -879,7 +893,20 @@ try {
     await jump("故障黑匣子");
     await page.getByText(/夜间占全部断线的 75%/).waitFor();
     await page.getByText("此时段没有故障记录").waitFor();
-    await jump("设置与关于");
+    await jump("Wi-Fi 信道雷达");
+    await page.getByRole("button",{name:"扫描附近 Wi-Fi"}).click();
+    await page.getByText("建议先试信道 6").waitFor();await page.getByText("测试热点",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"开始漫游记录"}).click();await page.getByText("切换接入点",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"停止漫游记录"}).click();
+    await page.evaluate(()=>window.denyLocation=true);await page.getByRole("button",{name:"扫描附近 Wi-Fi"}).click();await page.getByRole("button",{name:"打开 Windows 位置权限设置"}).click();assert.equal(await page.evaluate(()=>window.openedLocation),true);
+    await jump("监听端口查进程");await page.getByRole("button",{name:"检查入站规则"}).click();await page.getByText("规则对程序有限制",{exact:true}).waitFor();
+    await jump("现场交付");await page.getByText("新增上线",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"A4 资产二维码打印单"}).click();await page.waitForFunction(()=>document.querySelector(".asset-paper footer")?.textContent.match(/[a-f0-9]{64}/));assert.equal(await page.locator(".asset-paper svg").count(),1);await page.getByLabel("关闭弹窗").click();
+    await page.getByRole("button",{name:"导出甲方交付包 ZIP"}).click();if(await page.getByRole("dialog").count())await page.getByRole("dialog").getByRole("button",{name:"确认执行"}).click();await page.getByText(/已保存到 交付测试.zip/).waitFor();
+    await jump("摄像头 RTSP 体检");await page.getByText("安防三合一算账器 · 带宽、硬盘与供电",{exact:true}).click();await page.getByRole("button",{name:"计算用量"}).click();await page.getByText("20.74 TB",{exact:true}).waitFor();
+    await page.getByText("同一台摄像头 · 视频、网络与端口对照",{exact:true}).click();await page.getByLabel("摄像头 IP",{exact:true}).fill("192.0.2.10");await page.getByRole("button",{name:"查看三段实测"}).click();await page.getByText("近期读数已对齐",{exact:true}).waitFor();
+    await jump("交换机终端");await page.getByRole("button",{name:"查看配置备份与对比"}).click();await page.getByRole("button",{name:"对比两份配置"}).click();await page.getByText("新增 1 行 · 删除 1 行").waitFor();assert.equal(await page.locator(".config-diff [data-kind=delete]").count(),1);await page.getByLabel("关闭弹窗").click();
+    await page.getByRole("button",{name:"设置与关于",exact:true}).click();
     assert.equal(
       await page
         .getByRole("checkbox", { name: "关闭主窗口时最小化到系统托盘" })

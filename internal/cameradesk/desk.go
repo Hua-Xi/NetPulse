@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"netpulse/internal/auditlog"
 	"netpulse/internal/cctvprov"
 	"netpulse/internal/ipam"
 	"netpulse/internal/storage"
@@ -243,6 +244,9 @@ func (d *Desk) Apply(ctx context.Context, db *storage.Store, ticket string, logi
 		when := time.Now().UTC()
 		key := when.Format("20060102T150405.000000000") + "-" + p.id + "-" + r.IP
 		if err := db.PutDocument(receiptCtx, "camera-receipts", key, Receipt{At: when.Format(time.RFC3339), Result: r}); err != nil {
+			return err
+		}
+		if err := auditlog.Record(receiptCtx, db, "camera", r.OK); err != nil {
 			return err
 		}
 		target := byIP[r.IP]

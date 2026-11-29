@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"netpulse/internal/cctv"
+	"netpulse/internal/handover"
 	"netpulse/internal/perf"
 	"netpulse/internal/traffic"
 	"sync"
@@ -79,6 +80,10 @@ func (a *App) auditCameras(ctx context.Context, req cctv.Request) ([]cctv.Result
 		return nil, e
 	}
 	defer end()
-	return cctv.Audit(ctx, a.store, req)
+	r, err := cctv.Audit(ctx, a.store, req)
+	if err == nil {
+		err = handover.SaveCameras(ctx, a.store, r)
+	}
+	return r, err
 }
 func (a *App) CameraRules() []cctv.Rule { return cctv.Rules() }

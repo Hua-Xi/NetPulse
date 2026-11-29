@@ -1,3 +1,6 @@
+import { WirelessPage, FirewallPanel } from "./WirelessPage";
+import { HandoverPage } from "./HandoverPage";
+import "./final070.css";
 import { FiberPage } from "./FiberPage";
 import { HealPanel, SentinelNotice } from "./HealPanel";
 import { RemoteGuard } from "./RemoteGuard";
@@ -247,6 +250,8 @@ function Shell() {
         fiber: "netpulse-cli fiber specs",
         fieldserv: "netpulse-cli serve syslog -h",
         blackbox: "netpulse-cli blackbox events -hours 24",
+        wifi:"netpulse-cli wifi scan",
+        handover:"netpulse-cli handover -out handover.zip",
         about: "netpulse-cli version",
         cable: "在寻线页选择单个 IP 和探测节拍",
         inventory: "netpulse-cli inventory",
@@ -453,6 +458,10 @@ function Shell() {
               )}
               {mode === "matrix" && <MatrixPage analyze={analyze} />}
               {mode === "baseline" && <BaselinePage />}
+              {mode === "inventory" && <button onClick={()=>go("handover")}>进入现场交付</button>}
+              {mode === "handover" && <HandoverPage masked={shareMask}/>}
+              {mode === "wifi" && <WirelessPage masked={shareMask}/>}
+              {mode === "ports" && <FirewallPanel masked={shareMask}/>}
               {mode === "topology" && <TopologyPage />}
               {mode === "ipam" && (
                 <IPAMPage

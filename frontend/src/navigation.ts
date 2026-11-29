@@ -95,6 +95,7 @@ export const routes: Record<Mode, Route> = {
     icon: "history",
     group: "toolbox",
   },
+  wifi: { title: "Wi-Fi 信道雷达", sub: "信道占用与走动漫游记录", icon: "radar", group: "toolbox" },
   about: {
     title: "设置与关于",
     sub: "托盘常驻 · 免费开源许可",
@@ -222,6 +223,7 @@ export const routes: Record<Mode, Route> = {
     icon: "network",
     group: "maps",
   },
+  handover: {title:"现场交付",sub:"进离场基线、资产标签与工程交付包",icon:"folder",group:"maps"},
   baseline: {
     title: "健康基线对比",
     sub: "对比网关、路由与资产变化",
@@ -303,7 +305,7 @@ export const toolGroups: { title: string; items: Mode[] }[] = [
       "environment",
       "history",
       "blackbox",
-      "about",
+      "wifi",
       "playbook",
     ],
   },

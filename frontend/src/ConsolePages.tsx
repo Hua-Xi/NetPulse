@@ -1,3 +1,4 @@
+import { ConfigDialog } from "./SwitchPanels";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { capture, switchcli } from "../wailsjs/go/models";
@@ -286,6 +287,7 @@ export function SwitchPage() {
     [cmd, line] = useState(""),
     [hidden, secret] = useState(false),
     [backup, keep] = useState(false),
+    [showBackup, showConfig] = useState(false),
     [pairs, result] = useState<switchcli.Pair[]>([]);
   const [identity, setIdentity] =
     useState<Awaited<ReturnType<typeof api.SwitchIdentify>>>();
@@ -434,6 +436,8 @@ export function SwitchPage() {
   return (
     <section className="panel rel switch-workspace">
       <div className="terminal-panel">
+        {!online&&<button onClick={()=>showConfig(true)}>查看配置备份与对比</button>}
+        {showBackup&&<ConfigDialog vendor={vendor} online={online} close={()=>showConfig(false)}/>}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -571,14 +575,9 @@ export function SwitchPage() {
                 </button>
               ))}
               <button
-                onClick={() =>
-                  void action(async () => {
-                    const path = await api.SwitchBackup(vendor);
-                    if (path) info("已加密留档 " + path);
-                  })
-                }
+                onClick={()=>showConfig(true)}
               >
-                备份运行配置
+                备份运行配置与对比
               </button>
             </fieldset>
             <pre ref={view} className="switch-console" aria-label="设备回显">

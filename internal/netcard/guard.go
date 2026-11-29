@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"netpulse/internal/auditlog"
 	"time"
 )
 
@@ -104,6 +105,13 @@ func (s *Service) revertLocked() {
 	} else {
 		g.status.State = "restored"
 		g.status.Detail = "已还原修改前的网卡配置"
+	}
+	if s.Store != nil {
+		auditCtx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		defer stop()
+		if err := auditlog.Record(auditCtx, s.Store, "nic-rollback", g.status.State == "restored"); err != nil {
+			g.status.Detail += "；还原结果未能记入现场流水"
+		}
 	}
 	g.backup = Backup{}
 }

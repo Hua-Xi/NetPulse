@@ -103,9 +103,9 @@ export function Sidebar({
         ))}
       </nav>
       <div className="sidebar-bottom">
-        <span className="version">
+        <button className="version version-link" aria-label="设置与关于" onClick={() => go("about")}>
           NetPulse <b>v{version}</b>
-        </span>
+        </button>
       </div>
     </aside>
   );

@@ -14,7 +14,7 @@ const actions: Record<string, string> = {
   radar: "二层雷达",
   snmp: "交换机端口体检",
 };
-export function QR({ url }: { url: string }) {
+export function QR({ url,label="手机遥控配对二维码" }: { url: string;label?: string }) {
   const drawing = useMemo(() => {
     const q = qrCode(0, "M");
     q.addData(url);
@@ -29,7 +29,7 @@ export function QR({ url }: { url: string }) {
   }, [url]);
   return (
     <svg
-      aria-label="手机遥控配对二维码"
+      aria-label={label}
       width="180"
       height="180"
       viewBox={`0 0 ${drawing.n} ${drawing.n}`}

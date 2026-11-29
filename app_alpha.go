@@ -80,7 +80,11 @@ func (a *App) NetcardProfiles() ([]netcard.Profile, error)  { return a.netcard.P
 func (a *App) NetcardSaveProfile(p netcard.Profile) error   { return a.netcard.SaveProfile(a.ctx, p) }
 func (a *App) NetcardBackups() ([]netcard.Backup, error)    { return a.netcard.Backups(a.ctx) }
 func (a *App) NetcardChange(c netcard.Change, confirmed bool) (netcard.Backup, error) {
-	return a.netcard.Change(a.ctx, c, confirmed)
+	b, err := a.netcard.Change(a.ctx, c, confirmed)
+	if confirmed {
+		err = a.auditAction(a.ctx, "nic", err)
+	}
+	return b, err
 }
 func (a *App) SetSentinel(enabled bool) error       { return a.sentinel.Set(enabled) }
 func (a *App) SentinelStatus() netcard.SentinelView { return a.sentinel.View() }

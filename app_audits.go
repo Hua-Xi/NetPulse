@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"netpulse/internal/handover"
 	"netpulse/internal/l2radar"
 	"netpulse/internal/ping"
 	"netpulse/internal/snmpaudit"
@@ -71,6 +72,9 @@ func (a *App) runSNMP(ctx context.Context, ip, community string) (snmpaudit.Repo
 	}
 	defer end()
 	r, err := snmpaudit.Run(ctx, a.store, ip, community)
+	if err == nil {
+		err = handover.SaveSNMP(ctx, a.store, r)
+	}
 	if err == nil && len(r.Optics) > 0 {
 		err = a.rememberCable(ctx, CableEvidence{Source: "SNMP 光模块", Device: r.Target, Optics: r.Optics})
 	}

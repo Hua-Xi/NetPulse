@@ -9,6 +9,7 @@ import (
 	"netpulse/internal/cameradesk"
 	"netpulse/internal/cctvprov"
 	"netpulse/internal/diag"
+	"netpulse/internal/handover"
 	"netpulse/internal/nvr"
 	"strings"
 	"time"
@@ -195,7 +196,8 @@ func (a *App) cameraLink(ctx context.Context, l CameraLink, work func(context.Co
 			return errors.New("网段前缀与设备上报的掩码不一致")
 		}
 	}
-	return a.netcard.WithTemporary(ctx, l.Index, l.ID, l.Target, l.Prefix, true, work)
+	err = a.netcard.WithTemporary(ctx, l.Index, l.ID, l.Target, l.Prefix, true, work)
+	return a.auditAction(ctx, "nic", err)
 }
 func (a *App) PreviewCameraWithLink(dev cctvprov.Device, c cctvprov.Change, login cameradesk.Login, l CameraLink) (p cameradesk.Preview, err error) {
 	if l.Target != dev.IP {
@@ -242,6 +244,9 @@ func (a *App) ReadNVR(dev cctvprov.Device, login cameradesk.Login) (nvr.Report, 
 		return nvr.Report{}, err
 	}
 	r, err := nvr.Read(ctx, dev, cr)
+	if err == nil {
+		err = handover.SaveNVR(ctx, a.store, dev.IP, r)
+	}
 	if err == nil && login.Remember && (len(r.Channels) > 0 || len(r.Disks) > 0) {
 		if err = cameradesk.Remember(ctx, a.store, dev, dev.IP, cr.User, cr.Password); err != nil {
 			return r, err
@@ -273,5 +278,6 @@ func (a *App) SwitchPoECycle(vendor, port string, confirmed bool) (string, error
 	defer end()
 	ctx, stop := context.WithTimeout(ctx, 65*time.Second)
 	defer stop()
-	return s.CyclePoE(ctx, vendor, port, true)
+	v, err := s.CyclePoE(ctx, vendor, port, true)
+	return v, a.auditAction(ctx, "poe", err)
 }

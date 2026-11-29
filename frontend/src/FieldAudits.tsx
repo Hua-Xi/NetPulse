@@ -1,3 +1,4 @@
+import {PortLights} from "./SwitchPanels";
 import { usePageEvidence } from "./evidence";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -366,7 +367,7 @@ export function FieldAudit({
               {a}
             </p>
           ))}
-          <h3>端口利用率与协商</h3>
+          <PortLights audit={audit}/><h3>端口利用率与协商</h3>
           {audit.ports.length ? (
             <div className="audit-scroll">
               <table>
@@ -390,7 +391,7 @@ export function FieldAudit({
                       key={p.index}
                       className={p.flags?.length ? "audit-alert" : ""}
                     >
-                      <td>{p.name || p.index}</td>
+                      <td>{p.name || "接口"} <small>ifIndex {p.index}</small></td>
                       <td>{p.up ? "Up" : "Down"}</td>
                       <td>{p.speed || "未知"}</td>
                       <td>

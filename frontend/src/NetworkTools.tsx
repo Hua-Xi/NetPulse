@@ -1,3 +1,4 @@
+import { CameraPlanning, CameraEvidencePanel } from "./CameraPlanning";
 import { useState, useEffect, useRef } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { presentedText } from "./sharePrivacy";
@@ -735,7 +736,7 @@ export function NetworkTool({
       ) : mode === "traffic" ? (
         <TrafficPage command={command} />
       ) : tab==="nvr"? <NVRPanel/> : tab === "audit" ? (
-        <CameraPage command={command} />
+        <><CameraPage command={command}/><CameraEvidencePanel/><CameraPlanning/></>
       ) : (
         <CameraConsole wall={tab === "wall"} />
       )}

@@ -30,20 +30,22 @@ type Status struct {
 	Error   string `json:"error"`
 }
 type Event struct {
-	Start  int64   `json:"start"`
-	End    int64   `json:"end"`
-	Target string  `json:"target"`
-	Kind   string  `json:"kind"`
-	Rounds int     `json:"rounds"`
-	Peak   float64 `json:"peakMs"`
-	Loss   float64 `json:"lossPercent"`
+	Snapshot *Snapshot `json:"snapshot,omitempty"`
+	Start    int64     `json:"start"`
+	End      int64     `json:"end"`
+	Target   string    `json:"target"`
+	Kind     string    `json:"kind"`
+	Rounds   int       `json:"rounds"`
+	Peak     float64   `json:"peakMs"`
+	Loss     float64   `json:"lossPercent"`
 }
 type Recorder struct {
-	db     *sql.DB
-	mu     sync.Mutex
-	cancel context.CancelFunc
-	done   chan struct{}
-	closed bool
+	db           *sql.DB
+	mu           sync.Mutex
+	cancel       context.CancelFunc
+	done         chan struct{}
+	closed       bool
+	hasSnapshots bool
 }
 
 func Open(dir string, readonly bool) (*Recorder, error) {
@@ -73,12 +75,18 @@ func Open(dir string, readonly bool) (*Recorder, error) {
 	if !readonly {
 		_, e = db.Exec(`CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS spans(id INTEGER PRIMARY KEY, target TEXT, kind TEXT, first INTEGER,last INTEGER,rounds INTEGER,peak REAL,loss REAL);
- CREATE INDEX IF NOT EXISTS spans_time ON spans(last); CREATE INDEX IF NOT EXISTS spans_target ON spans(target,id);`)
+ CREATE TABLE IF NOT EXISTS fault_snapshots(span_id INTEGER PRIMARY KEY, body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS spans_time ON spans(last); CREATE INDEX IF NOT EXISTS spans_target ON spans(target,id);`)
 	}
 	if e != nil {
 		db.Close()
 		return nil, e
 	}
+	var n int
+	if e = db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='fault_snapshots'").Scan(&n); e != nil {
+		db.Close()
+		return nil, e
+	}
+	r.hasSnapshots = n > 0
 	return r, nil
 }
 func (c *Config) normalize() error {
@@ -233,7 +241,7 @@ func (r *Recorder) loop(ctx context.Context, s Status, done chan struct{}) {
 		if ctx.Err() != nil {
 			return
 		}
-		e := r.record(time.Now().Unix(), s.Config, v)
+		e := r.recordWithSnapshot(ctx, time.Now().Unix(), s.Config, v, captureSnapshot)
 		if e != nil {
 			s.Error = e.Error()
 		} else {
@@ -248,13 +256,20 @@ func (r *Recorder) loop(ctx context.Context, s Status, done chan struct{}) {
 	}
 }
 func (r *Recorder) record(now int64, c Config, rows []Event) error {
-	tx, e := r.db.Begin()
+	return r.recordWithSnapshot(context.Background(), now, c, rows, nil)
+}
+func (r *Recorder) recordWithSnapshot(ctx context.Context, now int64, c Config, rows []Event, capture func(context.Context) Snapshot) error {
+	var needs []int64
+	tx, e := r.db.BeginTx(ctx, nil)
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback()
 	cut := now - int64(c.Days)*86400
 	if _, e = tx.Exec("DELETE FROM spans WHERE last < ?", cut); e != nil {
+		return e
+	}
+	if _, e = tx.Exec("DELETE FROM fault_snapshots WHERE NOT EXISTS (SELECT 1 FROM spans WHERE spans.id=fault_snapshots.span_id)"); e != nil {
 		return e
 	}
 	for _, v := range rows {
@@ -267,13 +282,34 @@ func (r *Recorder) record(now int64, c Config, rows []Event) error {
 		if kind == v.Kind && now >= last && now-last <= int64(c.Interval*2) && now/86400 == last/86400 {
 			_, e = tx.Exec("UPDATE spans SET last=?,rounds=rounds+1,peak=max(peak,?),loss=max(loss,?) WHERE id=?", now, v.Peak, v.Loss, id)
 		} else {
-			_, e = tx.Exec("INSERT INTO spans(target,kind,first,last,rounds,peak,loss) VALUES(?,?,?,?,1,?,?)", v.Target, v.Kind, now, now, v.Peak, v.Loss)
+			var result sql.Result
+			result, e = tx.Exec("INSERT INTO spans(target,kind,first,last,rounds,peak,loss) VALUES(?,?,?,?,1,?,?)", v.Target, v.Kind, now, now, v.Peak, v.Loss)
+			if e == nil && capture != nil && (v.Kind == "断线" || v.Kind == "丢包") && (kind != v.Kind || now-last > int64(c.Interval*2)) {
+				var nid int64
+				nid, e = result.LastInsertId()
+				needs = append(needs, nid)
+			}
 		}
 		if e != nil {
 			return e
 		}
 	}
-	return tx.Commit()
+	if e = tx.Commit(); e != nil {
+		return e
+	}
+	if len(needs) > 0 {
+		snapshot := capture(ctx)
+		b, e := json.Marshal(snapshot)
+		if e != nil {
+			return e
+		}
+		for _, id := range needs {
+			if _, e = r.db.ExecContext(ctx, "INSERT INTO fault_snapshots VALUES(?,?)", id, b); e != nil {
+				return e
+			}
+		}
+	}
+	return nil
 }
 func (r *Recorder) Events(hours int) ([]Event, error) {
 	return r.events(hours, -1)
@@ -289,15 +325,27 @@ func (r *Recorder) walk(hours, limit int, visit func(Event) error) error {
 		return errors.New("时间范围为 24 小时或 7 天")
 	}
 	cut := time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
-	rows, e := r.db.Query("SELECT first,last,target,kind,rounds,peak,loss FROM spans WHERE last>=? AND kind!='正常' ORDER BY last DESC,id DESC LIMIT ?", cut, limit)
+	expr := "NULL"
+	if r.hasSnapshots {
+		expr = "(SELECT body FROM fault_snapshots WHERE span_id=spans.id)"
+	}
+	rows, e := r.db.Query("SELECT first,last,target,kind,rounds,peak,loss,"+expr+" FROM spans WHERE last>=? AND kind!='正常' ORDER BY last DESC,id DESC LIMIT ?", cut, limit)
 	if e != nil {
 		return e
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var v Event
-		if e = rows.Scan(&v.Start, &v.End, &v.Target, &v.Kind, &v.Rounds, &v.Peak, &v.Loss); e != nil {
+		var b []byte
+		if e = rows.Scan(&v.Start, &v.End, &v.Target, &v.Kind, &v.Rounds, &v.Peak, &v.Loss, &b); e != nil {
 			return e
+		}
+		if len(b) > 0 {
+			var snap Snapshot
+			if e = json.Unmarshal(b, &snap); e != nil {
+				return e
+			}
+			v.Snapshot = &snap
 		}
 		if err := visit(v); err != nil {
 			return err

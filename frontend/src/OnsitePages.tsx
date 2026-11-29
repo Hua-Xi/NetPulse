@@ -443,6 +443,7 @@ export function Blackbox() {
                   "轮次",
                   "峰值 ms",
                   "最高丢包率",
+                  "故障开始时的现场快照",
                 ].map((t) => (
                   <th key={t}>{t}</th>
                 ))}
@@ -459,7 +460,7 @@ export function Blackbox() {
                   <td>{v.kind}</td>
                   <td>{v.rounds}</td>
                   <td>{v.peakMs}</td>
-                  <td>{v.lossPercent}%</td>
+                  <td>{v.lossPercent}%</td><td>{v.snapshot ? "网关 "+v.snapshot.gateway+" · 外网 "+v.snapshot.internet+" · 默认路由 "+(v.snapshot.routes??"未测到")+" · "+new Date(v.snapshot.at*1000).toLocaleTimeString() : "未留存"}</td>
                 </tr>
               ))}
             </tbody>
@@ -510,7 +511,7 @@ export function About() {
         启用后，关闭窗口仍会继续记录。右键托盘图标可以暂停、恢复黑匣子或彻底退出。
       </p>
       <p role="status">{msg}</p>
-      <h3>关于 NetPulse 网脉 · V0.7.0-alpha.1</h3>
+      <h3>关于 NetPulse 网脉 · V0.7.0</h3>
       <p>
         NetPulse 是免费开源软件，按 GNU 通用公共许可证第 3
         版（GPL-3.0）发布。你可以依照许可证使用、研究、修改和再分发本软件。软件按现状提供。

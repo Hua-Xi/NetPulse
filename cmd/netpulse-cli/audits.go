@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"netpulse/internal/handover"
 	"netpulse/internal/l2radar"
 	"netpulse/internal/snmpaudit"
 	"netpulse/internal/storage"
@@ -51,6 +52,9 @@ func auditCLI(cmd string, args []string, out, stderr io.Writer) error {
 	}
 	defer s.Close()
 	r, e := snmpaudit.Run(ctx, s, *ip, *key)
+	if e == nil {
+		e = handover.SaveSNMP(ctx, s, r)
+	}
 	if e != nil {
 		return e
 	}
