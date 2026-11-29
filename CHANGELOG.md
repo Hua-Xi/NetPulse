@@ -1,0 +1,65 @@
+# NetPulse 更新日志
+
+按版本从新到旧排列。每个版本的发布页都附有对应的原始源码 ZIP 和 SHA-256 校验值，预览版分别标为 Alpha 或 Beta。
+
+## [v0.3.0](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.3.0) · 修复 Win64 Ping 崩溃，加入 CAD 底图与故障黑匣子
+
+- 修正 Windows 原生 IPv4/IPv6 Ping 请求结构的指针对齐，解决 64 位环境下的页边界访问冲突。
+- 现场底图支持离线 DXF 和 DWG，可切换图层、绑定设备并导出巡检 PNG。新增按需启停的 Syslog 接收、只读 TFTP 和 HTTP 文件共享。
+- 故障黑匣子可在托盘记录 1–8 个目标，导出 24 小时或 7 天故障摘要。正式版提供 GPL-3.0 许可全文。
+
+## [v0.3.0-beta.1](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.3.0-beta.1) · 双端测速与摄像头抽检
+
+- 两台 NetPulse 可配对测量 TCP 吞吐和分方向的 UDP 丢包、抖动与乱序。本机连接可按进程汇总，Npcap 可用时增加网口可见流量排名。
+- RTSP 体检可对照实收码率、估算帧率、RTP 序号缺口和关键帧间隔，并从 14 条离线规则中匹配现场排查建议。
+
+## [v0.3.0-alpha.2](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.3.0-alpha.2) · 二层雷达与交换机体检
+
+- 在选定网卡观察广播、重复帧、视频流量、生成树变化与 DHCP Offer，按来源汇总异常。
+- 只读 SNMPv2c 体检列出端口利用率、错包、降速、可用的光功率和 CPU 数据。声光寻线通过实时探测记录断线、恢复及现场端口备注。
+
+## [v0.3.0-alpha.1](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.3.0-alpha.1) · 多现场隔离与地址矩阵
+
+- 项目隔离历史、资产、拓扑和基线，支持导入导出 .netpulse.json 交接包。凭据统一归入加密库。
+- /24 地址矩阵展示占用、冲突、预留和可用地址。分层诊断比较网关、DNS、TCP/TLS 与 HTTP 首字节，网卡管家支持恢复办公网快照。
+
+## [v0.2.1](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.2.1) · 便携部署与远程改网保护
+
+- 通过 portable.txt 启用便携数据目录。远程改网卡可开启 15 秒自动回滚，未确认网络正常会恢复之前的配置。
+- 首页新增五步体检与 Wi-Fi 信号诊断，提供国内 DNS 快捷目标、地址语义和厂商提示。现场结果可打码、复制群聊简报或打印 A4 验收单。
+
+## [v0.2.1-alpha.1](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.2.1-alpha.1) · 统一工作台与现场交互
+
+- 重组为六个主入口、四类工具，支持机房暗色、户外浅色与 Ctrl+K 搜索。全屏 AI 指挥台和抽屉共享同一段对话。
+- 延迟曲线可逐点查看平均值与 P95，多目标监控支持精简挂机视图，现场照片支持拖动标点并导出带状态的 PNG。
+
+## [v0.2.0](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.2.0) · 多轮出席矩阵与现场拓扑
+
+- 多轮发现累计设备命中次数，可从 2–8 次记录对比谁新增、消失或换了地址。桌面版双击启动会唤回已有窗口。
+- 拓扑可结合邻居信息和本地照片标点，健康基线可对比路由、核心目标和资产端口。工具箱加入端口查进程、Hosts、CIDR、MAC 转换与网络唤醒。
+
+## [v0.2.0-alpha.2](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.2.0-alpha.2) · 工程宝发现与资产巡检
+
+- 可按网卡发现 ONVIF、海康、大华、mDNS 和 SSDP 设备。已安装 Nmap 的电脑可选择原生引擎，并沿用同一报告格式。
+- 设备可归入资产台账，记录分组、备注与信任状态。历史对比与定时巡检可提示设备、地址和端口的变化。
+
+## [v0.2.0-alpha.1](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.2.0-alpha.1) · 实时扫描与资产核验
+
+- 内置 Go 引擎支持多网段、多端口实时核验，提供目标和端口排除、限流、进度与停止。保留单服务核验、离线 Nmap XML 导入和多格式导出。
+- Ping 和监控曲线可全屏查看，烟雾图增加分位带与防毛刺显示。AI 抽屉支持离线 Markdown、自定义话风及脱敏后的服务端错误说明。
+
+## [v0.1.0](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.1.0) · 带审批的 AI 排障助手
+
+- 可配置 OpenAI 兼容或 Gemini 服务，在教学与自主排障模式间切换。高负载工具逐次审批，密钥使用 Windows 当前用户凭据保护。
+- 断网时仍可复制 Markdown 诊断包。Ping 与 MTR 的统计输出统一保留两位小数，改进 Windows 高精度计时测试。
+
+## [v0.1.0-alpha.2](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.1.0-alpha.2) · 多目标盯盘与网卡管家
+
+- Ping 增加烟雾图和 MOS 体验评分。MTR 支持回看历史时段，多目标工作区可以对齐多条曲线、打标记并比较操作前后变化。
+- 网卡管家可查看协商速率和接口跃点数、管理辅助 IP 与备份，插线哨兵在有线接口接通时启动体检。
+
+## [v0.1.0-alpha.1](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.1.0-alpha.1) · 首版桌面与命令行工具
+
+- 在 Windows 上测量 IPv4/IPv6 Ping、TCP、HTTP/HTTPS、UDP 和 DNS，按跳查看 MTR 延迟与丢包。
+- 现场可检查网卡、网关及权限，测路径 MTU、比较不同包长，并导出 CSV、JSON 和离线 HTML 报告。
+

@@ -9,6 +9,7 @@
 | golang.org/x/sys | go.mod 锁定 — https://pkg.go.dev/golang.org/x/sys | BSD-3-Clause |
 | React / React DOM | package-lock.json — https://github.com/facebook/react | MIT |
 | Vite / TypeScript | package-lock.json — https://vite.dev / https://www.typescriptlang.org | MIT / Apache-2.0 |
+| @mlightcad/libredwg-web | 0.9.5 · [项目源码](https://github.com/mlightcad/libredwg-web) | GPL-3.0 |
 
 实现核对资料：
 
