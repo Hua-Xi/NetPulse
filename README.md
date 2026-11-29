@@ -4,6 +4,17 @@ NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版�
 
 **当前源码版本为 V0.7.0-alpha.1。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
 
+## 界面预览
+
+以下是 V0.7.0-alpha.1 的实际界面，设备、地址和读数均为演示数据。点击图片可查看原图。
+
+[![暗色首页，从本机链路、网关、代理与 Hosts、DNS 到 HTTPS 逐项显示体检结果](docs/screenshots/overview.png)](docs/screenshots/overview.png)
+
+| 单目标 Ping | NVR 录像机体检 | IPAM 地址矩阵 |
+| --- | --- | --- |
+| [![Ping 延迟曲线上两次尖峰、平均值、P95 与单包读数](docs/screenshots/ping.png)](docs/screenshots/ping.png) | [![四路录像通道的在线状态、掉线原因和硬盘录像覆盖天数](docs/screenshots/nvr.png)](docs/screenshots/nvr.png) | [![户外浅色主题下的 254 格地址矩阵，标出网关、冲突和预留地址](docs/screenshots/ipam.png)](docs/screenshots/ipam.png) |
+| 示例中 80 个包全部收到，曲线上仍可看见两次延迟尖峰。 | 仓库通道报密码错误，停车场报码流不兼容，可以按原因分别处理。 | 红色的 .82 有 IP 冲突，黄色的 .201 至 .210 已手动预留。 |
+
 V0.7.0-alpha.1 加入摄像头登录保护、换机复刻、镜头控制和 NVR 体检。黑匣子能对比昼夜掉线，交换机支持查看 PoE 预算与手动重启单口供电。[本版使用说明](docs/UPDATE_V0.7.0-alpha.1.md)
 
 V0.6.0 可在断网时检查网卡、代理和 DNS，逐项确认修复；光纤工具支持读光功率、看 OTDR 曲线，并与本现场的交换机读数一起出验收单。[V0.6.0 使用说明](docs/UPDATE_V0.6.0.md)
