@@ -1,4 +1,4 @@
-package ai
+package vault
 
 import (
 	"golang.org/x/sys/windows"
@@ -6,6 +6,9 @@ import (
 )
 
 func crypt(value []byte, decode bool) ([]byte, error) {
+	if len(value) == 0 {
+		return nil, windows.ERROR_INVALID_DATA
+	}
 	in := windows.DataBlob{Size: uint32(len(value)), Data: &value[0]}
 	var out windows.DataBlob
 	var err error
@@ -23,5 +26,5 @@ func crypt(value []byte, decode bool) ([]byte, error) {
 	clear(result)
 	return copyOfResult, nil
 }
-func protect(v []byte) ([]byte, error)   { return crypt(v, false) }
-func unprotect(v []byte) ([]byte, error) { return crypt(v, true) }
+func Seal(v []byte) ([]byte, error) { return crypt(v, false) }
+func Open(v []byte) ([]byte, error) { return crypt(v, true) }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"netpulse/internal/ai"
 	"netpulse/internal/baseline"
+	"netpulse/internal/blamesplit"
 	"netpulse/internal/diag"
 	"netpulse/internal/discovery"
 	"netpulse/internal/envcheck"
@@ -134,6 +135,9 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 		return ai.Result{}, ctx.Err()
 	}
 	switch name {
+	case "run_blame":
+		v, e := blamesplit.Run(ctx, target)
+		return ai.Result{Data: v, Page: "blame"}, e
 	case "send_wol":
 		mac, _ := args["mac"].(string)
 		e := toolbox.Wake(ctx, mac)

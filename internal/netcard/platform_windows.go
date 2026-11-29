@@ -113,6 +113,17 @@ $rows=@(foreach($a in $netAdapters){
  ipv4=($v4.Count -gt 0); dhcp=($v4.Count -gt 0 -and $v4[0].Dhcp -eq 'Enabled');
  addresses=@(foreach($x in $ips | Where-Object InterfaceIndex -eq $n){if($x.PrefixOrigin -eq 'Manual'){@{ip=[string]$x.IPAddress;prefix=[int]$x.PrefixLength;skip=[bool]$x.SkipAsSource}}});
  liveAddresses=@($ips | Where-Object InterfaceIndex -eq $n | ForEach-Object { [string]$_.IPAddress });
+ dnsSettings=@(foreach($d in $servers | Where-Object InterfaceIndex -eq $n){
+  $family=switch([int]$d.AddressFamily){2{'IPv4'} 23{'IPv6'} default{''}}
+  if($family){
+   $service=if($family -eq 'IPv4'){'Tcpip'}else{'Tcpip6'}
+   $guid=([guid]$a.InterfaceGuid).ToString('B')
+   $key=Get-Item -LiteralPath ("HKLM:\SYSTEM\CurrentControlSet\Services\$service\Parameters\Interfaces\$guid") -ErrorAction SilentlyContinue
+   $manual=$false
+   if($key){$manual= -not [string]::IsNullOrWhiteSpace([string]$key.GetValue('NameServer'))}
+   @{family=$family;manual=$manual;servers=@($d.ServerAddresses | Where-Object {$_})}
+  }
+ });
  dns=@($servers | Where-Object InterfaceIndex -eq $n | ForEach-Object { $_.ServerAddresses } | Where-Object { $_ });
  metrics=@(foreach($i in $m){@{family=[string]$i.AddressFamily;value=[int]$i.InterfaceMetric;automatic=($i.AutomaticMetric -eq 'Enabled')}});
  gateways=@($rt | Where-Object { $_.index -eq $n -and $_.destination -eq '0.0.0.0/0' })}
@@ -120,7 +131,19 @@ $rows=@(foreach($a in $netAdapters){
 @{adapters=$rows;routes=$rt}|ConvertTo-Json -Depth 8 -Compress
 `
 
-const mutationScript = `
+const restoreDNSScript = `
+function RestoreDNS($index,$settings){
+ foreach($entry in $settings){
+  if($entry.family -notin @('IPv4','IPv6')){throw 'Invalid DNS family'}
+  $config=Get-DnsClientServerAddress -InterfaceIndex $index -AddressFamily $entry.family
+  if($entry.manual){
+   if(-not $entry.servers){throw 'Missing static DNS servers'}
+   Set-DnsClientServerAddress -InputObject $config -ServerAddresses ([string[]]$entry.servers)
+  }else{Set-DnsClientServerAddress -InputObject $config -ResetServerAddresses}
+ }
+}
+`
+const mutationScript = restoreDNSScript + `
 $p=[Console]::In.ReadToEnd()|ConvertFrom-Json
 $n=[int]$p.index
 $a=@(Get-NetAdapter -IncludeHidden | Where-Object ifIndex -eq $n)
@@ -177,7 +200,7 @@ switch($p.mode){
   $gw=@();if($p.profile.gateway){$gw=@(@{nextHop=$p.profile.gateway;metric=256;protocol='NetMgmt'})}
   SetIPv4 $p.profile.dhcp $p.profile.addresses $gw
  }
- 'restoreIP'{SetIPv4 $p.restore.dhcp $p.restore.addresses $p.restore.gateways}
+ 'restoreIP'{SetIPv4 $p.restore.dhcp $p.restore.addresses $p.restore.gateways;RestoreDNS $n $p.restore.dnsSettings}
  default{throw 'Unsupported operation'}
 }
 `

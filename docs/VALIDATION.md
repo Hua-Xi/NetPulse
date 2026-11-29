@@ -1,5 +1,20 @@
 # NetPulse 交付验证
 
+## 0.3.0-alpha.1 · Windows x64
+
+验收环境为 Windows PowerShell 5.1.19041.3803、Go 1.22.12 和本机 Microsoft Edge / WebView2。
+
+| 检查 | 结果 |
+| --- | --- |
+| 全仓 | `scripts/check.ps1` 退出 0。Edge 前端测试、`tsc --noEmit`、Vite、`go vet ./...` 和 `go test -race -count=2 ./...` 通过。25 个含测试的 Go 包通过两轮并发检查。 |
+| 构建 | `scripts/build.ps1` 退出 0，生成 Windows amd64 Wails 桌面及 CLI。已观察到交付构建的桌面窗口及新版标题。另用相同 Go 源码和前端产物，仅在隔离测试副本中嵌入验收脚本，实测 React 现场选择器渲染、Wails 现场切换、窗口进程交接及新旧现场星标隔离。 |
+| 数据升级与交接 | 测试从 V1 数据库迁移到默认现场、重开后数据保留、不同现场保存同一地址、交接后原项目独立、错误 schema、尾随数据、超大包和拓扑环路。 |
+| 凭据 | 测试 Windows DPAPI 密文、同名跨命名空间隔离、旧 AI 密钥迁移后继续可读、原有预设清除密钥副本。交接包不导出密文或 Banner，备注命中旧密钥或当前凭据时阻止导出。 |
+| 地址与诊断 | 测试 254 格、用量阈值、MAC 冲突、历史掉线占用、非 /24 拒绝、取消、慢首字节和 HTTP 失败。Windows CLI 在独立临时目录完成现场创建、导出、导入、列举、IPAM 和回环 HTTP 200 分层诊断。 |
+| 网卡 | 桌面按钮调用现有网卡服务。模拟执行器与时钟验证二次确认、办公 DNS 和超时还原。Windows PowerShell 测试用替代命令校验手动 IPv4 DNS 的顺序与自动 IPv6 DNS 的重置参数，全程未改开发机网卡。 |
+| 界面与 CLI | 浏览器测试执行现场创建、IPAM 查看/预留/跳 Ping 和分层诊断，覆盖原有导航、双主题、外发打码与键盘操作。实际 CLI 输出指定 TP-Link 厂名、`wifi` 与 `proxy` 字段；`ai-tools` 列出只读 `run_blame`。 |
+| 源码交付 | 根目录保留 `VERSION`、`go.mod`、`wails.json`。内嵌前端静态资源供 Go 构建使用。打包排除本机数据库、密钥库、可执行文件、前端依赖和临时缓存。 |
+
 ## 0.2.1 正式版 · Windows x64 · 2026-11-29
 
 基于已验收的 `NetPulse-0.2.1-alpha.1-source.zip`。保留原有 52 个 Go 测试文件，加入 12 个正式版 Go 测试文件，并扩充前端交互测试。Windows PowerShell 版本为 **5.1.19041.3803**。

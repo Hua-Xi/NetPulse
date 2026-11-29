@@ -38,12 +38,12 @@ export function rememberProbe(c: ProbeConfig) {
       u.hash = "";
       obj.target = u.href;
     }
-    localStorage.setItem("netpulse.probe", JSON.stringify(obj));
+    localStorage.setItem(probeKey(), JSON.stringify(obj));
   } catch {}
 }
 export function restoreProbe(defaults: ProbeConfig): ProbeConfig {
   try {
-    const v = JSON.parse(localStorage.getItem("netpulse.probe") || "{}");
+    const v = JSON.parse(localStorage.getItem(probeKey()) || "{}");
     if (!v || typeof v !== "object") return defaults;
     const out = { ...defaults };
     if (
@@ -74,4 +74,12 @@ export function restoreProbe(defaults: ProbeConfig): ProbeConfig {
   } catch {
     return defaults;
   }
+}
+
+function probeKey() {
+  const id =
+    typeof document !== "undefined"
+      ? document.documentElement.dataset.siteID
+      : "";
+  return !id || id === "default" ? "netpulse.probe" : "netpulse.probe." + id;
 }

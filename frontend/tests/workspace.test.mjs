@@ -80,6 +80,35 @@ try {
       map.width = 640;
       map.height = 300;
       const fixture = {
+        CurrentProject: "default",
+        Projects: [{ id: "default", name: "默认现场" }],
+        ReadIPAM: {
+          cidr: "192.168.0.0/24",
+          used: 216,
+          free: 38,
+          percent: 85.04,
+          warning: true,
+          cells: Array.from({ length: 254 }, (_, i) => ({
+            ip: "192.168.0." + (i + 1),
+            status: i < 216 ? "online" : "free",
+            note: "",
+            reserved: false,
+          })),
+        },
+        RunBlame: {
+          target: "127.0.0.1",
+          interface: "以太网",
+          gateway: "192.168.0.1",
+          local: { sent: 0 },
+          remote: { sent: 0 },
+          connected: true,
+          http: 503,
+          dnsMs: 0,
+          tcpMs: 1,
+          tlsMs: 0,
+          ttfbMs: 2,
+          conclusion: "已收到服务端 503",
+        },
         TargetBookmarks: [],
         PhysicalProbeAddress: {
           source: "192.0.2.5",
@@ -118,7 +147,7 @@ try {
           })),
         },
 
-        GetVersion: "0.2.1",
+        GetVersion: "0.3.0-alpha.1",
         CheckEnvironment: {
           hostname: "FIELD-01",
           interfaces: [
@@ -174,6 +203,14 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if (key === "CreateProject")
+                    fixture.Projects.push({ id: "site-2", name: args[0] });
+                  if (key === "SaveIPAM")
+                    Object.assign(
+                      fixture.ReadIPAM.cells.find((c) => c.ip === args[0].ip),
+                      args[0],
+                      { status: "reserved" },
+                    );
                   if (key === "SaveInspectionPNG") {
                     window.inspectionImage = args[0];
                     return "inspection.png";
@@ -234,6 +271,37 @@ try {
       await page.keyboard.press("Enter");
       await heading(name);
     }
+    await page.getByRole("button", { name: "现场管理", exact: true }).click();
+    await page.getByRole("button", { name: "新建", exact: true }).click();
+    await page.getByLabel("现场名称").fill("乙现场");
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    await page
+      .locator('select[aria-label="当前现场"] option[value="site-2"]')
+      .waitFor({ state: "attached" });
+    await jump("IPAM 地址矩阵");
+    await page.getByRole("button", { name: "查看地址矩阵" }).click();
+    await page.getByText(/网段地址池即将耗尽/).waitFor();
+    assert.equal(await page.locator(".ipam-grid button").count(), 254);
+    await page.locator(".ipam-grid button").last().click();
+    await page.getByLabel("手动预留", { exact: true }).check();
+    await page.getByLabel("备注", { exact: true }).fill("打印机");
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    await page.locator('.ipam-grid button[data-state="reserved"]').click();
+    assert.equal(
+      await page.getByLabel("备注", { exact: true }).inputValue(),
+      "打印机",
+    );
+    await page.getByRole("button", { name: "测延迟", exact: true }).click();
+    await heading("单目标深度 Ping");
+    assert.equal(
+      await page.locator(".target-field input").inputValue(),
+      "192.168.0.254",
+    );
+    await jump("网络与业务分锅诊断");
+    await page.getByLabel(/目标 IP、域名/).fill("127.0.0.1");
+    await page.getByRole("button", { name: "开始分层诊断" }).click();
+    await page.getByText("已收到服务端 503").waitFor();
+    await page.getByRole("button", { name: "复制微信群聊简报" }).waitFor();
     await jump("AI 指挥台");
     await page
       .getByRole("button", { name: "翻译成发给客户/领导的汇报话术" })

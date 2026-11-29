@@ -1,3 +1,4 @@
+import { SaveOffice } from "../wailsjs/go/main/App";
 import { RemoteGuard } from "./RemoteGuard";
 import { WiFiStatus } from "./QuickHealth";
 import { Icon } from "./Icon";
@@ -180,6 +181,31 @@ export function NetcardPage({
       <RemoteGuard revision={revision} refresh={refresh} />
       <WiFiStatus />
       <Panel title="网口物理链路">
+        <div className="alpha-controls">
+          <button
+            disabled={!nic || busy}
+            onClick={() =>
+              void act(async () => {
+                await SaveOffice(nic!.index, nic!.id);
+                setNotice("已保存 " + nic!.name + " 的办公网快照");
+              })
+            }
+          >
+            保存为办公网
+          </button>
+          <button
+            disabled={!nic || busy}
+            onClick={() => {
+              if (!inv?.admin) {
+                void act(() => RestartAsAdmin());
+                return;
+              }
+              stage("一键恢复办公网（15 秒内须确认）", { mode: "office" });
+            }}
+          >
+            一键恢复办公网
+          </button>
+        </div>
         <div className="alpha-controls">
           <button disabled={busy} onClick={() => void act(refresh)}>
             {busy ? "正在处理…" : "刷新网卡和路由"}

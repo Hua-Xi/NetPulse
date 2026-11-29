@@ -1,4 +1,5 @@
 import "./share.css";
+import { SiteSelector, IPAMPage, BlamePage } from "./SiteTools";
 import { ShareActions } from "./ShareActions";
 import { presentedText, useSharePrivacy } from "./sharePrivacy";
 import { useEffect, useRef, useState } from "react";
@@ -252,6 +253,7 @@ function Shell() {
         <Sidebar mode={mode} go={go} version={m.version} />
         <main className="workspace">
           <header className="workspace-bar">
+            <SiteSelector notify={m.notify} />
             <span className="crumb">
               <Icon name={r.icon} size={16} />
               {groups.find((g) => g.id === r.group)?.title}
@@ -417,6 +419,21 @@ function Shell() {
               {mode === "matrix" && <MatrixPage analyze={analyze} />}
               {mode === "baseline" && <BaselinePage />}
               {mode === "topology" && <TopologyPage />}
+              {mode === "ipam" && (
+                <IPAMPage
+                  notify={m.notify}
+                  ping={(ip) => {
+                    go("ping");
+                    m.setSelected(undefined);
+                    m.setConfig((c) => ({
+                      ...c,
+                      target: ip,
+                      protocol: "icmp",
+                    }));
+                  }}
+                />
+              )}
+              {mode === "blame" && <BlamePage notify={m.notify} />}
               {mode === "toolbox" && <ToolHub go={go} />}
               {mode === "netcard" && (
                 <NetcardPage

@@ -1,0 +1,392 @@
+import { useEffect, useState } from "react";
+import * as api from "../wailsjs/go/main/App";
+import { Dialog, useDecision } from "./Dialog";
+import { presentedText } from "./sharePrivacy";
+import { Icon } from "./Icon";
+import "./sites.css";
+type Site = Awaited<ReturnType<typeof api.Projects>>[number];
+export function SiteSelector({
+  notify,
+}: {
+  notify: (s: string, b?: boolean) => void;
+}) {
+  const [sites, set] = useState<Site[]>([]),
+    [active, select] = useState("default"),
+    [edit, show] = useState(""),
+    [name, n] = useState(""),
+    [note, m] = useState(""),
+    [busy, lock] = useState(false);
+  const ask = useDecision();
+  async function load() {
+    const [rows, id] = await Promise.all([
+      api.Projects(),
+      api.CurrentProject(),
+    ]);
+    if (Array.isArray(rows)) set(rows);
+    if (typeof id === "string") select(id);
+  }
+  useEffect(() => {
+    if (window.go?.main?.App) void load().catch((e) => notify(String(e)));
+  }, [notify]);
+  async function run(f: () => Promise<void>) {
+    lock(true);
+    try {
+      await f();
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      lock(false);
+    }
+  }
+  async function switchTo(id: string) {
+    if (await ask("切换现场会关闭当前会话并重新打开窗口。确定切换？"))
+      await api.SwitchProject(id);
+  }
+  function start(k: string) {
+    const s = sites.find((v) => v.id === active);
+    show(k);
+    n(k === "重命名" ? s?.name || "" : "");
+    m(k === "重命名" ? s?.siteNote || "" : "");
+  }
+  return (
+    <div className="site-switch">
+      <select
+        aria-label="当前现场"
+        disabled={busy}
+        value={active}
+        onChange={(e) => void run(() => switchTo(e.target.value))}
+      >
+        {sites.length ? (
+          sites.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+            </option>
+          ))
+        ) : (
+          <option value="default">默认现场</option>
+        )}
+      </select>
+      <button
+        title="现场管理"
+        aria-label="现场管理"
+        onClick={() => start("现场管理")}
+      >
+        <Icon name="folder" size={14} />
+      </button>
+      {edit && (
+        <Dialog title={edit} close={() => show("")}>
+          {edit === "现场管理" ? (
+            <div className="site-actions">
+              <button onClick={() => start("新建现场")}>新建</button>
+              <button onClick={() => start("重命名")}>重命名</button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const p = await api.ExportProject();
+                    if (p) notify("已保存现场交接包：" + p, false);
+                  })
+                }
+              >
+                导出交接包
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const id = await api.ImportProject();
+                    if (id) {
+                      await load();
+                      show("");
+                      notify("已导入为新现场", false);
+                    }
+                  })
+                }
+              >
+                导入为新现场
+              </button>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(async () => {
+                  if (edit === "重命名") await api.RenameProject(name, note);
+                  else await api.CreateProject(name, note);
+                  await load();
+                  show("");
+                });
+              }}
+            >
+              <label>
+                现场名称
+                <input
+                  required
+                  maxLength={80}
+                  value={name}
+                  onChange={(e) => n(e.target.value)}
+                />
+              </label>
+              <label>
+                现场备注
+                <textarea
+                  maxLength={512}
+                  value={note}
+                  onChange={(e) => m(e.target.value)}
+                />
+              </label>
+              <button disabled={busy}>保存</button>
+            </form>
+          )}
+        </Dialog>
+      )}
+    </div>
+  );
+}
+const labels: Record<string, string> = {
+  gateway: "网关",
+  online: "在线已识别",
+  historical: "历史占用",
+  conflict: "IP 冲突",
+  reserved: "手动预留",
+  free: "空闲候选",
+};
+type Matrix = Awaited<ReturnType<typeof api.ReadIPAM>>;
+export function IPAMPage({
+  ping,
+  notify,
+}: {
+  ping: (ip: string) => void;
+  notify: (s: string, b?: boolean) => void;
+}) {
+  const [cidr, set] = useState("192.168.0.0/24"),
+    [data, got] = useState<Matrix>(),
+    [ip, choose] = useState(""),
+    [note, edit] = useState(""),
+    [reserved, hold] = useState(false),
+    [busy, lock] = useState(false);
+  const cell = data?.cells.find((c) => c.ip === ip);
+  async function load(save = false) {
+    lock(true);
+    try {
+      if (save && cell) await api.SaveIPAM({ ip: cell.ip, note, reserved });
+      const m = await api.ReadIPAM(save ? data!.cidr : cidr);
+      got(m);
+      choose("");
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <section className="panel rel">
+      <form
+        className="site-actions"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void load();
+        }}
+      >
+        <label>
+          IPv4 /24 网段
+          <input value={cidr} onChange={(e) => set(e.target.value)} />
+        </label>
+        <button disabled={busy}>查看地址矩阵</button>
+      </form>
+      {data && (
+        <>
+          <div className={"overview-bar " + (data.warning ? "warn" : "info")}>
+            {data.cidr} · 已用 {data.used} · 空闲 {data.free} · 使用率{" "}
+            {data.percent}% {data.warning && "网段地址池即将耗尽"}
+          </div>
+          <div className="ipam-legend">
+            {Object.entries(labels).map(([k, v]) => (
+              <span key={k} data-state={k}>
+                {v}
+              </span>
+            ))}
+          </div>
+          <div className="ipam-grid">
+            {data.cells.map((c) => (
+              <button
+                key={c.ip}
+                data-state={c.status}
+                aria-label={c.ip + " " + labels[c.status]}
+                title={labels[c.status] + " · " + c.ip}
+                onClick={() => {
+                  choose(c.ip);
+                  edit(c.note);
+                  hold(c.reserved);
+                }}
+              >
+                <span className="last-byte">{c.ip.split(".")[3]}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {cell && (
+        <Dialog
+          title={cell.ip + " · " + labels[cell.status]}
+          close={() => choose("")}
+        >
+          <p>
+            {cell.name} {cell.mac}
+          </p>
+          <p>
+            {cell.evidence} {cell.seen}
+          </p>
+          <label>
+            备注
+            <input
+              value={note}
+              maxLength={128}
+              onChange={(e) => edit(e.target.value)}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={reserved}
+              onChange={(e) => hold(e.target.checked)}
+            />
+            手动预留
+          </label>
+          <footer>
+            <button
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(presentedText(ip))
+                  .then(() => notify("已复制地址", false))
+                  .catch((e) => notify(String(e)))
+              }
+            >
+              复制 IP
+            </button>
+            <button onClick={() => ping(ip)}>测延迟</button>
+            <button disabled={busy} onClick={() => void load(true)}>
+              保存
+            </button>
+          </footer>
+        </Dialog>
+      )}
+    </section>
+  );
+}
+type Diagnosis = Awaited<ReturnType<typeof api.RunBlame>>;
+export function BlamePage({
+  notify,
+}: {
+  notify: (s: string, b?: boolean) => void;
+}) {
+  const [target, set] = useState(""),
+    [r, got] = useState<Diagnosis>(),
+    [busy, lock] = useState(false);
+  async function run() {
+    lock(true);
+    got(undefined);
+    try {
+      got(await api.RunBlame(target));
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      lock(false);
+    }
+  }
+  const ratio = (e: Diagnosis["local"]) =>
+    e.sent
+      ? e.received + "/" + e.sent + " 包，均值 " + e.meanMs.toFixed(2) + " ms"
+      : "未测得";
+  return (
+    <section className="panel rel">
+      <form
+        className="site-actions"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run();
+        }}
+      >
+        <label>
+          目标 IP、域名、URL 或 host:port
+          <input
+            required
+            value={target}
+            disabled={busy}
+            onChange={(e) => set(e.target.value)}
+            placeholder="https://业务域名"
+          />
+        </label>
+        <button disabled={busy || !target.trim()}>开始分层诊断</button>
+        {busy && (
+          <button type="button" onClick={() => void api.StopBlame()}>
+            停止
+          </button>
+        )}
+      </form>
+      {r && (
+        <>
+          <div className="overview-bar">{r.conclusion}</div>
+          <dl className="blame-steps">
+            <dt>本机链路</dt>
+            <dd>
+              {r.interface} · 网关 {r.gateway || "未知"} · {ratio(r.local)}
+            </dd>
+            <dt>解析与路径</dt>
+            <dd>
+              {r.ips?.join(" / ")} · DNS {r.dnsMs.toFixed(2)} ms · 目标{" "}
+              {ratio(r.remote)}
+              <details>
+                <summary>逐跳观测</summary>
+                {r.hops?.map((h) => (
+                  <div key={h.ttl}>
+                    {h.ttl} · {h.address} · 丢包 {h.lossPercent}%
+                  </div>
+                ))}
+              </details>
+            </dd>
+            <dt>TCP / TLS</dt>
+            <dd>
+              {r.connected ? "已建立连接" : "未连通"} · TCP {r.tcpMs.toFixed(2)}{" "}
+              ms · TLS {r.tlsMs ? r.tlsMs.toFixed(2) + " ms" : "未测得"}
+            </dd>
+            <dt>业务响应</dt>
+            <dd>
+              {r.http
+                ? "HTTP " + r.http + " · 首字节 " + r.ttfbMs.toFixed(2) + " ms"
+                : r.error || "仅核验端口"}
+            </dd>
+          </dl>
+          <button
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(
+                  presentedText(
+                    [
+                      "● " + r.target,
+                      r.conclusion,
+                      "网关 " + ratio(r.local) + " · 目标 " + ratio(r.remote),
+                      "TCP " +
+                        r.tcpMs.toFixed(2) +
+                        " ms" +
+                        (r.http
+                          ? " · HTTP " +
+                            r.http +
+                            " · TTFB " +
+                            r.ttfbMs.toFixed(2) +
+                            " ms"
+                          : ""),
+                    ].join("\n"),
+                  ),
+                )
+                .then(() => notify("已复制群聊简报", false))
+                .catch((e) => notify(String(e)))
+            }
+          >
+            复制微信群聊简报
+          </button>
+        </>
+      )}
+    </section>
+  );
+}

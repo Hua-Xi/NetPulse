@@ -78,7 +78,7 @@ func (s *Store) ScanPage(ctx context.Context, limit, offset int) ([]ScanRecord, 
 	if s == nil || offset < 0 {
 		return nil, errors.New("快照分页参数无效")
 	}
-	rows, e := s.db.QueryContext(ctx, "SELECT id,observed,source,hosts,services FROM scan_reports ORDER BY observed DESC,id DESC LIMIT ? OFFSET ?", min(100, max(1, limit)), offset)
+	rows, e := s.reader().QueryContext(ctx, "SELECT id,observed,source,hosts,services FROM scan_reports ORDER BY observed DESC,id DESC LIMIT ? OFFSET ?", min(100, max(1, limit)), offset)
 	if e != nil {
 		return nil, e
 	}
@@ -98,7 +98,7 @@ func (s *Store) Scan(ctx context.Context, id string) (scanner.Report, error) {
 	if s == nil {
 		return r, errors.New("SQLite 不可用")
 	}
-	return scanFrom(ctx, s.db, id)
+	return scanFrom(ctx, s.reader(), id)
 }
 
 type scanReader interface {

@@ -1,0 +1,222 @@
+package blamesplit
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptrace"
+	"net/url"
+	"netpulse/internal/envcheck"
+	"netpulse/internal/mtr"
+	"netpulse/internal/ping"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Echo struct {
+	Sent     int     `json:"sent"`
+	Received int     `json:"received"`
+	Mean     float64 `json:"meanMs"`
+	Spread   float64 `json:"spreadMs"`
+}
+type Report struct {
+	Target     string    `json:"target"`
+	Interface  string    `json:"interface"`
+	Gateway    string    `json:"gateway"`
+	Local      Echo      `json:"local"`
+	DNSMS      float64   `json:"dnsMs"`
+	IPs        []string  `json:"ips"`
+	Remote     Echo      `json:"remote"`
+	Hops       []mtr.Hop `json:"hops"`
+	TCPMS      float64   `json:"tcpMs"`
+	TLSMS      float64   `json:"tlsMs"`
+	TTFB       float64   `json:"ttfbMs"`
+	HTTP       int       `json:"http"`
+	Connected  bool      `json:"connected"`
+	Error      string    `json:"error"`
+	Conclusion string    `json:"conclusion"`
+}
+type endpoint struct{ host, port, website string }
+
+func parse(raw string) (endpoint, error) {
+	var v endpoint
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > 2048 || strings.ContainsAny(raw, "\r\n\x00") {
+		return v, errors.New("请输入 IP、域名、URL 或 host:port")
+	}
+	full := strings.Contains(raw, "://")
+	s := raw
+	if !full {
+		if net.ParseIP(raw) != nil && strings.Contains(raw, ":") {
+			raw = "[" + raw + "]"
+		}
+		s = "https://" + raw
+	}
+	u, e := url.Parse(s)
+	if e != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return v, errors.New("目标无效，仅接受 HTTP(S) 或普通主机地址")
+	}
+	v.host = u.Hostname()
+	v.port = u.Port()
+	if v.port == "" {
+		v.port = "443"
+		if u.Scheme == "http" {
+			v.port = "80"
+		}
+	}
+	n, e := strconv.Atoi(v.port)
+	if e != nil || n < 1 || n > 65535 {
+		return v, errors.New("端口无效")
+	}
+	if full || n == 443 || n == 80 {
+		if !full && n == 80 {
+			u.Scheme = "http"
+		}
+		u.Fragment = ""
+		v.website = u.String()
+	}
+	return v, nil
+}
+func elapsed(t time.Time) float64 { return float64(time.Since(t).Microseconds()) / 1000 }
+func echo(ctx context.Context, host string) Echo {
+	var v Echo
+	lo, hi := 1e9, 0.
+	for i := 1; i <= 3 && ctx.Err() == nil; i++ {
+		s := ping.Probe(ctx, ping.Config{Target: host, Protocol: "icmp", TimeoutMS: 500, IntervalMS: 100, TTL: 64, Size: 32}, i)
+		v.Sent++
+		if s.Status == "success" {
+			v.Received++
+			v.Mean += s.RTTMs
+			lo = min(lo, s.RTTMs)
+			hi = max(hi, s.RTTMs)
+		}
+	}
+	if v.Received > 0 {
+		v.Mean /= float64(v.Received)
+		v.Spread = hi - lo
+	}
+	return v
+}
+func Judge(r Report) string {
+	switch {
+	case r.Local.Received > 0 && (r.Local.Spread >= 30 || r.Local.Received < r.Local.Sent):
+		return "本地网关抖动或丢包，先核对电脑到网关这一段。"
+	case len(r.IPs) == 0:
+		return "目标地址没有解析成功，先核对域名和本机 DNS。"
+	case !r.Connected:
+		return "端口未连通，可能是服务未监听、链路故障或防火墙拦截。"
+	case r.Error != "":
+		return "TCP 已连通，TLS 或应用请求未完成。请查看具体错误。"
+	case r.HTTP >= 500:
+		return "网络已到达服务端，服务返回 5xx，优先检查应用和上游依赖。"
+	case r.TTFB >= 800 && r.TCPMS < 150 && r.TLSMS < 300:
+		return "连接与握手正常，后端首字节慢，优先核对服务端处理和上游等待。"
+	case r.Remote.Sent > 0 && r.Remote.Received > 0 && r.Remote.Received < r.Remote.Sent:
+		for _, h := range r.Hops {
+			if h.Address != "*" && h.LossPct > 0 && !h.Reached {
+				return "目标和中间跳均观察到丢包，疑似链路波动，建议持续 MTR 复核。"
+			}
+		}
+		return "目标有间歇性丢包，请延长采样复核。"
+	case r.HTTP >= 400:
+		return "已收到 HTTP 错误响应，请核对地址、权限及业务配置。"
+	default:
+		return "目标端口可达，本轮未取得明确的网络或服务端故障证据。"
+	}
+}
+func Run(parent context.Context, target string) (Report, error) {
+	return diagnose(parent, target, envcheck.ActiveLink)
+}
+func diagnose(parent context.Context, target string, active func() (envcheck.Link, error)) (Report, error) {
+	if err := parent.Err(); err != nil {
+		return Report{}, err
+	}
+	v, e := parse(target)
+	if e != nil {
+		return Report{}, e
+	}
+	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
+	defer cancel()
+	r := Report{Target: target}
+	link, _ := active()
+	r.Interface = link.Name
+	r.Gateway = link.Gateway
+	var wg sync.WaitGroup
+	if link.Gateway != "" {
+		wg.Add(1)
+		go func() { defer wg.Done(); r.Local = echo(ctx, link.Gateway) }()
+	}
+	start := time.Now()
+	if ip := net.ParseIP(v.host); ip != nil {
+		r.IPs = []string{ip.String()}
+	} else {
+		r.IPs, e = net.DefaultResolver.LookupHost(ctx, v.host)
+		r.DNSMS = elapsed(start)
+	}
+	if e == nil && len(r.IPs) > 0 {
+		wg.Add(2)
+		go func() { defer wg.Done(); r.Remote = echo(ctx, r.IPs[0]) }()
+		go func() {
+			defer wg.Done()
+			_ = mtr.Run(ctx, mtr.Config{Target: r.IPs[0], MaxHops: 8, Count: 2, IntervalMS: 100, TimeoutMS: 250, Size: 32}, func(s mtr.Snapshot) { r.Hops = append([]mtr.Hop(nil), s.Hops...) })
+		}()
+		d := net.Dialer{Timeout: 3 * time.Second}
+		addr := net.JoinHostPort(r.IPs[0], v.port)
+		if v.website == "" {
+			t := time.Now()
+			var c net.Conn
+			c, e = d.DialContext(ctx, "tcp", addr)
+			r.TCPMS = elapsed(t)
+			if e == nil {
+				r.Connected = true
+				c.Close()
+			}
+		} else {
+			var timesMu sync.Mutex
+			var tlsStart, sent time.Time
+			var tcpMS, tlsMS, ttfb float64
+			var connected bool
+			tr := &http.Transport{DisableKeepAlives: true, TLSHandshakeTimeout: 3 * time.Second, ResponseHeaderTimeout: 4 * time.Second, DialContext: func(c context.Context, _, _ string) (net.Conn, error) {
+				t := time.Now()
+				conn, err := d.DialContext(c, "tcp", addr)
+				timesMu.Lock()
+				tcpMS = elapsed(t)
+				connected = err == nil
+				timesMu.Unlock()
+				return conn, err
+			}}
+			trace := &httptrace.ClientTrace{TLSHandshakeStart: func() { timesMu.Lock(); tlsStart = time.Now(); timesMu.Unlock() }, TLSHandshakeDone: func(tls.ConnectionState, error) { timesMu.Lock(); tlsMS = elapsed(tlsStart); timesMu.Unlock() }, WroteRequest: func(httptrace.WroteRequestInfo) { timesMu.Lock(); sent = time.Now(); timesMu.Unlock() }, GotFirstResponseByte: func() {
+				timesMu.Lock()
+				if !sent.IsZero() {
+					ttfb = elapsed(sent)
+				}
+				timesMu.Unlock()
+			}}
+			req, _ := http.NewRequestWithContext(httptrace.WithClientTrace(ctx, trace), "GET", v.website, nil)
+			resp, err := tr.RoundTrip(req)
+			e = err
+			if resp != nil {
+				r.HTTP = resp.StatusCode
+				resp.Body.Close()
+			}
+			tr.CloseIdleConnections()
+			timesMu.Lock()
+			r.TCPMS, r.TLSMS, r.TTFB, r.Connected = tcpMS, tlsMS, ttfb, connected
+			timesMu.Unlock()
+		}
+	}
+	wg.Wait()
+	if parent.Err() != nil {
+		return Report{}, parent.Err()
+	}
+	if e != nil {
+		r.Error = fmt.Sprint(e)
+	}
+	r.Conclusion = Judge(r)
+	return r, nil
+}

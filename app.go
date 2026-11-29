@@ -31,6 +31,10 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	catalog          *storage.Store
+	siteID           string
+	blameMu          sync.Mutex
+	blameCancel      context.CancelFunc
 	health           quickCheck
 	elevationMu      sync.Mutex
 	elevating        bool
@@ -66,14 +70,21 @@ func NewApp() *App        { return &App{} }
 func userDataDir() string { return datadir.Current().Path }
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	a.dataDir = userDataDir()
+	root := userDataDir()
+	a.siteID = storage.ActiveID(root)
+	a.dataDir, _ = storage.SiteDirectory(root, a.siteID)
 	var err error
 	a.store, err = storage.Open(filepath.Join(a.dataDir, "history.db"))
 	if err != nil {
 		a.storageWarning = "历史数据库不可用，仍可运行探测：" + err.Error()
 	}
+	if a.siteID == "default" {
+		a.catalog = a.store
+	} else {
+		a.catalog, _ = storage.Open(filepath.Join(root, "history.db"))
+	}
 	a.manager = session.New(ctx, a.store)
-	a.presets = &ai.Presets{Store: a.store}
+	a.presets = &ai.Presets{Store: a.catalog}
 	a.agent = ai.NewEngine(ctx, ai.NewRegistry(diagnostics{a}, diagnostics{a}))
 	a.netcard = &netcard.Service{Exec: netcard.WindowsExecutor{}, Store: a.store}
 	a.monitor = monitor.New(ctx, a.dataDir, netcard.Notify)
@@ -93,6 +104,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 func (a *App) shutdown(context.Context) {
+	a.StopBlame()
 	a.health.stopAndWait()
 	if a.netcard != nil {
 		a.netcard.Close()
@@ -121,6 +133,9 @@ func (a *App) shutdown(context.Context) {
 	}
 	if a.manager != nil {
 		a.manager.Close()
+	}
+	if a.catalog != nil && a.catalog != a.store {
+		a.catalog.Close()
 	}
 	if a.store != nil {
 		_ = a.store.Close()

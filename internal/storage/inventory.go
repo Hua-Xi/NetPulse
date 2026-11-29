@@ -41,11 +41,11 @@ func (s *Store) Assets(ctx context.Context) ([]inventory.Asset, error) {
 		return nil, errors.New("SQLite 不可用")
 	}
 	if s.readonly {
-		if ok, e := hasTable(ctx, s.db, "inventory_assets"); e != nil || !ok {
+		if ok, e := hasTable(ctx, s.reader(), "inventory_assets"); e != nil || !ok {
 			return []inventory.Asset{}, e
 		}
 	}
-	return assets(ctx, s.db)
+	return assets(ctx, s.reader())
 }
 func writeAsset(ctx context.Context, tx *sql.Tx, a inventory.Asset) error {
 	b, e := json.Marshal(a)
@@ -315,11 +315,11 @@ func (s *Store) InspectionLogs(ctx context.Context) ([]InspectionLog, error) {
 		return nil, errors.New("SQLite 不可用")
 	}
 	if s.readonly {
-		if ok, e := hasTable(ctx, s.db, "inspection_log"); e != nil || !ok {
+		if ok, e := hasTable(ctx, s.reader(), "inspection_log"); e != nil || !ok {
 			return []InspectionLog{}, e
 		}
 	}
-	rows, e := s.db.QueryContext(ctx, "SELECT created,plan,report,message FROM inspection_log ORDER BY seq DESC LIMIT 100")
+	rows, e := s.reader().QueryContext(ctx, "SELECT created,plan,report,message FROM inspection_log ORDER BY seq DESC LIMIT 100")
 	if e != nil {
 		return nil, e
 	}

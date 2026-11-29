@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"netpulse/internal/diag"
 
 	"io"
 	"math/big"
@@ -51,6 +52,7 @@ func CIDR(s string, bits int) (Network, error) {
 }
 
 type Formats struct {
+	Vendor   string `json:"vendor,omitempty"`
 	Standard string `json:"standard"`
 	Huawei   string `json:"huawei"`
 	Cisco    string `json:"cisco"`
@@ -75,7 +77,7 @@ func MAC(s string) (Formats, error) {
 	}
 	raw := strings.ReplaceAll(a.String(), ":", "")
 	groups := []string{raw[:4], raw[4:8], raw[8:]}
-	return Formats{a.String(), strings.Join(groups, "-"), strings.Join(groups, "."), strings.ToUpper(raw)}, nil
+	return Formats{Standard: a.String(), Huawei: strings.Join(groups, "-"), Cisco: strings.Join(groups, "."), Plain: strings.ToUpper(raw), Vendor: diag.LookupOUI(a.String())}, nil
 }
 func Magic(s string) ([]byte, error) {
 	m, e := MAC(s)

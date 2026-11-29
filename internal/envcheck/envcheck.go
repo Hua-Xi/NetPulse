@@ -42,6 +42,8 @@ type Capabilities struct {
 }
 
 type Report struct {
+	WiFi         *WiFi         `json:"wifi"`
+	Proxy        *ProxyState   `json:"proxy"`
 	OS           string        `json:"os"`
 	Arch         string        `json:"arch"`
 	Admin        bool          `json:"admin"`
@@ -103,6 +105,12 @@ func Check(dataDir string) Report {
 		r.Checks = append(r.Checks, CheckResult{"数据目录", "warn", "配置路径不是目录：" + dataDir})
 	} else {
 		r.Checks = append(r.Checks, CheckResult{"数据目录", "ok", dataDir + "（写入权限由 SQLite 初始化结果确认）"})
+	}
+	if link, e := ActiveLink(); e == nil {
+		r.WiFi = link.WiFi
+	}
+	if p, e := ReadProxy(); e == nil {
+		r.Proxy = &p
 	}
 	return r
 }

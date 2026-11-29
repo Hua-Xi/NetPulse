@@ -14,7 +14,7 @@ func (s *Store) ScanSequence(ctx context.Context, after int64) ([]ScanSequence, 
 	if s == nil {
 		return nil, errors.New("SQLite 不可用")
 	}
-	rows, e := s.db.QueryContext(ctx, "SELECT rowid,id FROM scan_reports WHERE rowid>? ORDER BY rowid LIMIT 50", after)
+	rows, e := s.reader().QueryContext(ctx, "SELECT rowid,id FROM scan_reports WHERE rowid>? ORDER BY rowid LIMIT 50", after)
 	if e != nil {
 		return nil, e
 	}

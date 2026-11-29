@@ -283,6 +283,87 @@ export namespace baseline {
 
 }
 
+export namespace blamesplit {
+	
+	export class Echo {
+	    sent: number;
+	    received: number;
+	    meanMs: number;
+	    spreadMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Echo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sent = source["sent"];
+	        this.received = source["received"];
+	        this.meanMs = source["meanMs"];
+	        this.spreadMs = source["spreadMs"];
+	    }
+	}
+	export class Report {
+	    target: string;
+	    interface: string;
+	    gateway: string;
+	    local: Echo;
+	    dnsMs: number;
+	    ips: string[];
+	    remote: Echo;
+	    hops: mtr.Hop[];
+	    tcpMs: number;
+	    tlsMs: number;
+	    ttfbMs: number;
+	    http: number;
+	    connected: boolean;
+	    error: string;
+	    conclusion: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Report(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.target = source["target"];
+	        this.interface = source["interface"];
+	        this.gateway = source["gateway"];
+	        this.local = this.convertValues(source["local"], Echo);
+	        this.dnsMs = source["dnsMs"];
+	        this.ips = source["ips"];
+	        this.remote = this.convertValues(source["remote"], Echo);
+	        this.hops = this.convertValues(source["hops"], mtr.Hop);
+	        this.tcpMs = source["tcpMs"];
+	        this.tlsMs = source["tlsMs"];
+	        this.ttfbMs = source["ttfbMs"];
+	        this.http = source["http"];
+	        this.connected = source["connected"];
+	        this.error = source["error"];
+	        this.conclusion = source["conclusion"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace diag {
 	
 	export class Explanation {
@@ -547,7 +628,27 @@ export namespace envcheck {
 		    return a;
 		}
 	}
+	export class ProxyState {
+	    Manual: boolean;
+	    PAC: boolean;
+	    AutoDetect: boolean;
+	    SavedDisabled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Manual = source["Manual"];
+	        this.PAC = source["PAC"];
+	        this.AutoDetect = source["AutoDetect"];
+	        this.SavedDisabled = source["SavedDisabled"];
+	    }
+	}
 	export class Report {
+	    wifi?: WiFi;
+	    proxy?: ProxyState;
 	    os: string;
 	    arch: string;
 	    admin: boolean;
@@ -565,6 +666,8 @@ export namespace envcheck {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.wifi = this.convertValues(source["wifi"], WiFi);
+	        this.proxy = this.convertValues(source["proxy"], ProxyState);
 	        this.os = source["os"];
 	        this.arch = source["arch"];
 	        this.admin = source["admin"];
@@ -869,6 +972,93 @@ export namespace inventory {
 	        this.preset = source["preset"];
 	        this.ports = source["ports"];
 	        this.enabled = source["enabled"];
+	    }
+	}
+
+}
+
+export namespace ipam {
+	
+	export class Cell {
+	    ip: string;
+	    note: string;
+	    reserved: boolean;
+	    status: string;
+	    mac: string;
+	    name: string;
+	    seen: string;
+	    evidence: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Cell(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.note = source["note"];
+	        this.reserved = source["reserved"];
+	        this.status = source["status"];
+	        this.mac = source["mac"];
+	        this.name = source["name"];
+	        this.seen = source["seen"];
+	        this.evidence = source["evidence"];
+	    }
+	}
+	export class Matrix {
+	    cidr: string;
+	    cells: Cell[];
+	    used: number;
+	    free: number;
+	    percent: number;
+	    warning: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Matrix(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cidr = source["cidr"];
+	        this.cells = this.convertValues(source["cells"], Cell);
+	        this.used = source["used"];
+	        this.free = source["free"];
+	        this.percent = source["percent"];
+	        this.warning = source["warning"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Note {
+	    ip: string;
+	    note: string;
+	    reserved: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Note(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.note = source["note"];
+	        this.reserved = source["reserved"];
 	    }
 	}
 
@@ -1464,7 +1654,24 @@ export namespace netcard {
 	        this.skip = source["skip"];
 	    }
 	}
+	export class DNSSetting {
+	    family: string;
+	    manual: boolean;
+	    servers: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DNSSetting(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.family = source["family"];
+	        this.manual = source["manual"];
+	        this.servers = source["servers"];
+	    }
+	}
 	export class Adapter {
+	    dnsSettings?: DNSSetting[];
 	    index: number;
 	    id: string;
 	    name: string;
@@ -1487,6 +1694,7 @@ export namespace netcard {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dnsSettings = this.convertValues(source["dnsSettings"], DNSSetting);
 	        this.index = source["index"];
 	        this.id = source["id"];
 	        this.name = source["name"];
@@ -1643,6 +1851,7 @@ export namespace netcard {
 		    return a;
 		}
 	}
+	
 	export class GuardStatus {
 	    backupId: string;
 	    adapter: string;
@@ -2551,6 +2760,26 @@ export namespace storage {
 	        this.message = source["message"];
 	    }
 	}
+	export class Project {
+	    id: string;
+	    name: string;
+	    siteNote: string;
+	    createdAt: string;
+	    updatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Project(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.siteNote = source["siteNote"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
 	export class Record {
 	    id: string;
 	    kind: string;
@@ -2615,6 +2844,7 @@ export namespace storage {
 export namespace toolbox {
 	
 	export class Formats {
+	    vendor?: string;
 	    standard: string;
 	    huawei: string;
 	    cisco: string;
@@ -2626,6 +2856,7 @@ export namespace toolbox {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.vendor = source["vendor"];
 	        this.standard = source["standard"];
 	        this.huawei = source["huawei"];
 	        this.cisco = source["cisco"];

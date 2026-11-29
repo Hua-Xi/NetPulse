@@ -98,7 +98,7 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		{"get_recent_scans", "读取最近的本地资产核验及导入记录", "scanner", ReadOnly},
 		{"run_port_scan", "核验资产页选定的 TCP 服务。批量参数 target 和 ports 原样引用选定范围，最多 16 台；单个服务可使用 port。每次须人工确认", "scanner", HighLoad},
 		{"get_recent_history", "查看最近的探测会话与摘要", "history", ReadOnly},
-		{"run_ping", "四次 ICMP 往返测量", "ping", ReadOnly}, {"run_tcping", "测量指定服务端口的 TCP 握手", "ping", ReadOnly},
+		{"run_blame", "单目标网络与业务分层诊断", "blame", ReadOnly}, {"run_ping", "四次 ICMP 往返测量", "ping", ReadOnly}, {"run_tcping", "测量指定服务端口的 TCP 握手", "ping", ReadOnly},
 		{"run_http_ping", "对指定 HTTP(S) URL 取一次响应计时", "ping", ReadOnly},
 		{"run_udp_dns_ping", "向指定服务发一次 UDP 或 DNS 请求", "ping", ReadOnly},
 		{"run_mtu_probe", "探测指定路径的 IPv4 MTU", "mtu", ReadOnly}, {"run_mtr", "逐跳测量一轮路径，最多 16 跳", "mtr", ReadOnly},

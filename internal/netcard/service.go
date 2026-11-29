@@ -36,22 +36,30 @@ type Route struct {
 	InterfaceMetric int    `json:"interfaceMetric"`
 	Protocol        string `json:"protocol"`
 }
+
+// DNSSetting preserves manual vs automatic DNS independently of address DHCP.
+type DNSSetting struct {
+	Family  string   `json:"family"`
+	Manual  bool     `json:"manual"`
+	Servers []string `json:"servers"`
+}
 type Adapter struct {
-	Index         int       `json:"index"`
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	MAC           string    `json:"mac"`
-	Status        string    `json:"status"`
-	SpeedMbps     float64   `json:"speedMbps"`
-	Duplex        string    `json:"duplex"`
-	Wired         bool      `json:"wired"`
-	DHCP          bool      `json:"dhcp"`
-	IPv4          bool      `json:"ipv4"`
-	Addresses     []Address `json:"addresses"`
-	Metrics       []Metric  `json:"metrics"`
-	Gateways      []Route   `json:"gateways"`
-	DNS           []string  `json:"dns"`
-	LiveAddresses []string  `json:"liveAddresses"`
+	DNSSettings   []DNSSetting `json:"dnsSettings,omitempty"`
+	Index         int          `json:"index"`
+	ID            string       `json:"id"`
+	Name          string       `json:"name"`
+	MAC           string       `json:"mac"`
+	Status        string       `json:"status"`
+	SpeedMbps     float64      `json:"speedMbps"`
+	Duplex        string       `json:"duplex"`
+	Wired         bool         `json:"wired"`
+	DHCP          bool         `json:"dhcp"`
+	IPv4          bool         `json:"ipv4"`
+	Addresses     []Address    `json:"addresses"`
+	Metrics       []Metric     `json:"metrics"`
+	Gateways      []Route      `json:"gateways"`
+	DNS           []string     `json:"dns"`
+	LiveAddresses []string     `json:"liveAddresses"`
 }
 type Inventory struct {
 	Admin    bool      `json:"admin"`
@@ -211,7 +219,10 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 	if s.guard.status.State == "pending" {
 		return Backup{}, errors.New("请先确认网络正常，或等待 15 秒自动还原")
 	}
-	if c.RemoteGuard && c.Mode != "profile" {
+	if c.Mode == "office" {
+		c.RemoteGuard = true
+	}
+	if c.RemoteGuard && c.Mode != "profile" && c.Mode != "office" {
 		return Backup{}, errors.New("远程防失联模式用于修改 IP 方案")
 	}
 	state, err := s.Exec.Inspect(ctx)
@@ -275,6 +286,16 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 		if !exists {
 			return Backup{}, errors.New("该网卡未启用所选地址族")
 		}
+	case "office":
+		var office Adapter
+		if e := s.Store.Document(ctx, "office-network", a.ID, &office); e != nil {
+			return Backup{}, errors.New("该网卡还没有办公网快照")
+		}
+		if office.ID != a.ID {
+			return Backup{}, ErrAdapterChanged
+		}
+		c.restore = office
+		c.Mode = "restoreIP"
 	case "restore":
 		var b Backup
 		if err = s.Store.Document(ctx, "netcard-backup", c.Backup, &b); err != nil {

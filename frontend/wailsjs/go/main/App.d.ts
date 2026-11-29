@@ -6,15 +6,17 @@ import {toolbox} from '../models';
 import {envcheck} from '../models';
 import {scanner} from '../models';
 import {baseline} from '../models';
+import {storage} from '../models';
 import {discovery} from '../models';
 import {diag} from '../models';
 import {main} from '../models';
 import {session} from '../models';
 import {monitor} from '../models';
-import {storage} from '../models';
 import {netcard} from '../models';
 import {topology} from '../models';
 import {fieldtarget} from '../models';
+import {ipam} from '../models';
+import {blamesplit} from '../models';
 import {mtr} from '../models';
 import {probeops} from '../models';
 import {ping} from '../models';
@@ -61,6 +63,10 @@ export function CompareHealth():Promise<baseline.Diff>;
 
 export function ConfirmNetworkNormal(arg1:string):Promise<void>;
 
+export function CreateProject(arg1:string,arg2:string):Promise<storage.Project>;
+
+export function CurrentProject():Promise<string>;
+
 export function CurrentWiFi():Promise<envcheck.Link>;
 
 export function DeleteInspection(arg1:string):Promise<void>;
@@ -76,6 +82,8 @@ export function Explain(arg1:string,arg2:number):Promise<diag.Explanation>;
 export function ExportAttendance(arg1:Array<string>,arg2:string):Promise<string>;
 
 export function ExportMonitorPNG(arg1:number):Promise<string>;
+
+export function ExportProject():Promise<string>;
 
 export function ExportScan(arg1:string,arg2:string):Promise<string>;
 
@@ -96,6 +104,8 @@ export function GetVersion():Promise<string>;
 export function HealthSaved():Promise<baseline.Snapshot>;
 
 export function ImportMonitor(arg1:string):Promise<Array<monitor.Target>>;
+
+export function ImportProject():Promise<string>;
 
 export function ImportScanXML(arg1:string,arg2:string,arg3:scanner.Filter):Promise<scanner.Report>;
 
@@ -157,11 +167,19 @@ export function PhysicalProbeAddress(arg1:boolean):Promise<fieldtarget.Selection
 
 export function PinStatus():Promise<Array<baseline.Reading>>;
 
+export function Projects():Promise<Array<storage.Project>>;
+
 export function QuickHealthProgress():Promise<main.HealthProgress>;
+
+export function ReadIPAM(arg1:string):Promise<ipam.Matrix>;
 
 export function RecentScans():Promise<Array<storage.ScanRecord>>;
 
+export function RenameProject(arg1:string,arg2:string):Promise<void>;
+
 export function RestartAsAdmin():Promise<void>;
+
+export function RunBlame(arg1:string):Promise<blamesplit.Report>;
 
 export function RunLiveScan(arg1:scanner.BatchConfig):Promise<string>;
 
@@ -171,9 +189,13 @@ export function SaveAcceptanceHTML(arg1:main.Acceptance):Promise<string>;
 
 export function SaveHealth(arg1:Array<string>):Promise<baseline.Snapshot>;
 
+export function SaveIPAM(arg1:ipam.Note):Promise<void>;
+
 export function SaveInspection(arg1:inventory.Plan):Promise<void>;
 
 export function SaveInspectionPNG(arg1:string):Promise<string>;
+
+export function SaveOffice(arg1:number,arg2:string):Promise<void>;
 
 export function SavePhotoMap(arg1:topology.Map):Promise<void>;
 
@@ -211,6 +233,8 @@ export function StartSweep(arg1:probeops.SweepConfig):Promise<string>;
 
 export function StartupPage():Promise<string>;
 
+export function StopBlame():Promise<void>;
+
 export function StopDiscovery():Promise<void>;
 
 export function StopMonitor():Promise<void>;
@@ -218,6 +242,8 @@ export function StopMonitor():Promise<void>;
 export function StopQuickHealth():Promise<void>;
 
 export function StopSession(arg1:string):Promise<void>;
+
+export function SwitchProject(arg1:string):Promise<void>;
 
 export function TargetBookmarks():Promise<Array<storage.TargetBookmark>>;
 

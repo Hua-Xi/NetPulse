@@ -291,18 +291,18 @@ export function Home({
       </div>
       <h2 className="section-title">快捷入口</h2>
       <div className="quick-grid">
-        {(["discovery", "monitor", "topology", "netcard"] as Mode[]).map(
-          (k) => (
-            <button key={k} onClick={() => go(k)}>
-              <span className="tile-icon">
-                <Icon name={routes[k].icon} />
-              </span>
-              <strong>{routes[k].title}</strong>
-              <span>{routes[k].sub}</span>
-              <b>↗</b>
-            </button>
-          ),
-        )}
+        {(
+          ["blame", "discovery", "monitor", "topology", "netcard"] as Mode[]
+        ).map((k) => (
+          <button key={k} onClick={() => go(k)}>
+            <span className="tile-icon">
+              <Icon name={routes[k].icon} />
+            </span>
+            <strong>{routes[k].title}</strong>
+            <span>{routes[k].sub}</span>
+            <b>↗</b>
+          </button>
+        ))}
       </div>
       <div className="panel recent-panel">
         <header>

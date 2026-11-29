@@ -6,4 +6,15 @@ import "./style.css";
 import "./alpha.css";
 import "./shell.css";
 applyTheme(getTheme());
-createRoot(document.getElementById("root")!).render(<AppShell />);
+async function mount() {
+  try {
+    const id = await (
+      window.go?.main?.App as unknown as {
+        CurrentProject?: () => Promise<string>;
+      }
+    )?.CurrentProject?.();
+    if (typeof id === "string") document.documentElement.dataset.siteID = id;
+  } catch {}
+  createRoot(document.getElementById("root")!).render(<AppShell />);
+}
+void mount();

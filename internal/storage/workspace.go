@@ -29,11 +29,8 @@ func (s *Store) Document(ctx context.Context, kind, name string, value any) erro
 	if s == nil {
 		return errors.New("SQLite 不可用")
 	}
-	if s == nil {
-		return errors.New("SQLite 不可用")
-	}
 	var data []byte
-	if err := s.db.QueryRowContext(ctx, "SELECT body FROM documents WHERE kind=? AND name=?", kind, name).Scan(&data); err != nil {
+	if err := s.reader().QueryRowContext(ctx, "SELECT body FROM documents WHERE kind=? AND name=?", kind, name).Scan(&data); err != nil {
 		return err
 	}
 	return json.Unmarshal(data, value)
@@ -43,7 +40,7 @@ func (s *Store) DocumentNames(ctx context.Context, kind string) ([]string, error
 	if s == nil {
 		return nil, errors.New("SQLite 不可用")
 	}
-	rows, err := s.db.QueryContext(ctx, "SELECT name FROM documents WHERE kind=? ORDER BY name", kind)
+	rows, err := s.reader().QueryContext(ctx, "SELECT name FROM documents WHERE kind=? ORDER BY name", kind)
 	if err != nil {
 		return nil, err
 	}

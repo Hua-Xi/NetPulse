@@ -86,6 +86,14 @@ export function ConfirmNetworkNormal(arg1) {
   return window['go']['main']['App']['ConfirmNetworkNormal'](arg1);
 }
 
+export function CreateProject(arg1, arg2) {
+  return window['go']['main']['App']['CreateProject'](arg1, arg2);
+}
+
+export function CurrentProject() {
+  return window['go']['main']['App']['CurrentProject']();
+}
+
 export function CurrentWiFi() {
   return window['go']['main']['App']['CurrentWiFi']();
 }
@@ -116,6 +124,10 @@ export function ExportAttendance(arg1, arg2) {
 
 export function ExportMonitorPNG(arg1) {
   return window['go']['main']['App']['ExportMonitorPNG'](arg1);
+}
+
+export function ExportProject() {
+  return window['go']['main']['App']['ExportProject']();
 }
 
 export function ExportScan(arg1, arg2) {
@@ -156,6 +168,10 @@ export function HealthSaved() {
 
 export function ImportMonitor(arg1) {
   return window['go']['main']['App']['ImportMonitor'](arg1);
+}
+
+export function ImportProject() {
+  return window['go']['main']['App']['ImportProject']();
 }
 
 export function ImportScanXML(arg1, arg2, arg3) {
@@ -278,16 +294,32 @@ export function PinStatus() {
   return window['go']['main']['App']['PinStatus']();
 }
 
+export function Projects() {
+  return window['go']['main']['App']['Projects']();
+}
+
 export function QuickHealthProgress() {
   return window['go']['main']['App']['QuickHealthProgress']();
+}
+
+export function ReadIPAM(arg1) {
+  return window['go']['main']['App']['ReadIPAM'](arg1);
 }
 
 export function RecentScans() {
   return window['go']['main']['App']['RecentScans']();
 }
 
+export function RenameProject(arg1, arg2) {
+  return window['go']['main']['App']['RenameProject'](arg1, arg2);
+}
+
 export function RestartAsAdmin() {
   return window['go']['main']['App']['RestartAsAdmin']();
+}
+
+export function RunBlame(arg1) {
+  return window['go']['main']['App']['RunBlame'](arg1);
 }
 
 export function RunLiveScan(arg1) {
@@ -306,12 +338,20 @@ export function SaveHealth(arg1) {
   return window['go']['main']['App']['SaveHealth'](arg1);
 }
 
+export function SaveIPAM(arg1) {
+  return window['go']['main']['App']['SaveIPAM'](arg1);
+}
+
 export function SaveInspection(arg1) {
   return window['go']['main']['App']['SaveInspection'](arg1);
 }
 
 export function SaveInspectionPNG(arg1) {
   return window['go']['main']['App']['SaveInspectionPNG'](arg1);
+}
+
+export function SaveOffice(arg1, arg2) {
+  return window['go']['main']['App']['SaveOffice'](arg1, arg2);
 }
 
 export function SavePhotoMap(arg1) {
@@ -386,6 +426,10 @@ export function StartupPage() {
   return window['go']['main']['App']['StartupPage']();
 }
 
+export function StopBlame() {
+  return window['go']['main']['App']['StopBlame']();
+}
+
 export function StopDiscovery() {
   return window['go']['main']['App']['StopDiscovery']();
 }
@@ -400,6 +444,10 @@ export function StopQuickHealth() {
 
 export function StopSession(arg1) {
   return window['go']['main']['App']['StopSession'](arg1);
+}
+
+export function SwitchProject(arg1) {
+  return window['go']['main']['App']['SwitchProject'](arg1);
 }
 
 export function TargetBookmarks() {

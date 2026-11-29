@@ -1,8 +1,28 @@
 # NetPulse（网脉）
 
-**0.2.1 正式版** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
+**0.3.0-alpha.1** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
 
 Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 Go SQLite。静态资源、白话词典和 OUI 厂商库随软件携带；运行时不加载 CDN、远程字体或外部脚本。常规探测访问用户指定的目标与其 DNS，工程宝发现使用所选网卡的本地链路组播；反向 DNS、自动 TCP 甄别均可关闭。
+
+## 0.3.0-alpha.1 现场入口
+
+- 顶栏的「当前现场」切换项目。旁边的文件夹按钮用于新建、重命名和交接。切换会提示结束当前窗口内的任务，再打开选定现场；等待确认网卡变更期间禁止切换。
+- 「扫描与资产 → IPAM 地址矩阵」可查 IPv4 /24 的 254 个可分配地址。空闲表示还没有占用证据，地址分配前仍需探活。点格子查看依据、预留地址或前往 Ping。
+- 首页和「运维工具箱 → 排障与现场辅助」可打开「网络与业务分锅诊断」，看网关、DNS、逐跳丢包、TCP、TLS 与首字节结果。普通 host:port 可只核验端口，HTTP(S) URL 测应用响应。
+- 网卡管家的「保存为办公网」记录所选接口。恢复会备份当前配置并启动 15 秒倒计时，连通后点击「确认网络正常」。Windows 凭据库绑定当前 Windows 用户，现场交接包仅包含诊断与资产数据。
+
+```powershell
+netpulse-cli toolbox mac 74:39:89:22:9d:44
+netpulse-cli env
+netpulse-cli project list
+netpulse-cli project create -name "东区机房"
+netpulse-cli project export -id default -file "东区.netpulse.json"
+netpulse-cli project import -file "东区.netpulse.json"
+netpulse-cli ipam -cidr 192.168.0.0/24
+netpulse-cli blame -target http://127.0.0.1:8080/health
+```
+
+交接内容和容量限制见 [0.3.0 更新记录](docs/UPDATE_V0.3.0.md)。
 
 ## 0.2.1 正式版现场入口
 

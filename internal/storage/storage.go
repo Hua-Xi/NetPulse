@@ -19,7 +19,7 @@ import (
 )
 
 const MaxPayloadBytes = 10 * 1024 * 1024
-const schemaVersion = 1
+const schemaVersion = 2
 
 var ErrCorruptPayload = errors.New("历史记录 JSON 已损坏，原始数据库已保留")
 
@@ -34,8 +34,10 @@ type Record struct {
 }
 
 type Store struct {
-	db       *sql.DB
-	readonly bool
+	snapshot  *sql.Tx
+	db        *sql.DB
+	projectID string
+	readonly  bool
 }
 
 // Open creates a database parent directory when needed. The path is a literal
@@ -64,7 +66,7 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	s := &Store{db: db}
+	s := &Store{db: db, projectID: PathID(abs)}
 	if err = s.initialize(); err != nil {
 		db.Close()
 		return nil, err
@@ -81,7 +83,7 @@ func (s *Store) initialize() error {
 		}
 	}
 	var version int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+	if err := s.reader().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fmt.Errorf("读取数据库版本：%w", err)
 	}
 	if version > schemaVersion {
@@ -125,7 +127,31 @@ func (s *Store) initialize() error {
 			return err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=1"); err != nil {
+	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT NOT NULL,site_note TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)"); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO projects VALUES('default','默认现场','',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"); err != nil {
+		return err
+	}
+	{
+		id := s.projectID
+		if !validID(id) {
+			return errors.New("无效项目路径")
+		}
+		for _, table := range []string{"sessions", "documents", "scan_reports", "scan_hosts", "inventory_assets", "inventory_heads", "inventory_diffs", "inspection_log"} {
+			var exists int
+			if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info(?) WHERE name='project_id'", table).Scan(&exists); err != nil {
+				return err
+			}
+			if exists > 0 {
+				continue
+			}
+			if _, err = tx.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN project_id TEXT NOT NULL DEFAULT '"+id+"' CHECK(project_id='"+id+"')"); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=2"); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -208,7 +234,7 @@ func (s *Store) ListSessions(limit int) ([]Record, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	rows, err := s.db.QueryContext(ctx, `SELECT id,kind,target,state,started_at,finished_at
+	rows, err := s.reader().QueryContext(ctx, `SELECT id,kind,target,state,started_at,finished_at
 		FROM sessions ORDER BY started_at DESC,id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("读取历史列表：%w", err)
@@ -232,7 +258,7 @@ func (s *Store) GetSession(id string) (Record, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	err := s.db.QueryRowContext(ctx, `SELECT id,kind,target,state,started_at,finished_at,payload FROM sessions WHERE id=?`, id).
+	err := s.reader().QueryRowContext(ctx, `SELECT id,kind,target,state,started_at,finished_at,payload FROM sessions WHERE id=?`, id).
 		Scan(&r.ID, &r.Kind, &r.Target, &r.State, &r.StartedAt, &r.FinishedAt, &r.Payload)
 	if err != nil {
 		return r, err

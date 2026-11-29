@@ -996,3 +996,8 @@ progress {
 }
 
 .text-danger{color:var(--danger)}
+
+.nav-item, button, .quick-grid button,.tool-group button {transition:border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease}
+.rel,.alpha-panel,.config-panel {padding:var(--pad-card)}
+:is(.rel,.alpha-panel,.config-panel)>h2:first-child{margin:0 0 calc(var(--pad-card)*.6)}
+@media(prefers-reduced-motion:reduce){.nav-item,button,.quick-grid button,.tool-group button{transition:none}}

@@ -46,6 +46,18 @@ export const groups: {
 ];
 type Route = { title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
+  ipam: {
+    title: "IPAM 地址矩阵",
+    sub: "现场 /24 地址使用情况",
+    icon: "grid",
+    group: "assets",
+  },
+  blame: {
+    title: "网络与业务分锅诊断",
+    sub: "网关、DNS、路径与业务响应",
+    icon: "route",
+    group: "toolbox",
+  },
   home: {
     title: "首页总览",
     sub: "本机状态与现场诊断入口",
@@ -182,7 +194,7 @@ export const routes: Record<Mode, Route> = {
 };
 export const toolGroups: { title: string; items: Mode[] }[] = [
   { title: "本机与网卡", items: ["netcard", "ports", "hosts"] },
-  { title: "排障与现场辅助", items: ["wol"] },
+  { title: "排障与现场辅助", items: ["blame", "wol"] },
   { title: "计算与转换", items: ["cidr", "mac"] },
   { title: "记录与体检", items: ["environment", "history"] },
 ];

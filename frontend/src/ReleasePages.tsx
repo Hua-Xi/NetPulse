@@ -502,7 +502,7 @@ export function ToolboxPage({
                 转换格式
               </button>
               {fmt &&
-                Object.entries(fmt).map(([k, v], i) => (
+                Object.entries(fmt).filter(([key])=>key!=="vendor").map(([k, v], i) => (
                   <p key={k}>
                     {["标准", "华为", "思科", "无分隔大写"][i]}　
                     <code>{v}</code>{" "}

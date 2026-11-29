@@ -46,7 +46,7 @@ func (s *Store) TargetBookmarks(ctx context.Context) ([]TargetBookmark, error) {
 	if s == nil {
 		return nil, errors.New("SQLite 不可用")
 	}
-	rows, err := s.db.QueryContext(ctx, "SELECT body FROM documents WHERE kind='target-star' ORDER BY name")
+	rows, err := s.reader().QueryContext(ctx, "SELECT body FROM documents WHERE kind='target-star' ORDER BY name")
 	if err != nil {
 		return nil, err
 	}

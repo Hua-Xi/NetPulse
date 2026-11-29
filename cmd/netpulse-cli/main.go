@@ -27,7 +27,7 @@ import (
 	"netpulse/internal/storage"
 )
 
-const version = "0.2.1"
+const version = "0.3.0-alpha.1"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
@@ -36,8 +36,8 @@ func main() {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, `NetPulse 0.2.1 — Windows 网络诊断
-用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|version> [参数]
+	fmt.Fprintln(w, `NetPulse 0.3.0-alpha.1 — Windows 网络诊断
+用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|project|ipam|blame|version> [参数]
   各子命令 -h 查看完整参数。参数必须写在位置目标之前，推荐使用 -target。
 示例:
   netpulse-cli ping -target 127.0.0.1 -count 5 -interval 50
@@ -51,7 +51,7 @@ func usage(w io.Writer) {
   输出为 JSON；-stream 提供逐秒 JSONL 快照，Ctrl+C 停止并输出最终快照。
   -export report.html -format html 可导出 CSV / JSON / 离线 HTML。`)
 }
-func homeDir() string { return datadir.Current().Path }
+func homeDir() string { return storage.ActiveDir(datadir.Current().Path) }
 func run(args []string, out, errout io.Writer) error {
 	if len(args) == 0 {
 		usage(out)
@@ -67,6 +67,9 @@ func run(args []string, out, errout io.Writer) error {
 	}
 	if command == "toolbox" || command == "baseline" {
 		return releaseCLI(command, args[1:], out, errout)
+	}
+	if command == "project" || command == "ipam" || command == "blame" {
+		return siteCLI(command, args[1:], out, errout)
 	}
 	if command == "scan" {
 		return scanCLI(args[1:], out, errout)

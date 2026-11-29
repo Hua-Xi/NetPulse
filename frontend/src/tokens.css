@@ -1,4 +1,5 @@
 :root {
+  --pad-card:20px;
   color-scheme: dark;
   --canvas: #0c1217;
   --surface: #131d24;

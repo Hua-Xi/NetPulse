@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/url"
 	"netpulse/internal/storage"
+	"netpulse/internal/vault"
 	"regexp"
 	"strings"
 	"sync"
@@ -98,8 +99,15 @@ func (s *Presets) Save(ctx context.Context, p Preset, key string, clearExisting 
 	if err := s.Store.Document(ctx, "ai-preset", p.Name, &rec); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	if len(rec.Cipher) == 0 {
+		b, e := slot(p.Name).Cipher(ctx, s.Store)
+		if e != nil {
+			return e
+		}
+		rec.Cipher = b
+	}
 	if len(rec.Cipher) > 0 && p.SystemPrompt != "" {
-		old, err := unprotect(rec.Cipher)
+		old, err := vault.Open(rec.Cipher)
 		if err != nil {
 			return errors.New("无法核对已有密钥，请重新输入 Key")
 		}
@@ -114,7 +122,7 @@ func (s *Presets) Save(ctx context.Context, p Preset, key string, clearExisting 
 	}
 	if key != "" {
 		var err error
-		rec.Cipher, err = protect([]byte(key))
+		rec.Cipher, err = vault.Seal([]byte(key))
 		if err != nil {
 			return errors.New("无法使用当前 Windows 用户凭据保护 Key")
 		}
@@ -123,7 +131,7 @@ func (s *Presets) Save(ctx context.Context, p Preset, key string, clearExisting 
 	}
 	p.HasKey = len(rec.Cipher) > 0
 	rec.Config = p
-	return s.Store.PutDocument(ctx, "ai-preset", p.Name, rec)
+	return s.persist(ctx, p.Name, rec)
 }
 func (s *Presets) Select(ctx context.Context, name string) error {
 	s.mu.Lock()
@@ -137,7 +145,7 @@ func (s *Presets) Select(ctx context.Context, name string) error {
 func (s *Presets) Delete(ctx context.Context, name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.Store.DeleteDocument(ctx, "ai-preset", name)
+	return slot(name).Commit(ctx, s.Store, nil, storage.DocumentChange{Kind: "ai-preset", Name: name})
 }
 func (s *Presets) Settings(ctx context.Context) (Settings, error) {
 	s.mu.Lock()
@@ -155,6 +163,11 @@ func (s *Presets) Settings(ctx context.Context) (Settings, error) {
 		var rec savedPreset
 		if err = s.Store.Document(ctx, "ai-preset", name, &rec); err != nil {
 			return out, err
+		}
+		if len(rec.Cipher) > 0 {
+			if e := s.persist(ctx, name, rec); e != nil {
+				return out, e
+			}
 		}
 		if rec.Config.Voice == "" {
 			rec.Config.Voice = "buddy"
@@ -181,12 +194,30 @@ func (s *Presets) load(ctx context.Context, name string) (Preset, string, error)
 	if e := rec.Config.validate(); e != nil {
 		return Preset{}, "", e
 	}
+	if len(rec.Cipher) > 0 {
+		if e := s.persist(ctx, name, rec); e != nil {
+			return Preset{}, "", e
+		}
+	} else {
+		b, e := slot(name).Cipher(ctx, s.Store)
+		if e != nil {
+			return Preset{}, "", e
+		}
+		rec.Cipher = b
+	}
 	if len(rec.Cipher) == 0 {
 		return rec.Config, "", nil
 	}
-	key, e := unprotect(rec.Cipher)
+	key, e := vault.Open(rec.Cipher)
 	if e != nil {
 		return Preset{}, "", errors.New("当前 Windows 用户无法解密此 Key，请重新输入")
 	}
 	return rec.Config, string(key), nil
+}
+
+func slot(name string) vault.Slot { return vault.Slot{Namespace: "ai", Name: name} }
+func (s *Presets) persist(ctx context.Context, name string, r savedPreset) error {
+	cipher := r.Cipher
+	r.Cipher = nil
+	return slot(name).Commit(ctx, s.Store, cipher, storage.DocumentChange{Kind: "ai-preset", Name: name, Value: r})
 }
