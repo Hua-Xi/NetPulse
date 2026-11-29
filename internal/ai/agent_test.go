@@ -322,7 +322,7 @@ func TestRegistryValidationAndScope(t *testing.T) {
 	if tdef, _, err := r.check("run_blame", `{"target":"http://127.0.0.1/"}`); err != nil || tdef.Risk != ReadOnly {
 		t.Fatal(tdef, err)
 	}
-	if len(r.List()) != 25 {
+	if len(r.List()) != 27 {
 		t.Fatal(len(r.List()))
 	}
 	for _, tc := range [][2]string{{"run_ip_sweep", `{"target":"10.0.0.0/8"}`}, {"run_tcping", `{"target":"x","port":65536}`}, {"run_ping", `{"target":"x","count":999999}`}, {"run_mtr", `null`}, {"run_ping", `{}`}, {"unknown", `{}`}} {

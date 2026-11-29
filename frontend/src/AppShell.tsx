@@ -1,4 +1,6 @@
 import "./share.css";
+import { FieldAudit } from "./FieldAudits";
+import { CableLocator } from "./CableLocator";
 import { SiteSelector, IPAMPage, BlamePage } from "./SiteTools";
 import { ShareActions } from "./ShareActions";
 import { presentedText, useSharePrivacy } from "./sharePrivacy";
@@ -61,6 +63,7 @@ function Shell() {
     [search, setSearch] = useState(false),
     [compact, setCompact] = useState(false),
     [seed, setSeed] = useState(""),
+    [wireIP, setWireIP] = useState(""),
     [draft, setDraft] = useState<{ text: string; seq: number }>(),
     [host, setHost] = useState<HTMLDivElement | null>(null);
   const [shareMask, setShareMask] = useState(() => {
@@ -232,6 +235,7 @@ function Shell() {
       {
         home: "netpulse-cli -h",
         ai: "netpulse-cli ai-tools",
+        cable: "在寻线页选择单个 IP 和探测节拍",
         inventory: "netpulse-cli inventory",
         ports: "netpulse-cli toolbox ports",
         hosts: "netpulse-cli toolbox hosts",
@@ -240,7 +244,10 @@ function Shell() {
         wol: "在工具页选择目标 MAC 并确认唤醒",
       } as Partial<Record<Mode, string>>
     )[mode] ||
-    (mode === "discovery" || mode === "monitor"
+    (mode === "radar" ||
+    mode === "snmp" ||
+    mode === "discovery" ||
+    mode === "monitor"
       ? m.operationCommand
       : m.command);
   return (
@@ -421,6 +428,10 @@ function Shell() {
               {mode === "topology" && <TopologyPage />}
               {mode === "ipam" && (
                 <IPAMPage
+                  wire={(ip) => {
+                    setWireIP(ip);
+                    go("cable");
+                  }}
                   notify={m.notify}
                   ping={(ip) => {
                     go("ping");
@@ -433,6 +444,14 @@ function Shell() {
                   }}
                 />
               )}
+              {(mode === "radar" || mode === "snmp") && (
+                <FieldAudit
+                  key={mode}
+                  mode={mode}
+                  command={m.setOperationCommand}
+                />
+              )}
+              {mode === "cable" && <CableLocator seed={wireIP} />}
               {mode === "blame" && <BlamePage notify={m.notify} />}
               {mode === "toolbox" && <ToolHub go={go} />}
               {mode === "netcard" && (
@@ -470,6 +489,7 @@ function Shell() {
               m.setAssistantOpen(true);
               return;
             }
+            if (page === "cable") setWireIP(ip);
             if (page === "monitor") setSeed(ip);
             if (page === "wol") m.setWakeMAC(mac);
             if (ip && ["ping", "mtr"].includes(page)) {

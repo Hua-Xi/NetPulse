@@ -26,7 +26,7 @@ type WindowsExecutor struct{}
 
 func (WindowsExecutor) Inspect(ctx context.Context) (Inventory, error) {
 	var out Inventory
-	err := powerShell(ctx, inventoryScript, nil, &out, 12*time.Second)
+	err := powerShell(ctx, inventoryScript, nil, &out, 25*time.Second)
 	if err == nil {
 		out.Admin = envcheck.Check("").Admin
 	}

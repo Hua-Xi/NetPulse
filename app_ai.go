@@ -135,6 +135,12 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 		return ai.Result{}, ctx.Err()
 	}
 	switch name {
+	case "run_l2_radar":
+		v, e := d.a.runRadar(ctx, int(args["interface"].(float64)), 5, false)
+		return ai.Result{Page: "radar", Data: v}, e
+	case "run_snmp_audit":
+		v, e := d.a.runSNMP(ctx, target, "")
+		return ai.Result{Page: "snmp", Data: v}, e
 	case "run_blame":
 		v, e := blamesplit.Run(ctx, target)
 		return ai.Result{Data: v, Page: "blame"}, e

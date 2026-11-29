@@ -153,9 +153,11 @@ const labels: Record<string, string> = {
 };
 type Matrix = Awaited<ReturnType<typeof api.ReadIPAM>>;
 export function IPAMPage({
+  wire,
   ping,
   notify,
 }: {
+  wire: (ip: string) => void;
   ping: (ip: string) => void;
   notify: (s: string, b?: boolean) => void;
 }) {
@@ -265,6 +267,7 @@ export function IPAMPage({
               复制 IP
             </button>
             <button onClick={() => ping(ip)}>测延迟</button>
+            <button onClick={() => wire(ip)}>声光寻线</button>
             <button disabled={busy} onClick={() => void load(true)}>
               保存
             </button>

@@ -1,0 +1,104 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"netpulse/internal/l2radar"
+	"netpulse/internal/ping"
+	"netpulse/internal/snmpaudit"
+	"netpulse/internal/storage"
+	"strings"
+	"sync"
+	"time"
+)
+
+type auditJobs struct {
+	mu     sync.Mutex
+	jobs   map[string]context.CancelFunc
+	closed bool
+	wg     sync.WaitGroup
+}
+
+func (j *auditJobs) begin(ctx context.Context, k string) (context.Context, func(), error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.closed || j.jobs[k] != nil {
+		return nil, nil, errors.New("同类体检正在运行或窗口正在关闭")
+	}
+	if j.jobs == nil {
+		j.jobs = map[string]context.CancelFunc{}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	j.jobs[k] = cancel
+	j.wg.Add(1)
+	return ctx, func() { j.mu.Lock(); defer j.mu.Unlock(); cancel(); delete(j.jobs, k); j.wg.Done() }, nil
+}
+func (j *auditJobs) close() {
+	j.mu.Lock()
+	j.closed = true
+	for _, stop := range j.jobs {
+		stop()
+	}
+	j.mu.Unlock()
+	j.wg.Wait()
+}
+func (a *App) StopFieldAudit(kind string) {
+	j := &a.fieldJobs
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if c := j.jobs[kind]; c != nil {
+		c()
+	}
+}
+func (a *App) runRadar(ctx context.Context, i, seconds int, dhcp bool) (l2radar.Report, error) {
+	ctx, end, e := a.fieldJobs.begin(ctx, "radar")
+	if e != nil {
+		return l2radar.Report{}, e
+	}
+	defer end()
+	return l2radar.Run(ctx, i, seconds, dhcp)
+}
+func (a *App) RunRadar(i, seconds int, dhcp bool) (l2radar.Report, error) {
+	return a.runRadar(a.ctx, i, seconds, dhcp)
+}
+func (a *App) runSNMP(ctx context.Context, ip, community string) (snmpaudit.Report, error) {
+	ctx, end, e := a.fieldJobs.begin(ctx, "snmp")
+	if e != nil {
+		return snmpaudit.Report{}, e
+	}
+	defer end()
+	return snmpaudit.Run(ctx, a.store, ip, community)
+}
+func (a *App) RunSNMP(ip, community string) (snmpaudit.Report, error) {
+	return a.runSNMP(a.ctx, ip, community)
+}
+
+type CableSample struct {
+	Online   bool    `json:"online"`
+	Millis   float64 `json:"ms"`
+	Observed string  `json:"observed"`
+}
+
+func (a *App) CableEcho(ip string, interval int) (CableSample, error) {
+	addr, e := netip.ParseAddr(strings.TrimSpace(ip))
+	if e != nil || addr.IsMulticast() || addr.IsUnspecified() || addr.String() == "255.255.255.255" || interval < 250 || interval > 1000 {
+		return CableSample{}, errors.New("请输入单个目标 IP，节拍范围 250–1000 毫秒")
+	}
+	ctx, end, e := a.fieldJobs.begin(a.ctx, "cable")
+	if e != nil {
+		return CableSample{}, e
+	}
+	defer end()
+	v := ping.Probe(ctx, ping.Config{Target: addr.String(), Protocol: "icmp", Count: 1, Size: 32, TimeoutMS: interval, TTL: 64}, 1)
+	if ctx.Err() != nil {
+		return CableSample{}, ctx.Err()
+	}
+	if v.Status == "error" {
+		return CableSample{}, errors.New(v.Error)
+	}
+	return CableSample{v.Status == "success", v.RTTMs, time.Now().Format(time.RFC3339Nano)}, nil
+}
+func (a *App) SaveCableNote(ip, note string) error {
+	return storage.SaveCableNote(a.ctx, a.store, ip, note)
+}

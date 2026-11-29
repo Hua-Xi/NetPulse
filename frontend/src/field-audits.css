@@ -1,0 +1,78 @@
+.audit-page form,
+.cable-view form,
+.audit-page fieldset,
+.cable-view fieldset,
+.audit-badges {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.audit-page fieldset,
+.cable-view fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.audit-page label,
+.cable-view label {
+  display: grid;
+  gap: 4px;
+}
+.audit-page label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.audit-badges {
+  margin-block: 12px;
+}
+.audit-badges span {
+  background: var(--raised);
+  padding: 8px;
+  border-radius: var(--radius-control);
+}
+.audit-scroll {
+  overflow: auto;
+}
+.audit-alert {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.cable-view.cable-active {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  overflow: auto;
+  background: var(--surface);
+  padding: clamp(20px, 4vw, 56px);
+}
+.cable-indicator {
+  font-weight: 700;
+  font-size: clamp(32px, 7vw, 96px);
+  color: var(--accent);
+  margin-block: 24px;
+}
+.cable-active.cable-down {
+  background: var(--danger-soft);
+  animation: cable-flash 1.6s ease-in-out infinite;
+}
+.cable-down .cable-indicator {
+  color: var(--danger);
+}
+@keyframes cable-flash {
+  50% {
+    box-shadow: inset 0 0 0 14px var(--danger);
+    background: color-mix(in srgb, var(--danger) 30%, var(--surface));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cable-active.cable-down {
+    animation: none;
+    border: 10px solid var(--danger);
+  }
+}
+
+.audit-warn {
+  color: var(--warning);
+  background: var(--warning-soft);
+}

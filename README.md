@@ -1,8 +1,23 @@
 # NetPulse（网脉）
 
-**0.3.0-alpha.1** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
+**0.3.0-alpha.2** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
 
 Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 Go SQLite。静态资源、白话词典和 OUI 厂商库随软件携带；运行时不加载 CDN、远程字体或外部脚本。常规探测访问用户指定的目标与其 DNS，工程宝发现使用所选网卡的本地链路组播；反向 DNS、自动 TCP 甄别均可关闭。
+
+## 0.3.0-alpha.2 现场入口
+
+在「运维工具箱 → 排障与现场辅助」打开二层网络雷达、交换机端口体检或声光寻线。可从资产表的 IP 快捷菜单或 IPAM 地址详情直接带入寻线目标。
+
+```powershell
+netpulse-cli env
+netpulse-cli radar -interface 7 -seconds 5
+netpulse-cli radar -interface 7 -seconds 5 -dhcp
+netpulse-cli snmp -target 192.0.2.2 -community public
+```
+
+网卡编号从 `env` 的接口列表读取。雷达需要 Windows 管理员权限和 Npcap。勾选 DHCP 时只发送一次 Discover，按当前事务收集 Offer，不申请地址。SNMP 体检只读取指定 IP 的 UDP 161；使用设备已授权的 v2c 团体名。成功后凭据加密保存在当前现场，下次可省略 `-community`。图形界面的掩码输入可避免在终端历史中留下团体名。
+
+声光寻线按 250–1000 毫秒节拍测 ICMP。拔线事件的时间为本机观测到失联的时刻，禁 Ping、掉电与拥塞也可能造成未应答。拔插复核后可选择该次事件，记录机柜与端口。停止或离开页面会关闭声音和探测。
 
 ## 0.3.0-alpha.1 现场入口
 

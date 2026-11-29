@@ -1,3 +1,21 @@
+# NetPulse 0.3.0-alpha.2
+
+| 功能 | 观测范围与结果 |
+| --- | --- |
+| 分锅诊断 | 网关及目标平均延迟、极差、DNS、TCP、TLS 与首字节统一四舍五入至 0.001 ms。 |
+| 二层网络雷达 | 仅在选定网卡限时采样。统计广播、组播、ARP 请求、重复帧、非本机单播视频与组播视频流量，附帧数最多的十个源 MAC 和离线厂商。解析 VLAN、STP/RSTP TC、TCN 及根桥更换。 |
+| DHCP | 被动识别 Offer，主动模式通过本机真实网卡 MAC 和随机事务号发送一次 Discover。显示服务器标识、提供地址/网段、网关和报文源 MAC。经过中继时观察到的源 MAC 属于本地中继，界面另列中继 IP。多源提示需结合合法 DHCP 高可用部署核查。 |
+| SNMP 端口体检 | 纯 Go 标准库实现只读 SNMPv2c GETBULK，读取 IF-MIB / IF-X、EtherLike-MIB CRC、聚合成员与接口栈。短间隔复测收发计数，优先使用 64 位计数；不连续及无法分辨回绕的采样以缺测显示。报告列出高负载、已知成员组的偏斜、百兆/十兆协商与按新增量排序的错误。 |
+| 光功率 / CPU | 读取华为、H3C、锐捷厂商光功率表及 Cisco / 标准实体传感器。校验单位、比例和无效值；弱光初筛使用接收 −20 dBm 参考线，最终应核对模块型号。读取不到可信值时保留缺测。CPU 达 85% 黄牌、95% 红牌。 |
+| 声光寻线 | 单目标 ICMP、Web Audio 低音短滴和持续失联告警、高对比全屏巡检、静音与仅断线响。记录观测时间，最多保留本次最近 500 条状态变化。断线事件可写入当前现场 IPv4 IPAM 备注并保留预留标记。 |
+| 凭据与 AI | 成功验证的只读团体名由现有 vault 的 snmp 命名空间加密保存。AI 白名单增加 `run_l2_radar` 和 `run_snmp_audit`；AI 使用已保存团体名或默认 public，雷达工具仅做五秒被动观察。 |
+
+雷达提示线为广播与组播合计 1000 PPS、ARP 请求 300 PPS、250 ms 内相同帧的重复速率 100 PPS、非本机单播视频 5 Mbps 或组播视频 20 Mbps。镜像口、合法视频分发和正常的生成树收敛均可能触发提示。雷达仅保留计数、协议元数据和有限数量的来源；工程交接包不包含抓包或凭据。
+
+设备端需开启只读 SNMPv2c 并允许本机访问。采样窗口上限为 30 秒。本版覆盖 v2c，v3 属后续可选扩展。未提供链路成员关系的设备无法自动归因双上联偏斜；未暴露光模块指标时显示「设备未开放标准 DDM 指标」。
+
+光功率映射依据为 [H3C 收发器 MIB](https://www.h3c.com/en/d_202603/2774556_294551_0.htm)、[华为实体扩展 MIB](https://raw.githubusercontent.com/librenms/librenms/master/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB)、[锐捷光模块 MIB](https://raw.githubusercontent.com/librenms/librenms/master/mibs/ruijie/RUIJIE-FIBER-MIB) 和 [Cisco 传感器 MIB](https://raw.githubusercontent.com/cisco/cisco-mibs/main/v2/CISCO-ENTITY-SENSOR-MIB.my)。
+
 # NetPulse 0.3.0-alpha.1
 
 本版在 V0.2.1 的六个导航和四组工具箱中增加现场隔离、地址管理和单目标分层诊断。

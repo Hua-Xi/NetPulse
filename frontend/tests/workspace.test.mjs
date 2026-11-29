@@ -76,6 +76,13 @@ try {
       console.error(e.message);
     });
     await page.addInitScript(() => {
+      window.tones=[];
+      window.AudioContext=class {
+        state="running";currentTime=0;destination={};
+        async resume(){} async close(){this.state="closed"}
+        createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}}}
+        createOscillator(){return {frequency:{value:0},connect(){},disconnect(){},start(){window.tones.push(this.frequency.value)},stop(){}}}
+      };
       const map = document.createElement("canvas");
       map.width = 640;
       map.height = 300;
@@ -94,6 +101,33 @@ try {
             note: "",
             reserved: false,
           })),
+        },
+        RunRadar: {
+          state: "complete",
+          seconds: 5,
+          frames: 12,
+          broadcastPps: 2,
+          multicastPps: 0,
+          arpPps: 1,
+          duplicatePps: 0,
+          videoMbps: 0,
+          multicastVideoMbps: 0,
+          alerts: ["检测到多 DHCP / 疑似私接小路由器"],
+          offers: [{ server: "192.0.2.3", mac: "74:39:89:22:9d:44" }],
+        },
+        RunSNMP: {
+          target: "192.0.2.2",
+          ports: [
+            {
+              index: "1",
+              name: "GE1",
+              up: true,
+              speed: 100,
+              flags: ["低速协商"],
+            },
+          ],
+          cpu: [{ index: "1", level: "红牌", percent: 96 }],
+          ddm: "设备未开放标准 DDM 指标",
         },
         RunBlame: {
           target: "127.0.0.1",
@@ -147,7 +181,7 @@ try {
           })),
         },
 
-        GetVersion: "0.3.0-alpha.1",
+        GetVersion: "0.3.0-alpha.2",
         CheckEnvironment: {
           hostname: "FIELD-01",
           interfaces: [
@@ -176,7 +210,13 @@ try {
           cards: [],
           question: "看一下线路",
         },
-        FieldOptions: { adapters: [], nmap: false, npcap: false },
+        FieldOptions: {
+          adapters: [
+            { index: 7, name: "测试网口", prefixes: ["192.0.2.0/24"] },
+          ],
+          nmap: false,
+          npcap: true,
+        },
         ScannerOptions: { adapters: [] },
         DiscoveryLast: {},
         LiveScanStatus: { running: false, progress: { done: 0, total: 0 } },
@@ -211,6 +251,18 @@ try {
                       args[0],
                       { status: "reserved" },
                     );
+                  if (key === "CableEcho") {
+                    window.cableCalls = (window.cableCalls || 0) + 1;
+                    return {
+                      online: window.cableCalls === 1 || !!window.restoreCable,
+                      ms: 0.8,
+                      observed: new Date().toISOString(),
+                    };
+                  }
+                  if (key === "SaveCableNote") {
+                    window.savedCable = args;
+                    return;
+                  }
                   if (key === "SaveInspectionPNG") {
                     window.inspectionImage = args[0];
                     return "inspection.png";
@@ -296,6 +348,51 @@ try {
     assert.equal(
       await page.locator(".target-field input").inputValue(),
       "192.168.0.254",
+    );
+    await jump("二层网络雷达");
+    await page.getByLabel("发送一次 DHCP Discover").check();
+    await page.getByRole("button", { name: "开始采集" }).click();
+    await page
+      .getByText("检测到多 DHCP / 疑似私接小路由器", { exact: true })
+      .waitFor();
+    await page.getByRole("cell", { name: "192.0.2.3" }).waitFor();
+    await jump("交换机端口体检");
+    await page.getByLabel("交换机管理 IP").fill("192.0.2.2");
+    await page.getByLabel("只读团体名").fill("test-local-key");
+    await page.getByRole("button", { name: "读取交换机" }).click();
+    await page.getByText("设备未开放标准 DDM 指标").waitFor();
+    assert.equal(await page.getByLabel("只读团体名").inputValue(), "");
+    await jump("IPAM 地址矩阵");
+    await page.getByRole("button", { name: "查看地址矩阵" }).click();
+    await page.locator(".ipam-grid button").last().click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "声光寻线" })
+      .click();
+    await heading("声光寻线");
+    assert.equal(
+      await page.getByLabel("目标 IP", { exact: true }).inputValue(),
+      "192.168.0.254",
+    );
+    await page.getByLabel("声音", { exact: true }).selectOption("off");
+    await page.getByRole("button", { name: "开始寻线" }).click();
+    await page.getByText("● 目标失联", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.tones),[]);
+    await page.getByLabel("声音",{exact:true}).selectOption("alarm");
+    await page.waitForFunction(()=>window.tones.includes(820));
+    await page.evaluate(() => {
+      window.restoreCable = true;
+    });
+    await page.getByText(/· 恢复/).waitFor();
+    assert(!await page.evaluate(()=>window.tones.includes(320)));
+    await page.getByLabel("声音",{exact:true}).selectOption("both");
+    await page.waitForFunction(()=>window.tones.includes(320));
+    await page.getByRole("button", { name: "停止寻线" }).click();
+    await page.getByRole("button", { name: "标记对应端口" }).first().click();
+    await page.getByLabel("已确认对应端口备注").fill("机柜 7 口");
+    await page.getByRole("button", { name: "写入 IPAM 备注" }).click();
+    await page.waitForFunction(
+      () => window.savedCable?.[0] === "192.168.0.254",
     );
     await jump("网络与业务分锅诊断");
     await page.getByLabel(/目标 IP、域名/).fill("127.0.0.1");

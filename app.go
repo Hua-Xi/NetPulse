@@ -31,6 +31,7 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	fieldJobs        auditJobs
 	catalog          *storage.Store
 	siteID           string
 	blameMu          sync.Mutex
@@ -104,6 +105,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 func (a *App) shutdown(context.Context) {
+	a.fieldJobs.close()
 	a.StopBlame()
 	a.health.stopAndWait()
 	if a.netcard != nil {

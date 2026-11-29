@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -218,5 +219,12 @@ func diagnose(parent context.Context, target string, active func() (envcheck.Lin
 		r.Error = fmt.Sprint(e)
 	}
 	r.Conclusion = Judge(r)
+	r.roundTimings()
 	return r, nil
+}
+
+func (r *Report) roundTimings() {
+	for _, v := range []*float64{&r.Local.Mean, &r.Local.Spread, &r.Remote.Mean, &r.Remote.Spread, &r.DNSMS, &r.TCPMS, &r.TLSMS, &r.TTFB} {
+		*v = math.Round(*v*1000) / 1000
+	}
 }

@@ -62,6 +62,10 @@ export function Attendance(arg1) {
   return window['go']['main']['App']['Attendance'](arg1);
 }
 
+export function CableEcho(arg1, arg2) {
+  return window['go']['main']['App']['CableEcho'](arg1, arg2);
+}
+
 export function CalculateSubnet(arg1, arg2) {
   return window['go']['main']['App']['CalculateSubnet'](arg1, arg2);
 }
@@ -330,8 +334,20 @@ export function RunNativeScan(arg1, arg2) {
   return window['go']['main']['App']['RunNativeScan'](arg1, arg2);
 }
 
+export function RunRadar(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RunRadar'](arg1, arg2, arg3);
+}
+
+export function RunSNMP(arg1, arg2) {
+  return window['go']['main']['App']['RunSNMP'](arg1, arg2);
+}
+
 export function SaveAcceptanceHTML(arg1) {
   return window['go']['main']['App']['SaveAcceptanceHTML'](arg1);
+}
+
+export function SaveCableNote(arg1, arg2) {
+  return window['go']['main']['App']['SaveCableNote'](arg1, arg2);
 }
 
 export function SaveHealth(arg1) {
@@ -432,6 +448,10 @@ export function StopBlame() {
 
 export function StopDiscovery() {
   return window['go']['main']['App']['StopDiscovery']();
+}
+
+export function StopFieldAudit(arg1) {
+  return window['go']['main']['App']['StopFieldAudit'](arg1);
 }
 
 export function StopMonitor() {

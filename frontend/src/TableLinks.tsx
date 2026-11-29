@@ -117,6 +117,7 @@ export function TableLinks({
   }, [menu]);
   const actions: [Mode, string][] = [
     ["ping", "测延迟 (Ping)"],
+    ["cable", "声光寻线"],
     ["mtr", "追路由 (MTR)"],
     ["monitor", "盯盘 (监控)"],
     ["wol", "唤醒 (WoL)"],

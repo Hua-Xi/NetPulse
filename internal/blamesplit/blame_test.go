@@ -46,3 +46,11 @@ func TestCanceledDiagnosisAndAmbiguousLoss(t *testing.T) {
 		}
 	}
 }
+
+func TestRoundedTimings(t *testing.T) {
+	r := Report{Local: Echo{Mean: .8499999999999999, Spread: 1.23456}, Remote: Echo{Mean: .8499999999999999, Spread: 1.23456}, DNSMS: .8499999999999999, TCPMS: 1.23456, TLSMS: .8499999999999999, TTFB: 1.23456}
+	r.roundTimings()
+	if r.Local.Mean != .85 || r.Remote.Mean != .85 || r.Local.Spread != 1.235 || r.Remote.Spread != 1.235 || r.DNSMS != .85 || r.TLSMS != .85 || r.TCPMS != 1.235 || r.TTFB != 1.235 {
+		t.Fatal(r)
+	}
+}

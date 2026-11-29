@@ -46,6 +46,24 @@ export const groups: {
 ];
 type Route = { title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
+  radar: {
+    title: "二层网络雷达",
+    sub: "环路、视频洪泛、STP 与 DHCP",
+    icon: "radar",
+    group: "toolbox",
+  },
+  snmp: {
+    title: "交换机端口体检",
+    sub: "SNMP、光功率与 CPU",
+    icon: "grid",
+    group: "toolbox",
+  },
+  cable: {
+    title: "声光寻线",
+    sub: "断线报警与端口标记",
+    icon: "pulse",
+    group: "toolbox",
+  },
   ipam: {
     title: "IPAM 地址矩阵",
     sub: "现场 /24 地址使用情况",
@@ -194,7 +212,10 @@ export const routes: Record<Mode, Route> = {
 };
 export const toolGroups: { title: string; items: Mode[] }[] = [
   { title: "本机与网卡", items: ["netcard", "ports", "hosts"] },
-  { title: "排障与现场辅助", items: ["blame", "wol"] },
+  {
+    title: "排障与现场辅助",
+    items: ["blame", "radar", "snmp", "cable", "wol"],
+  },
   { title: "计算与转换", items: ["cidr", "mac"] },
   { title: "记录与体检", items: ["environment", "history"] },
 ];

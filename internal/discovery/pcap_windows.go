@@ -26,6 +26,18 @@ func PassiveAvailable() bool {
 	return e == nil && f.Mode().IsRegular()
 }
 func listenFrames(ctx context.Context, index int, record func(Device)) error {
+	return capture(ctx, index, false, nil, func(b []byte) {
+		if d, ok := Frame(b); ok {
+			record(d)
+		}
+	})
+}
+
+// CaptureRadar observes the selected Ethernet interface and optionally sends one DHCP discovery frame.
+func CaptureRadar(ctx context.Context, index int, discover []byte, record func([]byte)) error {
+	return capture(ctx, index, true, discover, record)
+}
+func capture(ctx context.Context, index int, radar bool, discover []byte, record func([]byte)) error {
 	path := dllPath()
 	if path == "" || !PassiveAvailable() {
 		return errors.New("未安装 Npcap，已保留 UDP 发现")
@@ -57,7 +69,11 @@ func listenFrames(ctx context.Context, index int, record func(Device)) error {
 	}
 	name, _ := windows.BytePtrFromString(`\Device\NPF_` + guid.String())
 	var errbuf [256]byte
-	handle, _, _ := procs["pcap_open_live"].Call(uintptr(unsafe.Pointer(name)), 1536, 0, 50, uintptr(unsafe.Pointer(&errbuf[0])))
+	var promisc uintptr
+	if radar {
+		promisc = 1
+	}
+	handle, _, _ := procs["pcap_open_live"].Call(uintptr(unsafe.Pointer(name)), 2048, promisc, 50, uintptr(unsafe.Pointer(&errbuf[0])))
 	if handle == 0 {
 		return errors.New("无法打开 Npcap 网卡，请检查驱动状态和用户捕获权限")
 	}
@@ -71,7 +87,11 @@ func listenFrames(ctx context.Context, index int, record func(Device)) error {
 		Insns *byte
 	}
 	// Fixed link metadata only; no promiscuous mode, packet files or injected filters.
-	filter, _ := windows.BytePtrFromString("arp or ether proto 0x88cc or ether dst 01:00:0c:cc:cc:cc or (ether broadcast and ip) or (vlan and (arp or ether proto 0x88cc or (ether broadcast and ip)))")
+	expr := "arp or ether proto 0x88cc or ether dst 01:00:0c:cc:cc:cc or (ether broadcast and ip) or (vlan and (arp or ether proto 0x88cc or (ether broadcast and ip)))"
+	if radar {
+		expr = "ether multicast or ip or ip6 or vlan"
+	}
+	filter, _ := windows.BytePtrFromString(expr)
 	ret, _, _ := procs["pcap_compile"].Call(handle, uintptr(unsafe.Pointer(&program)), uintptr(unsafe.Pointer(filter)), 1, 0xffffffff)
 	if int32(ret) != 0 {
 		return errors.New("无法编译链路元数据过滤器")
@@ -85,6 +105,16 @@ func listenFrames(ctx context.Context, index int, record func(Device)) error {
 	if int32(ret) != 0 {
 		return errors.New("驱动不支持可取消的非阻塞监听")
 	}
+	if len(discover) > 0 {
+		send, err := dll.FindProc("pcap_sendpacket")
+		if err != nil {
+			return errors.New("驱动不支持 DHCP Discover")
+		}
+		rc, _, _ := send.Call(handle, uintptr(unsafe.Pointer(&discover[0])), uintptr(len(discover)))
+		if int32(rc) != 0 {
+			return errors.New("发送 DHCP Discover 失败")
+		}
+	}
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	type header struct {
@@ -97,10 +127,8 @@ func listenFrames(ctx context.Context, index int, record func(Device)) error {
 		ret, _, _ = procs["pcap_next_ex"].Call(handle, uintptr(unsafe.Pointer(&hdr)), uintptr(unsafe.Pointer(&data)))
 		switch int32(ret) {
 		case 1:
-			if hdr != nil && data != nil && hdr.Cap <= 1536 {
-				if d, ok := Frame(unsafe.Slice(data, int(hdr.Cap))); ok {
-					record(d)
-				}
+			if hdr != nil && data != nil && hdr.Cap <= 2048 {
+				record(unsafe.Slice(data, int(hdr.Cap)))
 			}
 		case 0:
 			select {
