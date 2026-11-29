@@ -5,6 +5,7 @@ import { mystery, printer } from "../wailsjs/go/models";
 import { useDecision } from "./Dialog";
 import { usePageEvidence } from "./evidence";
 import { presentedText } from "./sharePrivacy";
+import { SymptomVerdict, officeText, officeTone, toneLabels, virtualQueue, type Verdict } from "./SymptomVerdict";
 import { FieldBox, TaskButtons, useFieldTask } from "./field080";
 import "./office-release.css";
 
@@ -87,7 +88,7 @@ const pageChecks = [
   ["hostPage", "共享主机测试页"],
   ["clientPage", "客户端测试页"],
 ] as const;
-export function PrinterPage() {
+export function PrinterPage({masked=false}:{masked?:boolean}={}) {
   const [role, roleTo] = useState("client"),
     [target, setTarget] = useState(""),
     [queue, select] = useState(""),
@@ -108,6 +109,7 @@ export function PrinterPage() {
     [guideError, guideFail] = useState("");
   const [fixed, setFixed] = useState(""),
     [status, say] = useState(""),
+    [lastCode,saveCode]=useState(""),
     [repairing, lock] = useState(false);
   usePageEvidence(
     "printer",
@@ -144,8 +146,8 @@ export function PrinterPage() {
     };
   }, [q]);
   const read = () =>
-    job.run(() =>
-      app.PrinterAudit(
+    job.run(async () => {
+      const result=await app.PrinterAudit(
         new printer.Request({
           role,
           target: role === "direct" ? target.trim() : "",
@@ -156,8 +158,8 @@ export function PrinterPage() {
           stage,
           ...pages,
         }),
-      ),
-    );
+      );saveCode(code.trim());return result;
+    });
   async function repair(action: string, name: string, description: string) {
     if (repairing || job.busy) return;
     const address = action === "rebind_wsd" ? fixed.trim() : "";
@@ -186,8 +188,114 @@ export function PrinterPage() {
       lock(false);
     }
   }
+  const stopped=!!r && /stopped|已停止/i.test(r.spooler);
+  const waiting=(r?.queues||[]).reduce((n,q)=>n+Math.max(0,q.jobs),0);
+  const virtualOnly=!!r?.queues?.length && r.queues.every(virtualQueue);
+  const running=/^running$|运行中/i.test(r?.spooler||"");
+  const queueKnown=!!r?.queues?.length && r.queues.every(q=>q.jobs>=0);
+  const directDown=!!r?.ports?.length && r.ports.every(p=>!p.open);
+  const pageFailed=r?.findings?.some(f=>f.includes("自检页失败")||f.includes("主机测试失败"));
+  const v:Verdict={
+    tone:!r?"idle":stopped||pageFailed?"fail":waiting||virtualOnly||!running||!queueKnown||directDown||lastCode?"warn":"ok",
+    title:!r?"先看打印任务卡在哪一步":stopped?"本机打印服务已停止":pageFailed?"测试页没有打出来":directDown?"这台电脑连不上被测打印端口":virtualOnly?"未检测到实体打印机，当前列表仅为系统自带虚拟打印":waiting?"打印队列里还有 "+waiting+" 份任务":!queueKnown?"暂时读不到完整的打印队列":running?"打印服务运行中，未发现卡单":"还不能确定打印服务状态",
+    reason:!r?"选好打印机接法后，读取这台电脑的服务和队列。":virtualOnly?"先核对实体机接法；有报错码也可以直接查手册。":waiting?"先看看最早的任务等了多久，再决定是否清队列。":"本机队列只能说明电脑端情况，还要看设备能否打出测试页。",
+    checks:!r?"服务、队列均未测":("打印服务"+(stopped?"红":running?"绿":"未读到")+" · "+(queueKnown?"排队 "+waiting+" 份":"队列未读全")+(directDown?" · 网口未通":"")),
+    action:!r?"读取打印现场":waiting?"查看积压队列":"查对应的打印现象"
+  };
+  const renderQueue=(v:Audit["queues"][number])=>(
+<section key={v.name} className="office-queue">
+                <h4>
+                  {masked && v.portType==="共享"?"共享打印机":v.name}
+                  {v.isDefault ? " · 默认队列" : ""}
+                </h4>
+                <p>
+                  {[v.driver,v.driverType && !v.driver?.toLowerCase().includes(v.driverType.toLowerCase())?v.driverType:'',v.driverVersion].filter(Boolean).join(' ').replace(/\b(v[34])\s+\1\b/gi,'$1')} ·{" "}
+                  <strong className={v.portType === "WSD" ? "office-warn" : ""}>
+                    {v.portType} {masked && v.portType==="共享"?"共享主机":presentedText(v.port)}
+                  </strong>{" "}
+                  {masked && v.ip && !/[.:]/.test(v.ip)?"打印主机":presentedText(v.ip||"")} {v.number || ""} · 积压 {v.jobs >= 0 ? v.jobs : "未知"}{" "}
+                  份 · 最老等待{" "}
+                  {v.oldestSeconds >= 0 ? v.oldestSeconds : "未知"} 秒
+                  {v.snmp != null &&
+                    " · 端口状态检查" + (v.snmp ? "已开" : "已关")}
+                </p>
+                <div className="office-actions">
+                  {v.jobs > 0 && (
+                    <button
+                      disabled={repairing}
+                      onClick={() =>
+                        void repair(
+                          "clear_queue",
+                          v.name,
+                          "取消这个队列的待打印任务，无法撤销。重启打印服务会短暂影响本机所有队列。",
+                        )
+                      }
+                    >
+                      清空这条队列并重启服务
+                    </button>
+                  )}
+                  {role==="direct" && v.portType === "WSD" && (
+                    <button
+                      disabled={repairing || !fixed.trim()}
+                      onClick={() =>
+                        void repair(
+                          "rebind_wsd",
+                          v.name,
+                          "改用固定 IP 的 TCP 9100 端口。请核实打印机地址和协议。",
+                        )
+                      }
+                    >
+                      改绑固定打印地址
+                    </button>
+                  )}
+                  {v.snmp === true && (
+                    <button
+                      disabled={repairing}
+                      onClick={() =>
+                        void repair(
+                          "disable_snmp",
+                          v.name,
+                          "关闭这个端口的 SNMP 状态检测；请先确认面板正常且打印端口能连。",
+                        )
+                      }
+                    >
+                      关闭此端口的脱机误报检测
+                    </button>
+                  )}
+                </div>
+              </section>
+  );
+  const reveal=(id:string)=>{const el=document.getElementById(id) as HTMLDetailsElement|null;if(el){el.open=true;el.scrollIntoView({block:"start"})}};
   return (
     <>
+      <SymptomVerdict page="打印机与共享急救" os={r?.os} code={lastCode||r?.events?.find(e=>e.code)?.code||""} v={v} disabled={job.busy} act={()=>{if(!r)void read();else reveal(waiting?"printer-details":"print-guide")}}/>
+      <details id="print-guide" className="panel rel office-release">
+        <summary><strong>25 条常见现象速查</strong></summary>
+        <details>
+          <summary>9 个常见错误码</summary>
+          <ul>
+            {errorCodes.map(([hex, meaning]) => (
+              <li key={hex}>
+                <button type="button" onClick={() => search(hex)}>
+                  {hex}
+                </button>{" "}
+                {meaning}
+              </li>
+            ))}
+          </ul>
+        </details>
+        <label>
+          按现象或错误码搜索
+          <input
+            value={q}
+            onChange={(e) => search(e.target.value)}
+            placeholder="例如 财务、脱机、0x00000709"
+          />
+        </label>
+        <small>{cases.length} 条</small>
+        {guideError && <p role="alert">{guideError}</p>}
+        <Cases rows={cases} />
+      </details>
       <section className="panel rel office-release">
         <form
           onSubmit={(e) => {
@@ -320,14 +428,15 @@ export function PrinterPage() {
             </details>
             <p>只看设备、队列数量和等待时间。网口直连才测试打印端口。</p>
           </fieldset>
-          <TaskButtons title="读取打印现场" {...job} job="printer" />
+          <TaskButtons title="按当前接法重新检查" {...job} job="printer" />
         </form>
 
         {r && (
           <>
+            <details id="printer-details"><summary>展开专业详情（给网管看）</summary>
             <h3>这台电脑</h3>
             <p>
-              {r.os} · {r.bits} · 打印服务 {r.spooler || "未读到"} · 让 Windows
+              {r.os} · {r.bits} · 打印服务 {running?"运行中":stopped?"已停止":r.spooler || "未读到"} · 让 Windows
               管理默认打印机
               {r.managedDefault == null
                 ? "（未读到）"
@@ -338,6 +447,7 @@ export function PrinterPage() {
             {(r.findings || []).map((s, i) => (
               <p key={i}>{s}</p>
             ))}
+            {role==="direct" && r.queues?.some(q=>q.portType==="WSD") && <details><summary>把网口打印机改绑到固定地址</summary>
             <label>
               改绑时用的固定 IP
               <input
@@ -346,69 +456,12 @@ export function PrinterPage() {
                 placeholder="核对面板地址后填写"
               />
             </label>
-            {(r.queues || []).map((v) => (
-              <section key={v.name} className="office-queue">
-                <h4>
-                  {v.name}
-                  {v.isDefault ? " · 默认队列" : ""}
-                </h4>
-                <p>
-                  {v.driver} {v.driverType} {v.driverVersion} ·{" "}
-                  <strong className={v.portType === "WSD" ? "office-warn" : ""}>
-                    {v.portType} {v.port}
-                  </strong>{" "}
-                  {v.ip} {v.number || ""} · 积压 {v.jobs >= 0 ? v.jobs : "未知"}{" "}
-                  份 · 最老等待{" "}
-                  {v.oldestSeconds >= 0 ? v.oldestSeconds : "未知"} 秒
-                  {v.snmp != null &&
-                    " · 端口状态检查" + (v.snmp ? "已开" : "已关")}
-                </p>
-                <div className="office-actions">
-                  {v.jobs > 0 && (
-                    <button
-                      disabled={repairing}
-                      onClick={() =>
-                        void repair(
-                          "clear_queue",
-                          v.name,
-                          "取消这个队列的待打印任务，无法撤销。重启打印服务会短暂影响本机所有队列。",
-                        )
-                      }
-                    >
-                      清空这条队列并重启服务
-                    </button>
-                  )}
-                  {v.portType === "WSD" && (
-                    <button
-                      disabled={repairing || !fixed.trim()}
-                      onClick={() =>
-                        void repair(
-                          "rebind_wsd",
-                          v.name,
-                          "改用固定 IP 的 TCP 9100 端口。请核实打印机地址和协议。",
-                        )
-                      }
-                    >
-                      改绑固定打印地址
-                    </button>
-                  )}
-                  {v.snmp === true && (
-                    <button
-                      disabled={repairing}
-                      onClick={() =>
-                        void repair(
-                          "disable_snmp",
-                          v.name,
-                          "关闭这个端口的 SNMP 状态检测；请先确认面板正常且打印端口能连。",
-                        )
-                      }
-                    >
-                      关闭此端口的脱机误报检测
-                    </button>
-                  )}
-                </div>
-              </section>
-            ))}
+            </details>}
+            {(r.queues||[]).filter(q=>!virtualQueue(q)).map(renderQueue)}
+            {r.queues?.some(virtualQueue) && <details>
+              <summary>系统虚拟打印机（{r.queues.filter(virtualQueue).length}）</summary>
+              {r.queues.filter(virtualQueue).map(renderQueue)}
+            </details>}
             {!r.queues?.length && <p>本次没有读到本机队列。</p>}
             {!!r.ports?.length && (
               <p>
@@ -440,38 +493,12 @@ export function PrinterPage() {
                 <Cases rows={r.matches} />
               </section>
             )}
-            <Receipt value={r.receipt} />
+            <Receipt value={r.receipt} /></details>
           </>
         )}
         {status && <p role="status">{status}</p>}
       </section>
-      <section className="panel rel office-release">
-        <h2>共享打印速查手册</h2>
-        <details>
-          <summary>9 个常见错误码</summary>
-          <ul>
-            {errorCodes.map(([hex, meaning]) => (
-              <li key={hex}>
-                <button type="button" onClick={() => search(hex)}>
-                  {hex}
-                </button>{" "}
-                {meaning}
-              </li>
-            ))}
-          </ul>
-        </details>
-        <label>
-          按现象或错误码搜索
-          <input
-            value={q}
-            onChange={(e) => search(e.target.value)}
-            placeholder="例如 财务、脱机、0x00000709"
-          />
-        </label>
-        <small>{cases.length} 条</small>
-        {guideError && <p role="alert">{guideError}</p>}
-        <Cases rows={cases} />
-      </section>
+
     </>
   );
 }
@@ -481,6 +508,7 @@ export function OfficePage() {
     [target, set] = useState(""),
     [code, errorCode] = useState(""),
     [msg, say] = useState(""),
+    [lastCode,saveCode]=useState(""),
     [removing, lock] = useState(false);
   const job =
       useFieldTask<Awaited<ReturnType<typeof app.OfficeCheck>>>("office"),
@@ -488,15 +516,15 @@ export function OfficePage() {
     ask = useDecision();
   usePageEvidence("office", r ? { findings: r.findings } : undefined);
   const read = () =>
-    job.run(() =>
-      app.OfficeCheck(
+    job.run(async () => {
+      const result=await app.OfficeCheck(
         new mystery.Request({
           mode,
           target: target.trim(),
           errorCode: code.trim(),
         }),
-      ),
-    );
+      );saveCode(code.trim());return result;
+    });
   async function remove(path: string) {
     if (
       !(await ask(
@@ -517,8 +545,16 @@ export function OfficePage() {
       lock(false);
     }
   }
+  const findings=r?.findings||[],counts={ok:0,warn:0,fail:0,idle:0};
+  for(const f of findings)counts[officeTone(f)]++;
+  const countsText="已查 "+findings.length+" 项："+counts.fail+" 项异常，"+counts.warn+" 项需留意";
+  const v:Verdict={tone:!r?"idle":counts.fail?"fail":counts.warn?"warn":"ok",
+    title:r?countsText:"共享打不开、锁屏就断网？先查这台电脑",
+    reason:!r?"选择你碰到的现象，也可以四项一起查。":counts.fail?"先处理红色的项目，再复测。":counts.warn?"黄色项目需要结合现场核对，先看对应提示。":counts.idle?"部分设置只能提供线索，可展开查看原始结果。":"已完成的检查均通过。",
+    checks:r?("正常 "+counts.ok+" · 留意 "+counts.warn+" · 异常 "+counts.fail+" · 待核对 "+counts.idle):"办公网各项均未测",action:r?"查看本次检查明细":"开始办公网检查"};
   return (
     <section className="panel rel office-release">
+      <SymptomVerdict page="办公网排障" v={v} code={lastCode} disabled={job.busy} act={()=>{if(!r)void read();else{const el=document.getElementById("office-details") as HTMLDetailsElement;if(el){el.open=true;el.scrollIntoView({block:"start"})}}}}/>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -561,17 +597,14 @@ export function OfficePage() {
             )}
           </div>
         </fieldset>
-        <TaskButtons title="开始办公网检查" {...job} job="office" />
+        <TaskButtons title="按当前选项重新检查" {...job} job="office" />
       </form>
       {r && (
         <>
+          <div className="office-cards">{findings.map((f,i)=><article key={i}><span className="tone-chip" data-tone={officeTone(f)}>{toneLabels[officeTone(f)]}</span><strong>{officeText(f.title)}</strong>{/Auto SMPS/i.test(f.detail)&&<small>自动节能，若锁屏断网可关闭</small>}</article>)}</div>
+          <details id="office-details"><summary>展开专业详情（给网管看）</summary>
           <p>本轮用时 {r.elapsedMs} 毫秒</p>
-          {r.findings?.map((f, i) => (
-            <section className="office-queue" key={i}>
-              <h3 className={"office-level-" + f.level}>{f.title}</h3>
-              <p>{f.detail}</p>
-            </section>
-          ))}
+          {findings.map((f,i)=><p key={i}><b>{officeText(f.title)}</b> · {officeText(f.detail)}</p>)}
           {!!r.sessions?.length && (
             <section>
               <h3>已连接的共享</h3>
@@ -588,7 +621,7 @@ export function OfficePage() {
               ))}
             </section>
           )}
-        </>
+        </details></>
       )}
       {msg && <p role="status">{msg}</p>}
     </section>

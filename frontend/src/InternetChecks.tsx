@@ -249,7 +249,7 @@ export function CertificatePanel({ seed }: { seed: string }) {
   );
 }
 type Stats = Awaited<ReturnType<typeof api.SocketSummary>>;
-function Ranking({ title, rows }: { title: string; rows: Stats["processes"] }) {
+function Ranking({ title, rows,maskNames=false }: { maskNames?:boolean;title: string; rows: Stats["processes"] }) {
   const max = Math.max(1, ...(rows || []).map((x) => x.count));
   return (
     <div>
@@ -257,7 +257,7 @@ function Ranking({ title, rows }: { title: string; rows: Stats["processes"] }) {
       {rows?.length ? (
         rows.map((x, i) => (
           <div className="rank080" key={i}>
-            <span>{presentedText(x.name)}</span>
+            <span>{maskNames?"进程 #"+(i+1):presentedText(x.name)}</span>
             <b>{x.count}</b>
             <i style={{ width: (100 * x.count) / max + "%" }} />
           </div>
@@ -268,7 +268,7 @@ function Ranking({ title, rows }: { title: string; rows: Stats["processes"] }) {
     </div>
   );
 }
-export function SessionPanel() {
+export function SessionPanel({masked=false}:{masked?:boolean}) {
   const j = useFieldTask<Stats>(),
     r = j.result;
   useEffect(() => {
@@ -381,7 +381,7 @@ export function SessionPanel() {
                 {r.states?.SYN_SENT || 0}
               </small>
             </div>
-            <Ranking title="进程排行" rows={r.processes} />
+            <Ranking maskNames={masked} title="进程排行" rows={r.processes} />
             <Ranking title="远端端口排行" rows={r.services} />
           </div>
           {r.warnings?.map((s) => (

@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { pagePacket } from "./evidence";
 import { BrowserOpenURL } from "../wailsjs/runtime/runtime";
-import { useDecision } from "./Dialog";
+import { Dialog, useDecision } from "./Dialog";
 import { DescribeHeal, HealLatest, RestartAsAdmin } from "../wailsjs/go/main/App";
 import { AIRoutes } from "./AIRoutes";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -86,6 +86,10 @@ const blank: Preset = {
   voice: "buddy",
   systemPrompt: "",
 };
+const factoryPreset: Preset = {...blank,name:providers[0][0],baseUrl:providers[0][2],model:providers[0][3]};
+function localService(base:string) {
+  try {return ["127.0.0.1","localhost","[::1]"].includes(new URL(base).hostname)} catch {return false}
+}
 const empty: Settings = { active: "", presets: [] };
 const stateLabel: Record<string, string> = {
   idle: "待命",
@@ -106,14 +110,15 @@ const stateLabel: Record<string, string> = {
 function PresetEditor({
   settings,
   refresh,
-  report,
+  report, saved,
 }: {
   settings: Settings;
   refresh: () => Promise<void>;
   report: (s: string) => void;
+  saved?: () => void;
 }) {
   const [p, set] = useState<Preset>(
-    settings.presets.find((v) => v.name === settings.active) || blank,
+    settings.presets.find((v) => v.name === settings.active) || settings.presets[0] || factoryPreset,
   );
   const [key, setKey] = useState(""),
     [clear, setClear] = useState(false),
@@ -141,15 +146,28 @@ function PresetEditor({
   };
   return (
     <section className="ai-editor">
-      <h3>API 配置中心</h3>
-      <fieldset className="ai-provider-list"><legend>常用接口一键填入</legend>
+      <h3>AI 接口设置</h3>
+      <fieldset className="ai-provider-list"><legend>选择平台</legend>
       {providers.map(([name,site,baseUrl,model])=><div key={name}>
-        <button type="button" disabled={busy} onClick={()=>{
+        <button type="button" disabled={busy} aria-pressed={p.baseUrl===baseUrl} onClick={()=>{
           const existing=settings.presets.find(v=>v.name===name);
           edit({...blank,...(existing?.baseUrl===baseUrl?existing:{}),name,baseUrl,model,protocol:"openai"});
           if(existing && existing.baseUrl!==baseUrl)setClear(true);
         }}>{name}</button><a href={site} onClick={e=>{if((window as Window & {runtime?:{BrowserOpenURL?:(url:string)=>void}}).runtime?.BrowserOpenURL){e.preventDefault();BrowserOpenURL(site)}}} target="_blank" rel="noreferrer" aria-label={name+" 官网"}>前往官网 ↗</a>
       </div>)}</fieldset>
+      <label className="api-key-field">
+        <span>API Key</span>
+        <input
+          type="password"
+          data-initial-focus
+          autoComplete="new-password"
+          spellCheck={false}
+          value={key}
+          placeholder={p.hasKey ? "已安全保存，留空保留" : "粘贴这个平台的 API Key"}
+          onChange={(e) => setKey(e.target.value)}
+        />
+      </label>
+      <details className="api-advanced"><summary>高级接口参数</summary>
       <label>
         已有预设
         <select
@@ -202,17 +220,6 @@ function PresetEditor({
           value={p.model}
           placeholder="服务商提供的模型名"
           onChange={(e) => field("model", e.target.value)}
-        />
-      </label>
-      <label>
-        API Key
-        <input
-          type="password"
-          autoComplete="new-password"
-          spellCheck={false}
-          value={key}
-          placeholder={p.hasKey ? "已安全保存，留空保留" : "本机免密服务可留空"}
-          onChange={(e) => setKey(e.target.value)}
         />
       </label>
       {p.hasKey && (
@@ -273,10 +280,11 @@ function PresetEditor({
         />
         发送前隐藏内网 IP，显示时还原
       </label>
+      </details>
       <div className="ai-actions">
         <button
           className="ai-primary"
-          disabled={busy || !assistant}
+          disabled={busy || !assistant || (!key.trim() && !p.hasKey && !localService(p.baseUrl))}
           onClick={() =>
             void act(async () => {
               await assistant!.AISavePreset(p, key, clear);
@@ -289,13 +297,14 @@ function PresetEditor({
                 hasKey: !!key || (!clear && p.hasKey),
               });
               report("预设已保存并启用");
+              saved?.();
             })
           }
         >
           保存并启用
         </button>
-        <button
-          disabled={busy || !settings.presets.some((x) => x.name === p.name)}
+        {settings.presets.some(x=>x.name===p.name) && <button
+          disabled={busy}
           onClick={() =>
             void act(async () => {
               await assistant!.AITestPreset(p.name);
@@ -304,8 +313,8 @@ function PresetEditor({
           }
         >
           测试连通性
-        </button>
-        <button onClick={() => edit(blank)}>新增</button>
+        </button>}
+        {!!settings.presets.length && <button onClick={() => edit(blank)}>新增预设</button>}
         {settings.presets.some((v) => v.name === p.name) && (
           <button
             disabled={busy}
@@ -331,7 +340,7 @@ function PresetEditor({
 type Props = {
   host?: HTMLElement | null;
   full?: boolean;
-  draft?: { text: string; seq: number };
+  draft?: { text: string; seq: number; home?:boolean };
   page: Mode;
   id: string;
   round: number;
@@ -375,6 +384,10 @@ export function Assistant({
   useEffect(() => {
     if (draft) setPrompt(draft.text);
   }, [draft]);
+  const [keyGuide,guide]=useState(false);
+  const [guideNote,guideMessage]=useState("");
+  const consumed=useRef(0);
+  const pending=useRef<{text:string;seq:number}>();
   const decide=useDecision();
   const seenTrigger = useRef(0),
     mounted = useRef(true),
@@ -452,6 +465,36 @@ export function Assistant({
       if (mounted.current) setSending(false);
     }
   }
+  async function launchHome(request:{text:string;seq:number}) {
+    if (!assistant || lock.current) return;
+    lock.current=true;
+    setSending(true);
+    try {
+      const [fresh,current]=await Promise.all([assistant.AISettings(),assistant.AIView()]);
+      if(pending.current?.seq!==request.seq)return;
+      setSettings(fresh);
+      if(["approval","thinking","measuring"].includes(current.state)){
+        setNote("上一轮还在排查。点下方「补充或转向」即可把新问题交给它。");
+        pending.current=undefined;
+        return;
+      }
+      const preset=fresh.presets.find(p=>p.name===fresh.active);
+      if(!preset || (!preset.hasKey && !localService(preset.baseUrl))){
+        guideMessage("");guide(true);return;
+      }
+      guide(false);
+      const evidence=await assistant.AIPacket("environment","",0);
+      if(pending.current?.seq!==request.seq)return;
+      await assistant.AIStart({prompt:request.text,evidence,mode:"agent",scope:[],automatic:false,allRead:all});
+      pending.current=undefined;setView(await assistant.AIView());setPrompt("");setNote("");
+    } catch(e){setNote(String(e));} finally {lock.current=false;setSending(false)}
+  }
+  useEffect(()=>{
+    if(!full || !draft?.home || consumed.current===draft.seq)return;
+    consumed.current=draft.seq;pending.current=draft;setMode("agent");setEdit(false);
+    void launchHome(draft);
+  },[draft,full]);
+  useEffect(()=>{if(!full){pending.current=undefined;guide(false)}},[full]);
   useEffect(() => {
     if (trigger === seenTrigger.current) return;
     seenTrigger.current = trigger;
@@ -546,7 +589,11 @@ export function Assistant({
             {note}
           </p>
         )}
-        {edit && (
+        {keyGuide && <Dialog title="选平台，贴 Key，就能开始排查" close={()=>{pending.current=undefined;guide(false);setNote("问题已保留，可以稍后配置接口。")}}>
+          <PresetEditor settings={settings} refresh={refresh} report={guideMessage} saved={()=>{if(pending.current)void launchHome(pending.current)}}/>
+          {guideNote && <p role="status">{guideNote}</p>}
+        </Dialog>}
+        {edit && !keyGuide && (
           <PresetEditor
             settings={settings}
             refresh={refresh}

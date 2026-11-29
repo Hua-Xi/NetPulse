@@ -1,0 +1,44 @@
+.home-ai-entry,.symptom-verdict>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.home-ai-entry{padding:14px var(--pad-card);border:1px solid var(--accent);color:var(--accent)}
+.home-ai-entry input{flex:1;min-width:14ch}
+.home-ai-entry button,.symptom-verdict button{min-height:37px}
+.symptom-verdict{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-inline-start:4px solid var(--line);border-radius:10px;padding:16px 20px;margin-bottom:12px}
+.symptom-verdict[data-tone=ok]{border-inline-start-color:var(--accent)}
+.symptom-verdict[data-tone=warn]{border-inline-start-color:var(--warning)}
+.symptom-verdict[data-tone=fail]{border-inline-start-color:var(--danger)}
+.symptom-verdict h3{color:var(--ink);font-size:18px;margin:0 0 6px}
+.symptom-verdict p{margin:0 0 12px}
+.symptom-verdict>div>button+button{margin-inline-start:auto}
+.quick-health ol>li{align-items:start;align-content:start}
+.office-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.office-cards article{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:10px;border:1px solid var(--line);border-radius:6px}
+.tone-chip{font-size:12px;color:var(--muted);border:1px solid currentColor;border-radius:20px;padding:2px 7px}
+.tone-chip[data-tone=ok]{color:var(--accent)}.tone-chip[data-tone=warn]{color:var(--warning)}.tone-chip[data-tone=fail]{color:var(--danger)}
+.api-advanced{padding:10px 0}.api-advanced>label,.api-advanced .ai-fields{margin-top:8px}
+.ai-provider-list [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.np-dialog:has(.ai-editor){width:min(620px,92vw);max-height:86vh;overflow:auto}
+.rel :is(.final-actions,.site-actions,.fiber-form,.fiber-actions,.controls080,.office-inputs),.audit-page form>fieldset:not(:has(>legend)),.rel form:has(>label):has(>button){display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.rel :is(.final-actions,.site-actions,.fiber-form,.fiber-actions,.controls080,.office-inputs,form) :is(button:not(.help),select,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range])){box-sizing:border-box;min-height:37px;height:37px}
+.rel form:has(>button),.rel form:has(>fieldset){margin-bottom:12px}
+.rel :is(.final-actions,.site-actions,.controls080,.office-inputs,fieldset,.fiber-form)>:is(label, button),
+.rel form:has(>label):has(>button)>:is(label,button){margin-block:0}
+
+.fiber-form>label{flex:1 1 125px}.quick-health details,.office-release details{margin-block:8px}
+@media(max-width:700px){.office-cards{grid-template-columns:1fr}.symptom-verdict>div>button+button{margin-inline-start:0}}
+
+
+.fiber-suite .panel button,.fiber-suite .panel input:not([type=file]),.fiber-suite .panel select{min-height:37px;height:37px;box-sizing:border-box}
+.fiber-suite .fiber-form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+
+.np-dialog .api-key-field > span {
+  display: block;
+  margin-bottom: 6px;
+}
+.fiber-form > .fiber-spec-field {
+  flex: 1 1 232px;
+  min-width: min(232px, 100%);
+}
+.fiber-form > .fiber-spec-field select {
+  min-width: min(232px, 100%);
+  width: 100%;
+}

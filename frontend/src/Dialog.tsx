@@ -24,6 +24,7 @@ export function Dialog({
     const el = ref.current!,
       prior = document.activeElement;
     el.showModal();
+    el.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
     return () => {
       el.close();
       if (prior instanceof HTMLElement && prior.isConnected) prior.focus();

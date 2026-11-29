@@ -838,6 +838,10 @@ export function StopSession(arg1) {
   return window['go']['main']['App']['StopSession'](arg1);
 }
 
+export function SupportSystem() {
+  return window['go']['main']['App']['SupportSystem']();
+}
+
 export function SwitchApproval(arg1) {
   return window['go']['main']['App']['SwitchApproval'](arg1);
 }

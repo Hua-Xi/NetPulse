@@ -5,7 +5,8 @@ import "./tokens.css";
 import "./style.css";
 import "./alpha.css";
 import "./shell.css";
-applyTheme(getTheme());
+import "./desktop-release.css";
+applyTheme(getTheme(), false);
 async function mount() {
   try {
     const id = await (

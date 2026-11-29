@@ -8,6 +8,7 @@ const ipv6Pattern =
   /(?<![a-z\d:.])(?:[a-f\d]{0,4}:){2,}(?:[a-f\d:.]*[a-f\d]|:)?(?:%[\w.-]+)?(?![a-z\d:])/gi;
 export function maskAddresses(value: string): string {
   return value
+    .replace(/\\\\[^\\\s]+\\[^\\\s]+/g,"共享主机/共享目录")
     .replace(
       macPattern,
       (mac) =>

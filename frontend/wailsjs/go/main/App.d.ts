@@ -321,7 +321,7 @@ export function PreviewCameraWithLink(arg1:cctvprov.Device,arg2:cctvprov.Change,
 
 export function PrinterAudit(arg1:printer.Request):Promise<printer.Report>;
 
-export function PrinterGuide(arg1:string):Promise<Array<printer.Case>>;
+export function PrinterGuide(arg1:string):Promise<Array<printer.GuideCase>>;
 
 export function PrinterRepair(arg1:printer.RepairRequest):Promise<void>;
 
@@ -466,6 +466,8 @@ export function StopRemote():Promise<void>;
 export function StopRoaming():Promise<void>;
 
 export function StopSession(arg1:string):Promise<void>;
+
+export function SupportSystem():Promise<string>;
 
 export function SwitchApproval(arg1:string):Promise<boolean>;
 

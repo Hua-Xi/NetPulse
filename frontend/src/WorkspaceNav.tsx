@@ -3,21 +3,22 @@ import { cleanTarget } from "./targets";
 import {CurrentWiFi} from "../wailsjs/go/main/App";
 import { useEffect, useState } from "react";
 import type { Mode, Environment, HistoryRecord } from "./types";
-import { groups, routes, toolGroups, searchRoutes } from "./navigation";
+import { groups, routes, toolGroups, searchRoutes, commandHits, type SearchDestination } from "./navigation";
 import { Icon } from "./Icon";
 import { Dialog } from "./Dialog";
 type Nav = (page: Mode) => void;
-export function CommandSearch({ go, close }: { go: Nav; close: () => void }) {
+export function CommandSearch({ go, close }: { go: (page:Mode,tab?:string)=>void; close: () => void }) {
   const [q, query] = useState(""),
     [idx, pick] = useState(0);
-  const hits = searchRoutes(q);
-  function enter(k: Mode) {
+  const hits = commandHits(q);
+  function enter(hit: SearchDestination) {
     close();
-    go(k);
+    go(hit.page,hit.tab);
   }
   return (
     <Dialog title="全局快搜" close={close}>
       <input
+        data-initial-focus
         autoFocus
         className="search-input"
         aria-label="搜索功能或工具"
@@ -50,12 +51,12 @@ export function CommandSearch({ go, close }: { go: Nav; close: () => void }) {
           <button
             id={"hit-" + i}
             className={idx === i ? "selected" : ""}
-            key={k}
+            key={k.page+"-"+(k.tab||"")}
             onClick={() => enter(k)}
           >
-            <Icon name={routes[k].icon} />
-            <b>{routes[k].title}</b>
-            <small>{routes[k].sub}</small>
+            <Icon name={routes[k.page].icon} />
+            <b>{k.title}</b>
+            <small>{routes[k.page].sub}</small>
           </button>
         ))}
         {!hits.length && <p>未找到匹配工具。</p>}
@@ -209,13 +210,14 @@ export function ToolHub({ go }: { go: Nav }) {
 const symptoms: {page: Mode; title: string; detail: string; icon: string}[] = [
   {page:"home",title:"上不了网 / 网页打不开",detail:"从网线到网页查五步，看看能修哪一步",icon:"network"},
   {page:"blame",title:"网很卡 / 偶发掉线",detail:"先查哪段慢，也能同时盯住四个位置",icon:"pulse"},
-  {page:"printer",title:"打印机脱机 / 共享报错",detail:"看队列堵在哪，按报错找处理办法",icon:"folder"},
+  {page:"printer",title:"打印机脱机 / 共享报错",detail:"看队列堵在哪，按报错找处理办法",icon:"printer"},
   {page:"office",title:"共享无权限 / 办公网玄学",detail:"查共享、网页转圈、锁屏掉线和小黄叹号",icon:"shield"},
   {page:"discovery",title:"找设备 / 查监控 / 谁在蹭网",detail:"找出接入设备，再查端口、对照台账",icon:"radar"},
   {page:"playbook",title:"一键排障剧本 / 交差导出",detail:"按步骤检查，整理现场交付材料",icon:"history"},
 ];
 export function Home({
   heal,
+  askAgent,
   env,
   go,
   masked,
@@ -224,6 +226,7 @@ export function Home({
   load,
   active,
 }: {
+  askAgent: (text:string)=>void;
   heal?: import("react").ReactNode;
   env?: Environment;
   go: Nav;
@@ -233,6 +236,8 @@ export function Home({
   load: (id: string) => void;
   active: number;
 }) {
+  const [question, setQuestion]=useState("");
+  const [healthRequest,requestHealth]=useState(0);
   const [draft, set] = useState<string>();
   const [activeLink, setActiveLink]=useState<Awaited<ReturnType<typeof CurrentWiFi>>>();
   useEffect(()=>{let live=true;CurrentWiFi().then(v=>{if(live)setActiveLink(v)}).catch(()=>{});return ()=>{live=false}},[]);
@@ -245,13 +250,16 @@ export function Home({
       <div className="quick-grid symptom-grid">
         {symptoms.map(({page, title, detail, icon}) => <button key={page} onClick={() => {
           if (page === "home") {
-            const button = document.querySelector<HTMLButtonElement>(".quick-health header button");
-            button?.scrollIntoView({block:"center"});
-            button?.focus({preventScroll:true});
+            document.querySelector(".quick-health")?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+            requestHealth(n=>n+1);
           } else go(page);
         }}><span className="tile-icon"><Icon name={icon}/></span><strong>{title}</strong><span>{detail}</span><b aria-hidden="true">↗</b></button>)}
       </div>
-      <QuickHealth masked={masked} openHosts={()=>go("hosts")}/>
+      <form className="home-ai-entry panel" onSubmit={e=>{e.preventDefault();if(question.trim())askAgent(question.trim())}}>
+        <Icon name="spark" size={20}/><input aria-label="直接说你遇到的问题" placeholder="直接说你遇到的问题，交给 AI 多步自动排查…" maxLength={2000} required value={question} onChange={e=>setQuestion(e.target.value)}/>
+        <button className="primary" disabled={!question.trim()}>交给 AI 查</button>
+      </form>
+      <QuickHealth request={healthRequest} masked={masked} openHosts={()=>go("hosts")}/>
       {heal}
       <div className="home-summary">
         {[

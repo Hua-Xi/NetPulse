@@ -79,7 +79,7 @@ function Shell() {
     [compact, setCompact] = useState(false),
     [seed, setSeed] = useState(""),
     [wireIP, setWireIP] = useState(""),
-    [draft, setDraft] = useState<{ text: string; seq: number }>(),
+    [draft, setDraft] = useState<{ text: string; seq: number; home?:boolean }>(),
     [host, setHost] = useState<HTMLDivElement | null>(null);
   const [shareMask, setShareMask] = useState(() => {
     try {
@@ -133,7 +133,9 @@ function Shell() {
         (["ping", "mtr"].includes(mode) ? m.config.target : ""),
     };
   const ctx = last.current;
-  function go(k: Mode) {
+  const [destination, navigateTab]=useState({tab:"",seq:0});
+  function go(k: Mode, tab="") {
+    navigateTab(v=>({tab,seq:v.seq+1}));
     m.setMode(k);
     m.setAssistantOpen(false);
     setCompact(false);
@@ -292,7 +294,7 @@ function Shell() {
             <span className="crumb">
               <Icon name={r.icon} size={16} />
               {groups.find((g) => g.id === r.group)?.title}
-              {r.group !== "home" && r.group !== "ai" && " / " + r.title}
+              {groups.find(g=>g.id===r.group)?.title !== r.title && " / " + r.title}
             </span>
             <div>
               <button
@@ -355,6 +357,7 @@ function Shell() {
                   ← 返回运维工具箱
                 </button>
               )}
+              {(mode==="printer" || mode==="office") && <button className="back-tool" onClick={()=>go("home")}>← 回首页选症状</button>}
               <div className="page-heading">
                 <div>
                   <h1>{r.title}</h1>
@@ -417,6 +420,7 @@ function Shell() {
               {mode === "home" && (
                 <Home
                   heal={<HealPanel/>}
+                  askAgent={text=>{setDraft({text,seq:Date.now(),home:true});go("ai")}}
                   env={m.environment}
                   go={go}
                   masked={shareMask}
@@ -429,18 +433,19 @@ function Shell() {
                   active={activity.length}
                 />
               )}
-              {(mode==="printer" || mode==="office") && <button className="back-tool" onClick={()=>go("home")}>← 回首页选症状</button>}
-              {mode==="printer" && <PrinterPage/>}
+
+              {mode==="printer" && <PrinterPage masked={shareMask}/>}
               {mode==="office" && <OfficePage/>}
               {(mode==="inventory" || mode==="matrix") && <TimelinePanel/>}
               {mode==="radar" && <DHCPPanel/>}
-              {mode==="blame" && <button onClick={()=>go("blackbox")}>偶发掉线？打开四点丢包取证</button>}
+              {mode==="blame" && <button onClick={()=>go("monitor","ghost")}>偶发掉线？打开四点丢包取证</button>}
               {mode==="playbook" && <button onClick={()=>go("handover")}>整理现场交付包</button>}
               {mode === "ai" && <div ref={setHost} id="ai-host" />}
               {["ping", "mtr"].includes(mode) && <ProbePage model={m} />}
               {["mtu", "size", "sweep"].includes(mode) && (
                 <ProbeOperations model={m} />
               )}
+              {(mode==="monitor"&&!compact||mode==="blackbox")&&<GhostPanel key={mode==="monitor"?destination.seq:"blackbox"} expanded={mode==="monitor"} masked={shareMask} gateway={m.environment?.interfaces.find(i=>i.up&&i.gateways?.length)?.gateways?.[0]||""}/>}
               {mode === "monitor" && (
                 <MonitorPage
                   command={m.setOperationCommand}
@@ -475,8 +480,8 @@ function Shell() {
               {mode === "inventory" && <button onClick={()=>go("handover")}>进入现场交付</button>}
               {mode === "handover" && <HandoverPage masked={shareMask}/>}
               {mode === "wifi" && <WirelessPage masked={shareMask}/>}
-              {(mode==="ports"||mode==="traffic")&&<SessionPanel/>}
-              {(mode==="monitor"&&!compact||mode==="blackbox")&&<GhostPanel masked={shareMask} gateway={m.environment?.interfaces.find(i=>i.up&&i.gateways?.length)?.gateways?.[0]||""}/>}
+              {(mode==="ports"||mode==="traffic")&&<SessionPanel masked={shareMask}/>}
+
               {(mode==="snmp"||mode==="switchcli")&&<TracePanel/>}
               {mode==="switchcli"&&<AuditPanel/>}
               {mode==="ping" && ["http","dns"].includes(m.config.protocol)&&<><DNSPanel seed={m.config.protocol==="dns"?(m.config.dnsName||""):""}/><CertificatePanel seed={m.config.protocol==="http"?m.config.target:""}/></>}
@@ -508,7 +513,7 @@ function Shell() {
                 />
               )}
               {(mode === "perf" || mode === "traffic" || mode === "cctv") && (
-                <NetworkTool
+                <NetworkTool destination={destination} masked={shareMask}
                   key={mode}
                   mode={mode}
                   command={m.setOperationCommand}

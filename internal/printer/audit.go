@@ -64,7 +64,7 @@ type Report struct {
 	Ports          []Port   `json:"ports"`
 	Supplies       []string `json:"supplies"`
 	Findings       []string `json:"findings"`
-	Matches        []Case   `json:"matches"`
+	Matches        []GuideCase   `json:"matches"`
 	Receipt        string   `json:"receipt"`
 }
 type RepairRequest struct {
@@ -90,7 +90,7 @@ func Audit(ctx context.Context, q Request, env Evidence) (Report, error) {
 	return audit(ctx, q, env, local, probePorts)
 }
 func audit(ctx context.Context, q Request, env Evidence, collect func(context.Context, *Report) error, probe func(context.Context, string) []Port) (Report, error) {
-	r := Report{Queues: []Queue{}, Events: []Event{}, Ports: []Port{}, Supplies: []string{}, Findings: []string{}, Matches: []Case{}}
+	r := Report{Queues: []Queue{}, Events: []Event{}, Ports: []Port{}, Supplies: []string{}, Findings: []string{}, Matches: []GuideCase{}}
 	roles := map[string]string{"host": "共享主机", "client": "客户端", "direct": "IP 直连"}
 	if q.Role == "" {
 		q.Role = "client"

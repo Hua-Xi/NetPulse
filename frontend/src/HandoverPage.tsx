@@ -198,7 +198,7 @@ export function HandoverPage({ masked }: { masked: boolean }) {
           <input
             value={cidr}
             onChange={(e) => C(e.target.value)}
-            placeholder="留空从项目记录选取，或填 IPv4 /24"
+            placeholder="自动选取或填 /24"
           />
         </label>
         <button disabled={busy} onClick={() => void act(() => load(cidr))}>

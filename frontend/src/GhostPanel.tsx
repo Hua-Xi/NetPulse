@@ -85,11 +85,13 @@ function Waves({ frames }: { frames: Frame[] }) {
   );
 }
 export function GhostPanel({
+  expanded = false,
   masked,
   gateway,
 }: {
   masked: boolean;
   gateway: string;
+  expanded?: boolean;
 }) {
   const [targets, setTargets] = useState([gateway, "", "", "223.5.5.5"]),
     [interval, pace] = useState(750),
@@ -148,7 +150,7 @@ export function GhostPanel({
     labels = view?.config?.targets || [],
     last = frames.at(-1);
   return (
-    <FieldBox title="4 点同轴幽灵丢包取证">
+    <FieldBox expanded={expanded} title="4 点同轴幽灵丢包取证">
       <p>
         按实际线路填写，可留空。运营商第一跳可从 MTR
         确认。页面切走后继续记录，最长 30 分钟。

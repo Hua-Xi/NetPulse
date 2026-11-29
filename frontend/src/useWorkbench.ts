@@ -12,7 +12,7 @@ import { assistant } from "./Assistant";
 import { restoreProbe, rememberProbe } from "./preferences";
 export function useWorkbench() {
   const [mode, setMode] = useState<Mode>("home");
-  const [version, setVersion] = useState("0.8.0");
+  const [version, setVersion] = useState("1.0.0");
   const [config, setConfig] = useState<ProbeConfig>(() =>
     restoreProbe(initial),
   );

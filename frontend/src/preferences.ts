@@ -2,17 +2,15 @@ import type { ProbeConfig } from "./types";
 export type Theme = "dark" | "light";
 export function getTheme(): Theme {
   try {
-    return localStorage.getItem("netpulse.theme") === "light"
-      ? "light"
-      : "dark";
-  } catch {
-    return "dark";
-  }
+    const saved = localStorage.getItem("netpulse.theme");
+    if(saved==="dark" || saved==="light") return saved;
+  } catch {}
+  return typeof matchMedia==="function" && !matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark";
 }
-export function applyTheme(t: Theme) {
+export function applyTheme(t: Theme, persist = true) {
   document.documentElement.dataset.theme = t;
   try {
-    localStorage.setItem("netpulse.theme", t);
+    if(persist) localStorage.setItem("netpulse.theme", t);
   } catch {
     /* Storage may be disabled. */
   }

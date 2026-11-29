@@ -4543,32 +4543,6 @@ export namespace playbook {
 
 export namespace printer {
 	
-	export class Case {
-	    id: string;
-	    title: string;
-	    check: string;
-	    action: string;
-	    source: string;
-	    sources: string[];
-	    codes: string[];
-	    keywords: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new Case(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.title = source["title"];
-	        this.check = source["check"];
-	        this.action = source["action"];
-	        this.source = source["source"];
-	        this.sources = source["sources"];
-	        this.codes = source["codes"];
-	        this.keywords = source["keywords"];
-	    }
-	}
 	export class Event {
 	    id: number;
 	    time: string;
@@ -4583,6 +4557,32 @@ export namespace printer {
 	        this.id = source["id"];
 	        this.time = source["time"];
 	        this.code = source["code"];
+	    }
+	}
+	export class GuideCase {
+	    id: string;
+	    title: string;
+	    check: string;
+	    action: string;
+	    source: string;
+	    sources: string[];
+	    codes: string[];
+	    keywords: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new GuideCase(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.check = source["check"];
+	        this.action = source["action"];
+	        this.source = source["source"];
+	        this.sources = source["sources"];
+	        this.codes = source["codes"];
+	        this.keywords = source["keywords"];
 	    }
 	}
 	export class Port {
@@ -4661,7 +4661,7 @@ export namespace printer {
 	    ports: Port[];
 	    supplies: string[];
 	    findings: string[];
-	    matches: Case[];
+	    matches: GuideCase[];
 	    receipt: string;
 	
 	    static createFrom(source: any = {}) {
@@ -4679,7 +4679,7 @@ export namespace printer {
 	        this.ports = this.convertValues(source["ports"], Port);
 	        this.supplies = source["supplies"];
 	        this.findings = source["findings"];
-	        this.matches = this.convertValues(source["matches"], Case);
+	        this.matches = this.convertValues(source["matches"], GuideCase);
 	        this.receipt = source["receipt"];
 	    }
 	

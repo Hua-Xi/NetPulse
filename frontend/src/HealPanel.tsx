@@ -153,7 +153,7 @@ export function HealPanel({ index = 0 }: { index?: number }) {
               </article>
             ))
           ) : (
-            <p>这次检查没找到可以自动修复的问题。</p>
+            <p>当前没有需要自动改动的设置。</p>
           )}
         </>
       )}

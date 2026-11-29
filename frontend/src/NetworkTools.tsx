@@ -355,7 +355,7 @@ function PerfPage({ command }: { command: Command }) {
     </>
   );
 }
-function TrafficPage({ command }: { command: Command }) {
+function TrafficPage({ command,masked }: { command: Command; masked:boolean }) {
   const job = useRun<Awaited<ReturnType<typeof api.ReadTraffic>>>("traffic"),
     [n, duration] = useState(3),
     [idx, choose] = useState(0),
@@ -420,8 +420,8 @@ function TrafficPage({ command }: { command: Command }) {
               "TCP 远端 IP 数",
               "本机端口",
             ]}
-            rows={(d.processes || []).map((x) => [
-              x.name,
+            rows={(d.processes || []).map((x,i) => [
+              masked?"进程 #"+(i+1):x.name,
               x.pid,
               x.tcp,
               x.udp,
@@ -455,7 +455,7 @@ function TrafficPage({ command }: { command: Command }) {
               " 秒\n活跃接口 " +
               (d.interfaces?.length || 0) +
               " 个 · 连接最多的进程 " +
-              (d.processes?.[0]?.name || "无") +
+              (d.processes?.[0]?(masked?"进程 #1":d.processes[0].name):"无") +
               "\n" +
               d.lan.note
             }
@@ -705,13 +705,15 @@ function CameraPage({ command }: { command: Command }) {
   );
 }
 export function NetworkTool({
+  masked,destination,
   mode,
   command,
 }: {
-  mode: Mode;
+  mode: Mode; masked:boolean; destination:{tab:string;seq:number};
   command: Command;
 }) {
-  const [tab, setTab] = useState("audit");
+  const [tab, setTab] = useState(destination.tab||"audit");
+  useEffect(()=>{if(destination.tab)setTab(destination.tab)},[destination]);
   return (
     <section className="rel panel audit-page">
       {mode === "cctv" && (
@@ -735,7 +737,7 @@ export function NetworkTool({
       {mode === "perf" ? (
         <><div className="rel-tabs" aria-label="测速方式">{[["audit","双端带宽测试"],["broadband","外网宽带测速"]].map(([k,s])=><button key={k} aria-pressed={tab===k} onClick={()=>setTab(k)}>{s}</button>)}</div>{tab==="broadband"?<BroadbandPanel command={command}/>:<PerfPage command={command}/>}</>
       ) : mode === "traffic" ? (
-        <TrafficPage command={command} />
+        <TrafficPage masked={masked} command={command} />
       ) : tab==="nvr"? <NVRPanel/> : tab === "audit" ? (
         <><CameraPage command={command}/><CameraEvidencePanel/><CameraPlanning/></>
       ) : (

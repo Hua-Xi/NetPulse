@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-type Case struct {
+type GuideCase struct {
 	ID       string   `json:"id"`
 	Title    string   `json:"title"`
 	Check    string   `json:"check"`
@@ -17,13 +17,13 @@ type Case struct {
 	Keywords []string `json:"keywords"`
 }
 
-func Search(query string) []Case {
-	var cases []Case
+func Search(query string) []GuideCase {
+	var cases []GuideCase
 	if json.Unmarshal(data.PrinterGuide, &cases) != nil {
 		return nil
 	}
 	tokens := strings.Fields(strings.ToLower(query))
-	out := []Case{}
+	out := []GuideCase{}
 	for _, c := range cases {
 		blob := strings.ToLower(strings.Join([]string{c.Title, c.Check, c.Action, strings.Join(c.Keywords, " "), strings.Join(c.Codes, " ")}, " "))
 		match := true
@@ -39,8 +39,8 @@ func Search(query string) []Case {
 	}
 	return out
 }
-func matched(keys []string) []Case {
-	out := []Case{}
+func matched(keys []string) []GuideCase {
+	out := []GuideCase{}
 	seen := map[string]bool{}
 	for _, s := range keys {
 		for _, c := range Search(s) {

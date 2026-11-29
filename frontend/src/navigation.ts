@@ -46,7 +46,7 @@ export const groups: {
 ];
 type Route = { title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
-  printer: {title:"打印机与共享急救", sub:"先选打印机怎么接，再查队列和报错", icon:"folder", group:"home"},
+  printer: {title:"打印机与共享急救", sub:"先选打印机怎么接，再查队列和报错", icon:"printer", group:"home"},
   office: {title:"办公网排障", sub:"查共享权限、网页转圈、锁屏掉线和网络小黄叹号", icon:"network", group:"home"},
   fiber: {title:"光纤与线缆体检",sub:"光功率、OTDR 曲线与铜缆测距",icon:"route",group:"toolbox"},
   remote: {
@@ -105,8 +105,8 @@ export const routes: Record<Mode, Route> = {
     group: "toolbox",
   },
   perf: {
-    title: "双端带宽测速",
-    sub: "吞吐、单向丢包与抖动",
+    title: "宽带与双端测速",
+    sub: "外网测速与局域网对打",
     icon: "route",
     group: "toolbox",
   },
@@ -324,3 +324,19 @@ export const evidencePage = (mode: Mode): Mode =>
       Record<Mode, Mode>
     >
   )[mode] || mode;
+
+export type SearchDestination = {page:Mode; tab?:string; title:string};
+const shortcuts: (SearchDestination & {aliases:string[]})[] = [
+ {page:"monitor",tab:"ghost",title:"4 点同轴幽灵丢包取证",aliases:["幽灵","4点","四点","4 点"]},
+ {page:"perf",tab:"broadband",title:"外网宽带测速",aliases:["外网测速","宽带","双端带宽测速"]},
+ {page:"handover",title:"现场交付",aliases:["xlsx","excel","验收单"]},
+ {page:"cctv",tab:"wall",title:"摄像头 · 多宫格看图",aliases:["监控","摄像头","多宫格"]},
+ {page:"cctv",tab:"nvr",title:"录像机 · NVR 体检",aliases:["nvr","录像机"]},
+ {page:"office",title:"办公网排障",aliases:["玄学"]},
+ {page:"ipam",title:"IPAM 地址矩阵",aliases:["254"]},
+];
+export function commandHits(query:string):SearchDestination[]{
+ const key=query.trim().toLowerCase();
+ const hits=key?shortcuts.filter(s=>s.aliases.some(a=>a===key)||s.title.toLowerCase().includes(key)):[];
+ return [...hits,...searchRoutes(query).filter(page=>!hits.some(h=>h.page===page&&!h.tab)).map(page=>({page,title:routes[page].title}))];
+}

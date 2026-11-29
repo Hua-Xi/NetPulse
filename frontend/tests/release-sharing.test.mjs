@@ -34,6 +34,8 @@ const server = await createServer({
 let browser;
 try {
   const { maskAddresses } = await server.ssrLoadModule("/src/sharePrivacy.ts");
+  assert.equal(maskAddresses("\\\\PRINT-SERVER\\Finance"),"共享主机/共享目录");
+  assert.equal(maskAddresses("IP_192.168.56.77"),"IP_192.168.*.*");
   const { probeReport, monitorReport, scanReport, brief, protectReport } =
     await server.ssrLoadModule("/src/shareReport.ts");
   const raw =

@@ -1,5 +1,15 @@
 # NetPulse 交付验证
 
+## V1.0.0 · Windows 桌面正式版
+
+Edge 对本次三处界面调整做了回归：配置弹窗的 API Key 标签和输入框实测间距 6px；光模块规格框保留长型号所需宽度；办公网检查同时包含正常和待核对项且没有异常或警告时，顶部色条显示为绿色。全仓默认并发运行时，原有 Ping 句柄测试有一次在本机回环等待应答时超时；复验通过限制同时编译和测试的包数（GOFLAGS=-p=4）运行同一 check.ps1，保留竞态检测、两轮测试及原断言。
+
+- 在 Windows PowerShell 5.1 完整执行 `scripts/check.ps1` 与 `scripts/build.ps1`。TypeScript、Vite、Edge 交互回归、Go 静态检查及全仓两轮竞态测试通过。桌面与 CLI 均以 windows/amd64、CGO_ENABLED=0 构建。
+- Edge 验证六张症状卡、首页体检自动开跑、Ctrl+K 输入焦点与子页直达、720px 窄屏、六个高频表单的控件高度，以及首页自愈卡片内边距、Ping 输入框与导出框尺寸。工具箱维持四组，每组六项。
+- AI 首次设置默认选择 DeepSeek，四个平台均核对地址、模型和官网入口。模拟接口验证缺 Key 时等待、保存后续跑、已有 Key 时直达，以及请求中携带本轮网络快照和自主排障模式。未使用真实服务商 Key，也未验证服务商当天的模型可用性。
+- 求助文本验证最多五行并屏蔽现场标识。打印手册重命名为 GuideCase 后保持 JSON 字段兼容，正式构建日志中没有保留字警告。Wails 仍会输出已有的 time.Time 类型提示，Vite 仍会输出离线 CAD 依赖的浏览器兼容提示。
+- Windows CLI 实读本机四个打印队列、v3/v4 驱动和打印服务。共享和联网状态分别返回六项与四项结果。未执行清队列、重启打印服务或改绑端口，未做实体打印机出纸测试。
+
 ## 0.8.0 正式版 · Windows 本地验收
 
 Windows PowerShell 5.1 下 `scripts/check.ps1` 与 `scripts/build.ps1` 均通过。TypeScript、Vite、Edge、`go vet ./...` 通过，`go test -race -count=2 ./...` 对 55 个含测试的包完成两遍检查，另 2 个包无独立测试文件。

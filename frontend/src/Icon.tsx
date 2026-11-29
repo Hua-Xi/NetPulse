@@ -1,6 +1,7 @@
 import type React from "react";
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const paths: Record<string, React.ReactNode> = {
+    printer: <><path d="M6 8V3h12v5M6 17H3V9h18v8h-3"/><path d="M6 14h12v7H6zM16 11h2"/></>,
     home: <path d="M3 10l9-7 9 7v10H4V10m5 10v-7h6v7" />,
     spark: (
       <path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4Z" />

@@ -99,7 +99,7 @@ func (q *Check) start(parent context.Context, in healthInputs, budget time.Durat
 	done := make(chan struct{})
 	q.done = done
 	q.cancel = cancel
-	titles := []string{"本机链路 / Wi-Fi", "默认网关", "系统代理与 Hosts", "本地与阿里 DNS", "百度 HTTPS"}
+	titles := []string{"本机链路 / Wi-Fi", "默认网关", "代理和本机网址规则", "本地与阿里 DNS", "百度 HTTPS"}
 	q.state = HealthProgress{Running: true}
 	for _, title := range titles {
 		q.state.Steps = append(q.state.Steps, HealthStep{Title: title, Status: "pending"})

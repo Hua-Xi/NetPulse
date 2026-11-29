@@ -34,14 +34,15 @@ export function useFieldTask<T>(job?: string) {
   return { result, busy, error, run };
 }
 export function FieldBox({
-  title,
+  expanded, title,
   children,
 }: {
   title: string;
   children: ReactNode;
+  expanded?:boolean;
 }) {
   return (
-    <details className="panel rel field080">
+    <details open={expanded || undefined} className="panel rel field080">
       <summary>{title}</summary>
       {children}
     </details>

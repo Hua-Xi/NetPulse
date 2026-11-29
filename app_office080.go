@@ -20,7 +20,7 @@ func (a *App) printerAudit(ctx context.Context, r printer.Request) (printer.Repo
 func (a *App) PrinterAudit(r printer.Request) (printer.Report, error) {
 	return a.printerAudit(a.ctx, r)
 }
-func (a *App) PrinterGuide(q string) []printer.Case { return printer.Search(q) }
+func (a *App) PrinterGuide(q string) []printer.GuideCase { return printer.Search(q) }
 func (a *App) PrinterRepair(r printer.RepairRequest) error {
 	ctx, end, e := a.fieldJobs.begin(a.ctx, "printer")
 	if e != nil {

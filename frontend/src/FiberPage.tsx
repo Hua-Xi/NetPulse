@@ -298,7 +298,7 @@ export function FiberPage({
             });
           }}
         >
-          <label>
+          <label className="fiber-spec-field">
             光模块规格
             <select value={id} onChange={(e) => pick(e.target.value)}>
               {specs.map((s) => (

@@ -1003,3 +1003,7 @@ progress {
 .rel,.alpha-panel,.config-panel {padding:var(--pad-card)}
 :is(.rel,.alpha-panel,.config-panel)>h2:first-child{margin:0 0 calc(var(--pad-card)*.6)}
 @media(prefers-reduced-motion:reduce){.nav-item,button,.quick-grid button,.tool-group button{transition:none}}
+
+/* Keep the protocol icon clear of the first digit at every window size. */
+.target-field .input-with-icon input[aria-label="目标地址"] { padding-left: 36px; }
+.page-tools select[aria-label="导出格式"] { min-width: 96px; width: auto; }

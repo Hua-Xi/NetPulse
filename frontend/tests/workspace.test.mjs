@@ -161,6 +161,7 @@ try {
         : { channel: "msedge", headless: true },
     );
     const page = await browser.newPage({
+      colorScheme:"dark",
       viewport: { width: 1440, height: 940 },
     });
     const errors = [];
@@ -260,7 +261,7 @@ try {
             tips: [],
           },
         ],
-        FiberSpecs:[{id:"1g-sm-10",name:"千兆单模 10 km"}],FiberEvidence:[],
+        FiberSpecs:[{id:"1g-sm-10",name:"千兆单模 10 km · LX/LH"}],FiberEvidence:[],
         FiberCalculate:{grade:"healthy",conclusion:"收光健康",marginDB:8},
         FiberOpenTrace:{version:"2",wavelengthNM:1550,index:1.468,pulseNS:50,lengthM:1234,lengthKnown:true,totalLossDB:1.2,events:[{number:1,m:1234,kind:"光纤末端",lossDB:1,reflectionDB:-40,warning:true}],points:[{m:0,db:12},{m:1234,db:3}],warnings:[]},
         HealLatest:{report:{evidence:{index:7,adapter:"测试以太网",admin:true},plans:[{id:"test-plan",title:"刷新 DNS 缓存",tool:"heal_flush_dns",detail:"清理缓存后再解析",guarded:false,needsAdmin:true}]},source:"本机检查"},
@@ -388,7 +389,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "0.8.0",
+        GetVersion: "1.0.0",
         SocketSummary:{total:10,tcp:8,udp:2,states:{ESTABLISHED:4,LISTEN:3,TIME_WAIT:1},processes:[{name:"浏览器示例",count:4}],services:[{name:"TCP/443",count:4}],warnings:[]},
         TraceMAC:{conclusion:"落点为三楼 17 口",hops:[{switch:"192.0.2.10",port:"GE1/0/17",role:"接入口",count:1}],notes:[]},
         CompareDNS:[{source:"测试 DoH",ms:12,ips:["192.0.2.21"],note:"返回地址有差异"}],
@@ -464,9 +465,16 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if(key==="SupportSystem")return "Windows 11 (Build 26100)";
+                  if(key==="AISettings"&&window.savedPreset)return {active:window.savedPreset.name,presets:[window.savedPreset]};
+                  if(key==="AISavePreset"){window.savedPreset={...args[0],hasKey:!!args[1]};return}
+                  if(key==="AIStart"){(window.sentHome??=[]).push(args[0]);return}
+                  if(key==="AIPacket"&&args[0]==="environment")return "本轮环境快照";
+                  if(key==="StartQuickHealth"){window.homeChecks=(window.homeChecks||0)+1;return}
                   if(key==="PrinterGuide")return [{id:"P01",title:"共享驱动核对",codes:["0x00000709"],check:"先打测试页",action:"核对队列名",source:"微软",sources:[],keywords:[]}].filter(x=>!args[0]||x.codes.includes(args[0]));
                   if(key==="PrinterAudit"){window.lastPrinter=args[0];return {os:"Windows 10",bits:"64 位",spooler:"Running",managedDefault:false,queues:[{name:"接待打印机",jobs:2,oldestSeconds:200,port:"WSD-demo",portType:"WSD",driver:"测试驱动",driverType:"v4",isDefault:true}],events:[],ports:[],findings:[],supplies:[],matches:[],receipt:"打印现场 · 已取得三张测试页对照"}}
                   if(key==="PrinterRepair"){window.lastPrinterRepair=args[0];return}
+                  if(key==="OfficeCheck" && window.officeClear)return {elapsedMs:10,findings:[{area:"smb",level:"ok",title:"共享端口",detail:"可连通"},{area:"power",level:"info",title:"节能",detail:"需要现场核对"}],sessions:[]};
                   if(key==="OfficeCheck")return {elapsedMs:22,findings:[{area:"smb",level:"warn",title:"已有共享连接",detail:"核对同一主机的旧会话"}],sessions:[{path:"共享测试路径"}]};
                   if(key==="DisconnectShare"){window.lastShare=args;return}
                   if(key==="AssetTimeline")return [{id:"t1",time:"2026-11-28T10:00:00Z",scope:"一楼",changes:[{kind:"新观察到高危端口",ip:"192.0.2.15",detail:"3389/tcp",alert:true}]}];
@@ -568,6 +576,7 @@ try {
       .click();
     async function jump(name) {
       await page.keyboard.press("Control+k");
+      assert.equal(await page.getByRole("textbox",{name:"搜索功能或工具"}).evaluate(el=>document.activeElement===el),true);
       await page.getByRole("textbox", { name: "搜索功能或工具" }).fill(name);
       await page.keyboard.press("Enter");
       await heading(name);
@@ -648,6 +657,7 @@ try {
     await jump("手机扫码遥控");
     await page.getByRole("button",{name:"开启手机遥控"}).waitFor();
     await jump("首页总览");
+    await page.locator(".quick-health summary").click();
     await page.locator(".quick-health").getByText(/TP-LINK_5G_9D44/).waitFor();
     assert.equal(await page.locator(".driver-links").count(),0);
     assert.equal(await page.getByLabel("快速探测目标").inputValue(),"192.0.2.1");
@@ -657,9 +667,10 @@ try {
     const cardRows=await symptom.locator("button").evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));
     assert.deepEqual([...new Set(cardRows)].map(y=>cardRows.filter(v=>v===y).length),[3,3]);
     await symptom.getByRole("button",{name:/打印机脱机/}).click();
-    await heading("打印机与共享急救");await page.getByLabel("按现象或错误码搜索").fill("0x00000709");
+    await heading("打印机与共享急救");await page.getByText("25 条常见现象速查",{exact:true}).click();await page.getByLabel("按现象或错误码搜索").fill("0x00000709");
     await page.getByText("共享驱动核对",{exact:false}).first().waitFor();
     await page.getByRole("button",{name:"读取打印现场"}).click();
+    await page.locator("#printer-details>summary").click();
     await page.getByText("打印现场 · 已取得三张测试页对照").waitFor();
     const clear=page.getByRole("button",{name:"清空这条队列并重启服务"});
     await clear.click();await page.getByRole("button",{name:"取消",exact:true}).click();
@@ -669,14 +680,23 @@ try {
     await page.getByRole("button",{name:/回首页选症状/}).click();
     await symptom.getByRole("button",{name:/共享无权限/}).click();
     await page.getByRole("button",{name:"开始办公网检查"}).click();
+    await page.locator("#office-details>summary").click();
     await page.getByRole("button",{name:"断开这一条连接"}).click();await page.getByRole("button",{name:"取消",exact:true}).click();
     assert.equal(await page.evaluate(()=>window.lastShare),undefined);
+    const officeCard=page.getByRole("region",{name:"办公网排障结论"});
+    assert.equal(await officeCard.getAttribute("data-tone"),"warn");
+    await page.evaluate(()=>{window.officeClear=true});
+    await page.getByRole("button",{name:"按当前选项重新检查"}).click();
+    await officeCard.getByText(/0 项异常，0 项需留意/).waitFor();
+    assert.equal(await officeCard.getAttribute("data-tone"),"ok");
+
     await jump("多轮出席矩阵");await page.getByText("局域网变化时光机",{exact:true}).click();
     await page.getByText("新观察到高危端口",{exact:true}).waitFor();
     await jump("二层网络雷达");await page.getByText("免驱动查多台 DHCP",{exact:true}).click();
     await page.getByRole("button",{name:"开始免驱动探测"}).click();
     await page.getByText("观察到两个独立服务地址").waitFor();
     await jump("首页总览");
+    await page.locator(".quick-health summary").click();
     const eye=page.getByRole("button",{name:"外发打码"});await eye.click();
     await page.locator(".quick-health").getByText(/Wi-Fi #1/).waitFor();
     assert.equal(await page.locator(".global-status [title='本机主机名']").innerText(),"本机");
@@ -690,7 +710,7 @@ try {
     await page
       .locator('select[aria-label="当前现场"] option[value="site-2"]')
       .waitFor({ state: "attached" });
-    await jump("双端带宽测速");
+    await jump("宽带与双端测速");
     await page.getByLabel("对端地址").fill("127.0.0.1:19520");
     await page.getByLabel("一次性口令", { exact: true }).fill("test-session");
     await page.getByRole("button", { name: "开始测速" }).click();
@@ -938,7 +958,7 @@ try {
     await page.getByText(/夜间占全部断线的 75%/).waitFor();
     await page.getByText("此时段没有故障记录").waitFor();
     await jump("监听端口查进程");await page.getByRole("img",{name:"TCP 状态与 UDP 端点分布"}).waitFor();await page.getByText("浏览器示例",{exact:true}).waitFor();
-    await jump("双端带宽测速");await page.getByRole("button",{name:"外网宽带测速",exact:true}).click();await page.getByRole("button",{name:"开始带宽测速"}).click();await page.getByText("下行 88.25 Mbps",{exact:true}).waitFor();
+    await jump("宽带与双端测速");await page.getByRole("button",{name:"外网宽带测速",exact:true}).click();await page.getByRole("button",{name:"开始带宽测速"}).click();await page.getByText("下行 88.25 Mbps",{exact:true}).waitFor();
     await jump("单目标深度 Ping");await page.getByLabel("探测协议").selectOption("dns");await page.getByText("多 DNS / DoH 并发比武",{exact:true}).click();await page.getByLabel("要对照的域名").fill("example.test");await page.getByRole("button",{name:"同时查四路 DNS"}).click();await page.getByText("测试 DoH",{exact:true}).waitFor();
     await page.getByText("HTTPS / SSL 证书到期体检",{exact:true}).click();await page.getByLabel("域名或主机:端口").fill("example.test");await page.getByRole("button",{name:"读取证书",exact:true}).click();await page.getByText("剩余 4 天",{exact:true}).waitFor();await page.getByLabel("探测协议").selectOption("icmp");
     await jump("交换机终端");await page.getByText("MAC 物理口溯源",{exact:true}).click();await page.getByLabel("终端 IP 或 MAC").fill("02:00:00:00:00:44");await page.getByRole("button",{name:"追到交换机端口"}).click();await page.getByText("落点为三楼 17 口").waitFor();
@@ -1007,9 +1027,70 @@ try {
     });
     assert(sizes[1] <= sizes[0] + 1, "小屏导航溢出 " + sizes);
     assert(sizes[3] <= sizes[2] + 1, "小屏首页横向溢出 " + sizes);
+    await jump("单目标深度 Ping");
+    assert(await page.getByLabel("目标地址",{exact:true}).evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft)>=34));
+    assert(await page.getByLabel("导出格式",{exact:true}).evaluate(el=>el.getBoundingClientRect().width>=96));
+    await jump("首页总览");
+    assert(await page.locator(".heal-panel").evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft)>=16));
+    const promptBox=page.getByPlaceholder("直接说你遇到的问题，交给 AI 多步自动排查…");
+    await promptBox.fill("打开网页慢");await promptBox.press("Enter");
+    const setup=page.getByRole("dialog",{name:"选平台，贴 Key，就能开始排查"});
+    await setup.waitFor();
+    assert.equal(await setup.getByRole("button",{name:"DeepSeek",exact:true}).getAttribute("aria-pressed"),"true");
+    assert.equal(await setup.getByLabel("Base URL",{exact:true}).isVisible(),false);
+    assert.equal(await setup.getByLabel("API Key",{exact:true}).inputValue(),"");
+    const gap=await setup.getByLabel("API Key",{exact:true}).evaluate(el=>el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom);
+    assert.equal(gap,6,"API Key 标签间距");
+
+    assert.equal(await page.evaluate(()=>window.sentHome?.length||0),0);
+    await setup.getByRole("button",{name:"智谱 GLM",exact:true}).click();
+    await setup.getByLabel("API Key",{exact:true}).fill("local-test-placeholder");
+    await setup.getByRole("button",{name:"保存并启用"}).click();
+    await page.waitForFunction(()=>window.sentHome?.length===1);
+    const first=await page.evaluate(()=>window.sentHome[0]);
+    assert.equal(first.mode,"agent");assert.equal(first.evidence,"本轮环境快照");assert.equal(first.prompt,"打开网页慢");
+    await jump("首页总览");
+    await promptBox.fill("偶尔掉线");await page.getByRole("button",{name:"交给 AI 查"}).click();
+    await page.waitForFunction(()=>window.sentHome?.length===2);assert.equal(await setup.count(),0);
+    await jump("首页总览");await page.locator(".symptom-grid").getByRole("button",{name:/上不了网/}).click();
+    await page.waitForFunction(()=>window.homeChecks===1);
+    const help=page.getByRole("button",{name:/还是不会修/});
+    await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async s=>window.helpCopy=s}}));
+    await help.click();const brief=await page.evaluate(()=>window.helpCopy);
+    assert(brief.split("\n").length<=5 && brief.includes("Windows 11")&&!/TP-LINK|FIELD-01|192\.0\.2\.1/.test(brief));
+    for(const [query,headingName,tab] of [["四点","多目标同屏监控",""],["宽带","宽带与双端测速","外网宽带测速"],["xlsx","现场交付",""],["NVR","摄像头 RTSP 体检","NVR 体检"],["254","IPAM 地址矩阵",""]]){
+      await page.keyboard.press("Control+k");await page.getByLabel("搜索功能或工具").fill(query);
+      await page.keyboard.press("Enter");await heading(headingName);
+      if(tab)assert.equal(await page.getByRole("button",{name:tab,exact:true}).first().getAttribute("aria-pressed"),"true");
+    }
+    await page.setViewportSize({width:1440,height:940});
+    for(const [route,label,button] of [
+      ["宽带与双端测速","采样秒数","开始测速"],["Wi-Fi 信道雷达","采样间隔（秒）","开始漫游记录"],
+      ["摄像头 RTSP 体检","采样秒数","开始摄像头体检"],["IPAM 地址矩阵","IPv4 /24 网段","查看地址矩阵"],["现场交付","IPAM 网段","刷新交付明细"]
+    ]){
+      await jump(route);
+      const field=await page.getByLabel(label,{exact:true}).boundingBox();
+      const action=await page.getByRole("button",{name:button,exact:true}).boundingBox();
+      assert(field&&action&&[field.height,action.height].every(n=>n>=36 && n<=38),route+" 控件高度 "+JSON.stringify([field,action]));
+      if(action.x>field.x+field.width)assert(Math.abs(field.y+field.height-action.y-action.height)<=1,route+" 表单未对齐");
+    }
+    await jump("光纤与线缆体检");
+
+    const spec=page.locator(".fiber-spec-field select");
+    assert.equal(await spec.locator("option:checked").textContent(),"千兆单模 10 km · LX/LH");
+    assert(await spec.evaluate(el=>{
+      const ctx=document.createElement("canvas").getContext("2d"),style=getComputedStyle(el);
+      ctx.font=style.font;
+      const space=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-24;
+      return el.clientWidth>=210 && space>=ctx.measureText(el.selectedOptions[0].textContent).width;
+    }),"光模块型号显示不全");
+    for(const name of ["计算光衰","打开 .sor 文件","刷新记录"]){
+      const h=(await page.getByRole("button",{name,exact:true}).boundingBox()).height;
+      assert(h>=36 && h<=38,name+" 高度 "+h);
+    }
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Edge · theme persistence, six navigation groups, tool search/back, Ctrl+K, AI route and shared draft, compact monitor, 720px",
+      "PASS Edge · themes, six navigation groups, shortcuts, home AI setup and resume, masked help, 720px layout and six form baselines",
     );
   }
   console.log(

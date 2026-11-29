@@ -3,6 +3,7 @@
   display: grid;
   gap: 14px;
 }
+.panel.heal-panel,
 .fiber-suite .panel {
   padding: var(--pad-card);
 }
