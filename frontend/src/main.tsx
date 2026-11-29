@@ -19,6 +19,7 @@ import type {
 import "./style.css";
 import "./alpha.css";
 import {Assistant,assistant} from "./Assistant";
+import {MatrixPage,TopologyPage,BaselinePage,ToolboxPage} from "./ReleasePages";
 import {AssetPage} from "./AssetPage";
 import { MonitorPage } from "./Advanced";
 import { NetcardPage, SentinelToggle } from "./Netcard";
@@ -76,7 +77,8 @@ const statusNames: Record<string, string> = {
   cancelled: "已取消",
 };
 const titles: Record<Mode, string> = {
-  scanner: "Nmap 扫描中心",
+  matrix:"多轮出席矩阵",topology:"现场网络拓扑",baseline:"网络健康基线",toolbox:"运维工具箱",
+ scanner: "Nmap 扫描中心",
   ping: "单目标深度 Ping",
   mtr: "可视化 MTR",
   environment: "环境体检",
@@ -88,7 +90,8 @@ const titles: Record<Mode, string> = {
   size: "Size Sweep 扫描",
 };
 const descriptions: Record<Mode, string> = {
-  scanner: "实时扫描指定网段与端口，核验已知服务或查看已有 Nmap 报告。",
+  matrix:"选择扫描快照，查看设备出席与变化。",topology:"按现场证据拼接链路，在底图标注设备。",baseline:"保存健康时的网关、路由、核心延迟与资产记录。",toolbox:"查看本机端口和 Hosts，计算网段或唤醒设备。",
+ scanner: "实时扫描指定网段与端口，核验已知服务或查看已有 Nmap 报告。",
   ping: "从一个响应开始，了解网络的每一次波动。",
   mtr: "逐跳观察延迟与响应，找到值得继续排查的链路。",
   environment: "检查本机探测能力、网卡和可选工具。",
@@ -210,10 +213,11 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
 
 function App() {
   const [mode, setMode] = useState<Mode>("ping");
-  const [version, setVersion] = useState("0.2.0-alpha.2");
+  const [version, setVersion] = useState("0.2.0");
   const [config, setConfig] = useState<ProbeConfig>(initial);
   const [assistantOpen,setAssistantOpen]=useState(false),[aiTrigger,setAITrigger]=useState(0);
-  const [prefill,setPrefill]=useState<{page:Mode;target:string}>();
+  const [wakeMAC,setWakeMAC]=useState("");useEffect(()=>{const select=(e:Event)=>{setWakeMAC(String((e as CustomEvent).detail));setMode("toolbox")};window.addEventListener("netpulse:select-wol",select);return()=>window.removeEventListener("netpulse:select-wol",select)},[]);
+ const [prefill,setPrefill]=useState<{page:Mode;target:string}>();
   const [tunnel,setTunnel]=useState("");
   const [maxHops, setMaxHops] = useState(30);
   const [advanced, setAdvanced] = useState(false);
@@ -413,7 +417,8 @@ function App() {
     const quote = (s: string) => "'" + s.replace(/'/g, "''") + "'";
     if (mode === "mtr")
       return `netpulse-cli mtr --target ${quote(config.target)} --count ${config.count} --interval ${config.intervalMs} --timeout ${config.timeoutMs} --max-hops ${maxHops} --size ${config.size}${config.source ? ` --source ${quote(config.source)}` : ""}`;
-    if (mode==="scanner") return operationCommand;
+    if (mode==="matrix") return "在扫描快照中选择 2–8 条记录";if(mode==="topology")return "现场网络拓扑 · 本机 SQLite";if(mode==="baseline")return "netpulse-cli baseline -compare";if(mode==="toolbox")return "netpulse-cli toolbox ports";
+ if (mode==="scanner") return operationCommand;
     if (mode === "environment") return "netpulse-cli env";
     if (mode === "netcard") return "netpulse-cli netcard";
     if (mode === "monitor") return "netpulse-cli monitor --target 127.0.0.1 --seconds 5";
@@ -448,7 +453,8 @@ function App() {
             {(
               [
                 {id:"scanner",icon:"network",label:"Nmap 扫描中心",sub:"网段扫描 · 服务核验"},
-                {id:"monitor",icon:"network",label:"多目标同屏监控",sub:"同秒对齐 · 操作打点"},
+                {id:"matrix",icon:"history",label:"多轮出席矩阵",sub:"历史快照 · 设备变化"},{id:"topology",icon:"network",label:"现场网络拓扑",sub:"链路证据 · 照片标点"},{id:"baseline",icon:"pulse",label:"网络健康基线",sub:"保存基准 · 指标对比"},{id:"toolbox",icon:"shield",label:"运维工具箱",sub:"端口 · 地址 · 唤醒"},
+ {id:"monitor",icon:"network",label:"多目标同屏监控",sub:"同秒对齐 · 操作打点"},
                 {id:"netcard",icon:"shield",label:"工程宝网卡管家",sub:"物理链路 · 路由 Metric"},
                 {
                   id: "ping",
@@ -516,7 +522,7 @@ function App() {
               <small>数据保存在此电脑</small>
             </div>
             <div className="version">
-              ALPHA 1 <span>v{version}</span>
+              正式版 <span>v{version}</span>
             </div>
           </div>
         </aside>
@@ -543,7 +549,7 @@ function App() {
             <div className="page-heading">
               <div>
                 <div className="eyebrow">
-                  NETWORK DIAGNOSTICS <span>/ V0.2.0-alpha.2</span>
+                  NETWORK DIAGNOSTICS <span>/ V0.2.0</span>
                 </div>
                 <h1>
                   {titles[mode]}{" "}
@@ -561,7 +567,7 @@ function App() {
                 </h1>
                 <p>{descriptions[mode]}</p>
               </div>
-              {mode!=="monitor"&&mode!=="netcard"&&mode!=="scanner"&&<div className="heading-action">
+              {!(["matrix","topology","baseline","toolbox"] as Mode[]).includes(mode)&&mode!=="monitor"&&mode!=="netcard"&&mode!=="scanner"&&<div className="heading-action">
                 {mode !== "environment" && mode !== "history" ? (
                   <div className="export-controls">
                     <select
@@ -1365,7 +1371,8 @@ function App() {
             {mode === "environment" && (
               <EnvironmentView environment={environment} loading={envBusy} />
             )}
-            {mode==="scanner"&&<AssetPage id={scanID} setID={setScanID} command={setOperationCommand} jump={v=>{setNicDraft(v);setMode("netcard")}}/>}
+            {mode==="matrix"&&<MatrixPage analyze={()=>{setAssistantOpen(true);setAITrigger(n=>n+1)}}/>}{mode==="toolbox"&&<ToolboxPage selectedMAC={wakeMAC}/>}{mode==="baseline"&&<BaselinePage/>}{mode==="topology"&&<TopologyPage/>}
+ {mode==="scanner"&&<AssetPage id={scanID} setID={setScanID} command={setOperationCommand} jump={v=>{setNicDraft(v);setMode("netcard")}}/>}
             {mode==="monitor"&&<MonitorPage/>}
             {mode==="netcard"&&<NetcardPage prefill={nicDraft} consume={()=>setNicDraft(undefined)}/>}
             {(mode === "sweep" || mode === "mtu" || mode === "size") && (
@@ -1464,7 +1471,7 @@ function App() {
               </section>
             )}
             <div className="scope-note">
-              <span>NETPULSE · 0.2.0-alpha.2</span>
+              <span>NETPULSE · 0.2.0</span>
               包含多目标诊断与网卡管家。探测历史与配置备份保存在本机。
             </div>
           </div>

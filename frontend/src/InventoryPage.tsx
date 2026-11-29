@@ -186,7 +186,7 @@ export function InventoryPage({
                   {a.tags} {a.trusted ? "已信任" : ""}
                 </td>
                 <td>
-                  <button onClick={() => edit({ ...a })}>编辑</button>
+                  <button onClick={() => edit({ ...a })}>编辑</button>{a.last.mac&&<button onClick={()=>window.dispatchEvent(new CustomEvent("netpulse:select-wol",{detail:a.last.mac}))}>选中唤醒</button>}
                 </td>
               </tr>
             ))}

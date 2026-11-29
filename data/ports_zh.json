@@ -1,5 +1,5 @@
 {
-  "version":"0.2.0-alpha.2",
+  "version":"0.2.0",
   "note":"以下为惯常用途，不表示扫描结论；实际服务可以使用任意端口。",
   "ports":[
     {"port":20,"protocol":"tcp","name":"FTP 数据","risk":"明文传输可能泄露内容"},

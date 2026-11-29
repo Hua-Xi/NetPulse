@@ -50,8 +50,20 @@ export function ArchiveDiscovery(arg1) {
   return window['go']['main']['App']['ArchiveDiscovery'](arg1);
 }
 
+export function ArchiveDiscoveryFor(arg1, arg2) {
+  return window['go']['main']['App']['ArchiveDiscoveryFor'](arg1, arg2);
+}
+
 export function ArchiveScan(arg1) {
   return window['go']['main']['App']['ArchiveScan'](arg1);
+}
+
+export function Attendance(arg1) {
+  return window['go']['main']['App']['Attendance'](arg1);
+}
+
+export function CalculateSubnet(arg1, arg2) {
+  return window['go']['main']['App']['CalculateSubnet'](arg1, arg2);
 }
 
 export function CancelServiceCheck() {
@@ -66,6 +78,10 @@ export function CheckService(arg1) {
   return window['go']['main']['App']['CheckService'](arg1);
 }
 
+export function CompareHealth() {
+  return window['go']['main']['App']['CompareHealth']();
+}
+
 export function DeleteInspection(arg1) {
   return window['go']['main']['App']['DeleteInspection'](arg1);
 }
@@ -74,12 +90,20 @@ export function Discover(arg1) {
   return window['go']['main']['App']['Discover'](arg1);
 }
 
+export function DiscoveryFor(arg1) {
+  return window['go']['main']['App']['DiscoveryFor'](arg1);
+}
+
 export function DiscoveryLast() {
   return window['go']['main']['App']['DiscoveryLast']();
 }
 
 export function Explain(arg1, arg2) {
   return window['go']['main']['App']['Explain'](arg1, arg2);
+}
+
+export function ExportAttendance(arg1, arg2) {
+  return window['go']['main']['App']['ExportAttendance'](arg1, arg2);
 }
 
 export function ExportMonitorPNG(arg1) {
@@ -98,6 +122,10 @@ export function FieldOptions() {
   return window['go']['main']['App']['FieldOptions']();
 }
 
+export function FormatMAC(arg1) {
+  return window['go']['main']['App']['FormatMAC'](arg1);
+}
+
 export function GetGlossary() {
   return window['go']['main']['App']['GetGlossary']();
 }
@@ -112,6 +140,10 @@ export function GetSession(arg1) {
 
 export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
+}
+
+export function HealthSaved() {
+  return window['go']['main']['App']['HealthSaved']();
 }
 
 export function ImportMonitor(arg1) {
@@ -162,6 +194,14 @@ export function LoadWorkspace(arg1) {
   return window['go']['main']['App']['LoadWorkspace'](arg1);
 }
 
+export function LocalHosts() {
+  return window['go']['main']['App']['LocalHosts']();
+}
+
+export function LocalPorts() {
+  return window['go']['main']['App']['LocalPorts']();
+}
+
 export function MonitorCompare(arg1, arg2) {
   return window['go']['main']['App']['MonitorCompare'](arg1, arg2);
 }
@@ -186,6 +226,10 @@ export function MonitorView(arg1) {
   return window['go']['main']['App']['MonitorView'](arg1);
 }
 
+export function MountNode(arg1, arg2) {
+  return window['go']['main']['App']['MountNode'](arg1, arg2);
+}
+
 export function NetcardBackups() {
   return window['go']['main']['App']['NetcardBackups']();
 }
@@ -206,6 +250,14 @@ export function NetcardSaveProfile(arg1) {
   return window['go']['main']['App']['NetcardSaveProfile'](arg1);
 }
 
+export function PhotoMap() {
+  return window['go']['main']['App']['PhotoMap']();
+}
+
+export function PinStatus() {
+  return window['go']['main']['App']['PinStatus']();
+}
+
 export function RecentScans() {
   return window['go']['main']['App']['RecentScans']();
 }
@@ -218,12 +270,24 @@ export function RunNativeScan(arg1, arg2) {
   return window['go']['main']['App']['RunNativeScan'](arg1, arg2);
 }
 
+export function SaveHealth(arg1) {
+  return window['go']['main']['App']['SaveHealth'](arg1);
+}
+
 export function SaveInspection(arg1) {
   return window['go']['main']['App']['SaveInspection'](arg1);
 }
 
+export function SavePhotoMap(arg1) {
+  return window['go']['main']['App']['SavePhotoMap'](arg1);
+}
+
 export function SaveWorkspace(arg1) {
   return window['go']['main']['App']['SaveWorkspace'](arg1);
+}
+
+export function ScanHistoryPage(arg1) {
+  return window['go']['main']['App']['ScanHistoryPage'](arg1);
 }
 
 export function SelectDiscoveryNIC(arg1) {
@@ -284,6 +348,14 @@ export function StopSession(arg1) {
 
 export function TestNotification(arg1) {
   return window['go']['main']['App']['TestNotification'](arg1);
+}
+
+export function Topology() {
+  return window['go']['main']['App']['Topology']();
+}
+
+export function WakeDevice(arg1, arg2) {
+  return window['go']['main']['App']['WakeDevice'](arg1, arg2);
 }
 
 export function WorkspaceNames() {

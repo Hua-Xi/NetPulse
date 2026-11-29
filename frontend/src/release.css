@@ -1,0 +1,123 @@
+.rel {
+  padding: 20px;
+  min-width: 0;
+}
+.rel-toolbar,
+.rel-tabs,
+.rel-cards {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.rel-toolbar h2 {
+  margin: 0 auto 0 0;
+}
+.rel-tabs button[aria-pressed="true"],
+.rel-cards button[aria-pressed="true"] {
+  outline: 2px solid #7ddbc7;
+}
+.rel-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(75px, 1fr));
+}
+.rel-cards button {
+  text-align: left;
+  padding: 11px;
+  border-left: 3px solid #56cfac;
+}
+.rel-cards .tone1 {
+  border-color: #fb847d;
+}
+.rel-cards .tone2 {
+  border-color: #f2c76f;
+}
+.rel-cards .tone3 {
+  border-color: #68bcf5;
+}
+.rel-cards strong {
+  display: block;
+  font-size: 1.5rem;
+}
+.rel label {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0;
+}
+.rel-picks {
+  max-height: 180px;
+  overflow: auto;
+}
+.rel-picks label {
+  display: flex;
+  align-items: center;
+}
+.rel small {
+  display: block;
+  color: #a0afbb;
+}
+.rel td,
+.rel th {
+  padding: 7px;
+  text-align: left;
+}
+.rel-change {
+  color: #ff9a92;
+}
+.rel-scroll,
+.rel-canvas {
+  max-height: 60vh;
+  overflow: auto;
+}
+.rel-canvas {
+  background: #111e29;
+  border: 1px solid #334452;
+}
+.rel-canvas text {
+  fill: #e8f4fa;
+  font: 12px sans-serif;
+}
+.rel-canvas .rel-svg-sub {
+  fill: #adc3ce;
+  font-size: 10px;
+}
+.rel-canvas g {
+  cursor: pointer;
+}
+.rel-photo {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  cursor: crosshair;
+}
+.rel-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+}
+.rel-photo span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 3px solid;
+  border-radius: 16px;
+  background: #17212c;
+  color: white;
+  font-size: 11px;
+  padding: 2px 5px;
+  pointer-events: none;
+}
+.rel-status:empty {
+  display: none;
+}
+.rel pre {
+  max-height: 40vh;
+  overflow: auto;
+}
+.rel input:not([type="checkbox"]),
+.rel select {
+  max-width: 100%;
+}
+.sidebar nav {
+  overflow-y: auto;
+}

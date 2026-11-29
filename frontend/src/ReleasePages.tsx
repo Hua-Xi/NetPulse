@@ -1,0 +1,852 @@
+import { useCallback, useEffect, useState } from "react";
+import * as api from "../wailsjs/go/main/App";
+import { topology } from "../wailsjs/go/models";
+import "./release.css";
+type Async<T extends (...args: never[]) => unknown> = Awaited<ReturnType<T>>;
+const when = (v: string) => new Date(v).toLocaleString("zh-CN");
+function useAction() {
+  const [busy, setBusy] = useState(false),
+    [message, say] = useState("");
+  const run = useCallback(async (fn: () => Promise<void>) => {
+    setBusy(true);
+    say("");
+    try {
+      await fn();
+    } catch (e) {
+      say(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  return { busy, message, run, say };
+}
+function Status({ text }: { text: string }) {
+  return (
+    <p role="status" className="rel-status">
+      {text}
+    </p>
+  );
+}
+export function MatrixPage({ analyze }: { analyze: () => void }) {
+  const [history, setHistory] = useState<Async<typeof api.RecentScans>>([]),
+    [more, canLoad] = useState(false),
+    [ids, select] = useState<string[]>([]),
+    [matrix, setMatrix] = useState<Async<typeof api.Attendance>>(),
+    [filter, filterBy] = useState(""),
+    [page, paginate] = useState(0);
+  const { busy, message, run, say } = useAction();
+  const fetchPage = async (append: boolean) => {
+    const data = (await api.ScanHistoryPage(append ? history.length : 0)) || [];
+    setHistory(
+      append
+        ? [...new Map([...history, ...data].map((h) => [h.id, h])).values()]
+        : data,
+    );
+    canLoad(data.length === 50);
+  };
+  const refresh = () => run(() => fetchPage(false));
+  useEffect(() => {
+    void refresh();
+  }, []);
+  const cards = [
+    ["新增", "多了谁"],
+    ["消失", "少了谁"],
+    ["部分缺席", "忽隐忽现"],
+    ["变更", "变了啥"],
+  ];
+  const rows = (matrix?.rows || []).filter(
+    (r) => !filter || r.tags?.includes(filter),
+  );
+  function change(id: string) {
+    select(ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
+    setMatrix(undefined);
+    filterBy("");
+    paginate(0);
+  }
+  return (
+    <section className="panel rel">
+      <div className="rel-toolbar">
+        <h2>扫描快照</h2>
+        <button onClick={refresh}>刷新</button>
+      </div>
+      <div className="rel-picks">
+        {history.map((h) => (
+          <label key={h.id}>
+            <input
+              type="checkbox"
+              checked={ids.includes(h.id)}
+              disabled={busy || (!ids.includes(h.id) && ids.length >= 8)}
+              onChange={() => change(h.id)}
+            />
+            {when(h.time)} · {h.source} · {h.hosts} 台
+          </label>
+        ))}
+        {more && (
+          <button disabled={busy} onClick={() => run(() => fetchPage(true))}>
+            加载较早快照
+          </button>
+        )}
+        {!history.length && (
+          <p>完成一次工程宝发现或端口扫描后，快照会出现在这里。</p>
+        )}
+      </div>
+      <div className="rel-toolbar">
+        <button
+          disabled={busy || ids.length < 2}
+          onClick={() =>
+            run(async () => {
+              setMatrix(await api.Attendance(ids));
+              paginate(0);
+            })
+          }
+        >
+          对比已选（{ids.length}/8）
+        </button>
+        {matrix && (
+          <>
+            {["csv", "html"].map((f) => (
+              <button
+                key={f}
+                onClick={() =>
+                  run(async () => {
+                    const p = await api.ExportAttendance(ids, f);
+                    if (p) say("已导出 " + p);
+                  })
+                }
+              >
+                导出 {f.toUpperCase()}
+              </button>
+            ))}
+            <button onClick={analyze}>让 AI 总结此矩阵</button>
+          </>
+        )}
+      </div>
+      <Status text={message} />
+      {matrix && (
+        <>
+          <div className="rel-cards">
+            {cards.map(([key, label], i) => (
+              <button
+                key={key}
+                className={"tone" + i}
+                aria-pressed={filter === key}
+                onClick={() => {
+                  filterBy(filter === key ? "" : key);
+                  paginate(0);
+                }}
+              >
+                {label}
+                <strong>{matrix.counts[key] || 0}</strong>
+              </button>
+            ))}
+          </div>
+          <p>
+            按时间从早到晚排列。❌
+            表示该次未观察到设备，不同扫描范围也会造成缺席。
+          </p>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>设备 / 备注</th>
+                  {matrix.columns.map((c) => (
+                    <th key={c.id} title={c.scope}>
+                      {when(c.time)}
+                      <small>{c.source}</small>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.slice(page * 80, page * 80 + 80).map((r) => (
+                  <tr key={r.key}>
+                    <td>
+                      {r.alias || r.model || r.ip}
+                      <small>
+                        {r.ip} {r.mac}
+                      </small>
+                    </td>
+                    {r.cells.map((c, i) => (
+                      <td
+                        key={i}
+                        className={c.state === "变更" ? "rel-change" : ""}
+                      >
+                        {c.state === "在线"
+                          ? "✅ 在线"
+                          : c.state === "变更"
+                            ? "Δ 变更"
+                            : "❌ 消失"}
+                        {c.state === "变更" && <small>{c.detail}</small>}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="rel-toolbar">
+            <button disabled={!page} onClick={() => paginate(page - 1)}>
+              上一页
+            </button>
+            {rows.length} 台
+            <button
+              disabled={(page + 1) * 80 >= rows.length}
+              onClick={() => paginate(page + 1)}
+            >
+              下一页
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+export function BaselinePage() {
+  const [ips, edit] = useState(""),
+    [saved, setSaved] = useState<Async<typeof api.HealthSaved>>(),
+    [diff, setDiff] = useState<Async<typeof api.CompareHealth>>();
+  const { busy, message, run } = useAction();
+  useEffect(() => {
+    void run(async () => setSaved(await api.HealthSaved()));
+  }, [run]);
+  return (
+    <section className="panel rel">
+      <h2>当前健康基准</h2>
+      <p>
+        {saved?.time
+          ? "保存于 " + when(saved.time)
+          : "还没有健康基准。请在网络运行正常时保存一次。"}
+      </p>
+      <label>
+        核心目标 IP（最多 8 个，留空使用默认网关）
+        <input
+          value={ips}
+          onChange={(e) => edit(e.target.value)}
+          placeholder="192.168.1.1, 192.168.1.10"
+        />
+      </label>
+      <div className="rel-toolbar">
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (saved?.time && !confirm("覆盖当前健康基准？")) return;
+            void run(async () => {
+              setSaved(
+                await api.SaveHealth(
+                  ips.trim() ? ips.trim().split(/[,，\s]+/) : [],
+                ),
+              );
+              setDiff(undefined);
+            });
+          }}
+        >
+          保存当前网络基准
+        </button>
+        <button
+          disabled={busy || !saved?.time}
+          onClick={() => run(async () => setDiff(await api.CompareHealth()))}
+        >
+          一键对比基准
+        </button>
+      </div>
+      <Status text={busy ? "正在读取路由、资产与目标响应…" : message} />
+      {saved?.time && (
+        <details>
+          <summary>查看基准内容</summary>
+          <p>
+            资产与开放端口取自台账及最近端口扫描。扫描时间{" "}
+            {saved.scan ? when(saved.scan) : "暂无"}。
+          </p>
+          {Object.entries(saved.facts || {}).map(([k, v]) => (
+            <p key={k}>
+              {k} · {v}
+            </p>
+          ))}
+          {saved.latency?.map((r) => (
+            <p key={r.ip}>
+              {r.ip} · {r.status} · {r.ms} ms
+            </p>
+          ))}
+        </details>
+      )}
+      {diff && (
+        <>
+          <h3>{diff.items.length} 项差异</h3>
+          <p>
+            {when(diff.before)} → {when(diff.after)}
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>项目</th>
+                <th>基准</th>
+                <th>当前</th>
+              </tr>
+            </thead>
+            <tbody>
+              {diff.items.map((d) => (
+                <tr key={d.key} className="rel-change">
+                  <td>{d.key}</td>
+                  <td>{d.before}</td>
+                  <td>{d.after}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </section>
+  );
+}
+export function ToolboxPage({ selectedMAC = "" }: { selectedMAC?: string }) {
+  const [tab, setTab] = useState(selectedMAC ? "WOL" : "端口"),
+    [ports, p] = useState<Async<typeof api.LocalPorts>>([]),
+    [hosts, h] = useState<Async<typeof api.LocalHosts>>([]),
+    [assets, a] = useState<Async<typeof api.InventoryList>>([]),
+    [q, query] = useState(""),
+    [ip, sub] = useState("192.168.1.0/24"),
+    [bits, split] = useState(26),
+    [mac, setMac] = useState(selectedMAC),
+    [net, res] = useState<Async<typeof api.CalculateSubnet>>(),
+    [fmt, format] = useState<Async<typeof api.FormatMAC>>();
+  const { busy, message, run, say } = useAction();
+  const load = () =>
+    run(async () => {
+      if (tab === "端口") p((await api.LocalPorts()) || []);
+      if (tab === "Hosts") h((await api.LocalHosts()) || []);
+      if (tab === "WOL") a((await api.InventoryList()) || []);
+    });
+  useEffect(() => {
+    void load();
+  }, [tab]);
+  return (
+    <section className="panel rel">
+      <div className="rel-tabs">
+        {["端口", "CIDR", "MAC", "WOL", "Hosts"].map((k) => (
+          <button
+            key={k}
+            aria-pressed={tab === k}
+            onClick={() => {
+              setTab(k);
+              say("");
+            }}
+          >
+            {k}
+          </button>
+        ))}
+      </div>
+      {tab === "端口" && (
+        <>
+          <div className="rel-toolbar">
+            <input
+              placeholder="筛选端口、PID 或进程名"
+              value={q}
+              onChange={(e) => query(e.target.value)}
+            />
+            <button onClick={load}>刷新</button>
+          </div>
+          <div className="rel-scroll">
+            <table>
+              <thead>
+                <tr>
+                  {["协议", "绑定地址", "端口", "PID", "进程"].map((k) => (
+                    <th key={k}>{k}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {ports
+                  .filter((v) =>
+                    Object.values(v)
+                      .join(" ")
+                      .toLowerCase()
+                      .includes(q.toLowerCase()),
+                  )
+                  .map((v, i) => (
+                    <tr key={i}>
+                      <td>{v.protocol}</td>
+                      <td>{v.address}</td>
+                      <td>{v.port}</td>
+                      <td>{v.pid}</td>
+                      <td>{v.process}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {tab === "CIDR" && (
+        <>
+          <label>
+            网段
+            <input value={ip} onChange={(e) => sub(e.target.value)} />
+          </label>
+          <label>
+            拆分前缀长度
+            <input
+              type="number"
+              value={bits}
+              onChange={(e) => split(+e.target.value)}
+            />
+          </label>
+          <button
+            onClick={() =>
+              run(async () => res(await api.CalculateSubnet(ip, bits)))
+            }
+          >
+            计算与拆分
+          </button>
+          {net && (
+            <>
+              <p>
+                {net.prefix} · 末地址 {net.last} · {net.addresses} 个地址
+              </p>
+              <pre>{net.parts.join("\n")}</pre>
+            </>
+          )}
+        </>
+      )}
+      {(tab === "MAC" || tab === "WOL") && (
+        <>
+          <label>
+            设备 MAC
+            <input
+              value={mac}
+              onChange={(e) => setMac(e.target.value)}
+              placeholder="00:11:22:33:44:55"
+            />
+          </label>
+          {tab === "MAC" ? (
+            <>
+              <button
+                onClick={() =>
+                  run(async () => format(await api.FormatMAC(mac)))
+                }
+              >
+                转换格式
+              </button>
+              {fmt &&
+                Object.entries(fmt).map(([k, v], i) => (
+                  <p key={k}>
+                    {["标准", "华为", "思科", "无分隔大写"][i]}　
+                    <code>{v}</code>{" "}
+                    <button
+                      onClick={() =>
+                        run(async () => {
+                          await navigator.clipboard.writeText(String(v));
+                          say("已复制");
+                        })
+                      }
+                    >
+                      复制
+                    </button>
+                  </p>
+                ))}
+            </>
+          ) : (
+            <>
+              <label>
+                从资产台账选中
+                <select
+                  value={assets.some((v) => v.last.mac === mac) ? mac : ""}
+                  onChange={(e) => setMac(e.target.value)}
+                >
+                  <option value="">选择设备</option>
+                  {assets
+                    .filter((v) => v.last.mac)
+                    .map((v) => (
+                      <option key={v.key} value={v.last.mac}>
+                        {v.name || v.last.address} · {v.last.mac}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <button
+                disabled={!mac || busy}
+                onClick={() => {
+                  if (confirm("向 " + mac + " 发送一个局域网唤醒报文？"))
+                    void run(async () => {
+                      await api.WakeDevice(mac, true);
+                      say("报文已发送，请核实设备是否上线");
+                    });
+                }}
+              >
+                发送唤醒报文
+              </button>
+            </>
+          )}
+        </>
+      )}
+      {tab === "Hosts" && (
+        <>
+          <button onClick={load}>刷新映射</button>
+          {!hosts.length && <p>本机 Hosts 没有生效的自定义条目。</p>}
+          <table>
+            <tbody>
+              {hosts.map((v, i) => (
+                <tr key={i}>
+                  <td>{v.line}</td>
+                  <td>{v.ip}</td>
+                  <td>{v.name}</td>
+                  <td>{v.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <Status text={message} />
+    </section>
+  );
+}
+
+export function TopologyPage() {
+  const [tab, show] = useState("拓扑"),
+    [graph, g] = useState<Async<typeof api.Topology>>(),
+    [map, m] = useState<topology.Map>(),
+    [child, c] = useState(""),
+    [parent, p] = useState(""),
+    [q, query] = useState(""),
+    [page, pg] = useState(0),
+    [ip, bind] = useState(""),
+    [label, l] = useState(""),
+    [status, s] = useState<Async<typeof api.PinStatus>>([]);
+  const { busy, message, run, say } = useAction();
+  const refresh = () => run(async () => g(await api.Topology()));
+  useEffect(() => {
+    void run(async () => {
+      g(await api.Topology());
+      m(await api.PhotoMap());
+    });
+  }, [run]);
+  useEffect(() => {
+    if (tab !== "现场底图" || !map?.pins?.length) return;
+    let live = true,
+      t = 0;
+    async function poll() {
+      try {
+        const v = await api.PinStatus();
+        if (live) s(v || []);
+      } catch (e) {
+        if (live) say(String(e));
+      } finally {
+        if (live) t = window.setTimeout(poll, 4000);
+      }
+    }
+    void poll();
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [tab, map, say]);
+  const nodes = Object.values(graph?.nodes || {});
+  const ordered = nodes
+    .filter((n) =>
+      [n.ip, n.label, n.mac, n.evidence]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.toLowerCase()),
+    )
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const visible = ordered.slice(page * 36, page * 36 + 36);
+  const related = new Map<string, topology.Node>();
+  for (const n of visible) {
+    let at: topology.Node | undefined = n;
+    while (at && !related.has(at.id)) {
+      related.set(at.id, at);
+      if (at.peer && graph?.nodes?.[at.peer])
+        related.set(at.peer, graph.nodes[at.peer]);
+      at = graph?.nodes?.[at.parent];
+    }
+  }
+  const list = [...related.values()];
+  const depth = (n: topology.Node) => {
+    let d = 0;
+    let a = graph?.nodes?.[n.parent];
+    while (a && d < 24) {
+      d++;
+      a = graph?.nodes?.[a.parent];
+    }
+    return d;
+  };
+  const levels = new Map<number, number>();
+  const pos = new Map(
+    list.map((n) => {
+      const d = depth(n),
+        i = levels.get(d) || 0;
+      levels.set(d, i + 1);
+      return [n.id, { x: 20 + d * 215, y: 20 + i * 64 }];
+    }),
+  );
+  const w = Math.max(680, ...Array.from(pos.values(), (z) => z.x + 210)),
+    height = Math.max(280, ...Array.from(pos.values(), (z) => z.y + 65));
+  const save = async (photo: string, pins: topology.Pin[]) => {
+    const next = new topology.Map({ photo, pins });
+    await api.SavePhotoMap(next);
+    m(next);
+  };
+  return (
+    <section className="panel rel">
+      <div className="rel-tabs">
+        {["拓扑", "现场底图"].map((k) => (
+          <button key={k} aria-pressed={tab === k} onClick={() => show(k)}>
+            {k}
+          </button>
+        ))}
+      </div>
+      {tab === "拓扑" ? (
+        <>
+          <div className="rel-toolbar">
+            <button onClick={refresh} disabled={busy}>
+              刷新拓扑证据
+            </button>
+            <input
+              placeholder="查找设备、IP 或协议"
+              value={q}
+              onChange={(e) => {
+                query(e.target.value);
+                pg(0);
+              }}
+            />
+          </div>
+          {graph?.hints?.length ? (
+            <details open>
+              <summary>下一处插线位置</summary>
+              {graph.hints.slice(0, 12).map((v) => (
+                <p key={v}>{v}</p>
+              ))}
+            </details>
+          ) : (
+            <p>在工程宝发现中选定网卡补扫，或完成一次 MTR，以添加链路证据。</p>
+          )}
+          <div className="rel-canvas">
+            <svg width={w} height={height} aria-label="设备观测拓扑图">
+              {list.map((n) => {
+                const a = pos.get(n.id),
+                  b = n.peer && pos.get(n.peer);
+                return a && b ? (
+                  <line
+                    key={"peer-" + n.id}
+                    x1={a.x + 96}
+                    y1={a.y + 40}
+                    x2={b.x + 96}
+                    y2={b.y}
+                    stroke="#a391d9"
+                    strokeDasharray="2 5"
+                  >
+                    <title>路由跳点与资产使用同一 IP</title>
+                  </line>
+                ) : null;
+              })}
+              {list.map((n) => {
+                const a = pos.get(n.parent),
+                  b = pos.get(n.id)!;
+                return (
+                  a && (
+                    <path
+                      key={n.id}
+                      d={`M${a.x + 192} ${a.y + 20} C${a.x + 200} ${a.y + 20},${b.x - 12} ${b.y + 20},${b.x} ${b.y + 20}`}
+                      fill="none"
+                      stroke={n.manual ? "#56d6b7" : "#63809a"}
+                      strokeDasharray={n.manual ? "" : "4 3"}
+                    />
+                  )
+                );
+              })}
+              {list.map((n) => {
+                const a = pos.get(n.id)!;
+                return (
+                  <g
+                    key={n.id}
+                    transform={`translate(${a.x} ${a.y})`}
+                    onClick={() => c(n.id)}
+                  >
+                    <title>
+                      {n.label} · {n.ip} · {n.mac} · {n.evidence}
+                    </title>
+                    <rect
+                      width="192"
+                      height="42"
+                      rx="6"
+                      fill={n.fog ? "#39414a" : "#173845"}
+                      stroke={child === n.id ? "#ffbd5c" : "#527181"}
+                    />
+                    <text x="9" y="16">
+                      {(n.label || n.ip || n.mac).slice(0, 24)}
+                    </text>
+                    <text className="rel-svg-sub" x="9" y="33">
+                      {(n.fog ? "迷雾 · " : "") +
+                        (n.manual ? "人工挂载" : n.ip || n.evidence).slice(
+                          0,
+                          25,
+                        )}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+          <div className="rel-toolbar">
+            <button disabled={!page} onClick={() => pg(page - 1)}>
+              上一页
+            </button>
+            {ordered.length} 个匹配节点
+            <button
+              disabled={(page + 1) * 36 >= ordered.length}
+              onClick={() => pg(page + 1)}
+            >
+              下一页
+            </button>
+          </div>
+          <div className="rel-toolbar">
+            {[
+              [child, c, "挂载设备"],
+              [parent, p, "上联父节点"],
+            ].map((v, i) => (
+              <label key={i}>
+                {String(v[2])}
+                <select
+                  value={String(v[0])}
+                  onChange={(e) =>
+                    (v[1] as (s: string) => void)(e.target.value)
+                  }
+                >
+                  <option value="">请选择</option>
+                  {nodes.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.label || n.mac} {n.ip}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <button
+              disabled={!child || !parent || child === parent}
+              onClick={() =>
+                run(async () => {
+                  await api.MountNode(child, parent);
+                  g(await api.Topology());
+                })
+              }
+            >
+              确认现场挂载
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <label>
+            底图（本地 JPEG / PNG，最多 4 MiB）
+            <input
+              type="file"
+              accept="image/png,image/jpeg"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                if (f.size > 4 * 1024 * 1024) {
+                  say("图片超过 4 MiB");
+                  return;
+                }
+                if (map?.photo && !confirm("替换底图并清除原图上的标点？"))
+                  return;
+                void run(async () => {
+                  const data = await new Promise<string>((resolve, reject) => {
+                    const r = new FileReader();
+                    r.onload = () => resolve(String(r.result));
+                    r.onerror = () => reject(r.error);
+                    r.readAsDataURL(f);
+                  });
+                  await save(data, []);
+                });
+              }}
+            />
+          </label>
+          {map?.photo && (
+            <>
+              <div className="rel-toolbar">
+                <label>
+                  绑定 IP
+                  <input value={ip} onChange={(e) => bind(e.target.value)} />
+                </label>
+                <label>
+                  设备备注
+                  <input value={label} onChange={(e) => l(e.target.value)} />
+                </label>
+              </div>
+              <p>
+                填写 IP
+                后点击底图定位。绿点表示收到响应，红点表示本次探测失败，灰点表示等待首次测量。
+              </p>
+              <div
+                className="rel-photo"
+                onClick={(e) => {
+                  if (!ip.trim() || busy) return;
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const pin = new topology.Pin({
+                    ip: ip.trim(),
+                    label,
+                    x: (e.clientX - r.left) / r.width,
+                    y: (e.clientY - r.top) / r.height,
+                  });
+                  void run(async () => {
+                    await save(map.photo, [
+                      ...(map.pins || []).filter((p) => p.ip !== pin.ip),
+                      pin,
+                    ]);
+                    bind("");
+                    l("");
+                  });
+                }}
+              >
+                <img src={map.photo} alt="现场设备底图" />
+                {map.pins?.map((p) => {
+                  const v = status.find((v) => v.ip === p.ip);
+                  return (
+                    <span
+                      key={p.ip}
+                      style={{
+                        left: p.x * 100 + "%",
+                        top: p.y * 100 + "%",
+                        borderColor: !v
+                          ? "#87949c"
+                          : v.status === "success"
+                            ? "#3cd0a1"
+                            : "#fb847d",
+                      }}
+                    >
+                      {p.label || p.ip} ·{" "}
+                      {!v
+                        ? "待测"
+                        : v.status === "success"
+                          ? v.ms + " ms"
+                          : "未响应"}
+                    </span>
+                  );
+                })}
+              </div>
+              {map.pins?.map((p) => (
+                <div key={p.ip}>
+                  {p.ip} {p.label}{" "}
+                  <button
+                    onClick={() =>
+                      run(async () =>
+                        save(
+                          map.photo,
+                          map.pins.filter((v) => v.ip !== p.ip),
+                        ),
+                      )
+                    }
+                  >
+                    移除标点
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+        </>
+      )}
+      <Status text={message} />
+    </section>
+  );
+}

@@ -32,6 +32,7 @@ func fieldCLI(cmd string, args []string, out, errout io.Writer) error {
 	if cmd == "discover" {
 		var c discovery.Config
 		f.IntVar(&c.Index, "interface", 0, "网卡索引，使用 -list 查看")
+		f.IntVar(&c.Rounds, "rounds", 3, "扫描轮数 1–5")
 		f.IntVar(&c.Seconds, "seconds", 3, "发现窗口 1–10 秒")
 		f.BoolVar(&c.Passive, "passive", false, "附加 Npcap 链路元数据监听")
 		list := f.Bool("list", false, "列出可用网卡")
@@ -48,7 +49,13 @@ func fieldCLI(cmd string, args []string, out, errout io.Writer) error {
 			}
 			return enc.Encode(ads)
 		}
-		v, e := discovery.Run(ctx, c)
+		db, e := storage.Open(filepath.Join(homeDir(), "history.db"))
+		if e != nil {
+			return e
+		}
+		defer db.Close()
+		var v discovery.Result
+		_, e = discovery.Rounds(ctx, c, func(r discovery.Result) error { var err error; v, err = db.SaveDiscovery(ctx, r); return err })
 		if e != nil {
 			return e
 		}

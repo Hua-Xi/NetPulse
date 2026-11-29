@@ -29,6 +29,9 @@ func (s *Store) Document(ctx context.Context, kind, name string, value any) erro
 	if s == nil {
 		return errors.New("SQLite 不可用")
 	}
+	if s == nil {
+		return errors.New("SQLite 不可用")
+	}
 	var data []byte
 	if err := s.db.QueryRowContext(ctx, "SELECT body FROM documents WHERE kind=? AND name=?", kind, name).Scan(&data); err != nil {
 		return err

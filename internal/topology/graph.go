@@ -1,0 +1,189 @@
+// Package topology keeps observations separate from operator-confirmed cabling.
+package topology
+
+import (
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
+	"math"
+	"net"
+	"net/netip"
+	"sort"
+	"strings"
+)
+
+type Node struct {
+	Peer     string `json:"peer,omitempty"`
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	IP       string `json:"ip"`
+	MAC      string `json:"mac"`
+	Parent   string `json:"parent"`
+	Evidence string `json:"evidence"`
+	Fog      bool   `json:"fog"`
+	Manual   bool   `json:"manual"`
+}
+type Graph struct {
+	Cursor int64           `json:"cursor"`
+	Nodes  map[string]Node `json:"nodes"`
+	Hints  []string        `json:"hints"`
+}
+
+func Key(scope, ip, mac string) string {
+	if a, e := net.ParseMAC(mac); e == nil && len(a) == 6 {
+		return "mac/" + a.String()
+	}
+	return scope + "/" + ip
+}
+func (g *Graph) Add(n Node) {
+	if n.ID == "" {
+		return
+	}
+	if g.Nodes == nil {
+		g.Nodes = map[string]Node{}
+	}
+	old, ok := g.Nodes[n.ID]
+	if !ok && len(g.Nodes) >= 16000 {
+		return
+	}
+	if ok {
+		if strings.HasPrefix(old.Parent, "port/") && !strings.HasPrefix(n.Parent, "port/") {
+			n.Parent = old.Parent
+		}
+		if old.Manual {
+			n.Manual = true
+			n.Parent = old.Parent
+		}
+		if n.Label == "" || n.Label == n.IP {
+			if old.Label != "" {
+				n.Label = old.Label
+			}
+		}
+		if n.IP == "" {
+			n.IP = old.IP
+		}
+		if n.MAC == "" {
+			n.MAC = old.MAC
+		}
+		if !strings.Contains(old.Evidence, n.Evidence) && len(old.Evidence) < 384 {
+			n.Evidence = strings.Trim(strings.Join([]string{old.Evidence, n.Evidence}, " · "), " ·")
+		} else {
+			n.Evidence = old.Evidence
+		}
+	}
+	if n.Parent == n.ID || g.cycle(n.ID, n.Parent) {
+		n.Parent = old.Parent
+	}
+	g.Nodes[n.ID] = n
+}
+func (g Graph) cycle(child, parent string) bool {
+	for i := 0; parent != ""; i++ {
+		if parent == child || i > len(g.Nodes) {
+			return true
+		}
+		parent = g.Nodes[parent].Parent
+	}
+	return false
+}
+func (g *Graph) Mount(child, parent string) error {
+	n, ok := g.Nodes[child]
+	if !ok || g.Nodes[parent].ID == "" || g.cycle(child, parent) {
+		return errors.New("请选择两个已有节点，挂载不能形成环")
+	}
+	n.Manual = true
+	n.Parent = parent
+	g.Nodes[child] = n
+	return nil
+}
+func (g *Graph) Observe(scope, gateway, gwMAC, ip, mac, label, source string, unknown bool, linkPort ...string) {
+	if ip == "" && mac == "" {
+		return
+	}
+	anchor := "link/" + scope
+	if gateway != "" {
+		anchor = Key(scope, gateway, gwMAC)
+	}
+	g.Add(Node{ID: anchor, Label: "网关 / " + gateway, IP: gateway, MAC: gwMAC, Evidence: "本地接入点", Fog: gateway == ""})
+	if gateway == "" {
+		n := g.Nodes[anchor]
+		n.Label = scope
+		g.Nodes[anchor] = n
+	}
+	id := Key(anchor, ip, mac)
+	if ip == gateway && ip != "" {
+		id = anchor
+	}
+	if id == anchor {
+		return
+	}
+	parent := anchor
+	if len(linkPort) > 0 && linkPort[0] != "" && g.Nodes[linkPort[0]].ID != "" {
+		parent = linkPort[0]
+	} else if unknown {
+		p := "未知地址"
+		if a, e := netip.ParseAddr(ip); e == nil && a.Is4() {
+			p = netip.PrefixFrom(a, 24).Masked().String()
+		}
+		parent = "fog/" + anchor + "/" + p
+		g.Add(Node{ID: parent, Parent: anchor, Label: p, Evidence: "跨网段观察，下联关系待确认", Fog: true})
+	} else if mac != "" && !strings.Contains(source, "LLDP") && !strings.Contains(source, "CDP") {
+		parent = "segment/" + anchor
+		g.Add(Node{ID: parent, Parent: anchor, Label: "待核实的下联", Evidence: "同一链路观察到的 MAC", Fog: true})
+	}
+	g.Add(Node{ID: id, Parent: parent, IP: ip, MAC: mac, Label: label, Evidence: source})
+}
+func (g *Graph) Guide() {
+	g.Hints = []string{}
+	counts := map[string]int{}
+	for _, n := range g.Nodes {
+		counts[n.Parent]++
+	}
+	for _, n := range g.Nodes {
+		if n.Fog && counts[n.ID] > 0 {
+			g.Hints = append(g.Hints, fmt.Sprintf("到 %s 所在区域或机柜换口补扫，核对 %d 个下联观测。", n.Label, counts[n.ID]))
+		}
+	}
+	sort.Strings(g.Hints)
+}
+
+type Pin struct {
+	IP    string  `json:"ip"`
+	Label string  `json:"label"`
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+}
+type Map struct {
+	Photo string `json:"photo"`
+	Pins  []Pin  `json:"pins"`
+}
+
+func (m Map) Validate() error {
+	if len(m.Pins) > 64 {
+		return errors.New("每张图最多 64 个标点")
+	}
+	prefix, b64, ok := strings.Cut(m.Photo, ",")
+	if !ok || len(b64) > 6<<20 || (prefix != "data:image/png;base64" && prefix != "data:image/jpeg;base64") {
+		return errors.New("请选择不超过 4 MiB 的 PNG 或 JPEG")
+	}
+	data, e := base64.StdEncoding.DecodeString(b64)
+	if e != nil || len(data) > 4<<20 {
+		return errors.New("图片编码或大小无效")
+	}
+	c, f, e := image.DecodeConfig(bytes.NewReader(data))
+	if e != nil || "data:image/"+f+";base64" != prefix || int64(c.Width)*int64(c.Height) > 24000000 {
+		return errors.New("底图格式或分辨率无效")
+	}
+	seen := map[string]bool{}
+	for _, p := range m.Pins {
+		a, e := netip.ParseAddr(p.IP)
+		if e != nil || a.IsMulticast() || a.IsUnspecified() || a.String() != p.IP || seen[p.IP] || math.IsNaN(p.X) || math.IsNaN(p.Y) || p.X < 0 || p.X > 1 || p.Y < 0 || p.Y > 1 || len(p.Label) > 160 {
+			return errors.New("标点 IP、位置或名称无效")
+		}
+		seen[p.IP] = true
+	}
+	return nil
+}

@@ -25,10 +25,13 @@ type Adapter struct {
 }
 type Config struct {
 	Index   int  `json:"index"`
+	Rounds  int  `json:"rounds"`
 	Seconds int  `json:"seconds"`
 	Passive bool `json:"passive"`
 }
 type Result struct {
+	Rounds   int      `json:"rounds"`
+	Index    int      `json:"index"`
 	Devices  []Device `json:"devices"`
 	Warnings []string `json:"warnings"`
 	Networks []string `json:"networks"`
@@ -107,6 +110,9 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 		return e
 	}
 	defer c.Close()
+	if e = c.SetReadBuffer(2 << 20); e != nil {
+		return e
+	}
 	h := ipv4.NewPacketConn(c)
 	if e = h.SetMulticastInterface(n); e != nil {
 		return e
@@ -144,7 +150,7 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 	}
 	return nil
 }
-func Run(ctx context.Context, c Config) (Result, error) {
+func singleRound(ctx context.Context, c Config) (Result, error) {
 	var r Result
 	if ctx.Err() != nil {
 		return r, ctx.Err()
@@ -302,6 +308,11 @@ func Run(ctx context.Context, c Config) (Result, error) {
 	}
 	sort.Strings(r.Networks)
 	sort.Strings(r.Warnings)
+	r.Index = a.Index
+	r.Rounds = 1
+	for i := range r.Devices {
+		r.Devices[i].Hits = 1
+	}
 	r.At = time.Now().UTC().Format(time.RFC3339Nano)
 	return r, nil
 }

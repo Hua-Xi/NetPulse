@@ -115,6 +115,12 @@ try {
   console.log(
     "PASS live default tab, original tabs, scoped TCP/UDP command preview",
   );
+  const pages = await server.ssrLoadModule("/src/ReleasePages.tsx");
+  for (const [name, label] of [["MatrixPage","对比已选"],["TopologyPage","现场底图"],["ToolboxPage","WOL"],["BaselinePage","一键对比基准"]]) {
+    const output=renderToStaticMarkup(createElement(pages[name],{analyze(){}}));
+    assert(output.includes(label),name);
+  }
+  console.log("PASS release pages: matrix, topology, toolbox and health baseline");
 } finally {
   await server.close();
 }

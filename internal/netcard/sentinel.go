@@ -55,14 +55,15 @@ type SentinelView struct {
 	Results []SentinelResult `json:"results"`
 }
 type Sentinel struct {
-	ctx    context.Context
-	exec   Executor
-	alert  func(context.Context, string, bool)
-	mu     sync.Mutex
-	done   chan struct{}
-	cancel context.CancelFunc
-	closed bool
-	view   SentinelView
+	OnLinkUp func(context.Context, int) error
+	ctx      context.Context
+	exec     Executor
+	alert    func(context.Context, string, bool)
+	mu       sync.Mutex
+	done     chan struct{}
+	cancel   context.CancelFunc
+	closed   bool
+	view     SentinelView
 }
 
 func NewSentinel(ctx context.Context, e Executor, alert func(context.Context, string, bool)) *Sentinel {
@@ -160,6 +161,11 @@ func (s *Sentinel) run(ctx context.Context, done chan struct{}) {
 							s.record(r)
 							if s.alert != nil {
 								s.alert(job, r.Name+"："+r.Message, false)
+							}
+							if s.OnLinkUp != nil {
+								if e := s.OnLinkUp(ctx, a.Index); e != nil && ctx.Err() == nil {
+									s.record(SentinelResult{Time: time.Now().Format(time.RFC3339), Name: a.Name, Level: "amber", Message: "二层发现：" + e.Error()})
+								}
 							}
 						}
 					}(a)

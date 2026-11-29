@@ -292,7 +292,7 @@ func exportXML(r Report) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	doc := xmlRun{Scanner: "nmap", Version: "NetPulse 0.2.0-alpha.2", Format: "1.05", Start: at.Unix()}
+	doc := xmlRun{Scanner: "nmap", Version: "NetPulse 0.2.0", Format: "1.05", Start: at.Unix()}
 	for _, h := range r.Hosts {
 		typeName := "ipv4"
 		if strings.Contains(h.Address, ":") {

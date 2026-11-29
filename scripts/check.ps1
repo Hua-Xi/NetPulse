@@ -17,7 +17,7 @@ try {
     $oldCGO=$env:CGO_ENABLED
     try {
         $env:CGO_ENABLED='1'
-        & go test -race ./...
+        & go test -race -count=2 ./...
         if ($LASTEXITCODE -ne 0) { throw 'Go 并发检查或测试失败' }
     } finally { $env:CGO_ENABLED=$oldCGO }
 } finally { Pop-Location }

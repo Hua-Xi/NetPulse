@@ -17,6 +17,9 @@ type ScanRecord struct {
 }
 
 func (s *Store) SaveScan(ctx context.Context, r scanner.Report) error {
+	return s.saveScan(ctx, r, nil)
+}
+func (s *Store) saveScan(ctx context.Context, r scanner.Report, extra func(*sql.Tx) error) error {
 	if s == nil {
 		return errors.New("SQLite 不可用")
 	}
@@ -58,13 +61,24 @@ func (s *Store) SaveScan(ctx context.Context, r scanner.Report) error {
 	if e = recordDiff(ctx, tx, r); e != nil {
 		return e
 	}
+	if extra != nil {
+		if e = extra(tx); e != nil {
+			return e
+		}
+	}
 	return tx.Commit()
 }
 func (s *Store) RecentScans(ctx context.Context, limit int) ([]ScanRecord, error) {
 	if s == nil {
 		return nil, errors.New("SQLite 不可用")
 	}
-	rows, e := s.db.QueryContext(ctx, "SELECT id,observed,source,hosts,services FROM scan_reports ORDER BY observed DESC,id DESC LIMIT ?", min(100, max(1, limit)))
+	return s.ScanPage(ctx, limit, 0)
+}
+func (s *Store) ScanPage(ctx context.Context, limit, offset int) ([]ScanRecord, error) {
+	if s == nil || offset < 0 {
+		return nil, errors.New("快照分页参数无效")
+	}
+	rows, e := s.db.QueryContext(ctx, "SELECT id,observed,source,hosts,services FROM scan_reports ORDER BY observed DESC,id DESC LIMIT ? OFFSET ?", min(100, max(1, limit)), offset)
 	if e != nil {
 		return nil, e
 	}

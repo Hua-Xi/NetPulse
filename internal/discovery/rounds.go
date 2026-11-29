@@ -1,0 +1,127 @@
+package discovery
+
+import (
+	"context"
+	"errors"
+	"net"
+	"time"
+)
+
+// Merge preserves earlier observations. A device contributes at most one hit in a round.
+func Merge(base, next Result) Result {
+	if base.Index != next.Index {
+		base = Result{}
+	}
+	out := next
+	out.Rounds = base.Rounds + next.Rounds
+	out.Devices = append([]Device{}, base.Devices...)
+	byMAC := map[string]int{}
+	byIP := map[string]int{}
+	index := func(i int, d Device) {
+		if d.MAC != "" {
+			byMAC[d.MAC] = i
+		}
+		if d.IP != "" {
+			byIP[d.IP] = i
+		}
+	}
+	for i, d := range out.Devices {
+		index(i, d)
+	}
+	seen := map[int]bool{}
+	for _, d := range next.Devices {
+		i, ok := byMAC[d.MAC]
+		if !ok && d.IP != "" {
+			i, ok = byIP[d.IP]
+			if ok && d.MAC != "" && out.Devices[i].MAC != "" && out.Devices[i].MAC != d.MAC {
+				ok = false
+			}
+		}
+		if !ok {
+			i = len(out.Devices)
+			out.Devices = append(out.Devices, d)
+		} else {
+			old := out.Devices[i]
+			if seen[i] {
+				d.Hits = old.Hits
+			} else {
+				d.Hits += old.Hits
+			}
+			if d.Model == "" {
+				d.Model = old.Model
+			}
+			if d.Mask == "" {
+				d.Mask = old.Mask
+			}
+			if d.Port == "" {
+				d.Port = old.Port
+			}
+			if d.IP == "" {
+				d.IP = old.IP
+				d.SameSubnet = old.SameSubnet
+			}
+			if d.MAC == "" {
+				d.MAC = old.MAC
+			}
+			if d.Vendor == "" {
+				d.Vendor = old.Vendor
+			}
+			if d.Activation == "" {
+				d.Activation = old.Activation
+			}
+			d.Protocols = unique(append([]string{}, old.Protocols...), d.Protocols)
+			d.URLs = unique(append([]string{}, old.URLs...), d.URLs)
+			if old.IP != d.IP && byIP[old.IP] == i {
+				delete(byIP, old.IP)
+			}
+			out.Devices[i] = d
+		}
+		seen[i] = true
+		index(i, d)
+	}
+	out.Networks = unique(append([]string{}, base.Networks...), next.Networks)
+	out.Warnings = unique(append([]string{}, base.Warnings...), next.Warnings)
+	return out
+}
+func Run(ctx context.Context, c Config) (Result, error) { return Rounds(ctx, c, nil) }
+func Rounds(ctx context.Context, c Config, completed func(Result) error) (Result, error) {
+	n := c.Rounds
+	if n == 0 {
+		n = 3
+	}
+	if n < 1 || n > 5 {
+		return Result{}, errors.New("每批支持 1 至 5 轮发现")
+	}
+	if c.Seconds < 0 || c.Seconds > 10 {
+		return Result{}, errors.New("每轮窗口须为 1–10 秒")
+	}
+	var out Result
+	for i := 0; i < n; i++ {
+		if i > 0 {
+			t := time.NewTimer(time.Duration(130+i*47) * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return out, ctx.Err()
+			case <-t.C:
+			}
+		}
+		r, e := singleRound(ctx, c)
+		if e != nil {
+			return out, e
+		}
+		if completed != nil {
+			if e = completed(r); e != nil {
+				return out, e
+			}
+		}
+		out = Merge(out, r)
+	}
+	return out, nil
+}
+func Scope(index int) string {
+	if a, e := net.InterfaceByIndex(index); e == nil {
+		return a.Name + "/" + a.HardwareAddr.String()
+	}
+	return ""
+}

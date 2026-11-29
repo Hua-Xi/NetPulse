@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"netpulse/internal/ai"
+	"netpulse/internal/discovery"
 	"netpulse/internal/scanner"
 	"netpulse/internal/storage"
 	"os"
@@ -53,6 +54,9 @@ func (a *App) runScan(ctx context.Context, live bool, measure func(context.Conte
 	r, e = measure(ctx)
 	if e == nil {
 		e = a.store.SaveScan(ctx, r)
+		if e == nil {
+			_, e = a.graphUpdate(ctx, r, discovery.Result{}, false)
+		}
 	}
 	return
 }
@@ -127,6 +131,9 @@ func (a *App) ImportScanXML(value, preset string, f scanner.Filter) (scanner.Rep
 		e = a.store.SaveScan(a.ctx, r)
 	}
 	return r, e
+}
+func (a *App) ScanHistoryPage(offset int) ([]storage.ScanRecord, error) {
+	return a.store.ScanPage(a.ctx, 50, offset)
 }
 func (a *App) RecentScans() ([]storage.ScanRecord, error) { return a.store.RecentScans(a.ctx, 50) }
 func (a *App) LoadScan(id string) (scanner.Report, error) { return a.store.Scan(a.ctx, id) }

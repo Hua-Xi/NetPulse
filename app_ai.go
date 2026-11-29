@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"netpulse/internal/ai"
+	"netpulse/internal/baseline"
 	"netpulse/internal/diag"
 	"netpulse/internal/discovery"
 	"netpulse/internal/envcheck"
@@ -14,6 +15,7 @@ import (
 	"netpulse/internal/ping"
 	"netpulse/internal/probeops"
 	"netpulse/internal/session"
+	"netpulse/internal/toolbox"
 	"time"
 )
 
@@ -34,6 +36,17 @@ func firstN[T any](v []T, n int) []T {
 func (d diagnostics) Read(ctx context.Context, name string) (any, error) {
 	a := d.a
 	switch name {
+	case "compare_scan_matrix":
+		a.mu.Lock()
+		ids := append([]string(nil), a.matrixIDs...)
+		a.mu.Unlock()
+		return a.attendance(ctx, ids)
+	case "get_topology_state":
+		return a.getGraph(ctx)
+	case "get_local_ports":
+		return toolbox.LocalPorts(ctx)
+	case "compare_health_baseline":
+		return baseline.Verify(ctx, a.store)
 	case "get_env_and_nics":
 		r := envcheck.Check(a.dataDir)
 		return ai.Object{"system": r.OS, "admin": r.Admin, "interfaces": r.Interfaces, "capabilities": r.Capabilities}, nil
@@ -120,6 +133,10 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 		return ai.Result{}, ctx.Err()
 	}
 	switch name {
+	case "send_wol":
+		mac, _ := args["mac"].(string)
+		e := toolbox.Wake(ctx, mac)
+		return ai.Result{Data: "已发送唤醒报文，请核实设备是否上线", Page: "toolbox"}, e
 	case "run_ping", "run_tcping", "run_http_ping", "run_udp_dns_ping":
 		p := ping.Config{Target: target, Protocol: "icmp", Count: 4, IntervalMS: 250, TimeoutMS: 900}
 		switch name {
@@ -159,7 +176,7 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 		if index == 0 {
 			return ai.Result{}, errors.New("请先在工程宝发现页选定本次使用的网卡")
 		}
-		v, e := d.a.discover(ctx, discovery.Config{Index: index, Seconds: 3})
+		v, e := d.a.discover(ctx, discovery.Config{Index: index, Seconds: 3, Rounds: 1})
 		return ai.Result{Page: "scanner", Data: v}, e
 	case "run_port_scan":
 		if ports, ok := args["ports"].(string); ok {
@@ -263,6 +280,9 @@ func (a *App) AIPacket(page, id string, round int) (string, error) {
 	var e error
 	provider := diagnostics{a}
 	switch page {
+	case "matrix", "topology", "toolbox", "baseline":
+		key := map[string]string{"matrix": "compare_scan_matrix", "topology": "get_topology_state", "toolbox": "get_local_ports", "baseline": "compare_health_baseline"}[page]
+		v, e = provider.Read(a.ctx, key)
 	case "scanner":
 		if id == "" {
 			v, e = a.store.RecentScans(a.ctx, 12)

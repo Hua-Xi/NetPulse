@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 export type Prefill = { ip: string; index: number; prefix: number };
 type Device = {
+  hits?: number;
   ip: string;
   mac: string;
   vendor: string;
@@ -14,6 +15,8 @@ type Device = {
   port: string;
 };
 type Result = {
+  rounds: number;
+  index: number;
   at: string;
   devices: Device[];
   warnings: string[];
@@ -54,9 +57,12 @@ type API = {
   FieldOptions(): Promise<Options>;
   Discover(c: {
     index: number;
+    rounds?: number;
     seconds: number;
     passive: boolean;
   }): Promise<Result>;
+  DiscoveryFor(index: number): Promise<Result>;
+  ArchiveDiscoveryFor(index: number, at: string): Promise<number>;
   DiscoveryLast(): Promise<Result>;
   StopDiscovery(): Promise<void>;
   SelectDiscoveryNIC(index: number): Promise<void>;
@@ -307,22 +313,33 @@ export function DiscoveryPage({
     [r, setR] = useState<Result>(),
     [busy, working] = useState(false),
     [seconds, time] = useState(3),
+    [rounds, roundCount] = useState(3),
     [msg, say] = useState("");
   useEffect(() => {
     if (o?.adapters.length && !index) choose(o.adapters[0].index);
   }, [o, index]);
   useEffect(() => {
     let live = true;
-    fieldAPI
-      ?.DiscoveryLast()
+    if (!index || !fieldAPI) return;
+    const read = () => fieldAPI.DiscoveryFor(index);
+    setR(undefined);
+    const timer = window.setInterval(() => {
+      void read()
+        .then((v) => {
+          if (live && v.at) setR(v);
+        })
+        .catch(() => {});
+    }, 2000);
+    read()
       .then((v) => {
         if (live && v.at) setR(v);
       })
       .catch((e) => say(String(e)));
     return () => {
       live = false;
+      clearInterval(timer);
     };
-  }, []);
+  }, [index]);
   useEffect(() => {
     command(
       index
@@ -330,16 +347,18 @@ export function DiscoveryPage({
             index +
             " -seconds " +
             seconds +
+            " -rounds " +
+            rounds +
             (passive ? " -passive" : "")
         : "netpulse-cli discover -list",
     );
-  }, [index, seconds, passive, command]);
+  }, [index, seconds, rounds, passive, command]);
   async function run() {
     if (!fieldAPI) return;
     working(true);
     say("");
     try {
-      setR(await fieldAPI.Discover({ index, seconds, passive }));
+      setR(await fieldAPI.Discover({ index, seconds, rounds, passive }));
     } catch (e) {
       say(String(e));
     } finally {
@@ -364,7 +383,7 @@ export function DiscoveryPage({
           </select>
         </label>
         <label>
-          监听秒数
+          每轮秒数
           <input
             type="number"
             min={1}
@@ -384,12 +403,26 @@ export function DiscoveryPage({
           附加 LLDP / CDP / ARP 监听
         </label>
       </div>
+      <label>
+        每批轮数{" "}
+        <select
+          value={rounds}
+          disabled={busy}
+          onChange={(e) => roundCount(+e.target.value)}
+        >
+          {[1, 2, 3, 4, 5].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
       {o && !o.npcap && (
         <p className="subtle">未安装 Npcap，仍可使用五种 UDP 发现协议。</p>
       )}
       <div className="alpha-controls">
         <button disabled={busy || !index} onClick={() => void run()}>
-          在本网卡发现设备
+          {r?.rounds ? "继续补扫（累加合并）" : "在本网卡发现设备"}
         </button>
         {busy && (
           <button onClick={() => void fieldAPI?.StopDiscovery()}>
@@ -411,7 +444,7 @@ export function DiscoveryPage({
           disabled={busy || !r?.devices?.length}
           onClick={() =>
             void fieldAPI
-              ?.ArchiveDiscovery(r!.at)
+              ?.ArchiveDiscoveryFor(index, r!.at)
               .then((n) => say("已归档 " + n + " 台设备"))
               .catch((e) => say(String(e)))
           }
@@ -442,6 +475,7 @@ export function DiscoveryPage({
                 <tr>
                   <th>地址与网段</th>
                   <th>厂商 / 型号</th>
+                  <th>命中稳定度</th>
                   <th>发现依据</th>
                   <th>操作</th>
                 </tr>
@@ -458,6 +492,12 @@ export function DiscoveryPage({
                     <td>
                       {d.vendor} {d.model}
                       <div>{d.activation && "激活状态 " + d.activation}</div>
+                    </td>
+                    <td>
+                      {d.hits || 1}/{r.rounds || 1}{" "}
+                      {(d.hits || 1) === (r.rounds || 1)
+                        ? "稳定"
+                        : "偶发漏扫，请核对链路与设备响应"}
                     </td>
                     <td>
                       {d.protocols.join(" / ")} {d.port && "对端端口 " + d.port}

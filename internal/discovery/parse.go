@@ -15,6 +15,7 @@ import (
 )
 
 type Device struct {
+	Hits       int      `json:"hits"`
 	IP         string   `json:"ip"`
 	MAC        string   `json:"mac"`
 	Vendor     string   `json:"vendor"`

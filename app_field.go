@@ -45,13 +45,25 @@ func (a *App) discover(parent context.Context, c discovery.Config) (discovery.Re
 	a.scanWG.Add(1)
 	a.scanMu.Unlock()
 	defer func() { cancel(); a.scanMu.Lock(); a.discoveryCancel = nil; a.scanMu.Unlock(); a.scanWG.Done() }()
-	r, e := discovery.Run(ctx, c)
-	if e == nil {
+	var total discovery.Result
+	_, err := discovery.Rounds(ctx, c, func(r discovery.Result) error {
+		v, e := a.store.SaveDiscovery(ctx, r)
+		if e != nil {
+			return e
+		}
+		total = v
+		if _, e := a.graphUpdate(ctx, scanner.Report{}, r, false); e != nil {
+			return e
+		}
 		a.scanMu.Lock()
-		a.lastDiscovery = r
+		a.lastDiscovery = v
 		a.scanMu.Unlock()
-	}
-	return r, e
+		return nil
+	})
+	return total, err
+}
+func (a *App) DiscoveryFor(index int) (discovery.Result, error) {
+	return a.store.DiscoveryFor(a.ctx, index)
 }
 func (a *App) DiscoveryLast() discovery.Result {
 	a.scanMu.Lock()
@@ -82,6 +94,16 @@ func (a *App) SelectDiscoveryNIC(index int) error {
 }
 func (a *App) ArchiveDiscovery(at string) (int, error) {
 	r := a.DiscoveryLast()
+	return a.archiveDiscovery(r, at)
+}
+func (a *App) ArchiveDiscoveryFor(index int, at string) (int, error) {
+	r, e := a.DiscoveryFor(index)
+	if e != nil {
+		return 0, e
+	}
+	return a.archiveDiscovery(r, at)
+}
+func (a *App) archiveDiscovery(r discovery.Result, at string) (int, error) {
 	if at == "" || r.At != at {
 		return 0, errors.New("发现批次已变化，请刷新")
 	}

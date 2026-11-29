@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"netpulse/internal/probeops"
 	"netpulse/internal/scanner"
+	"netpulse/internal/toolbox"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,10 +59,14 @@ func (r *ToolRegistry) Register(t Tool, exec Executor) error {
 	if err := validateSchema(t.Schema); err != nil {
 		return err
 	}
-	if t.Name == "" || t.Schema == nil || r.tools[t.Name].Name != "" || (t.Risk != Mutating && exec == nil) || (t.Risk != ReadOnly && t.Risk != HighLoad && t.Risk != Mutating) {
+	needsExecutor := t.Risk != Mutating || t.Name == "send_wol"
+	if t.Name == "send_wol" && t.Risk != Mutating {
+		return errors.New("WOL 工具必须逐次批准")
+	}
+	if t.Name == "" || t.Schema == nil || r.tools[t.Name].Name != "" || (needsExecutor && exec == nil) || (t.Risk != ReadOnly && t.Risk != HighLoad && t.Risk != Mutating) {
 		return errors.New("工具注册无效")
 	}
-	if t.Risk != Mutating {
+	if needsExecutor {
 		t.execute = exec
 	}
 	r.tools[t.Name] = t
@@ -83,6 +88,7 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		name, desc, page string
 		risk             Risk
 	}{
+		{"compare_scan_matrix", "对比操作员已勾选的 2–8 条快照", "matrix", ReadOnly}, {"get_topology_state", "读取本机已保存的拓扑证据与待核对区域", "topology", ReadOnly}, {"compare_health_baseline", "对照已保存的健康基线", "baseline", ReadOnly}, {"get_local_ports", "读取本机端口与进程名", "toolbox", ReadOnly}, {"send_wol", "向指定 MAC 发送一次本地唤醒报文，必须人工批准", "toolbox", Mutating},
 		{"get_env_and_nics", "读取本机环境、接口和网关", "environment", ReadOnly},
 		{"get_routes_and_metrics", "读取本机路由与接口 Metric", "netcard", ReadOnly},
 		{"get_monitor_state_and_events", "读取监控状态、近期事件和打点", "monitor", ReadOnly},
@@ -112,6 +118,8 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		}
 		str := func(desc string) Object { return Object{"type": "string", "description": desc} }
 		switch {
+		case name == "send_wol":
+			field("mac", str("要唤醒的设备 MAC"), true)
 		case entry.risk == Mutating:
 			field("plan", str("网卡、现状、拟设 IP 或 Metric、理由与还原步骤"), true)
 		case name == "run_l2_discovery":
@@ -129,7 +137,7 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		}
 		t := Tool{Name: name, Description: entry.desc, Page: entry.page, Risk: entry.risk, Schema: Object{"type": "object", "properties": props, "required": req, "additionalProperties": false}}
 		err := r.Register(t, func(ctx context.Context, a Object) (Result, error) {
-			if strings.HasPrefix(name, "get_") || name == "diff_latest_scan" {
+			if strings.HasPrefix(name, "get_") || name == "diff_latest_scan" || strings.HasPrefix(name, "compare_") {
 				if data == nil {
 					return Result{}, errors.New("数据源未连接")
 				}
@@ -207,6 +215,11 @@ func (r *ToolRegistry) check(name string, raw string) (Tool, Object, error) {
 			if !scanner.CommonAIPorts(ps) {
 				return t, nil, errors.New("不是受支持的常用端口列表")
 			}
+		}
+	}
+	if name == "send_wol" {
+		if _, e := toolbox.Magic(a["mac"].(string)); e != nil {
+			return t, nil, e
 		}
 	}
 	if name == "run_ip_sweep" {

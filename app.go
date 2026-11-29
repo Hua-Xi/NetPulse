@@ -30,6 +30,8 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	topoMu           sync.Mutex
+	matrixIDs        []string
 	inspectionNotify func(context.Context, string, bool, bool) error
 	inspector        *inventory.Scheduler
 	planMu           sync.Mutex
@@ -95,6 +97,10 @@ func (a *App) startup(ctx context.Context) {
 		}
 	}
 	a.sentinel = netcard.NewSentinel(ctx, a.netcard.Exec, func(ctx context.Context, message string, sound bool) { _ = netcard.Notify(ctx, message, true, sound) })
+	a.sentinel.OnLinkUp = func(ctx context.Context, index int) error {
+		_, e := a.discover(ctx, discovery.Config{Index: index, Seconds: 2, Rounds: 3})
+		return e
+	}
 }
 func (a *App) shutdown(context.Context) {
 	a.scanMu.Lock()

@@ -136,7 +136,7 @@ export function NetcardPage({prefill,consume}:{prefill?:import("./FieldPages").P
    </table></div>
   </Panel>
   <Panel title="插线体检记录">
-   <p className="subtle">{sentinel?.running?"哨兵正在监听有线网口。":"可从顶部开启哨兵。"}</p>
+   <p className="subtle">{sentinel?.running?"正在监听有线网口。插线后在该网卡自动体检并执行三轮设备发现。":"可从顶部开启哨兵。"}</p>
    <ul className="alpha-events">{[...(sentinel?.results||[])].reverse().map((r,i)=><li key={i} className={"alpha-level-"+r.level}>{new Date(r.time).toLocaleTimeString()} · {r.name||"网卡"} · {r.message}</li>)}</ul>
   </Panel>
   {confirm&&<div className="alpha-modal-backdrop"><section className="panel alpha-modal" role="dialog" aria-modal="true" aria-labelledby="change-title">
