@@ -46,6 +46,18 @@ export const groups: {
 ];
 type Route = { title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
+  capture: {
+    title: "小白抓包",
+    sub: "协议翻译与 PCAPNG 导出",
+    icon: "radar",
+    group: "toolbox",
+  },
+  switchcli: {
+    title: "交换机终端",
+    sub: "SSH、Telnet、串口与线缆测距",
+    icon: "terminal",
+    group: "toolbox",
+  },
   fieldserv: {
     title: "临时现场服务",
     sub: "Syslog · TFTP · HTTP 共享",
@@ -247,25 +259,18 @@ export const routes: Record<Mode, Route> = {
   },
 };
 export const toolGroups: { title: string; items: Mode[] }[] = [
-  { title: "本机与网卡", items: ["netcard", "ports", "hosts"] },
+  {
+    title: "本机与网卡",
+    items: ["netcard", "ports", "hosts", "traffic", "fieldserv"],
+  },
   {
     title: "排障与现场辅助",
-    items: [
-      "blame",
-      "radar",
-      "snmp",
-      "cable",
-      "perf",
-      "traffic",
-      "cctv",
-      "fieldserv",
-      "wol",
-    ],
+    items: ["switchcli", "snmp", "cable", "wol", "radar"],
   },
-  { title: "计算与转换", items: ["cidr", "mac"] },
+  { title: "计算与测量", items: ["cidr", "mac", "perf", "blame", "cctv"] },
   {
     title: "记录与体检",
-    items: ["environment", "history", "blackbox", "about"],
+    items: ["capture", "environment", "history", "blackbox", "about"],
   },
 ];
 export const searchRoutes = (q: string) =>

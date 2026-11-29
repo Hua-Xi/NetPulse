@@ -27,7 +27,7 @@ import (
 	"netpulse/internal/storage"
 )
 
-const version = "0.3.0"
+const version = "0.4.0-alpha.1"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
@@ -36,8 +36,8 @@ func main() {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, `NetPulse 0.3.0 — Windows 网络诊断
-用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|project|ipam|blame|radar|snmp|perf|traffic|cctv|serve|blackbox|version> [参数]
+	fmt.Fprintln(w, `NetPulse 0.4.0-alpha.1 — Windows 网络诊断
+用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|project|ipam|blame|radar|snmp|perf|traffic|cctv|serve|blackbox|switch|capture|version> [参数]
   各子命令 -h 查看完整参数。参数必须写在位置目标之前，推荐使用 -target。
 示例:
   netpulse-cli radar -interface 7 -seconds 5 -dhcp
@@ -60,6 +60,9 @@ func run(args []string, out, errout io.Writer) error {
 		return nil
 	}
 	command := args[0]
+	if command == "switch" || command == "capture" {
+		return consoleCLI(command, args[1:], out, errout)
+	}
 	if command == "serve" || command == "blackbox" {
 		return onsiteCLI(command, args[1:], out, errout)
 	}

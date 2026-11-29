@@ -98,6 +98,7 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		{"get_recent_scans", "读取最近的本地资产核验及导入记录", "scanner", ReadOnly},
 		{"run_port_scan", "核验资产页选定的 TCP 服务。批量参数 target 和 ports 原样引用选定范围，最多 16 台；单个服务可使用 port。每次须人工确认", "scanner", HighLoad},
 		{"get_recent_history", "查看最近的探测会话与摘要", "history", ReadOnly},
+		{"run_packet_capture", "在指定本机网卡采集五秒，仅返回包数及异常计数", "capture", ReadOnly},
 		{"run_traffic", "统计本机接口吞吐和进程连接，采样两秒", "traffic", ReadOnly}, {"run_cctv_audit", "使用已保存凭据采样用户指定的一路 RTSP 视频，地址须省略凭据与查询串", "cctv", ReadOnly},
 		{"run_l2_radar", "读取选择网卡上的五秒二层统计", "radar", ReadOnly}, {"run_snmp_audit", "使用已保存的只读团体名检查指定交换机的端口和传感器", "snmp", ReadOnly},
 		{"run_blame", "单目标网络与业务分层诊断", "blame", ReadOnly}, {"run_ping", "四次 ICMP 往返测量", "ping", ReadOnly}, {"run_tcping", "测量指定服务端口的 TCP 握手", "ping", ReadOnly},
@@ -124,7 +125,7 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 			field("mac", str("要唤醒的设备 MAC"), true)
 		case entry.risk == Mutating:
 			field("plan", str("网卡、现状、拟设 IP 或 Metric、理由与还原步骤"), true)
-		case name == "run_l2_radar":
+		case name == "run_l2_radar" || name == "run_packet_capture":
 			field("interface", Object{"type": "integer", "minimum": 1, "maximum": 2147483647}, true)
 		case name == "run_l2_discovery" || name == "run_traffic":
 		case strings.HasPrefix(name, "run_"):

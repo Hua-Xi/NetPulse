@@ -32,6 +32,7 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	console          fieldConsole
 	site             onsite
 	box              *blackbox.Recorder
 	perfView         serverView
@@ -112,6 +113,7 @@ func (a *App) startup(ctx context.Context) {
 }
 func (a *App) shutdown(context.Context) {
 	a.closeOnsite()
+	a.SwitchDisconnect()
 	a.fieldJobs.close()
 	a.StopBlame()
 	a.health.stopAndWait()

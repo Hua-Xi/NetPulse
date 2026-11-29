@@ -1,0 +1,192 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"netpulse/internal/capture"
+	"netpulse/internal/projectio"
+	"netpulse/internal/switchcli"
+	"netpulse/internal/vault"
+	"sync"
+	"time"
+)
+
+type fieldConsole struct {
+	mu         sync.Mutex
+	session    *switchcli.Session
+	last       *capture.Report
+	generation uint64
+}
+
+func (a *App) PacketCapture(c capture.Config) (capture.Report, error) {
+	ctx, end, e := a.fieldJobs.begin(a.ctx, "capture")
+	if e != nil {
+		return capture.Report{}, e
+	}
+	defer end()
+	a.console.mu.Lock()
+	a.console.last = nil
+	a.console.mu.Unlock()
+	r, e := capture.Run(ctx, c)
+	if e == nil {
+		a.console.mu.Lock()
+		a.console.last = &r
+		a.console.mu.Unlock()
+	}
+	return r, e
+}
+func (a *App) SaveCapture() (string, error) {
+	a.console.mu.Lock()
+	r := a.console.last
+	a.console.mu.Unlock()
+	if r == nil {
+		return "", errors.New("请先完成一次采集")
+	}
+	p, e := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "保存原始报文（包含真实地址与报文内容）", DefaultFilename: "NetPulse.pcapng", Filters: []runtime.FileFilter{{DisplayName: "PCAPNG", Pattern: "*.pcapng"}}})
+	if e != nil || p == "" {
+		return "", e
+	}
+	var b bytes.Buffer
+	if e = capture.WriteNG(&b, *r); e != nil {
+		return "", e
+	}
+	return p, projectio.Write(p, b.Bytes())
+}
+func (a *App) SwitchPorts() ([]string, error) { return switchcli.Ports() }
+
+type SwitchLogin struct {
+	Ready       bool   `json:"ready"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+}
+
+func (a *App) SwitchConnect(c switchcli.Config, password string) (SwitchLogin, error) {
+	ctx, end, e := a.fieldJobs.begin(a.ctx, "switch-connect")
+	if e != nil {
+		return SwitchLogin{}, e
+	}
+	defer end()
+	a.console.mu.Lock()
+	gen := a.console.generation
+	used := a.console.session != nil
+	a.console.mu.Unlock()
+	if used {
+		return SwitchLogin{}, errors.New("请先断开当前会话")
+	}
+	s, e := switchcli.Connect(ctx, c, password, a.store)
+	if e != nil {
+		var key switchcli.KeyCheck
+		if errors.As(e, &key) {
+			return SwitchLogin{Fingerprint: key.Fingerprint}, nil
+		}
+		return SwitchLogin{}, e
+	}
+	a.console.mu.Lock()
+	defer a.console.mu.Unlock()
+	if gen != a.console.generation || ctx.Err() != nil {
+		s.Close()
+		return SwitchLogin{}, context.Canceled
+	}
+	a.console.session = s
+	return SwitchLogin{Ready: true}, nil
+}
+func (a *App) SwitchDisconnect() {
+	a.StopFieldAudit("switch-connect")
+	a.StopFieldAudit("switch-command")
+	a.console.mu.Lock()
+	s := a.console.session
+	a.console.session = nil
+	a.console.generation++
+	a.console.mu.Unlock()
+	if s != nil {
+		s.Close()
+	}
+}
+func (a *App) currentSwitch() (*switchcli.Session, error) {
+	a.console.mu.Lock()
+	defer a.console.mu.Unlock()
+	if a.console.session == nil {
+		return nil, errors.New("请先连接交换机")
+	}
+	return a.console.session, nil
+}
+func (a *App) SwitchRead(cursor int64) (switchcli.View, error) {
+	s, e := a.currentSwitch()
+	if e != nil {
+		return switchcli.View{}, e
+	}
+	return s.View(cursor), nil
+}
+func (a *App) SwitchApproval(line string) (bool, error) { return switchcli.NeedsApproval(line) }
+func (a *App) SwitchSend(line string, confirmed bool) error {
+	s, e := a.currentSwitch()
+	if e != nil {
+		return e
+	}
+	return s.Send(line, confirmed)
+}
+func (a *App) SwitchInspect(vendor, task, port string, approved bool) ([]switchcli.Pair, error) {
+	lines, e := switchcli.Plan(vendor, task, port)
+	if e != nil {
+		return nil, e
+	}
+	if task == "tdr" && !approved {
+		return nil, errors.New("测距可能暂时中断铜口，需要人工确认")
+	}
+	s, e := a.currentSwitch()
+	if e != nil {
+		return nil, e
+	}
+	ctx, end, e := a.fieldJobs.begin(a.ctx, "switch-command")
+	if e != nil {
+		return nil, e
+	}
+	defer end()
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if task == "tdr" {
+		return s.Measure(ctx, vendor, port, approved)
+	}
+	out, e := s.Execute(ctx, lines, true)
+	if e != nil {
+		return nil, e
+	}
+	return switchcli.ParseTDR(out), nil
+}
+func (a *App) SwitchPairs(text string) []switchcli.Pair {
+	if len(text) > 512<<10 {
+		return nil
+	}
+	return switchcli.ParseTDR(text)
+}
+func (a *App) SwitchBackup(vendor string) (string, error) {
+	s, e := a.currentSwitch()
+	if e != nil {
+		return "", e
+	}
+	lines, e := switchcli.Plan(vendor, "backup", "")
+	if e != nil {
+		return "", e
+	}
+	path, e := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "保存当前 Windows 用户加密的配置备份", DefaultFilename: "switch-config.dpapi"})
+	if e != nil || path == "" {
+		return "", e
+	}
+	ctx, end, e := a.fieldJobs.begin(a.ctx, "switch-command")
+	if e != nil {
+		return "", e
+	}
+	defer end()
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, e := s.Execute(ctx, lines, false)
+	if e != nil {
+		return "", e
+	}
+	cipher, e := vault.Seal([]byte(out))
+	if e != nil {
+		return "", e
+	}
+	return path, projectio.Write(path, cipher)
+}

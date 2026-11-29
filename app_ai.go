@@ -8,6 +8,7 @@ import (
 	"netpulse/internal/ai"
 	"netpulse/internal/baseline"
 	"netpulse/internal/blamesplit"
+	"netpulse/internal/capture"
 	"netpulse/internal/cctv"
 	"netpulse/internal/diag"
 	"netpulse/internal/discovery"
@@ -136,6 +137,14 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 		return ai.Result{}, ctx.Err()
 	}
 	switch name {
+	case "run_packet_capture":
+		job, end, e := d.a.fieldJobs.begin(ctx, "capture")
+		if e != nil {
+			return ai.Result{}, e
+		}
+		defer end()
+		v, e := capture.Run(job, capture.Config{Interface: int(args["interface"].(float64)), Seconds: 5})
+		return ai.Result{Page: "capture", Data: map[string]any{"packets": len(v.Packets), "issues": v.Issues}}, e
 	case "run_traffic":
 		v, e := d.a.readTraffic(ctx, 2, 0)
 		return ai.Result{Page: "traffic", Data: v}, e

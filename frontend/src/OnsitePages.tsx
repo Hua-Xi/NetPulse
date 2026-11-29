@@ -107,7 +107,7 @@ export function FieldServices() {
           void change(true);
         }}
       >
-        <fieldset disabled={busy || active}>
+        <fieldset className="onsite-fields" disabled={busy || active}>
           <label>
             监听范围
             <select value={host} onChange={(e) => h(e.target.value)}>
@@ -337,7 +337,7 @@ export function Blackbox() {
           void toggle();
         }}
       >
-        <fieldset disabled={active || busy}>
+        <fieldset className="onsite-fields" disabled={active || busy}>
           <label>
             关键目标（1–8 个 IP）
             <textarea
@@ -507,7 +507,7 @@ export function About() {
         启用后，关闭窗口仍会继续记录。右键托盘图标可以暂停、恢复黑匣子或彻底退出。
       </p>
       <p role="status">{msg}</p>
-      <h3>关于 NetPulse 网脉 · V0.3.0</h3>
+      <h3>关于 NetPulse 网脉 · V0.4.0-alpha.1</h3>
       <p>
         NetPulse 是免费开源软件，按 GNU 通用公共许可证第 3
         版（GPL-3.0）发布。你可以依照许可证使用、研究、修改和再分发本软件。软件按现状提供。

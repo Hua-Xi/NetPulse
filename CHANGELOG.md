@@ -2,6 +2,12 @@
 
 按版本从新到旧排列。每个版本的发布页都附有对应的原始源码 ZIP 和 SHA-256 校验值，预览版分别标为 Alpha 或 Beta。
 
+## [v0.4.0-alpha.1](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.4.0-alpha.1) · 小白抓包与交换机终端
+
+- 按网卡和协议采集有界报文，识别连接重置、序号回退、DNS 错误、ARP 地址变化和 ICMP 不可达，导出原始 PCAPNG 或群聊简报。
+- 新增 SSH、Telnet 与 Windows COM 终端，四种交换机系统提供巡检和铜口测距模板。SSH 首次连接核对指纹，手动命令按风险确认，运行配置可用当前 Windows 用户加密留档。
+- 工具箱调整为四组各五项，修整现场服务与黑匣子表单，放宽并发测试期间的系统句柄波动余量。[使用与更新说明](docs/UPDATE_V0.4.0.md)
+
 ## [v0.3.0](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.3.0) · 修复 Win64 Ping 崩溃，加入 CAD 底图与故障黑匣子
 
 - 修正 Windows 原生 IPv4/IPv6 Ping 请求结构的指针对齐，解决 64 位环境下的页边界访问冲突。

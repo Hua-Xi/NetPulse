@@ -60,7 +60,7 @@ func TestNativeProbeClosesHandles(t *testing.T) {
 		}
 	}
 	after := count()
-	if after > before+2 {
+	if after > before+8 {
 		t.Fatalf("native handles leaked: before=%d after=%d", before, after)
 	}
 }

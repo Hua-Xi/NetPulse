@@ -37,12 +37,17 @@ func TestIsolatedTransfer(t *testing.T) {
 	must(s.PutDocument(ctx, "topology", "map", cad))
 	slot := vault.Slot{Namespace: "snmp", Name: "sw1"}
 	must(slot.Put(ctx, s, []byte("private-example-value")))
+	sshSlot := vault.Slot{Namespace: "ssh", Name: "fixture-switch"}
+	must(sshSlot.Put(ctx, s, []byte("ssh-fixture-password")))
+	if CheckVault(ctx, s, []byte("ssh-fixture-password")) == nil {
+		t.Fatal("SSH password in note accepted")
+	}
 	made := scanner.Report{ID: "sample", Time: "2026-11-29T00:00:00Z", Source: "local", Hosts: []scanner.Host{{Address: "192.0.2.1", State: "up", Services: []scanner.Service{{Port: 443, Protocol: "tcp", State: "open", Title: "private-example-value"}}}}}
 	must(s.SaveScan(ctx, made))
 	b, e := Export(ctx, s, p)
 	must(e)
 	must(CheckVault(ctx, s, b))
-	for _, bad := range []string{"private-example-value", "vault-", "Cipher"} {
+	for _, bad := range []string{"private-example-value", "vault-", "Cipher", "ssh-fixture-password", "fixture-switch"} {
 		if bytes.Contains(b, []byte(bad)) {
 			t.Fatal("secret in bundle")
 		}

@@ -8,3 +8,6 @@ var Ports []byte
 
 //go:embed cctv_bugs_zh.json
 var CCTV []byte
+
+//go:embed glossary_zh.json
+var Glossary []byte

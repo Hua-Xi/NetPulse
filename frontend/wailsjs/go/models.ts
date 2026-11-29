@@ -447,6 +447,112 @@ export namespace blamesplit {
 
 }
 
+export namespace capture {
+	
+	export class Config {
+	    interface: number;
+	    seconds: number;
+	    filter: string;
+	    ip: string;
+	    port: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Config(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.interface = source["interface"];
+	        this.seconds = source["seconds"];
+	        this.filter = source["filter"];
+	        this.ip = source["ip"];
+	        this.port = source["port"];
+	    }
+	}
+	export class Packet {
+	    // Go type: time
+	    time: any;
+	    source: string;
+	    destination: string;
+	    protocol: string;
+	    srcPort?: number;
+	    dstPort?: number;
+	    wire: number;
+	    issue?: string;
+	    explanation?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Packet(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = this.convertValues(source["time"], null);
+	        this.source = source["source"];
+	        this.destination = source["destination"];
+	        this.protocol = source["protocol"];
+	        this.srcPort = source["srcPort"];
+	        this.dstPort = source["dstPort"];
+	        this.wire = source["wire"];
+	        this.issue = source["issue"];
+	        this.explanation = source["explanation"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Report {
+	    packets: Packet[];
+	    issues: Record<string, number>;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Report(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.packets = this.convertValues(source["packets"], Packet);
+	        this.issues = source["issues"];
+	        this.reason = source["reason"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace cctv {
 	
 	export class Metrics {
@@ -1699,6 +1805,20 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class SwitchLogin {
+	    ready: boolean;
+	    fingerprint?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SwitchLogin(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ready = source["ready"];
+	        this.fingerprint = source["fingerprint"];
+	    }
 	}
 
 }
@@ -3551,6 +3671,67 @@ export namespace storage {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.target = source["target"];
 	        this.note = source["note"];
+	    }
+	}
+
+}
+
+export namespace switchcli {
+	
+	export class Config {
+	    protocol: string;
+	    address: string;
+	    user: string;
+	    baud: number;
+	    fingerprint: string;
+	    remember: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Config(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.address = source["address"];
+	        this.user = source["user"];
+	        this.baud = source["baud"];
+	        this.fingerprint = source["fingerprint"];
+	        this.remember = source["remember"];
+	    }
+	}
+	export class Pair {
+	    pair: string;
+	    state: string;
+	    meters?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Pair(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pair = source["pair"];
+	        this.state = source["state"];
+	        this.meters = source["meters"];
+	    }
+	}
+	export class View {
+	    text: string;
+	    closed: boolean;
+	    cursor: number;
+	    truncated: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new View(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.text = source["text"];
+	        this.closed = source["closed"];
+	        this.cursor = source["cursor"];
+	        this.truncated = source["truncated"];
 	    }
 	}
 

@@ -1,4 +1,6 @@
 export type Mode =
+  | "capture"
+  | "switchcli"
   | "ping"
   | "mtr"
   | "environment"

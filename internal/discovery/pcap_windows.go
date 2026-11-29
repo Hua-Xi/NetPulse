@@ -26,7 +26,7 @@ func PassiveAvailable() bool {
 	return e == nil && f.Mode().IsRegular()
 }
 func listenFrames(ctx context.Context, index int, record func(Device)) error {
-	return capture(ctx, index, false, false, nil, func(b []byte, _ int) {
+	return capture(ctx, index, false, false, 2048, nil, func(b []byte, _ int, _ time.Time) {
 		if d, ok := Frame(b); ok {
 			record(d)
 		}
@@ -35,12 +35,20 @@ func listenFrames(ctx context.Context, index int, record func(Device)) error {
 
 // CaptureRadar observes the selected Ethernet interface and optionally sends one DHCP discovery frame.
 func CaptureRadar(ctx context.Context, index int, discover []byte, record func([]byte)) error {
-	return capture(ctx, index, true, false, discover, func(b []byte, _ int) { record(b) })
+	return capture(ctx, index, true, false, 2048, discover, func(b []byte, _ int, _ time.Time) { record(b) })
 }
 func CaptureTraffic(ctx context.Context, index int, record func([]byte, int)) error {
-	return capture(ctx, index, true, true, nil, record)
+	return capture(ctx, index, true, true, 2048, nil, func(b []byte, n int, _ time.Time) { record(b, n) })
 }
-func capture(ctx context.Context, index int, radar, all bool, discover []byte, record func([]byte, int)) error {
+
+// CapturePackets uses the Npcap frame timestamp and the original wire length.
+func CapturePackets(ctx context.Context, index int, record func([]byte, int, time.Time)) error {
+	if !PassiveAvailable() {
+		return errors.New("未检测到 Npcap，无法启动本机抓包。请安装 Npcap 并确认捕获权限。")
+	}
+	return capture(ctx, index, false, true, 65535, nil, record)
+}
+func capture(ctx context.Context, index int, radar, all bool, snaplen uint32, discover []byte, record func([]byte, int, time.Time)) error {
 	path := dllPath()
 	if path == "" || !PassiveAvailable() {
 		return errors.New("未安装 Npcap，已保留 UDP 发现")
@@ -76,7 +84,7 @@ func capture(ctx context.Context, index int, radar, all bool, discover []byte, r
 	if radar {
 		promisc = 1
 	}
-	handle, _, _ := procs["pcap_open_live"].Call(uintptr(unsafe.Pointer(name)), 2048, promisc, 50, uintptr(unsafe.Pointer(&errbuf[0])))
+	handle, _, _ := procs["pcap_open_live"].Call(uintptr(unsafe.Pointer(name)), uintptr(snaplen), promisc, 50, uintptr(unsafe.Pointer(&errbuf[0])))
 	if handle == 0 {
 		return errors.New("无法打开 Npcap 网卡，请检查驱动状态和用户捕获权限")
 	}
@@ -133,8 +141,8 @@ func capture(ctx context.Context, index int, radar, all bool, discover []byte, r
 		ret, _, _ = procs["pcap_next_ex"].Call(handle, uintptr(unsafe.Pointer(&hdr)), uintptr(unsafe.Pointer(&data)))
 		switch int32(ret) {
 		case 1:
-			if hdr != nil && data != nil && hdr.Cap <= 2048 {
-				record(unsafe.Slice(data, int(hdr.Cap)), int(hdr.Length))
+			if hdr != nil && data != nil && hdr.Cap <= snaplen && hdr.Cap <= hdr.Length {
+				record(unsafe.Slice(data, int(hdr.Cap)), int(hdr.Length), time.Unix(int64(hdr.Sec), int64(hdr.Usec)*1000))
 			}
 		case 0:
 			select {

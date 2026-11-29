@@ -16,6 +16,7 @@ import {fieldserv} from '../models';
 import {session} from '../models';
 import {monitor} from '../models';
 import {netcard} from '../models';
+import {capture} from '../models';
 import {topology} from '../models';
 import {fieldtarget} from '../models';
 import {ipam} from '../models';
@@ -27,6 +28,7 @@ import {snmpaudit} from '../models';
 import {mtr} from '../models';
 import {probeops} from '../models';
 import {ping} from '../models';
+import {switchcli} from '../models';
 
 export function AIApprove(arg1:number,arg2:number,arg3:boolean):Promise<void>;
 
@@ -184,6 +186,8 @@ export function NetcardProfiles():Promise<Array<netcard.Profile>>;
 
 export function NetcardSaveProfile(arg1:netcard.Profile):Promise<void>;
 
+export function PacketCapture(arg1:capture.Config):Promise<capture.Report>;
+
 export function PerfStatus():Promise<main.ServerStatus>;
 
 export function PhotoMap():Promise<topology.Map>;
@@ -223,6 +227,8 @@ export function RunSNMP(arg1:string,arg2:string):Promise<snmpaudit.Report>;
 export function SaveAcceptanceHTML(arg1:main.Acceptance):Promise<string>;
 
 export function SaveCableNote(arg1:string,arg2:string):Promise<void>;
+
+export function SaveCapture():Promise<string>;
 
 export function SaveHealth(arg1:Array<string>):Promise<baseline.Snapshot>;
 
@@ -294,7 +300,25 @@ export function StopQuickHealth():Promise<void>;
 
 export function StopSession(arg1:string):Promise<void>;
 
+export function SwitchApproval(arg1:string):Promise<boolean>;
+
+export function SwitchBackup(arg1:string):Promise<string>;
+
+export function SwitchConnect(arg1:switchcli.Config,arg2:string):Promise<main.SwitchLogin>;
+
+export function SwitchDisconnect():Promise<void>;
+
+export function SwitchInspect(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<Array<switchcli.Pair>>;
+
+export function SwitchPairs(arg1:string):Promise<Array<switchcli.Pair>>;
+
+export function SwitchPorts():Promise<Array<string>>;
+
 export function SwitchProject(arg1:string):Promise<void>;
+
+export function SwitchRead(arg1:number):Promise<switchcli.View>;
+
+export function SwitchSend(arg1:string,arg2:boolean):Promise<void>;
 
 export function TargetBookmarks():Promise<Array<storage.TargetBookmark>>;
 

@@ -182,5 +182,29 @@
   "port": {
     "title": "服务端口",
     "description": "TCP / UDP 目标服务的端口号，范围 1–65535；HTTP 端口写在 URL 中，ICMP 不使用端口。"
+  },
+  "capture_rst": {
+    "title": "TCP 重置",
+    "description": "一端强行中断了连接，结合方向核查应用或防火墙。"
+  },
+  "capture_seq_overlap": {
+    "title": "序号回退",
+    "description": "这段数据的序号早于已见进度，疑似重传或乱序，请结合两端抓包核对。"
+  },
+  "capture_unreachable": {
+    "title": "ICMP 不可达",
+    "description": "路由器或目标报告不可达，请检查目标地址、路由与端口。"
+  },
+  "capture_nxdomain": {
+    "title": "DNS 名称不存在",
+    "description": "DNS 服务器表示这个名称不存在，请核对拼写或域名记录。"
+  },
+  "capture_servfail": {
+    "title": "DNS 服务器失败",
+    "description": "解析服务器没有完成查询，可用另一台 DNS 核对。"
+  },
+  "capture_arp_change": {
+    "title": "ARP 地址变化",
+    "description": "同一 IP 出现不同 MAC，可能是地址冲突、主备切换或设备更换。"
   }
 }

@@ -1,7 +1,7 @@
 ﻿param([string]$Destination)
 $ErrorActionPreference='Stop'
 $projectRoot=(Resolve-Path (Split-Path -Parent $PSScriptRoot)).Path
-if (-not $Destination) { $Destination=Join-Path (Split-Path -Parent $projectRoot) 'NetPulse-0.3.0-source.zip' }
+if (-not $Destination) { $Destination=Join-Path (Split-Path -Parent $projectRoot) 'NetPulse-0.4.0-alpha.1-source.zip' }
 $archivePath=[IO.Path]::GetFullPath($Destination)
 if ($archivePath.StartsWith($projectRoot+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw '请把源码 ZIP 输出到项目目录之外，避免把 ZIP 自身打入包内。' }
 Add-Type -AssemblyName System.IO.Compression

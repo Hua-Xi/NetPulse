@@ -1,3 +1,4 @@
+import { CapturePage, SwitchPage } from "./ConsolePages";
 import { FieldServices, Blackbox, About } from "./OnsitePages";
 import { NetworkTool } from "./NetworkTools";
 import "./share.css";
@@ -237,6 +238,8 @@ function Shell() {
       {
         home: "netpulse-cli -h",
         ai: "netpulse-cli ai-tools",
+        capture: "netpulse-cli capture -h",
+        switchcli: "netpulse-cli switch ports",
         fieldserv: "netpulse-cli serve syslog -h",
         blackbox: "netpulse-cli blackbox events -hours 24",
         about: "netpulse-cli version",
@@ -468,6 +471,8 @@ function Shell() {
               )}
               {mode === "cable" && <CableLocator seed={wireIP} />}
               {mode === "blame" && <BlamePage notify={m.notify} />}
+              {mode === "capture" && <CapturePage />}
+              {mode === "switchcli" && <SwitchPage />}
               {mode === "fieldserv" && <FieldServices />}
               {mode === "blackbox" && <Blackbox />}
               {mode === "about" && <About />}

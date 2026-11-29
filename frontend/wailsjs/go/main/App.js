@@ -314,6 +314,10 @@ export function NetcardSaveProfile(arg1) {
   return window['go']['main']['App']['NetcardSaveProfile'](arg1);
 }
 
+export function PacketCapture(arg1) {
+  return window['go']['main']['App']['PacketCapture'](arg1);
+}
+
 export function PerfStatus() {
   return window['go']['main']['App']['PerfStatus']();
 }
@@ -392,6 +396,10 @@ export function SaveAcceptanceHTML(arg1) {
 
 export function SaveCableNote(arg1, arg2) {
   return window['go']['main']['App']['SaveCableNote'](arg1, arg2);
+}
+
+export function SaveCapture() {
+  return window['go']['main']['App']['SaveCapture']();
 }
 
 export function SaveHealth(arg1) {
@@ -534,8 +542,44 @@ export function StopSession(arg1) {
   return window['go']['main']['App']['StopSession'](arg1);
 }
 
+export function SwitchApproval(arg1) {
+  return window['go']['main']['App']['SwitchApproval'](arg1);
+}
+
+export function SwitchBackup(arg1) {
+  return window['go']['main']['App']['SwitchBackup'](arg1);
+}
+
+export function SwitchConnect(arg1, arg2) {
+  return window['go']['main']['App']['SwitchConnect'](arg1, arg2);
+}
+
+export function SwitchDisconnect() {
+  return window['go']['main']['App']['SwitchDisconnect']();
+}
+
+export function SwitchInspect(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SwitchInspect'](arg1, arg2, arg3, arg4);
+}
+
+export function SwitchPairs(arg1) {
+  return window['go']['main']['App']['SwitchPairs'](arg1);
+}
+
+export function SwitchPorts() {
+  return window['go']['main']['App']['SwitchPorts']();
+}
+
 export function SwitchProject(arg1) {
   return window['go']['main']['App']['SwitchProject'](arg1);
+}
+
+export function SwitchRead(arg1) {
+  return window['go']['main']['App']['SwitchRead'](arg1);
+}
+
+export function SwitchSend(arg1, arg2) {
+  return window['go']['main']['App']['SwitchSend'](arg1, arg2);
 }
 
 export function TargetBookmarks() {

@@ -124,3 +124,10 @@
 
 .cad-view{overflow:hidden;touch-action:none;overscroll-behavior:contain;border:1px solid var(--line);background:var(--surface);padding:12px}
 .cad-view .rel-photo{max-width:100%}
+
+.rel fieldset { border: 0; padding: 0; margin: 0; }
+.rel .onsite-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; min-width: 0; }
+.rel .onsite-fields p { flex-basis: 100%; }
+
+.rel .packet-issue {color:var(--warning);font-weight:600}
+.rel .switch-console {min-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--field);color:var(--ink);padding:12px}

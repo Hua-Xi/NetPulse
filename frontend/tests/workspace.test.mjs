@@ -223,6 +223,25 @@ try {
             reserved: false,
           })),
         },
+        PacketCapture: {
+          packets: [
+            {
+              time: "2026-11-29T12:12:12Z",
+              source: "192.0.2.1",
+              destination: "192.0.2.2",
+              protocol: "TCP",
+              wire: 64,
+              issue: "rst",
+              explanation: "连接被对端重置",
+            },
+          ],
+          issues: { rst: 1 },
+          reason: "达到采集时限",
+        },
+        SwitchPorts: ["COM7"],
+        SwitchConnect: { ready: true },
+        SwitchRead: { text: "SW#", cursor: 3, closed: false },
+        SwitchApproval: true,
         RunRadar: {
           state: "complete",
           seconds: 5,
@@ -302,7 +321,7 @@ try {
           })),
         },
 
-        GetVersion: "0.3.0",
+        GetVersion: "0.4.0-alpha.1",
         CheckEnvironment: {
           hostname: "FIELD-01",
           interfaces: [
@@ -613,13 +632,11 @@ try {
     await page.waitForFunction(() =>
       window.inspectionImage?.startsWith("iVBORw0KGgo"),
     );
-    await page
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name: "hall.dxf",
-        mimeType: "application/dxf",
-        buffer: Buffer.from(dxf),
-      });
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "hall.dxf",
+      mimeType: "application/dxf",
+      buffer: Buffer.from(dxf),
+    });
     await page.getByRole("button", { name: "确认执行" }).click();
     await page.waitForFunction(() =>
       document
@@ -636,6 +653,28 @@ try {
     assert.ok(
       await page.getByRole("button", { name: "启动 TFTP" }).isDisabled(),
     );
+    await jump("小白抓包");
+    await page.getByRole("checkbox", { name: "DNS", exact: true }).check();
+    await page.getByRole("button", { name: "开始采集", exact: true }).click();
+    await page.getByText("连接被对端重置", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "保存原始 PCAPNG" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "取消" })
+      .click();
+    await jump("交换机终端");
+    await page.getByLabel("连接方式").selectOption("serial");
+    await page.getByRole("button", { name: "连接", exact: true }).click();
+    await page.getByLabel("单行命令或登录应答").fill("reload");
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByText(/reload/)
+      .waitFor();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "取消" })
+      .click();
     await jump("故障黑匣子");
     await page.getByText("此时段没有故障记录").waitFor();
     await jump("设置与关于");
