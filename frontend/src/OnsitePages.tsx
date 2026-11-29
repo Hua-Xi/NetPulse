@@ -255,6 +255,7 @@ const modes: Record<string, string> = {
 export function Blackbox() {
   const [status, S] = useState<Status>(),
     [events, E] = useState<Events>([]),
+    [night,setNight]=useState<Awaited<ReturnType<typeof api.BlackboxNight>>>(),
     [targets, T] = useState(""),
     [seconds, I] = useState(10),
     [days, D] = useState(7),
@@ -303,6 +304,7 @@ export function Blackbox() {
     };
   }, [hours]);
   const active = status?.mode === "running";
+  useEffect(()=>{let live=true,t=0;setNight(undefined);async function read(){try{const r=await api.BlackboxNight(hours);if(live)setNight(r)}catch(e){if(live)M(String(e))}finally{if(live)t=window.setTimeout(read,60000)}}void read();return()=>{live=false;clearTimeout(t)}},[hours]);
   async function toggle() {
     B(true);
     try {
@@ -385,6 +387,7 @@ export function Blackbox() {
           {active ? "停止记录" : "开始记录"}
         </button>
       </form>
+      {night?.day&&night?.night&&<section className="night-strip"><h3>白天与夜间红外时段</h3><p>白天 06–18 时 · 断线 {night.day.offline} 次，丢包 {night.day.loss} 次</p><p>夜间 18–06 时 · 断线 {night.night.offline} 次，丢包 {night.night.loss} 次</p><p>夜间占全部断线的 {night.nightPercent}%</p>{night.warning&&<b className="audit-alert">{night.warning}</b>}</section>}
       <div className="rel-toolbar">
         <label>
           时间范围
@@ -507,7 +510,7 @@ export function About() {
         启用后，关闭窗口仍会继续记录。右键托盘图标可以暂停、恢复黑匣子或彻底退出。
       </p>
       <p role="status">{msg}</p>
-      <h3>关于 NetPulse 网脉 · V0.6.0</h3>
+      <h3>关于 NetPulse 网脉 · V0.7.0-alpha.1</h3>
       <p>
         NetPulse 是免费开源软件，按 GNU 通用公共许可证第 3
         版（GPL-3.0）发布。你可以依照许可证使用、研究、修改和再分发本软件。软件按现状提供。

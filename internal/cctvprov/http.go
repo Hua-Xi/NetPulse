@@ -27,6 +27,11 @@ func Fetch(ctx context.Context, d Device, cr Credentials, method, raw, typ strin
 	if e != nil || u.Host != base.Host || u.Scheme != base.Scheme || u.User != nil {
 		return nil, errors.New("设备返回了另一台机器的地址")
 	}
+	release, e := AcquireLogin(ctx, d.IP)
+	if e != nil {
+		return nil, e
+	}
+	defer release()
 	a := Auth{}
 	for attempt := 0; attempt < 2; attempt++ {
 		req, e := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body))
@@ -47,19 +52,33 @@ func Fetch(ctx context.Context, d Device, cr Credentials, method, raw, typ strin
 		if e != nil {
 			return nil, errors.New("设备连接失败，请检查管理地址和证书")
 		}
-		if res.StatusCode == 401 && attempt == 0 && cr.User != "" {
-			a.Challenge = res.Header.Get("WWW-Authenticate")
+		if LoginHeadersRejected(res.Header.Get) {
 			res.Body.Close()
-			continue
+			return nil, Trip(d.IP)
 		}
 		if res.StatusCode/100 != 2 {
+			data, _ := io.ReadAll(io.LimitReader(res.Body, 65536))
 			res.Body.Close()
+			if LoginRejected(res.StatusCode, data) {
+				return nil, Trip(d.IP)
+			}
+			if res.StatusCode == 401 {
+				challenge := res.Header.Get("WWW-Authenticate")
+				if attempt == 0 && cr.User != "" && !authPayload(body) && challenge != "" {
+					a.Challenge = challenge
+					continue
+				}
+				return nil, Trip(d.IP)
+			}
 			return nil, fmt.Errorf("设备返回 HTTP %d，检查权限和接口支持情况", res.StatusCode)
 		}
 		data, e := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
 		res.Body.Close()
 		if e != nil || int64(len(data)) > maxBytes {
 			return nil, errors.New("设备回复中断或超出大小限制")
+		}
+		if !strings.HasPrefix(res.Header.Get("Content-Type"), "image/") && !(strings.HasSuffix(u.Path, "/getCameraState") || strings.HasSuffix(u.Path, "/channels/status")) && LoginRejected(res.StatusCode, data) {
+			return nil, Trip(d.IP)
 		}
 		return data, nil
 	}

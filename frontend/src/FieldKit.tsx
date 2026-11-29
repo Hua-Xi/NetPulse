@@ -91,7 +91,7 @@ export function DriverLinks({scanner = false}: {scanner?: boolean}) {
     </aside>
   );
 }
-export function FieldKit({ mode, masked }: { mode: Tool; masked: boolean }) {
+export function FieldKit({ mode, masked, openSelfcheck }: { mode: Tool; masked: boolean; openSelfcheck?:()=>void }) {
   const [options, opts] = useState<Options>(),
     [idx, ix] = useState(0),
     [source, src] = useState(""),
@@ -237,8 +237,9 @@ export function FieldKit({ mode, masked }: { mode: Tool; masked: boolean }) {
       {mode === "remote" && (
         <>
           <p>
-            电脑和手机连同一个局域网。用手机扫码，再输入电脑上的六位配对码。
+            电脑和手机连同一个局域网。用手机扫码，再输入电脑上的六位配对码。手机的「画面预览」可看上方设备 IP 在电脑看图墙上的最新抓拍。
           </p>
+          <button onClick={openSelfcheck}>远端自检报告</button>
           {phone?.url ? (
             <>
               <button

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/url"
+	"netpulse/internal/cctvprov"
 	"netpulse/internal/probeclock"
 	"strconv"
 	"strings"
@@ -108,6 +109,8 @@ type response struct {
 	body []byte
 }
 type client struct {
+	ctx  context.Context
+	host string
 	net.Conn
 	r    *bufio.Reader
 	seq  int
@@ -120,6 +123,11 @@ var bad = errors.New("RTSP 响应格式无效")
 
 func (c *client) request(method, uri, extra string) (response, error) {
 	var out response
+	release, err := cctvprov.AcquireLogin(c.ctx, c.host)
+	if err != nil {
+		return out, err
+	}
+	defer release()
 	for attempt := 0; attempt < 2; attempt++ {
 		c.seq++
 		header, e := c.a.header(c.cred, method, uri)
@@ -189,7 +197,10 @@ func (c *client) request(method, uri, extra string) (response, error) {
 		if _, e = io.ReadFull(c.r, out.body); e != nil {
 			return out, bad
 		}
-		if out.code != 401 || attempt == 1 || c.cred.User == "" {
+		if cctvprov.LoginHeadersRejected(func(k string) string { return out.h[strings.ToLower(k)] }) || cctvprov.LoginRejected(out.code, []byte(strings.Join(fields[2:], " "))) || cctvprov.LoginRejected(out.code, out.body) || out.code == 401 && (header != "" || attempt != 0 || c.cred.User == "" || out.h["www-authenticate"] == "") {
+			return out, fmt.Errorf("RTSP %d：%w", out.code, cctvprov.Trip(c.host))
+		}
+		if out.code != 401 {
 			return out, nil
 		}
 		c.a.challenge = out.h["www-authenticate"]
@@ -246,7 +257,11 @@ func sample(ctx context.Context, u *url.URL, cred credentials, seconds int, tran
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
-	c := client{Conn: conn, r: bufio.NewReaderSize(conn, 8192), cred: cred}
+	loginHost, _, err := net.SplitHostPort(conn.RemoteAddr().String())
+	if err != nil {
+		return bad
+	}
+	c := client{ctx: ctx, host: loginHost, Conn: conn, r: bufio.NewReaderSize(conn, 8192), cred: cred}
 	conn.SetDeadline(time.Now().Add(6 * time.Second))
 	uri := u.String()
 	if _, e = c.ok("OPTIONS", uri, ""); e != nil {
@@ -334,6 +349,11 @@ func sample(ctx context.Context, u *url.URL, cred credentials, seconds int, tran
 	}
 	defer func() {
 		conn.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
+		release, err := cctvprov.AcquireLogin(ctx, c.host)
+		if err != nil {
+			return
+		}
+		defer release()
 		h, _ := c.a.header(cred, "TEARDOWN", uri)
 		extra := ""
 		if h != "" {

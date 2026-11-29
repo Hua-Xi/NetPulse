@@ -61,6 +61,13 @@ queue:
 	return out
 }
 func previous(ctx context.Context, d Device, cr Credentials, field string) string {
+	if field == "视频编码" {
+		s, e := encoder(ctx, d, cr)
+		if e == nil {
+			return s.reading().String()
+		}
+		return ""
+	}
 	type read struct{ operation, tag string }
 	m := map[string]read{"子网掩码": {"GetNetworkInterfaces", ""}, "设备主机名": {"GetHostname", "Name"}, "网关": {"GetNetworkDefaultGateway", "IPv4Address"}, "DNS": {"GetDNS", "IPv4Address"}, "NTP": {"GetNTP", "IPv4Address"}}
 	item, ok := m[field]

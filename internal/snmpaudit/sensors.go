@@ -155,7 +155,12 @@ func readSensors(r *Report, walk walkFn, ctx context.Context) error {
 		}
 		return a.Index < b.Index
 	})
-	return nil
+	r.PoE, e = readPoE(ctx, walk, vendor)
+	if e != nil && ctx.Err() == nil {
+		r.PoE.Note = "设备没有返回完整 PoE 表，请检查交换机的读取权限或稍后重试。"
+		return nil
+	}
+	return e
 }
 func addSensor(r *Report, i, dir string, v float64) {
 	if v < -80 || v > 30 || math.IsNaN(v) {

@@ -83,7 +83,11 @@ type App struct {
 	mu               sync.Mutex
 }
 
-func NewApp() *App        { return &App{streamSlots: make(chan struct{}, 16)} }
+func NewApp() *App {
+	a := &App{streamSlots: make(chan struct{}, 16)}
+	a.cameraDesk.CheckDevice = a.checkCameraForChange
+	return a
+}
 func userDataDir() string { return datadir.Current().Path }
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx

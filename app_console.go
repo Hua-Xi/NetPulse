@@ -14,6 +14,7 @@ import (
 )
 
 type fieldConsole struct {
+	poe        sync.Mutex
 	mu         sync.Mutex
 	session    *switchcli.Session
 	last       *capture.Report
@@ -97,6 +98,8 @@ func (a *App) SwitchConnect(c switchcli.Config, password string) (SwitchLogin, e
 func (a *App) SwitchDisconnect() {
 	a.StopFieldAudit("switch-connect")
 	a.StopFieldAudit("switch-command")
+	a.console.poe.Lock()
+	defer a.console.poe.Unlock()
 	a.console.mu.Lock()
 	s := a.console.session
 	a.console.peer = ""
@@ -131,6 +134,9 @@ func (a *App) SwitchSend(line string, confirmed bool) error {
 	return s.Send(line, confirmed)
 }
 func (a *App) SwitchInspect(vendor, task, port string, approved bool) ([]switchcli.Pair, error) {
+	if task == "poe-cycle" {
+		return nil, errors.New("请在终端核对端口，点击 PoE 断电重启")
+	}
 	lines, e := switchcli.Plan(vendor, task, port)
 	if e != nil {
 		return nil, e

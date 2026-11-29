@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"netpulse/internal/cctvprov"
 	"strconv"
 	"strings"
 	"time"
@@ -35,13 +36,13 @@ func (c *client) keepalive(uri string) error {
 }
 
 // When RTP is interleaved a control response can appear between two data frames.
-func controlReply(r *bufio.Reader) error {
+func controlReply(r *bufio.Reader, ip string) error {
 	first, e := r.ReadSlice('\n')
 	if e != nil {
 		return bad
 	}
 	f := strings.Fields(string(first))
-	if len(f) < 2 || f[0] != "/1.0" || f[1] != "200" {
+	if len(f) < 2 || f[0] != "/1.0" {
 		return bad
 	}
 	n, total := 0, 0
@@ -59,6 +60,14 @@ func controlReply(r *bufio.Reader) error {
 		if !ok {
 			return bad
 		}
+		if cctvprov.LoginHeadersRejected(func(name string) string {
+			if strings.EqualFold(name, k) {
+				return v
+			}
+			return ""
+		}) {
+			return cctvprov.Trip(ip)
+		}
 		if strings.EqualFold(k, "Content-Length") {
 			n, e = strconv.Atoi(strings.TrimSpace(v))
 			if e != nil || n < 0 || n > 65536 {
@@ -66,6 +75,19 @@ func controlReply(r *bufio.Reader) error {
 			}
 		}
 	}
-	_, e = io.CopyN(io.Discard, r, int64(n))
-	return e
+	body := make([]byte, n)
+	if _, e = io.ReadFull(r, body); e != nil {
+		return e
+	}
+	status, e := strconv.Atoi(f[1])
+	if e != nil {
+		return bad
+	}
+	if status == 401 || cctvprov.LoginRejected(status, body) {
+		return cctvprov.Trip(ip)
+	}
+	if status != 200 {
+		return bad
+	}
+	return nil
 }

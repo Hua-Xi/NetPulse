@@ -59,7 +59,14 @@ func LAN(s string) bool {
 	}
 	return false
 }
-func Start(parent context.Context, ip string, read func() Snapshot, act func(context.Context, string) error) (*Server, error) {
+
+type Frame struct {
+	JPEG []byte
+	At   time.Time
+}
+type Preview func() Frame
+
+func Start(parent context.Context, ip string, read func() Snapshot, act func(context.Context, string) error, preview ...Preview) (*Server, error) {
 	if !LAN(ip) {
 		return nil, errors.New("请选择本机局域网 IPv4 地址")
 	}
@@ -67,9 +74,9 @@ func Start(parent context.Context, ip string, read func() Snapshot, act func(con
 	if e != nil {
 		return nil, e
 	}
-	return start(parent, ln, read, act)
+	return start(parent, ln, read, act, preview...)
 }
-func start(parent context.Context, ln net.Listener, read func() Snapshot, act func(context.Context, string) error) (*Server, error) {
+func start(parent context.Context, ln net.Listener, read func() Snapshot, act func(context.Context, string) error, preview ...Preview) (*Server, error) {
 	n, e := rand.Int(rand.Reader, big.NewInt(1000000))
 	if e != nil {
 		ln.Close()
@@ -95,7 +102,7 @@ func start(parent context.Context, ln net.Listener, read func() Snapshot, act fu
 		defer handlers.Done()
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; form-action 'self'")
 		if r.Host != ln.Addr().String() || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+r.Host) {
 			http.Error(w, "来源无效", 403)
 			return
@@ -134,6 +141,21 @@ func start(parent context.Context, ln net.Listener, read func() Snapshot, act fu
 		s.mu.Unlock()
 		if !paired || e != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(s.session)) != 1 {
 			http.Error(w, "请先配对", 401)
+			return
+		}
+		if r.URL.Path == "/frame" && r.Method == "GET" {
+			if len(preview) == 0 {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			f := preview[0]()
+			if len(f.JPEG) == 0 || time.Since(f.At) > 30*time.Second {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Header().Set("X-Captured-At", f.At.UTC().Format(time.RFC3339))
+			_, _ = w.Write(f.JPEG)
 			return
 		}
 		if r.URL.Path == "/state" && r.Method == "GET" {

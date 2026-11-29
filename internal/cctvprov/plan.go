@@ -25,17 +25,24 @@ type Device struct {
 	MainRTSP  string `json:"mainRTSP,omitempty"`
 	MAC       string `json:"mac,omitempty"`
 }
+
+var (
+	ErrInactiveDevice = errors.New("这台设备还未激活，请先使用厂商官方工具激活")
+	ErrDeviceChanged  = errors.New("发现记录里的 MAC 与所选设备不一致，请先核对 IP")
+)
+
 type Change struct {
-	Hostname       string `json:"hostname,omitempty"`
-	StartIP        string `json:"startIP"`
-	Mask           string `json:"mask"`
-	Gateway        string `json:"gateway"`
-	DNS            string `json:"dns"`
-	Name           string `json:"name"`
-	CSV            string `json:"csv"`
-	NTP            string `json:"ntp"`
-	TimeOSD        *bool  `json:"timeOSD"`
-	RotatePassword bool   `json:"rotatePassword"`
+	Encoder        *EncoderSettings `json:"encoder,omitempty"`
+	Hostname       string           `json:"hostname,omitempty"`
+	StartIP        string           `json:"startIP"`
+	Mask           string           `json:"mask"`
+	Gateway        string           `json:"gateway"`
+	DNS            string           `json:"dns"`
+	Name           string           `json:"name"`
+	CSV            string           `json:"csv"`
+	NTP            string           `json:"ntp"`
+	TimeOSD        *bool            `json:"timeOSD"`
+	RotatePassword bool             `json:"rotatePassword"`
 }
 type Credentials struct{ User, Password, NewPassword string }
 
@@ -199,6 +206,13 @@ func Preview(devices []Device, c Change, occupied map[string]bool) (Plan, error)
 	}
 	for _, d := range devices {
 		v := c
+		if c.Encoder != nil {
+			copy := *c.Encoder
+			if !copy.valid() {
+				return Plan{}, errors.New("请核对编码参数和码率模式")
+			}
+			v.Encoder = &copy
+		}
 		v.CSV = ""
 		if c.TimeOSD != nil {
 			value := *c.TimeOSD
@@ -224,6 +238,9 @@ func Preview(devices []Device, c Change, occupied map[string]bool) (Plan, error)
 			if new != "" {
 				r.Changes = append(r.Changes, Diff{f, old, new, known})
 			}
+		}
+		if v.Encoder != nil {
+			add("视频编码", "", v.Encoder.String()+"（如切换编码，设备可能软重启失联 20–30 秒）", false)
 		}
 		add("设备主机名", "", v.Hostname, false)
 		add("设备 IP", d.IP, v.StartIP, true)
@@ -274,7 +291,9 @@ func Apply(ctx context.Context, p Plan, load func(Device) (Credentials, error), 
 				o := p.ops[i]
 				r := Result{IP: o.device.IP}
 				cr, e := load(o.device)
-				if e != nil || cr.User == "" || cr.Password == "" {
+				if errors.Is(e, ErrInactiveDevice) || errors.Is(e, ErrDeviceChanged) {
+					r.Message = e.Error()
+				} else if e != nil || cr.User == "" || cr.Password == "" {
 					r.Message = "没有可用的设备凭据"
 				} else if e = applyOne(context.WithValue(ctx, receiptKey{}, &r), o, cr); e != nil {
 					r.Message = e.Error()

@@ -71,6 +71,16 @@ func TestLoopbackReadOnlyUDP(t *testing.T) {
 			var val atom
 			idx := "1"
 			switch root {
+			case pse + "6":
+				idx = "1.2"
+				val = signed(3)
+			case mainPSE + "2":
+				val = signed(50)
+			case mainPSE + "4":
+				val = signed(25)
+			case h3cWatts:
+				idx = "1.2"
+				val = signed(8450)
 			case ifEntry + "8":
 				val = signed(1)
 			case ifX + "1":
@@ -109,6 +119,9 @@ func TestLoopbackReadOnlyUDP(t *testing.T) {
 	r, e := runAt(ctx, db, "127.0.0.1", string(key), sock.LocalAddr().(*net.UDPAddr).Port, 20*time.Millisecond)
 	if e != nil || calls.Load() < 20 || len(r.Ports) != 1 || r.Ports[0].InMbps == nil || *r.Ports[0].InMbps <= 0 || len(r.Ports[0].Faults) != 1 || *r.Ports[0].Faults[0].Growth != 1 || len(r.CPU) != 1 || r.CPU[0].Level != "红牌" || len(r.Optics) != 1 || !r.Optics[0].Weak {
 		t.Fatal(r, e)
+	}
+	if len(r.PoE.Ports) != 1 || r.PoE.Ports[0].State != "Delivering" || *r.PoE.Ports[0].Watts != 8.45 || *r.PoE.Budgets[0].Percent != 50 {
+		t.Fatal(r.PoE)
 	}
 	slot := vault.Slot{Namespace: "snmp", Name: "127.0.0.1"}
 	saved, e := slot.Get(ctx, db)

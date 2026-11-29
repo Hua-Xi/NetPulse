@@ -408,6 +408,10 @@ export function FieldAudit({
           ) : (
             <p>设备未返回接口记录</p>
           )}
+          <h3>PoE 端口供电与整机预算</h3>
+          {audit.poe?.budgets?.map(g=><div key={g.group}><b>电源组 {g.group}</b> · {g.usedW??"—"} / {g.capacityW??"—"} W {g.percent!=null&&<><progress max={100} value={g.percent}/> {g.percent}%</>}</div>)}
+          <Table headers={["供电组 / 端口","供电状态","等级","单口实测功率"]} rows={(audit.poe?.ports||[]).map(p=>[p.group+" / "+p.port,({Delivering:"供电中",Searching:"寻找受电设备",Fault:"供电故障",Disabled:"已关闭",Testing:"测试中"} as Record<string,string>)[p.state]||"未知",p.class==null?"未提供":"Class "+p.class,p.watts==null?p.note||"未开放单口实测瓦数":p.watts+" W"])} empty="未读到 PoE 端口"/>
+          {audit.poe?.note&&<p>{audit.poe.note}</p>}
           <h3>错包与丢包榜</h3>
           <Table
             headers={["端口", "指标", "累计", "本轮新增"]}

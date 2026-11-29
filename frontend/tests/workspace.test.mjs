@@ -114,7 +114,7 @@ try {
   assert.equal(toolGroups.length, 4);
   assert.deepEqual(
     toolGroups.map((g) => g.items.length),
-    [6, 6, 7, 6],
+    [6, 6, 6, 6],
   );
   const { HostList, matchesHostFilter } = await load("AssetPage.tsx");
   const hosts = [
@@ -287,6 +287,10 @@ try {
         SwitchPorts: ["COM7"],
         SwitchConnect: { ready: true },
         SwitchRead: { text: "SW#", cursor: 3, closed: false },
+        CameraLockedHosts:["192.0.2.49"],CameraLoginDetails:{blocked:true,clockSeconds:350,clockWarning:true,macs:["00:11:22:33:44:55 厂商甲","00:11:22:33:44:66 厂商乙"],note:"核对 NVR 旧通道"},
+        ReadNVR:{channels:[{id:"2",name:"南门",state:"掉线",reason:"码流不兼容"}],disks:[{id:"1",state:"正常",capacityMB:2048}],notes:[]},
+        CameraTemplates:[{ip:"192.0.2.60",name:"旧机东门",mask:"255.255.255.0",gateway:"192.0.2.1"}],
+        BlackboxNight:{day:{offline:1,loss:0},night:{offline:3,loss:1},nightPercent:75,warning:"夜间集中掉线，建议核对 PoE 供电。"},
         SwitchApproval: true,
         RunRadar: {
           state: "complete",
@@ -313,6 +317,7 @@ try {
             },
           ],
           cpu: [{ index: "1", level: "红牌", percent: 96 }],
+          poe:{ports:[{group:"1",port:"7",state:"Delivering",class:0,note:"未开放单口实测瓦数"}],budgets:[{group:"1",percent:50,capacityW:120,usedW:60}]},
           ddm: "设备未开放标准 DDM 指标",
         },
         RunBlame: {
@@ -373,7 +378,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "0.6.0",
+        GetVersion: "0.7.0-alpha.1",
         CurrentWiFi:{index:8,gateway:"192.0.2.1"},
         QuickHealthProgress:{running:false,ssid:"TP-LINK_5G_9D44",steps:["本机链路 / Wi-Fi","默认网关","系统代理与 Hosts","DNS","HTTPS"].map((title,i)=>({title,status:"ok",detail:i===0?"Wi-Fi · TP-LINK_5G_9D44 · 信号 81%":"检查通过"})),conclusion:"五项检查通过"},
         CheckEnvironment: {
@@ -443,6 +448,8 @@ try {
                 (_, key) =>
                 async (...args) => {
                   if(key==="HealApply")window.healCalls=(window.healCalls||0)+1;
+                  if(key==="SwitchPoECycle"){window.poeCalls=(window.poeCalls||0)+1;return "已重新供电"}
+                  if(key==="CameraLens"){window.lensAction=args[2];return}
                   if(key==="ApplyCameraBatch")window.cameraApplies=(window.cameraApplies||0)+1;
                   if(key==="CameraSnapshots" || key==="CameraExportFrames"){
                     const c=document.createElement("canvas");c.width=16;c.height=9;
@@ -540,6 +547,12 @@ try {
       assert.ok(["flex","inline-flex"].includes(metrics[2]));assert.deepEqual(metrics.slice(3),["center","row","8px"]);
     }
     await jump("摄像头 RTSP 体检");
+    await page.getByText(/超过 5 分钟/).first().waitFor();
+    await page.getByRole("button",{name:"NVR 体检",exact:true}).click();
+    await page.getByLabel("录像机 IP",{exact:true}).fill("192.0.2.66");
+    await page.getByRole("button",{name:"读取录像机",exact:true}).click();
+    await page.getByText("码流不兼容",{exact:true}).waitFor();
+    await page.getByText(/覆盖天数未提供/).waitFor();
     await page.getByRole("button",{name:"监控批量配置",exact:true}).click();
     await page.getByLabel("设备 IP",{exact:true}).fill("192.0.2.50");
     await page.getByLabel("点位名",{exact:true}).fill("南门");
@@ -552,12 +565,19 @@ try {
     await apply.click();await page.getByRole("dialog").getByRole("button",{name:"确认执行"}).click();
     await page.getByText(/设备已接收变更/).waitFor();
     assert.equal(await page.evaluate(()=>window.cameraApplies),1);
+    await page.getByLabel("这次改什么").selectOption("encoder");
+    await page.getByLabel("I 帧间隔 GOP").fill("50");
+    await page.getByLabel("这次改什么").selectOption("clone");
+    await page.getByLabel("从台账或配置快照选旧机").selectOption("192.0.2.60");
+    await page.getByText(/没有编码快照/).waitFor();
     await page.getByRole("button",{name:"多宫格看图",exact:true}).click();
     await page.route("http://127.0.0.1:19413/**",r=>r.fulfill({contentType:"application/x-ndjson",headers:{"Access-Control-Allow-Origin":"*"},body:JSON.stringify({error:"H.265 当前无法解码"})+"\n"}));
     await page.getByLabel("看图方式").selectOption("live");
     await page.getByRole("button",{name:"开始看图"}).click();
     await page.getByText(/已切到抓图/).waitFor();
     await page.locator(".wall-grid img").waitFor();
+    await page.locator(".lens-controls").getByRole("button",{name:"聚焦",exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.lensAction),"focus");
     await page.getByRole("button",{name:"停止",exact:true}).click();
     await page.getByRole("button",{name:"保存本页验收拼图 PNG"}).click();
     await page.getByText("拼图已保存").waitFor();
@@ -848,7 +868,16 @@ try {
       .getByRole("dialog")
       .getByRole("button", { name: "取消" })
       .click();
+    await page.getByLabel("单个物理口").fill("GigabitEthernet1/0/7");
+    await page.getByRole("button",{name:"PoE 断电重启"}).click();
+    await page.getByRole("dialog").getByRole("button",{name:"取消"}).click();
+    assert.equal(await page.evaluate(()=>window.poeCalls||0),0);
+    await page.getByRole("checkbox",{name:"需确认的操作前备份配置"}).uncheck();
+    await page.getByRole("button",{name:"PoE 断电重启"}).click();
+    await page.getByRole("dialog").getByRole("button",{name:"确认执行"}).click();
+    await page.getByText("已重新供电",{exact:true}).waitFor();
     await jump("故障黑匣子");
+    await page.getByText(/夜间占全部断线的 75%/).waitFor();
     await page.getByText("此时段没有故障记录").waitFor();
     await jump("设置与关于");
     assert.equal(

@@ -3,6 +3,7 @@ import * as api from "../wailsjs/go/main/App";
 import { presentedText } from "./sharePrivacy";
 import { usePageEvidence } from "./evidence";
 import type { ReactNode } from "react";
+import { LoginAlerts,NVRPanel } from "./CameraCare";
 import { CameraConsole } from "./CameraConsole";
 type Mode = "perf" | "traffic" | "cctv";
 type Command = (s: string) => void;
@@ -716,7 +717,7 @@ export function NetworkTool({
           {[
             ["audit", "RTSP 体检"],
             ["batch", "监控批量配置"],
-            ["wall", "多宫格看图"],
+            ["wall", "多宫格看图"],["nvr","NVR 体检"],
           ].map(([id, title]) => (
             <button
               key={id}
@@ -728,11 +729,12 @@ export function NetworkTool({
           ))}
         </div>
       )}
+      {mode==="cctv"&&<LoginAlerts/>}
       {mode === "perf" ? (
         <PerfPage command={command} />
       ) : mode === "traffic" ? (
         <TrafficPage command={command} />
-      ) : tab === "audit" ? (
+      ) : tab==="nvr"? <NVRPanel/> : tab === "audit" ? (
         <CameraPage command={command} />
       ) : (
         <CameraConsole wall={tab === "wall"} />

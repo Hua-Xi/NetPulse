@@ -12,12 +12,12 @@ import (
 )
 
 var templates = map[string][]string{
-	"huawei": {"display interface brief", "display transceiver diagnosis interface", "display mac-address", "display arp", "display logbuffer", "display current-configuration"},
-	"h3c":    {"display interface brief", "display transceiver diagnosis interface", "display mac-address", "display arp", "display logbuffer", "display current-configuration"},
-	"ruijie": {"show interfaces status", "show interfaces transceiver diagnosis", "show mac-address-table", "show arp", "show logging", "show running-config"},
-	"cisco":  {"show interfaces status", "show interfaces transceiver detail", "show mac address-table", "show ip arp", "show logging", "show running-config"},
+	"huawei": {"display interface brief", "display transceiver diagnosis interface", "display mac-address", "display arp", "display logbuffer", "display current-configuration", "display poe power"},
+	"h3c":    {"display interface brief", "display transceiver diagnosis interface", "display mac-address", "display arp", "display logbuffer", "display current-configuration", "display poe interface power"},
+	"ruijie": {"show interfaces status", "show interfaces transceiver diagnosis", "show mac-address-table", "show arp", "show logging", "show running-config", "show poe interfaces"},
+	"cisco":  {"show interfaces status", "show interfaces transceiver detail", "show mac address-table", "show ip arp", "show logging", "show running-config", "show power inline"},
 }
-var keys = []string{"interfaces", "optics", "mac", "arp", "logs", "backup"}
+var keys = []string{"interfaces", "optics", "mac", "arp", "logs", "backup", "poe-status"}
 var portName = regexp.MustCompile(`^[A-Za-z][A-Za-z-]{0,32} ?[0-9]{1,3}(/[0-9]{1,3}){0,3}$`)
 
 func Plan(vendor, task, port string) ([]string, error) {

@@ -12,7 +12,7 @@ func receipt(ctx context.Context, operation string, reply []byte) {
 	if r == nil {
 		return
 	}
-	field := map[string]string{"SetHostname": "设备主机名", "SetScopes": "设备名称", "SetUser": "登录密码", "SetNTP": "NTP 服务器", "SetSystemDateAndTime": "NTP 校时模式", "SetDNS": "DNS", "SetNetworkDefaultGateway": "默认网关", "SetNetworkInterfaces": "设备 IP 和掩码", "CreateOSD": "画面水印", "SetOSD": "画面水印", "DeleteOSD": "关闭时间水印", "overlay": "通道名或水印"}[operation]
+	field := map[string]string{"SetVideoEncoderConfiguration": "视频编码", "SetHostname": "设备主机名", "SetScopes": "设备名称", "SetUser": "登录密码", "SetNTP": "NTP 服务器", "SetSystemDateAndTime": "NTP 校时模式", "SetDNS": "DNS", "SetNetworkDefaultGateway": "默认网关", "SetNetworkInterfaces": "设备 IP 和掩码", "CreateOSD": "画面水印", "SetOSD": "画面水印", "DeleteOSD": "关闭时间水印", "overlay": "通道名或水印"}[operation]
 	if field != "" {
 		r.Applied = append(r.Applied, field)
 	}

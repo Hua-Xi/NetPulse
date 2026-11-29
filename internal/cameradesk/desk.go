@@ -31,16 +31,18 @@ type Preview struct {
 	Rows   []cctvprov.Row `json:"rows"`
 }
 type pending struct {
-	id      string
-	expires time.Time
-	devices []cctvprov.Device
-	change  cctvprov.Change
-	plan    cctvprov.Plan
+	id         string
+	expires    time.Time
+	devices    []cctvprov.Device
+	change     cctvprov.Change
+	plan       cctvprov.Plan
+	retiredMAC string
 }
 type Desk struct {
-	mu       sync.Mutex
-	current  *pending
-	applying bool
+	CheckDevice func(cctvprov.Device) error // Optional last-discovery check, set once at startup.
+	mu          sync.Mutex
+	current     *pending
+	applying    bool
 }
 
 func validDevice(d cctvprov.Device) error {
@@ -50,7 +52,7 @@ func validDevice(d cctvprov.Device) error {
 	_, err := d.Endpoint()
 	return err
 }
-func occupied(ctx context.Context, db *storage.Store, devices []cctvprov.Device, c cctvprov.Change) (map[string]bool, error) {
+func occupied(ctx context.Context, db *storage.Store, devices []cctvprov.Device, c cctvprov.Change, retiredMAC string) (map[string]bool, error) {
 	occupied := map[string]bool{}
 	if c.StartIP == "" {
 		return occupied, nil
@@ -77,6 +79,9 @@ func occupied(ctx context.Context, db *storage.Store, devices []cctvprov.Device,
 			return nil, err
 		}
 		for _, cell := range m.Cells {
+			if cell.IP == c.StartIP && len(devices) == 1 && cell.Status == "historical" && !cell.Reserved && sameMAC(cell.MAC, retiredMAC) {
+				continue
+			}
 			if cell.Status != "free" {
 				occupied[cell.IP] = true
 			}
@@ -84,7 +89,19 @@ func occupied(ctx context.Context, db *storage.Store, devices []cctvprov.Device,
 	}
 	return occupied, nil
 }
+func (d *Desk) deviceCredentials(ctx context.Context, db *storage.Store, dev cctvprov.Device, login Login) (cctvprov.Credentials, error) {
+	if d.CheckDevice != nil {
+		if err := d.CheckDevice(dev); err != nil {
+			return cctvprov.Credentials{}, err
+		}
+	}
+	return Credentials(ctx, db, dev, login)
+}
+
 func (d *Desk) Prepare(ctx context.Context, db *storage.Store, devices []cctvprov.Device, c cctvprov.Change, login Login) (Preview, error) {
+	return d.prepare(ctx, db, devices, c, login, "")
+}
+func (d *Desk) prepare(ctx context.Context, db *storage.Store, devices []cctvprov.Device, c cctvprov.Change, login Login, retiredMAC string) (Preview, error) {
 	if len(devices) < 1 || len(devices) > 128 {
 		return Preview{}, errors.New("一次请选择 1–128 台摄像头")
 	}
@@ -93,7 +110,7 @@ func (d *Desk) Prepare(ctx context.Context, db *storage.Store, devices []cctvpro
 			return Preview{}, err
 		}
 	}
-	used, err := occupied(ctx, db, devices, c)
+	used, err := occupied(ctx, db, devices, c, retiredMAC)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -101,7 +118,9 @@ func (d *Desk) Prepare(ctx context.Context, db *storage.Store, devices []cctvpro
 	if err != nil {
 		return Preview{}, err
 	}
-	plan = cctvprov.ReadBefore(ctx, plan, func(dev cctvprov.Device) (cctvprov.Credentials, error) { return Credentials(ctx, db, dev, login) })
+	plan = cctvprov.ReadBefore(ctx, plan, func(dev cctvprov.Device) (cctvprov.Credentials, error) {
+		return d.deviceCredentials(ctx, db, dev, login)
+	})
 	if err = ctx.Err(); err != nil {
 		return Preview{}, err
 	}
@@ -109,7 +128,7 @@ func (d *Desk) Prepare(ctx context.Context, db *storage.Store, devices []cctvpro
 	if _, err = rand.Read(token[:]); err != nil {
 		return Preview{}, err
 	}
-	p := &pending{id: hex.EncodeToString(token[:]), expires: time.Now().Add(5 * time.Minute), devices: append([]cctvprov.Device(nil), devices...), change: c, plan: plan}
+	p := &pending{id: hex.EncodeToString(token[:]), expires: time.Now().Add(5 * time.Minute), devices: append([]cctvprov.Device(nil), devices...), change: c, plan: plan, retiredMAC: retiredMAC}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.applying {
@@ -163,7 +182,7 @@ func Credentials(ctx context.Context, db *storage.Store, dev cctvprov.Device, lo
 	cred.Password = saved.Password
 	return cred, nil
 }
-func remember(ctx context.Context, db *storage.Store, dev cctvprov.Device, ip, user, password string) error {
+func Remember(ctx context.Context, db *storage.Store, dev cctvprov.Device, ip, user, password string) error {
 	b, err := json.Marshal(struct{ User, Password string }{user, password})
 	if err != nil {
 		return err
@@ -188,7 +207,7 @@ func (d *Desk) Apply(ctx context.Context, db *storage.Store, ticket string, logi
 	if p.change.RotatePassword && login.NewPassword == "" {
 		return nil, errors.New("请填写新密码")
 	}
-	used, err := occupied(ctx, db, p.devices, p.change)
+	used, err := occupied(ctx, db, p.devices, p.change, p.retiredMAC)
 	if err != nil {
 		return nil, err
 	}
@@ -198,18 +217,25 @@ func (d *Desk) Apply(ctx context.Context, db *storage.Store, ticket string, logi
 	type target struct {
 		dev  cctvprov.Device
 		next string
+		row  cctvprov.Row
 	}
 	byIP := map[string]target{}
 	addr, _ := netip.ParseAddr(p.change.StartIP)
+	diffs := map[string]cctvprov.Row{}
+	for _, r := range p.plan.Rows {
+		diffs[r.IP] = r
+	}
 	for _, dev := range p.devices {
 		next := dev.IP
 		if addr.IsValid() {
 			next = addr.String()
 			addr = addr.Next()
 		}
-		byIP[dev.IP] = target{dev, next}
+		byIP[dev.IP] = target{dev, next, diffs[dev.IP]}
 	}
-	load := func(dev cctvprov.Device) (cctvprov.Credentials, error) { return Credentials(ctx, db, dev, login) }
+	load := func(dev cctvprov.Device) (cctvprov.Credentials, error) {
+		return d.deviceCredentials(ctx, db, dev, login)
+	}
 	record := func(r cctvprov.Result) error {
 		// A cancellation must still leave a receipt for a write that reached a device.
 		receiptCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
@@ -223,6 +249,11 @@ func (d *Desk) Apply(ctx context.Context, db *storage.Store, ticket string, logi
 		if !r.OK || r.RebootNeeded {
 			target.next = r.IP
 		}
+		if r.OK && !r.RebootNeeded {
+			if err := updateTemplate(receiptCtx, db, target.dev, target.next, p.change, target.row); err != nil {
+				return err
+			}
+		}
 		if r.PasswordChanged || (r.OK && (login.Remember || login.Password == "")) {
 			cred, err := Credentials(receiptCtx, db, target.dev, login)
 			if err != nil {
@@ -232,7 +263,7 @@ func (d *Desk) Apply(ctx context.Context, db *storage.Store, ticket string, logi
 			if r.PasswordChanged {
 				pw = login.NewPassword
 			}
-			if err = remember(receiptCtx, db, target.dev, target.next, cred.User, pw); err != nil {
+			if err = Remember(receiptCtx, db, target.dev, target.next, cred.User, pw); err != nil {
 				return errors.New("设备已更新，本机凭据保存失败")
 			}
 			if target.next != r.IP {
@@ -263,4 +294,11 @@ func Receipts(ctx context.Context, db *storage.Store) ([]Receipt, error) {
 		out = append(out, row)
 	}
 	return out, nil
+}
+
+func (d *Desk) SoloTicket(ticket, ip string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	p := d.current
+	return p != nil && p.id == ticket && time.Now().Before(p.expires) && len(p.devices) == 1 && p.devices[0].IP == ip
 }

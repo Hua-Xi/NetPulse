@@ -50,6 +50,10 @@ export function ApplyCameraBatch(arg1, arg2) {
   return window['go']['main']['App']['ApplyCameraBatch'](arg1, arg2);
 }
 
+export function ApplyCameraWithLink(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ApplyCameraWithLink'](arg1, arg2, arg3);
+}
+
 export function ArchiveDiscovery(arg1) {
   return window['go']['main']['App']['ArchiveDiscovery'](arg1);
 }
@@ -74,6 +78,10 @@ export function BlackboxEvents(arg1) {
   return window['go']['main']['App']['BlackboxEvents'](arg1);
 }
 
+export function BlackboxNight(arg1) {
+  return window['go']['main']['App']['BlackboxNight'](arg1);
+}
+
 export function BlackboxStatus() {
   return window['go']['main']['App']['BlackboxStatus']();
 }
@@ -90,16 +98,40 @@ export function CameraExportFrames(arg1, arg2) {
   return window['go']['main']['App']['CameraExportFrames'](arg1, arg2);
 }
 
+export function CameraLens(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CameraLens'](arg1, arg2, arg3);
+}
+
+export function CameraLockedHosts() {
+  return window['go']['main']['App']['CameraLockedHosts']();
+}
+
+export function CameraLoginDetails(arg1) {
+  return window['go']['main']['App']['CameraLoginDetails'](arg1);
+}
+
 export function CameraReceipts() {
   return window['go']['main']['App']['CameraReceipts']();
+}
+
+export function CameraResumeLogin(arg1, arg2) {
+  return window['go']['main']['App']['CameraResumeLogin'](arg1, arg2);
 }
 
 export function CameraRules() {
   return window['go']['main']['App']['CameraRules']();
 }
 
+export function CameraSiteInfo(arg1) {
+  return window['go']['main']['App']['CameraSiteInfo'](arg1);
+}
+
 export function CameraSnapshots(arg1, arg2) {
   return window['go']['main']['App']['CameraSnapshots'](arg1, arg2);
+}
+
+export function CameraTemplates() {
+  return window['go']['main']['App']['CameraTemplates']();
 }
 
 export function CancelServiceCheck() {
@@ -422,6 +454,14 @@ export function PreviewCameraBatch(arg1, arg2, arg3) {
   return window['go']['main']['App']['PreviewCameraBatch'](arg1, arg2, arg3);
 }
 
+export function PreviewCameraReplacement(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['PreviewCameraReplacement'](arg1, arg2, arg3, arg4);
+}
+
+export function PreviewCameraWithLink(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['PreviewCameraWithLink'](arg1, arg2, arg3, arg4);
+}
+
 export function Projects() {
   return window['go']['main']['App']['Projects']();
 }
@@ -432,6 +472,10 @@ export function QuickHealthProgress() {
 
 export function ReadIPAM(arg1) {
   return window['go']['main']['App']['ReadIPAM'](arg1);
+}
+
+export function ReadNVR(arg1, arg2) {
+  return window['go']['main']['App']['ReadNVR'](arg1, arg2);
 }
 
 export function ReadTraffic(arg1, arg2) {
@@ -504,6 +548,10 @@ export function SaveCableNote(arg1, arg2) {
 
 export function SaveCameraMosaic(arg1) {
   return window['go']['main']['App']['SaveCameraMosaic'](arg1);
+}
+
+export function SaveCameraTemplate(arg1, arg2) {
+  return window['go']['main']['App']['SaveCameraTemplate'](arg1, arg2);
 }
 
 export function SaveCapture() {
@@ -704,6 +752,10 @@ export function SwitchManualFiles(arg1) {
 
 export function SwitchPairs(arg1) {
   return window['go']['main']['App']['SwitchPairs'](arg1);
+}
+
+export function SwitchPoECycle(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SwitchPoECycle'](arg1, arg2, arg3);
 }
 
 export function SwitchPorts() {

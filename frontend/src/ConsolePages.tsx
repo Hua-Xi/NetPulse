@@ -663,6 +663,9 @@ export function SwitchPage() {
         )}
         <p role="status">{msg}</p>
       </div>
+      <div className="switch-reference">{online&&<fieldset className="panel onsite-fields" disabled={busy}><h3>端口供电</h3><label>单个物理口<input placeholder="GigabitEthernet1/0/1" value={port} onChange={e=>intf(e.target.value)}/></label>
+      <button onClick={()=>void action(()=>inspect("poe-status"))}>看 PoE 供电状态</button>
+      <button disabled={!port.trim()} onClick={()=>void action(async()=>{if(!await decide("给 "+port+" 断电再上电？这台设备会重启，期间会中断录像或无线服务。"))return;if(backup&&!(await api.SwitchBackup(vendor)))return;info(await api.SwitchPoECycle(vendor,port,true))})}>PoE 断电重启</button></fieldset>}
       <SwitchManual
         identity={identity}
         online={online && !busy}
@@ -673,7 +676,7 @@ export function SwitchPage() {
             if (path) info("已加密保存交换机配置");
           })
         }
-      />
+      /></div>
     </section>
   );
 }

@@ -294,7 +294,7 @@ export const toolGroups: { title: string; items: Mode[] }[] = [
   },
   {
     title: "计算与测量",
-    items: ["cidr", "mac", "perf", "blame", "cctv", "selfcheck", "fiber"],
+    items: ["cidr", "mac", "perf", "blame", "cctv", "fiber"],
   },
   {
     title: "记录与体检",

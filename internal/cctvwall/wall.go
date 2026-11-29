@@ -207,7 +207,7 @@ func play(ctx context.Context, d cctvprov.Device, cred cctvprov.Credentials, mai
 	stop := context.AfterFunc(ctx, func() { cn.Close() })
 	defer stop()
 	cn.SetDeadline(time.Now().Add(8 * time.Second))
-	c := client{Conn: cn, r: bufio.NewReader(cn), cred: cred}
+	c := client{ctx: ctx, Conn: cn, r: bufio.NewReader(cn), cred: cred}
 	r, e := c.ok("DESCRIBE", raw, "Accept: application/sdp\r\n")
 	if e != nil {
 		return e
@@ -268,6 +268,12 @@ func play(ctx context.Context, d cctvprov.Device, cred cctvprov.Credentials, mai
 	var h [4]byte
 	lastFrame := time.Now()
 	nextHeartbeat := lastFrame.Add(interval)
+	var releaseHeartbeat func()
+	defer func() {
+		if releaseHeartbeat != nil {
+			releaseHeartbeat()
+		}
+	}()
 	for {
 		if time.Since(lastFrame) > 8*time.Second {
 			return errors.New("这路码流持续没有完整画面，可切换抓图")
@@ -276,7 +282,17 @@ func play(ctx context.Context, d cctvprov.Device, cred cctvprov.Credentials, mai
 		if _, e = io.ReadFull(c.r, h[:]); e != nil {
 			return errors.New("码流中断，可切换抓图或重新连接")
 		}
-		if time.Now().After(nextHeartbeat) {
+		if cctvprov.Blocked(d.IP) {
+			return errors.New("这台设备已暂停登录")
+		}
+		if time.Now().After(nextHeartbeat) && string(h[:]) != "RTSP" {
+			if releaseHeartbeat != nil {
+				return errors.New("摄像头没有确认上次保活")
+			}
+			releaseHeartbeat, e = cctvprov.AcquireLogin(ctx, d.IP)
+			if e != nil {
+				return e
+			}
 			cn.SetWriteDeadline(time.Now().Add(4 * time.Second))
 			if e := c.keepalive(raw); e != nil {
 				return errors.New("维持码流连接失败")
@@ -284,8 +300,12 @@ func play(ctx context.Context, d cctvprov.Device, cred cctvprov.Credentials, mai
 			nextHeartbeat = time.Now().Add(interval)
 		}
 		if string(h[:]) == "RTSP" {
-			if e := controlReply(c.r); e != nil {
+			if e := controlReply(c.r, d.IP); e != nil {
 				return e
+			}
+			if releaseHeartbeat != nil {
+				releaseHeartbeat()
+				releaseHeartbeat = nil
 			}
 			continue
 		}

@@ -3,10 +3,10 @@
 import {ai} from '../models';
 import {cameradesk} from '../models';
 import {cctvprov} from '../models';
+import {main} from '../models';
 import {inventory} from '../models';
 import {cctv} from '../models';
 import {blackbox} from '../models';
-import {main} from '../models';
 import {toolbox} from '../models';
 import {envcheck} from '../models';
 import {scanner} from '../models';
@@ -27,6 +27,7 @@ import {topology} from '../models';
 import {fieldtarget} from '../models';
 import {health} from '../models';
 import {ipam} from '../models';
+import {nvr} from '../models';
 import {traffic} from '../models';
 import {remote} from '../models';
 import {blamesplit} from '../models';
@@ -63,6 +64,8 @@ export function AIView():Promise<ai.View>;
 
 export function ApplyCameraBatch(arg1:string,arg2:cameradesk.Login):Promise<Array<cctvprov.Result>>;
 
+export function ApplyCameraWithLink(arg1:string,arg2:cameradesk.Login,arg3:main.CameraLink):Promise<Array<cctvprov.Result>>;
+
 export function ArchiveDiscovery(arg1:string):Promise<number>;
 
 export function ArchiveDiscoveryFor(arg1:number,arg2:string):Promise<number>;
@@ -75,6 +78,8 @@ export function AuditCameras(arg1:cctv.Request):Promise<Array<cctv.Result>>;
 
 export function BlackboxEvents(arg1:number):Promise<Array<blackbox.Event>>;
 
+export function BlackboxNight(arg1:number):Promise<blackbox.NightReport>;
+
 export function BlackboxStatus():Promise<blackbox.Status>;
 
 export function CableEcho(arg1:string,arg2:number):Promise<main.CableSample>;
@@ -83,11 +88,23 @@ export function CalculateSubnet(arg1:string,arg2:number):Promise<toolbox.Network
 
 export function CameraExportFrames(arg1:Array<cctvprov.Device>,arg2:cameradesk.Login):Promise<Array<main.CameraFrame>>;
 
+export function CameraLens(arg1:cctvprov.Device,arg2:cameradesk.Login,arg3:string):Promise<void>;
+
+export function CameraLockedHosts():Promise<Array<string>>;
+
+export function CameraLoginDetails(arg1:cctvprov.Device):Promise<cctvprov.LoginReport>;
+
 export function CameraReceipts():Promise<Array<cameradesk.Receipt>>;
+
+export function CameraResumeLogin(arg1:string,arg2:boolean):Promise<void>;
 
 export function CameraRules():Promise<Array<cctv.Rule>>;
 
+export function CameraSiteInfo(arg1:string):Promise<main.CameraSite>;
+
 export function CameraSnapshots(arg1:Array<cctvprov.Device>,arg2:cameradesk.Login):Promise<Array<main.CameraFrame>>;
+
+export function CameraTemplates():Promise<Array<cameradesk.Template>>;
 
 export function CancelServiceCheck():Promise<void>;
 
@@ -249,11 +266,17 @@ export function PinStatus():Promise<Array<baseline.Reading>>;
 
 export function PreviewCameraBatch(arg1:Array<cctvprov.Device>,arg2:cctvprov.Change,arg3:cameradesk.Login):Promise<cameradesk.Preview>;
 
+export function PreviewCameraReplacement(arg1:string,arg2:cctvprov.Device,arg3:cameradesk.Login,arg4:boolean):Promise<cameradesk.Preview>;
+
+export function PreviewCameraWithLink(arg1:cctvprov.Device,arg2:cctvprov.Change,arg3:cameradesk.Login,arg4:main.CameraLink):Promise<cameradesk.Preview>;
+
 export function Projects():Promise<Array<storage.Project>>;
 
 export function QuickHealthProgress():Promise<health.HealthProgress>;
 
 export function ReadIPAM(arg1:string):Promise<ipam.Matrix>;
+
+export function ReadNVR(arg1:cctvprov.Device,arg2:cameradesk.Login):Promise<nvr.Report>;
 
 export function ReadTraffic(arg1:number,arg2:number):Promise<traffic.Report>;
 
@@ -290,6 +313,8 @@ export function SaveAcceptanceHTML(arg1:main.Acceptance):Promise<string>;
 export function SaveCableNote(arg1:string,arg2:string):Promise<void>;
 
 export function SaveCameraMosaic(arg1:string):Promise<string>;
+
+export function SaveCameraTemplate(arg1:cctvprov.Device,arg2:cameradesk.Login):Promise<cameradesk.Template>;
 
 export function SaveCapture():Promise<string>;
 
@@ -390,6 +415,8 @@ export function SwitchManual(arg1:string,arg2:string):Promise<Array<switchcli.Ma
 export function SwitchManualFiles(arg1:string):Promise<Array<switchcli.ManualFile>>;
 
 export function SwitchPairs(arg1:string):Promise<Array<switchcli.Pair>>;
+
+export function SwitchPoECycle(arg1:string,arg2:string,arg3:boolean):Promise<string>;
 
 export function SwitchPorts():Promise<Array<string>>;
 

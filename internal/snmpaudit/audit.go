@@ -49,12 +49,13 @@ type CPU struct {
 	Level   string `json:"level"`
 }
 type Report struct {
-	Target string   `json:"target"`
-	DDM    string   `json:"ddm"`
-	Ports  []Port   `json:"ports"`
-	Optics []Sensor `json:"optics"`
-	CPU    []CPU    `json:"cpu"`
-	Alerts []string `json:"alerts"`
+	PoE    PoEReport `json:"poe"`
+	Target string    `json:"target"`
+	DDM    string    `json:"ddm"`
+	Ports  []Port    `json:"ports"`
+	Optics []Sensor  `json:"optics"`
+	CPU    []CPU     `json:"cpu"`
+	Alerts []string  `json:"alerts"`
 }
 type tables map[string]column
 

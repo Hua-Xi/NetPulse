@@ -449,7 +449,7 @@ function Shell() {
                 mode === "morse" ||
                 mode === "selfcheck" ||
                 mode === "playbook") && (
-                <FieldKit key={mode} mode={mode} masked={shareMask} />
+                <FieldKit key={mode} mode={mode} masked={shareMask} openSelfcheck={()=>go("selfcheck")} />
               )}
               {mode === "matrix" && <MatrixPage analyze={analyze} />}
               {mode === "baseline" && <BaselinePage />}

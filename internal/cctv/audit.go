@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/url"
 	"netpulse/data"
+	"netpulse/internal/cctvprov"
 	"netpulse/internal/storage"
 	"netpulse/internal/vault"
 	"strings"
@@ -51,7 +52,7 @@ func match(r Result) []Rule {
 	m := r.Metrics
 	loss := m.Missing > 0
 	jitter := m.Jitter > 30
-	auth := strings.Contains(r.Issue, "401") || strings.Contains(r.Issue, "403")
+	auth := strings.Contains(r.Issue, "401") || strings.Contains(r.Issue, "403") || strings.Contains(r.Issue, "防锁号")
 	signals := map[string]bool{
 		"h265": len(r.Tracks) > 0 && r.Tracks[0].Codec == "H265", "gop": m.KeyInterval != nil && *m.KeyInterval > 2000, "loss": loss, "jitter": jitter, "flood": loss && jitter, "uplink": loss || m.Mbps >= 75, "mtu": loss && r.Transport == "UDP", "poe": strings.Contains(r.Issue, "中断"), "clock": auth, "auth": auth, "route": strings.Contains(r.Issue, "连接失败"), "nat": r.Transport == "UDP" && m.Packets == 0, "substream": m.Packets > 0 && m.FPS < 12, "track": strings.Contains(r.Issue, "SDP") || strings.Contains(r.Issue, "404")}
 	var out []Rule
@@ -89,6 +90,10 @@ func one(ctx context.Context, db *storage.Store, raw string, cfg Request) (r Res
 			r.Issue = "当前用户无法读取摄像头凭据"
 			return
 		}
+	}
+	if cctvprov.Blocked(u.Hostname()) {
+		r.Issue = "登录已暂停，请先核对账号、时钟和设备身份"
+		return
 	}
 	if e = sample(ctx, u, cred, cfg.Seconds, cfg.Transport, &r); e != nil {
 		r.Issue = e.Error()

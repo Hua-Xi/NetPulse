@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import type { Device, Login } from "./CameraConsole";
 import { createMosaic, mosaic, type WallTile } from "./cameraWallImage";
+import {useDecision} from "./Dialog";
 import { playLocalCamera } from "./cameraDecoder";
 
 function LiveTile({
@@ -61,6 +62,7 @@ export function CameraWall({
   devices: Device[];
   login: Login;
 }) {
+  const decide=useDecision();const [lensBusy,setLensBusy]=useState("");
   const [size, setSize] = useState(4),
     [page, setPage] = useState(0),
     [period, setPeriod] = useState(2);
@@ -268,6 +270,7 @@ export function CameraWall({
                     {running ? frame?.message || "正在取图…" : "已停止"}
                   </div>
                 )}
+                <div className="lens-controls" onDoubleClick={e=>e.stopPropagation()}>{[["zoomIn","放大"],["zoomOut","缩小"],["focus","聚焦"],["flip","180° 倒装"]].map(([k,title])=><button key={k} type="button" disabled={!!lensBusy} onClick={async()=>{if(k==="flip"&&!await decide("将这个点位的画面旋转 180°？"))return;setLensBusy(d.ip);try{await api.CameraLens(d,credentials.current,k);setMessage((d.name||d.ip)+" · "+title+"已执行")}catch(e){setMessage(String(e))}finally{setLensBusy("")}}}>{title}</button>)}</div>
                 <footer>
                   <strong>{d.name || d.ip}</strong> <span>{d.ip}</span>
                   {frame && (

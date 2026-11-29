@@ -27,6 +27,8 @@ type mobileView struct {
 	closing bool
 	lastID  string
 	data    remote.Snapshot
+	target  string
+	frame   remote.Frame
 }
 
 func (a *App) phoneSnapshot() remote.Snapshot {
@@ -59,6 +61,10 @@ func (a *App) RemoteState() remote.Status {
 }
 func (a *App) StopRemote() { a.phone.guard.Lock(); defer a.phone.guard.Unlock(); a.stopPhone() }
 func (a *App) stopPhone() {
+	a.phone.mu.Lock()
+	a.phone.target = ""
+	a.phone.frame = remote.Frame{}
+	a.phone.mu.Unlock()
 	if a.phone.s != nil {
 		a.phone.s.Close()
 		a.phone.s = nil
@@ -110,10 +116,14 @@ func (a *App) StartRemote(ip, target string, index int) (remote.Status, error) {
 			a.rememberCapture(r)
 		}
 		return nil
-	})
+	}, func() remote.Frame { a.phone.mu.Lock(); defer a.phone.mu.Unlock(); return a.phone.frame })
 	if e != nil {
 		return remote.Status{}, e
 	}
+	a.phone.mu.Lock()
+	a.phone.target = target
+	a.phone.frame = remote.Frame{}
+	a.phone.mu.Unlock()
 	a.phone.s = s
 	return s.Status(), nil
 }

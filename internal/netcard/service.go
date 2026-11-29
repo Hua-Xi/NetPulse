@@ -213,11 +213,14 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 	return s.change(ctx, c, confirmed, false)
 }
 func (s *Service) change(ctx context.Context, c Change, confirmed bool, heal bool) (Backup, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.changeLocked(ctx, c, confirmed, heal, nil)
+}
+func (s *Service) changeLocked(ctx context.Context, c Change, confirmed, heal bool, selected *Address) (Backup, error) {
 	if !confirmed {
 		return Backup{}, errors.New("请二次确认网卡变更")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
 		return Backup{}, errors.New("网卡管理服务已关闭")
 	}
@@ -292,6 +295,9 @@ func (s *Service) change(ctx context.Context, c Change, confirmed bool, heal boo
 		}
 		c.Mode = "alias"
 		c.Profile.Addresses = []Address{ip}
+		if selected != nil {
+			*selected = ip
+		}
 	case "metric":
 		if c.Metric.Family != "IPv4" && c.Metric.Family != "IPv6" {
 			return Backup{}, errors.New("跃点数须选 IPv4 或 IPv6")

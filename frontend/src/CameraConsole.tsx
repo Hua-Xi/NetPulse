@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
-import { cameradesk, cctvprov } from "../wailsjs/go/models";
+import {main as desktop,cameradesk, cctvprov } from "../wailsjs/go/models";
 import { useDecision } from "./Dialog";
+import {CameraAssist, CloneFields, defaultEncoder, EncoderFields, noteCameraEndpoint} from "./CameraCare";
 import { CameraWall } from "./CameraWall";
 import { CameraRecovery } from "./CameraRecovery";
 import "./v050.css";
@@ -40,6 +41,7 @@ function selectVendor(v: string) {
   return /大华|dahua/i.test(v) ? "dahua" : "onvif";
 }
 export function CameraConsole({ wall = false }: { wall?: boolean }) {
+  const [oldIP,pickOld]=useState(""),[copyIP,setCopyIP]=useState(false),[link,setLink]=useState<desktop.CameraLink>();
   const [devices, setDevices] = useState<Device[]>([]);
   const [ip, setIP] = useState(""),
     [name, setName] = useState(""),
@@ -70,7 +72,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
   useEffect(() => {
     setPreview(undefined);
     setResults([]);
-  }, [devices, change]);
+  }, [devices, change,oldIP,copyIP,link]);
   useEffect(
     () => () => {
       void api.StopFieldAudit("camera-config");
@@ -82,6 +84,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
     setChange((v) => new cctvprov.Change({ ...v, [k]: value }));
   }
   function add(rows: Device[]) {
+    rows.forEach(noteCameraEndpoint);
     setDevices((list) => {
       const known = new Set(list.map((d) => d.ip));
       const additions = rows.filter((d) => {
@@ -287,7 +290,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                   setChange(
                     new cctvprov.Change({
                       ...initialChange(),
-                      rotatePassword: op === "password",
+                      rotatePassword: op === "password",encoder:op==="encoder"?defaultEncoder():undefined,
                     }),
                   );
                 }}
@@ -295,10 +298,12 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                 <option value="labels">点位名和时间水印</option>
                 <option value="network">网络地址</option>
                 <option value="password">登录密码</option>
-                <option value="ntp">NTP 校时</option>
+                <option value="ntp">NTP 校时</option><option value="encoder">视频编码与码率</option><option value="clone">旧机配置复刻</option>
               </select>
             </label>
-            <p>{advice[operation]}</p>
+            {advice[operation]&&<p>{advice[operation]}</p>}
+            {operation==="encoder"&&<EncoderFields value={change.encoder||defaultEncoder()} change={v=>field("encoder",v)}/>}
+            {operation==="clone"?<CloneFields dev={devices.length===1?devices[0]:undefined} login={login} old={oldIP} pick={pickOld} copyIP={copyIP} network={setCopyIP} revision={0}/>:<CameraAssist dev={devices.length===1?devices[0]:undefined} value={link} set={setLink}/>}
             {operation === "labels" && (
               <>
                 <label>
@@ -418,7 +423,9 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                 void action(async () => {
                   setPreview(undefined);
                   setResults([]);
-                  setPreview(await api.PreviewCameraBatch(devices, change,login));
+                  if(operation==="clone"){if(devices.length!==1||!oldIP)throw Error("请选择一台旧机和一台替换机");setPreview(await api.PreviewCameraReplacement(oldIP,devices[0],login,copyIP))}
+                  else if(link){if(await decide("预览前会临时给所选有线网口增加一个 IP。读取配置后立即撤销，继续？"))setPreview(await api.PreviewCameraWithLink(devices[0],change,login,new desktop.CameraLink({...link,confirmed:true})))}
+                  else setPreview(await api.PreviewCameraBatch(devices, change,login));
                 })
               }
             >
@@ -441,7 +448,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                   <tbody>
                     {preview.rows.flatMap((r) =>
                       r.changes.map((v) => (
-                        <tr key={r.ip + v.field}>
+                        <tr key={r.ip + v.field} className={v.field==="视频编码"?"audit-warn":""}>
                           <td>{r.ip}</td>
                           <td>{v.field}</td>
                           <td>{v.known ? v.before : "未读取"}</td>
@@ -461,14 +468,14 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                       !(await decide(
                         "确认按上表修改这 " +
                           preview.rows.length +
-                          " 台设备？改 IP 可能短暂中断监看。",
+                          " 台设备？改 IP 或编码可能短暂中断监看。"+(link&&operation!=="clone"?" 本次会临时挂辅助 IP，结束自动撤销。":""),
                       ))
                     )
                       return;
                     const ticket = preview.ticket;
                     setPreview(undefined);
                     try {
-                      setResults(await api.ApplyCameraBatch(ticket, login));
+                      setResults(link&&operation!=="clone"?await api.ApplyCameraWithLink(ticket,login,new desktop.CameraLink({...link,confirmed:true})):await api.ApplyCameraBatch(ticket, login));
                     } finally {
                       setPassword("");
                       setNext("");

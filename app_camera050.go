@@ -11,6 +11,7 @@ import (
 	"netpulse/internal/cameradesk"
 	"netpulse/internal/cctvprov"
 	"netpulse/internal/cctvwall"
+	"netpulse/internal/remote"
 )
 
 func (a *App) PreviewCameraBatch(devices []cctvprov.Device, c cctvprov.Change, login cameradesk.Login) (cameradesk.Preview, error) {
@@ -83,6 +84,13 @@ func (a *App) cameraFrames(devices []cctvprov.Device, login cameradesk.Login, ke
 						jpeg, e = wallThumbnail(jpeg)
 					}
 					if e == nil {
+						if key == "camera-snapshots" {
+							a.phone.mu.Lock()
+							if dev.IP == a.phone.target {
+								a.phone.frame = remote.Frame{JPEG: jpeg, At: time.Now()}
+							}
+							a.phone.mu.Unlock()
+						}
 						frame.JPEG = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpeg)
 					}
 				}

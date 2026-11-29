@@ -83,6 +83,11 @@ func applyOne(ctx context.Context, o operation, cr Credentials) error {
 			return errors.New("有多个网口，请指定要改的接口")
 		}
 	}
+	if c.Encoder != nil {
+		if e := setEncoder(ctx, d, cr, *c.Encoder); e != nil {
+			return e
+		}
+	}
 	if c.Hostname != "" {
 		b, e := soap(ctx, d, cr, "/onvif/device_service", devNS, "GetHostname", "")
 		if e != nil {

@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/textproto"
 	"net/url"
+	"netpulse/internal/cctvprov"
 	"netpulse/internal/projectio"
 	"netpulse/internal/storage"
 	"path/filepath"
@@ -271,6 +272,7 @@ func TestSDPParameterSets(t *testing.T) {
 	}
 }
 func TestRejectedLoginAndBatch(t *testing.T) {
+	t.Cleanup(func() { _ = cctvprov.ResetLogin("127.0.0.1", true) })
 	target, _ := mockCamera(t, false, false)
 	cfg := Request{Targets: []string{target, "rtsp://%xx/invalid"}, User: username, Password: "wrong-test-value", Remember: true, Seconds: 1}
 	rows, e := Audit(context.Background(), nil, cfg)

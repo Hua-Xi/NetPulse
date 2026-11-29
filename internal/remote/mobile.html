@@ -47,6 +47,9 @@
   </form>
   <p id="notice" role="status"></p>
   <main hidden>
+    <nav aria-label="遥控页面"><button id="diagnostics">现场诊断</button><button id="preview">画面预览</button></nav>
+    <section id="camera" hidden><h2>画面预览</h2><img alt="电脑最新抓拍" hidden style="max-width:100%"><p id="when" role="status"></p><button id="reload">刷新画面</button></section>
+    <div id="tools">
     <section>
       <h2>Ping 曲线</h2>
       <svg viewBox="0 0 300 85" preserveAspectRatio="none">
@@ -70,16 +73,33 @@
       <p id="capture"></p>
       <button data-op="capture">采集 3 秒</button>
     </section>
-  </main>
+  </div></main>
   <script>
     const $ = (s) => document.querySelector(s);
+    let sequence=0, oldURL="", fetching=false;
+    function clearImage(){if(oldURL)URL.revokeObjectURL(oldURL);oldURL="";const img=$("#camera img");img.hidden=true;img.removeAttribute("src")}
+    async function getFrame(){
+      if(fetching)return;fetching=true;const id=++sequence;
+      try{
+        const r=await fetch("/frame",{cache:"no-store"});
+        if(id!==sequence)return;
+        if(r.status!==200){clearImage();$("#when").textContent=r.status===204?"暂无最近 30 秒的画面。请在电脑多宫格中对这台设备开启定时抓图。":"请重新配对";return}
+        const data=await r.blob();if(id!==sequence)return;clearImage();oldURL=URL.createObjectURL(data);
+        const img=$("#camera img");img.src=oldURL;img.hidden=false;
+        $("#when").textContent="电脑抓拍于 "+new Date(r.headers.get("X-Captured-At")).toLocaleTimeString();
+      }catch{if(id===sequence){clearImage();$("#when").textContent="与电脑断开连接"}}finally{fetching=false}
+    }
+    $("#preview").onclick=()=>{$("#tools").hidden=true;$("#camera").hidden=false;getFrame()};
+    $("#reload").onclick=getFrame;
+    $("#diagnostics").onclick=()=>{sequence++;clearImage();$("#camera").hidden=true;$("#tools").hidden=false};
     async function refresh() {
       let r = await fetch("/state");
       if (!r.ok) {
-        $("main").hidden = true;
+        $("main").hidden = true;sequence++;clearImage();
         $("#pair").hidden = false;
         return;
       }
+      if(!$("#camera").hidden&&!document.hidden)void getFrame();
       let v = await r.json();
       $("main").hidden = false;
       $("#pair").hidden = true;
@@ -130,7 +150,7 @@
     refresh();
     setInterval(
       () =>
-        refresh().catch(() => ($("#notice").textContent = "与电脑断开连接")),
+        refresh().catch(() => {sequence++; clearImage();$("#notice").textContent = "与电脑断开连接"}),
       1500,
     );
   </script>

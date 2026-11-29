@@ -2,6 +2,7 @@ package cctvwall
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ type response struct {
 }
 type client struct {
 	net.Conn
+	ctx  context.Context
 	r    *bufio.Reader
 	seq  int
 	sid  string
@@ -30,6 +32,19 @@ var bad = errors.New("RTSP 响应格式无效")
 
 func (c *client) request(method, uri, extra string) (response, error) {
 	var out response
+	host, _, e := net.SplitHostPort(c.RemoteAddr().String())
+	if e != nil {
+		host = c.RemoteAddr().String()
+	}
+	ctx := c.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	release, e := cctvprov.AcquireLogin(ctx, host)
+	if e != nil {
+		return out, e
+	}
+	defer release()
 	for attempt := 0; attempt < 2; attempt++ {
 		c.seq++
 		header, e := c.a.Header(c.cred, method, uri)
@@ -85,6 +100,9 @@ func (c *client) request(method, uri, extra string) (response, error) {
 			}
 			out.h[k] = v
 		}
+		if cctvprov.LoginHeadersRejected(func(k string) string { return out.h[strings.ToLower(k)] }) {
+			return out, cctvprov.Trip(host)
+		}
 		if out.h["cseq"] != strconv.Itoa(c.seq) {
 			return out, bad
 		}
@@ -98,6 +116,9 @@ func (c *client) request(method, uri, extra string) (response, error) {
 		out.body = make([]byte, n)
 		if _, e = io.ReadFull(c.r, out.body); e != nil {
 			return out, bad
+		}
+		if cctvprov.LoginRejected(out.code, out.body) || (out.code == 401 && (header != "" || attempt != 0 || c.cred.User == "" || out.h["www-authenticate"] == "")) {
+			return out, cctvprov.Trip(host)
 		}
 		if out.code != 401 || attempt == 1 || c.cred.User == "" {
 			return out, nil
