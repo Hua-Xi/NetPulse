@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"netpulse/internal/diag"
+	"netpulse/internal/monitor"
 	"netpulse/internal/mtr"
 	"netpulse/internal/ping"
 	"netpulse/internal/probeops"
@@ -22,6 +23,9 @@ import (
 const MaxSamples = 10000
 
 type Session struct {
+	Playback        []MTRFrame             `json:"playback,omitempty"`
+	MOS             float64                `json:"mos,omitempty"`
+	Grade           string                 `json:"grade,omitempty"`
 	ID              string                 `json:"id"`
 	Kind            string                 `json:"kind"`
 	Target          string                 `json:"target"`
@@ -42,6 +46,11 @@ type Session struct {
 	SweepResults    []probeops.SweepResult `json:"sweepResults"`
 	RetainedSamples int                    `json:"retainedSamples"`
 	Truncated       bool                   `json:"truncated"`
+}
+type MTRFrame struct {
+	Round int       `json:"round"`
+	Time  string    `json:"time"`
+	Hops  []mtr.Hop `json:"hops"`
 }
 type task struct {
 	data   Session
@@ -148,6 +157,16 @@ func (m *Manager) start(kind, target string, config any, run func(context.Contex
 	return id, nil
 }
 func clone(s Session) Session {
+	s.Playback = append([]MTRFrame(nil), s.Playback...)
+	for i := range s.Playback {
+		s.Playback[i].Hops = append([]mtr.Hop(nil), s.Playback[i].Hops...)
+	}
+	if s.Kind == "ping" && s.Stats.Sent > 0 {
+		s.MOS, s.Grade = monitor.MOS(s.Stats.AvgMs, s.Stats.JitterMs, s.Stats.LossPct)
+		if s.Stats.Received == 0 {
+			s.MOS, s.Grade = 1, "严重影响业务"
+		}
+	}
 	s.Samples = append([]ping.Sample{}, s.Samples...)
 	for i := range s.Samples {
 		s.Samples[i].Answers = append([]string(nil), s.Samples[i].Answers...)
@@ -197,6 +216,12 @@ func (m *Manager) StartMTR(c mtr.Config) (string, error) {
 				s.Round = p.Round
 				s.RouteChanges = append([]mtr.RouteChange{}, p.RouteChanges...)
 				s.LoopDetected = p.LoopDetected
+				if p.Complete {
+					if len(s.Playback) >= 360 {
+						s.Playback = s.Playback[1:]
+					}
+					s.Playback = append(s.Playback, MTRFrame{Round: p.Round, Time: p.Time, Hops: append([]mtr.Hop(nil), p.Hops...)})
+				}
 			})
 		})
 	})

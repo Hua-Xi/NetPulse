@@ -164,6 +164,9 @@ type SizeResult struct {
 }
 
 func (c SizeConfig) Normalize() SizeConfig {
+	if c.StartSize == 0 {
+		c.StartSize = 32
+	}
 	if c.EndSize == 0 {
 		c.EndSize = 1472
 	}

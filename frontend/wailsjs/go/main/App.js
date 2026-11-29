@@ -10,6 +10,10 @@ export function Explain(arg1, arg2) {
   return window['go']['main']['App']['Explain'](arg1, arg2);
 }
 
+export function ExportMonitorPNG(arg1) {
+  return window['go']['main']['App']['ExportMonitorPNG'](arg1);
+}
+
 export function ExportSession(arg1, arg2) {
   return window['go']['main']['App']['ExportSession'](arg1, arg2);
 }
@@ -30,8 +34,68 @@ export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
 }
 
+export function ImportMonitor(arg1) {
+  return window['go']['main']['App']['ImportMonitor'](arg1);
+}
+
 export function ListHistory() {
   return window['go']['main']['App']['ListHistory']();
+}
+
+export function LoadWorkspace(arg1) {
+  return window['go']['main']['App']['LoadWorkspace'](arg1);
+}
+
+export function MonitorCompare(arg1, arg2) {
+  return window['go']['main']['App']['MonitorCompare'](arg1, arg2);
+}
+
+export function MonitorMark(arg1) {
+  return window['go']['main']['App']['MonitorMark'](arg1);
+}
+
+export function MonitorPreset(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['MonitorPreset'](arg1, arg2, arg3, arg4);
+}
+
+export function MonitorPrivacy(arg1) {
+  return window['go']['main']['App']['MonitorPrivacy'](arg1);
+}
+
+export function MonitorView(arg1) {
+  return window['go']['main']['App']['MonitorView'](arg1);
+}
+
+export function NetcardBackups() {
+  return window['go']['main']['App']['NetcardBackups']();
+}
+
+export function NetcardChange(arg1, arg2) {
+  return window['go']['main']['App']['NetcardChange'](arg1, arg2);
+}
+
+export function NetcardInventory() {
+  return window['go']['main']['App']['NetcardInventory']();
+}
+
+export function NetcardProfiles() {
+  return window['go']['main']['App']['NetcardProfiles']();
+}
+
+export function NetcardSaveProfile(arg1) {
+  return window['go']['main']['App']['NetcardSaveProfile'](arg1);
+}
+
+export function SaveWorkspace(arg1) {
+  return window['go']['main']['App']['SaveWorkspace'](arg1);
+}
+
+export function SentinelStatus() {
+  return window['go']['main']['App']['SentinelStatus']();
+}
+
+export function SetSentinel(arg1) {
+  return window['go']['main']['App']['SetSentinel'](arg1);
 }
 
 export function StartMTR(arg1) {
@@ -40,6 +104,10 @@ export function StartMTR(arg1) {
 
 export function StartMTU(arg1) {
   return window['go']['main']['App']['StartMTU'](arg1);
+}
+
+export function StartMonitor(arg1) {
+  return window['go']['main']['App']['StartMonitor'](arg1);
 }
 
 export function StartPing(arg1) {
@@ -54,6 +122,18 @@ export function StartSweep(arg1) {
   return window['go']['main']['App']['StartSweep'](arg1);
 }
 
+export function StopMonitor() {
+  return window['go']['main']['App']['StopMonitor']();
+}
+
 export function StopSession(arg1) {
   return window['go']['main']['App']['StopSession'](arg1);
+}
+
+export function TestNotification(arg1) {
+  return window['go']['main']['App']['TestNotification'](arg1);
+}
+
+export function WorkspaceNames() {
+  return window['go']['main']['App']['WorkspaceNames']();
 }

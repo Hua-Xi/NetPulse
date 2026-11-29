@@ -3,7 +3,9 @@
 import {envcheck} from '../models';
 import {diag} from '../models';
 import {session} from '../models';
+import {monitor} from '../models';
 import {storage} from '../models';
+import {netcard} from '../models';
 import {mtr} from '../models';
 import {probeops} from '../models';
 import {ping} from '../models';
@@ -11,6 +13,8 @@ import {ping} from '../models';
 export function CheckEnvironment():Promise<envcheck.Report>;
 
 export function Explain(arg1:string,arg2:number):Promise<diag.Explanation>;
+
+export function ExportMonitorPNG(arg1:number):Promise<string>;
 
 export function ExportSession(arg1:string,arg2:string):Promise<string>;
 
@@ -22,11 +26,43 @@ export function GetSession(arg1:string):Promise<session.Session>;
 
 export function GetVersion():Promise<string>;
 
+export function ImportMonitor(arg1:string):Promise<Array<monitor.Target>>;
+
 export function ListHistory():Promise<Array<storage.Record>>;
+
+export function LoadWorkspace(arg1:string):Promise<monitor.Workspace>;
+
+export function MonitorCompare(arg1:number,arg2:number):Promise<Array<monitor.Comparison>>;
+
+export function MonitorMark(arg1:string):Promise<monitor.Bookmark>;
+
+export function MonitorPreset(arg1:string,arg2:string,arg3:string,arg4:number):Promise<monitor.Workspace>;
+
+export function MonitorPrivacy(arg1:boolean):Promise<void>;
+
+export function MonitorView(arg1:number):Promise<monitor.View>;
+
+export function NetcardBackups():Promise<Array<netcard.Backup>>;
+
+export function NetcardChange(arg1:netcard.Change,arg2:boolean):Promise<netcard.Backup>;
+
+export function NetcardInventory():Promise<netcard.Inventory>;
+
+export function NetcardProfiles():Promise<Array<netcard.Profile>>;
+
+export function NetcardSaveProfile(arg1:netcard.Profile):Promise<void>;
+
+export function SaveWorkspace(arg1:monitor.Workspace):Promise<void>;
+
+export function SentinelStatus():Promise<netcard.SentinelView>;
+
+export function SetSentinel(arg1:boolean):Promise<void>;
 
 export function StartMTR(arg1:mtr.Config):Promise<string>;
 
 export function StartMTU(arg1:probeops.MTUConfig):Promise<string>;
+
+export function StartMonitor(arg1:monitor.Workspace):Promise<void>;
 
 export function StartPing(arg1:ping.Config):Promise<string>;
 
@@ -34,4 +70,10 @@ export function StartSizeSweep(arg1:probeops.SizeConfig):Promise<string>;
 
 export function StartSweep(arg1:probeops.SweepConfig):Promise<string>;
 
+export function StopMonitor():Promise<void>;
+
 export function StopSession(arg1:string):Promise<void>;
+
+export function TestNotification(arg1:boolean):Promise<void>;
+
+export function WorkspaceNames():Promise<Array<string>>;

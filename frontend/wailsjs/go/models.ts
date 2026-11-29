@@ -136,6 +136,291 @@ export namespace envcheck {
 
 }
 
+export namespace monitor {
+	
+	export class Bookmark {
+	    time: number;
+	    note: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Bookmark(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = source["time"];
+	        this.note = source["note"];
+	    }
+	}
+	export class Metrics {
+	    sent: number;
+	    received: number;
+	    loss: number;
+	    jitter: number;
+	    p95: number;
+	    median: number;
+	    min: number;
+	    max: number;
+	    mos: number;
+	    grade: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Metrics(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sent = source["sent"];
+	        this.received = source["received"];
+	        this.loss = source["loss"];
+	        this.jitter = source["jitter"];
+	        this.p95 = source["p95"];
+	        this.median = source["median"];
+	        this.min = source["min"];
+	        this.max = source["max"];
+	        this.mos = source["mos"];
+	        this.grade = source["grade"];
+	    }
+	}
+	export class Comparison {
+	    target: number;
+	    label: string;
+	    before: Metrics;
+	    after: Metrics;
+	
+	    static createFrom(source: any = {}) {
+	        return new Comparison(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.target = source["target"];
+	        this.label = source["label"];
+	        this.before = this.convertValues(source["before"], Metrics);
+	        this.after = this.convertValues(source["after"], Metrics);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Event {
+	    time: number;
+	    target: number;
+	    kind: string;
+	    message: string;
+	    evidence?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Event(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = source["time"];
+	        this.target = source["target"];
+	        this.kind = source["kind"];
+	        this.message = source["message"];
+	        this.evidence = source["evidence"];
+	    }
+	}
+	export class Reading {
+	    target: number;
+	    label: string;
+	    metrics: Metrics;
+	
+	    static createFrom(source: any = {}) {
+	        return new Reading(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.target = source["target"];
+	        this.label = source["label"];
+	        this.metrics = this.convertValues(source["metrics"], Metrics);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Frame {
+	    time: number;
+	    readings: Reading[];
+	    findings: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Frame(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = source["time"];
+	        this.readings = this.convertValues(source["readings"], Reading);
+	        this.findings = source["findings"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	export class Target {
+	    ip: string;
+	    name: string;
+	    group: string;
+	    protocol: string;
+	    port: number;
+	    role: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Target(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.name = source["name"];
+	        this.group = source["group"];
+	        this.protocol = source["protocol"];
+	        this.port = source["port"];
+	        this.role = source["role"];
+	    }
+	}
+	export class Workspace {
+	    name: string;
+	    targets: Target[];
+	    payload: number;
+	    burst: number;
+	    camera: boolean;
+	    privacy: boolean;
+	    evidence: boolean;
+	    toast: boolean;
+	    sound: boolean;
+	    spikeMs: number;
+	    lossRounds: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Workspace(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.targets = this.convertValues(source["targets"], Target);
+	        this.payload = source["payload"];
+	        this.burst = source["burst"];
+	        this.camera = source["camera"];
+	        this.privacy = source["privacy"];
+	        this.evidence = source["evidence"];
+	        this.toast = source["toast"];
+	        this.sound = source["sound"];
+	        this.spikeMs = source["spikeMs"];
+	        this.lossRounds = source["lossRounds"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class View {
+	    workspace: Workspace;
+	    running: boolean;
+	    frames: Frame[];
+	    events: Event[];
+	    marks: Bookmark[];
+	
+	    static createFrom(source: any = {}) {
+	        return new View(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.workspace = this.convertValues(source["workspace"], Workspace);
+	        this.running = source["running"];
+	        this.frames = this.convertValues(source["frames"], Frame);
+	        this.events = this.convertValues(source["events"], Event);
+	        this.marks = this.convertValues(source["marks"], Bookmark);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace mtr {
 	
 	export class Config {
@@ -217,6 +502,333 @@ export namespace mtr {
 	        this.to = source["to"];
 	        this.time = source["time"];
 	    }
+	}
+
+}
+
+export namespace netcard {
+	
+	export class Route {
+	    index: number;
+	    destination: string;
+	    nextHop: string;
+	    metric: number;
+	    interfaceMetric: number;
+	    protocol: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Route(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.destination = source["destination"];
+	        this.nextHop = source["nextHop"];
+	        this.metric = source["metric"];
+	        this.interfaceMetric = source["interfaceMetric"];
+	        this.protocol = source["protocol"];
+	    }
+	}
+	export class Metric {
+	    family: string;
+	    value: number;
+	    automatic: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Metric(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.family = source["family"];
+	        this.value = source["value"];
+	        this.automatic = source["automatic"];
+	    }
+	}
+	export class Address {
+	    ip: string;
+	    prefix: number;
+	    skip: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Address(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.prefix = source["prefix"];
+	        this.skip = source["skip"];
+	    }
+	}
+	export class Adapter {
+	    index: number;
+	    id: string;
+	    name: string;
+	    mac: string;
+	    status: string;
+	    speedMbps: number;
+	    duplex: string;
+	    wired: boolean;
+	    dhcp: boolean;
+	    ipv4: boolean;
+	    addresses: Address[];
+	    metrics: Metric[];
+	    gateways: Route[];
+	    dns: string[];
+	    liveAddresses: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Adapter(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.mac = source["mac"];
+	        this.status = source["status"];
+	        this.speedMbps = source["speedMbps"];
+	        this.duplex = source["duplex"];
+	        this.wired = source["wired"];
+	        this.dhcp = source["dhcp"];
+	        this.ipv4 = source["ipv4"];
+	        this.addresses = this.convertValues(source["addresses"], Address);
+	        this.metrics = this.convertValues(source["metrics"], Metric);
+	        this.gateways = this.convertValues(source["gateways"], Route);
+	        this.dns = source["dns"];
+	        this.liveAddresses = source["liveAddresses"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Backup {
+	    metricFamily?: string;
+	    id: string;
+	    adapter: Adapter;
+	    time: string;
+	    mode: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Backup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.metricFamily = source["metricFamily"];
+	        this.id = source["id"];
+	        this.adapter = this.convertValues(source["adapter"], Adapter);
+	        this.time = source["time"];
+	        this.mode = source["mode"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Profile {
+	    name: string;
+	    dhcp: boolean;
+	    addresses: Address[];
+	    gateway: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Profile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.dhcp = source["dhcp"];
+	        this.addresses = this.convertValues(source["addresses"], Address);
+	        this.gateway = source["gateway"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Change {
+	    index: number;
+	    id: string;
+	    mode: string;
+	    profile: Profile;
+	    metric: Metric;
+	    target: string;
+	    prefix: number;
+	    backup: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Change(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.id = source["id"];
+	        this.mode = source["mode"];
+	        this.profile = this.convertValues(source["profile"], Profile);
+	        this.metric = this.convertValues(source["metric"], Metric);
+	        this.target = source["target"];
+	        this.prefix = source["prefix"];
+	        this.backup = source["backup"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Inventory {
+	    admin: boolean;
+	    adapters: Adapter[];
+	    routes: Route[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Inventory(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.admin = source["admin"];
+	        this.adapters = this.convertValues(source["adapters"], Adapter);
+	        this.routes = this.convertValues(source["routes"], Route);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	
+	export class SentinelResult {
+	    time: string;
+	    name: string;
+	    level: string;
+	    message: string;
+	    smallRtt: number;
+	    largeRtt: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SentinelResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = source["time"];
+	        this.name = source["name"];
+	        this.level = source["level"];
+	        this.message = source["message"];
+	        this.smallRtt = source["smallRtt"];
+	        this.largeRtt = source["largeRtt"];
+	    }
+	}
+	export class SentinelView {
+	    running: boolean;
+	    results: SentinelResult[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SentinelView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.running = source["running"];
+	        this.results = this.convertValues(source["results"], SentinelResult);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }
@@ -554,7 +1166,44 @@ export namespace probeops {
 
 export namespace session {
 	
+	export class MTRFrame {
+	    round: number;
+	    time: string;
+	    hops: mtr.Hop[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MTRFrame(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.round = source["round"];
+	        this.time = source["time"];
+	        this.hops = this.convertValues(source["hops"], mtr.Hop);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Session {
+	    playback?: MTRFrame[];
+	    mos?: number;
+	    grade?: string;
 	    id: string;
 	    kind: string;
 	    target: string;
@@ -582,6 +1231,9 @@ export namespace session {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.playback = this.convertValues(source["playback"], MTRFrame);
+	        this.mos = source["mos"];
+	        this.grade = source["grade"];
 	        this.id = source["id"];
 	        this.kind = source["kind"];
 	        this.target = source["target"];

@@ -1,6 +1,6 @@
 # NetPulse（网脉）
 
-**0.1.0-alpha.1 · Step 1** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
+**0.1.0-alpha.2 · Step 2** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
 
 Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 Go SQLite。静态资源、白话词典和 OUI 示例库随软件携带；运行时不加载 CDN、远程字体或外部脚本。探测只访问用户指定的目标与其 DNS；反向 DNS、自动 TCP 甄别均可关闭。
 
@@ -13,6 +13,19 @@ Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 G
 - 连续 MTR：逐跳统计、丢包、最新/最小/平均/最大/P95/抖动，疑似重复跳点提示，路由变化记录。
 - 中文暗色界面、可折叠高级参数、问号白话说明、等效命令复制、实时延迟图、批量筛选、SQLite 历史、CSV/JSON/离线 HTML 报告。
 - `cmd/netpulse-cli` 与桌面共享引擎，提供 `env / ping / tcping / http / udp / dns / mtu / size / sweep / mtr` 子命令。
+
+## Step 2 新用法
+
+- 单目标页面可切换烟雾图。每秒成功样本的中位数为主线，分布为烟雾；丢包用三色标识。MOS 用 RTT/2、抖动和丢包估算通话体验，取值 1.00–5.00。提高发包频率能显示每秒内的分布。MTR 保留最近 360 个完整轮次，拖动框选后上方跃点表跟随，并可比较两条路由变化。
+- 在「多目标同屏监控」粘贴五列表格（IP、名称、分组、协议、端口），支持 CSV 和制表符，支持 ICMP、TCP 和 DNS，每个工作区最多 24 个地址。用分组名标记区域/光口以及汇聚或核心管理目标。工作区存 SQLite，每次运行在内存保留最近一小时帧、128 条标记和 256 条事件。普通探测的两个并发名额独立保留。一轮最多每目标突发 8 个包，摄像头专查还包含 50ms 在途发包、64B 对照及 TCP 握手。
+- 打点自动开启前后窗口对比。告警可选 Toast、提示音及自动波形 PNG 和单轮 MTR JSON，密集事件在通知通道合并，事件列表保留明细。证据保存在用户数据目录的 `evidence/`。隐私开关启用时，界面遮盖目标和分组，后续证据隐藏 MTR 地址；之前导出的文件请在分享前检查。波形 PNG 无地址文字。首次使用 Toast 会注册当前用户开始菜单快捷方式；Windows 的通知设置和免打扰会影响实际显示。
+- 网卡管家列出速率、双工、路由及组合 Metric。管理员可在确认后应用静态/DHCP 方案、叠加静态辅助 IP、在 /24–/30 内探测临时地址和设置 IPv4/IPv6 Metric。每次应用与还原前都保存备份，失败时尝试自动回滚。变更仅作用于当前活动配置，方案和备份跨重启保存在 SQLite。辅助 IP 要求静态 IPv4 网卡，限制改动 DHCP 时的意外断连。探测及系统 DAD 只能降低临时地址冲突风险。
+- 顶部开启插线哨兵后，以两次稳定采样识别物理有线 Link Up，按 8 秒诊断预算检查速率、双工、网关大小包和 MAC；未获取 DHCP/网关时显示待检查。插拔实际链路和管理员写操作需要现场验收。
+
+```powershell
+.\build\bin\netpulse-cli.exe netcard
+.\build\bin\netpulse-cli.exe monitor -target 127.0.0.1 -seconds 5 -burst 4 -size 1400
+```
 
 ## 构建与启动
 
@@ -65,7 +78,7 @@ go build -trimpath -o build/bin/netpulse-cli.exe ./cmd/netpulse-cli
 - Windows 文档说明 TOS 字段可能被系统忽略；程序提供入参，不承诺线上 DSCP 生效。IPv6 提供 Hop Limit，不使用 IPv4 DF/TOS。
 - HTTP 不跟随重定向；完整保留状态码，503 等响应表示传输可达，服务状态需另看。关键词最多读取 1MiB，超出范围找不到关键词不代表完整页面无此词。证书遵守系统信任验证，不绕过验证。
 - OUI 是 53 条经过来源核对的常见厂商**示例前缀**，不是完整 IEEE 厂商库；本地管理 MAC 不强行归属厂商。数据可独立维护，当前内嵌数据更新需重新编译。
-- 不实现 AI、修改网卡 IP、原始扫描/NSE、抓包或二层发现；导航保留下一阶段入口。
+- AI、原始扫描/NSE、抓包和二层发现保留给后续阶段。
 
 ## 质量验证
 
@@ -80,7 +93,7 @@ $env:CGO_ENABLED='1'
 go test -race ./...
 ```
 
-完整入口：`scripts/check.ps1`。覆盖非法输入、/8 拒绝、范围去重、并发限流/取消、统计数学、MTU 二分模拟、Size Sweep 边界、原生 ABI 布局、环回协议、错误白话、OUI、SQLite 损坏与 CSV/HTML 转义。具体交付验证和 IPv6 主机限制见 [docs/VALIDATION.md](docs/VALIDATION.md)。
+完整入口为 `scripts/check.ps1`。覆盖 Step 1 回归及新版监控、统计、报表、网卡模拟验证。两版实机验证范围见 [docs/VALIDATION.md](docs/VALIDATION.md)。
 
 ## 目录
 
@@ -90,6 +103,8 @@ cmd/netpulse-cli/           无界面入口
 internal/envcheck/          Windows 环境、网关/速率、ARP
 internal/ping/              原生 ICMP + TCP/HTTP/UDP/DNS、统计、并发调度
 internal/mtr/               TTL 路由追踪、变化、疑似环路
+internal/monitor/           独立监控、事件流、MOS、打点与证据
+internal/netcard/           Windows 网卡与跃点数、备份、哨兵和系统告警
 internal/probeops/          MTU、Size Sweep、IP Sweep
 internal/session/           任务生命周期、快照、持久化整合
 internal/probeclock/        Windows QPC / 其他平台单调计时

@@ -5,7 +5,9 @@ export type Mode =
   | "history"
   | "sweep"
   | "mtu"
-  | "size";
+  | "size"
+  | "monitor"
+  | "netcard";
 export interface ProbeConfig {
   target: string;
   protocol: "icmp" | "tcp" | "http" | "udp" | "dns";
@@ -79,6 +81,9 @@ export interface Hop {
   reached?: boolean;
 }
 export interface Session {
+  playback?: import("./Playback").MTRFrame[];
+  mos?: number;
+  grade?: string;
   id: string;
   kind: string;
   target: string;

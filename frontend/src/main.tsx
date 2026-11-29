@@ -17,6 +17,10 @@ import type {
   Stats,
 } from "./types";
 import "./style.css";
+import "./alpha.css";
+import { MonitorPage } from "./Advanced";
+import { NetcardPage, SentinelToggle } from "./Netcard";
+import { Playback, SmokeChart } from "./Playback";
 import { Operations } from "./Operations";
 import { GlossaryContext, Help } from "./glossary";
 
@@ -72,6 +76,8 @@ const titles: Record<Mode, string> = {
   mtr: "可视化 MTR",
   environment: "环境体检",
   history: "探测历史",
+  monitor: "多目标同屏监控",
+  netcard: "工程宝网卡管家",
   sweep: "网段批量 Ping",
   mtu: "Path MTU 检测",
   size: "Size Sweep 扫描",
@@ -81,6 +87,8 @@ const descriptions: Record<Mode, string> = {
   mtr: "逐跳观察延迟与响应，找到值得继续排查的链路。",
   environment: "检查本机探测能力、网卡和可选工具。",
   history: "保存在本机的探测会话，随时回看和导出。",
+  monitor: "按秒对齐各目标的延迟与丢包，记录操作前后的变化。",
+  netcard: "检查链路协商、Windows 路由和接口跃点数，管理本机 IPv4 方案。",
   sweep: "批量发现响应地址，结合本地邻居缓存识别设备。",
   mtu: "通过禁止分片探测，验证当前路径能够通过的数据包大小。",
   size: "从小包到大包，对比每种负载的丢包与延迟表现。",
@@ -196,7 +204,7 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
 
 function App() {
   const [mode, setMode] = useState<Mode>("ping");
-  const [version, setVersion] = useState("0.1.0-alpha.1");
+  const [version, setVersion] = useState("0.1.0-alpha.2");
   const [config, setConfig] = useState<ProbeConfig>(initial);
   const [maxHops, setMaxHops] = useState(30);
   const [advanced, setAdvanced] = useState(false);
@@ -218,6 +226,12 @@ function App() {
   const running = session?.state === "running";
   const viewed = selected || session;
   const matching = viewed && viewed.kind === mode ? viewed : undefined;
+  const [smoke,setSmoke]=useState(false);
+  const [playedRound,setPlayedRound]=useState<number>();
+  const [changedHops,setChangedHops]=useState<number[]>([]);
+  useEffect(()=>{setPlayedRound(undefined);setChangedHops([])},[matching?.id,mode]);
+  const played=matching?.playback?.find(f=>f.round===playedRound);
+  const mtrView=played&&matching?{...matching,hops:played.hops,round:played.round}:matching;
   const stats = matching?.stats || emptyStats;
   const setField = <K extends keyof ProbeConfig>(
     key: K,
@@ -386,6 +400,8 @@ function App() {
     if (mode === "mtr")
       return `netpulse-cli mtr --target ${quote(config.target)} --count ${config.count} --interval ${config.intervalMs} --timeout ${config.timeoutMs} --max-hops ${maxHops} --size ${config.size}${config.source ? ` --source ${quote(config.source)}` : ""}`;
     if (mode === "environment") return "netpulse-cli env";
+    if (mode === "netcard") return "netpulse-cli netcard";
+    if (mode === "monitor") return "netpulse-cli monitor --target 127.0.0.1 --seconds 5";
     if (mode === "history") return "历史记录保存在本机 SQLite 数据库中";
     if (mode === "mtu" || mode === "size" || mode === "sweep")
       return operationCommand;
@@ -416,6 +432,8 @@ function App() {
           <nav aria-label="主导航">
             {(
               [
+                {id:"monitor",icon:"network",label:"多目标同屏监控",sub:"同秒对齐 · 操作打点"},
+                {id:"netcard",icon:"shield",label:"工程宝网卡管家",sub:"物理链路 · 路由 Metric"},
                 {
                   id: "ping",
                   icon: "pulse",
@@ -474,7 +492,7 @@ function App() {
               </button>
             ))}
             <div className="nav-label upcoming-label">后续版本</div>
-            {["多目标监控", "网卡管家", "AI Agent"].map((n) => (
+            {["AI Agent"].map((n) => (
               <button
                 key={n}
                 className="nav-item upcoming"
@@ -496,7 +514,7 @@ function App() {
               <small>数据保存在此电脑</small>
             </div>
             <div className="version">
-              ALPHA 1 <span>v{version}</span>
+              ALPHA 2 <span>v{version}</span>
             </div>
           </div>
         </aside>
@@ -506,6 +524,7 @@ function App() {
               诊断工作台 <span>/</span> <b>{titles[mode]}</b>
             </span>
             <div className="topbar-right">
+              <SentinelToggle/>
               <span className="offline-pill">
                 <span className="status-dot green" /> 离线资源就绪
               </span>
@@ -518,7 +537,7 @@ function App() {
             <div className="page-heading">
               <div>
                 <div className="eyebrow">
-                  NETWORK DIAGNOSTICS <span>/ STEP 01</span>
+                  NETWORK DIAGNOSTICS <span>/ STEP 02</span>
                 </div>
                 <h1>
                   {titles[mode]}{" "}
@@ -536,7 +555,7 @@ function App() {
                 </h1>
                 <p>{descriptions[mode]}</p>
               </div>
-              <div className="heading-action">
+              {mode!=="monitor"&&mode!=="netcard"&&<div className="heading-action">
                 {mode !== "environment" && mode !== "history" ? (
                   <div className="export-controls">
                     <select
@@ -573,7 +592,7 @@ function App() {
                     {envBusy || historyBusy ? "正在刷新…" : "刷新"}
                   </button>
                 )}
-              </div>
+              </div>}
             </div>
             {!api && (
               <div className="banner warning">
@@ -1098,7 +1117,11 @@ function App() {
                       />
                     </div>
                     <div className="chart-row">
-                      <LatencyChart samples={matching?.samples || []} />
+                      <div className="alpha-mos">
+                        <span>MOS 体验估算 <b>{matching?.mos?.toFixed(2)||"—"} / 5.00</b> {matching?.grade}</span>
+                        <button className="alpha-switch" aria-pressed={smoke} onClick={()=>setSmoke(v=>!v)}>{smoke?"切换普通折线":"切换烟雾图"}</button>
+                      </div>
+                      {smoke?<SmokeChart samples={matching?.samples || []}/>:<LatencyChart samples={matching?.samples || []} />}
                       <section className="panel insights">
                         <div className="panel-title">
                           <Icon name="bolt" size={17} /> 读懂本次探测
@@ -1251,16 +1274,16 @@ function App() {
                   </>
                 ) : (
                   <>
-                    <MTRSummary session={matching} />
+                    <MTRSummary session={mtrView} />
                     <section className="panel mtr-panel">
                       <div className="panel-topline">
                         <div className="panel-title">
                           <Icon name="route" size={18} /> 路由节点{" "}
                           <span className="count-chip">
-                            {matching?.hops?.length || 0}
+                            {mtrView?.hops?.length || 0}
                           </span>
                         </div>
-                        <span className="subtle">逐跳延迟 · 单位 ms</span>
+                        <span className="subtle">{played?"回放第 "+played.round+" 轮 · ":""}逐跳延迟 · 单位 ms</span>
                       </div>
                       <div className="mtr-note">
                         <Icon name="info" size={16} /> 中间节点可能限制 ICMP
@@ -1283,8 +1306,8 @@ function App() {
                             </tr>
                           </thead>
                           <tbody>
-                            {(matching?.hops || []).map((h) => (
-                              <tr key={h.ttl}>
+                            {(mtrView?.hops || []).map((h) => (
+                              <tr key={h.ttl} className={changedHops.includes(h.ttl)?"alpha-warn-row":""}>
                                 <td>
                                   <span className="hop-number">{h.ttl}</span>
                                 </td>
@@ -1319,7 +1342,7 @@ function App() {
                             ))}
                           </tbody>
                         </table>
-                        {!matching?.hops?.length && (
+                        {!mtrView?.hops?.length && (
                           <Empty
                             icon="route"
                             title="等待发现路由节点"
@@ -1328,6 +1351,7 @@ function App() {
                         )}
                       </div>
                     </section>
+                    <Playback key={matching?.id} session={matching} round={playedRound} changed={changedHops} onRound={setPlayedRound} onChanged={setChangedHops}/>
                   </>
                 )}
               </>
@@ -1335,6 +1359,8 @@ function App() {
             {mode === "environment" && (
               <EnvironmentView environment={environment} loading={envBusy} />
             )}
+            {mode==="monitor"&&<MonitorPage/>}
+            {mode==="netcard"&&<NetcardPage/>}
             {(mode === "sweep" || mode === "mtu" || mode === "size") && (
               <>
                 <Operations
@@ -1430,9 +1456,8 @@ function App() {
               </section>
             )}
             <div className="scope-note">
-              <span>NETPULSE · 0.1.0-alpha.1</span>
-              本阶段提供基础探测与环境体检。高级诊断、网卡修改与 AI Agent
-              将在后续版本提供。
+              <span>NETPULSE · 0.1.0-alpha.2</span>
+              包含多目标诊断与网卡管家。探测历史与配置备份保存在本机。
             </div>
           </div>
           <footer className="command-bar">
@@ -1592,41 +1617,6 @@ function MTRSummary({ session }: { session?: Session }) {
             发现重复路由地址，可能存在环路或设备响应策略，需结合持续追踪验证。
           </span>
         </div>
-      )}
-      {!!session?.routeChanges?.length && (
-        <section className="panel route-changes">
-          <div className="panel-topline operation-table-header">
-            <div className="panel-title">路由变化记录</div>
-            <span className="subtle">地址变化也可能来自等价多路径</span>
-          </div>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>时间</th>
-                  <th>轮数 / 跳数</th>
-                  <th>原地址</th>
-                  <th>新地址</th>
-                </tr>
-              </thead>
-              <tbody>
-                {session.routeChanges
-                  .slice(-100)
-                  .reverse()
-                  .map((c, i) => (
-                    <tr key={i}>
-                      <td className="mono dim">{time(c.time)}</td>
-                      <td className="mono">
-                        {c.round} / {c.ttl}
-                      </td>
-                      <td className="mono dim">{c.from}</td>
-                      <td className="mono text-green">{c.to}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
       )}
     </>
   );

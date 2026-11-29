@@ -99,6 +99,9 @@ func (s *Store) initialize() error {
 	if _, err = tx.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS sessions_started ON sessions(started_at DESC)"); err != nil {
 		return err
 	}
+	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS documents (kind TEXT NOT NULL, name TEXT NOT NULL, body BLOB NOT NULL, PRIMARY KEY (kind,name))"); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=1"); err != nil {
 		return err
 	}

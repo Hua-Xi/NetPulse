@@ -1,4 +1,4 @@
-param([switch]$SkipFrontend)
+﻿param([switch]$SkipFrontend)
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
 Push-Location $projectRoot

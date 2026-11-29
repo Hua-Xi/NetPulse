@@ -13,7 +13,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"netpulse/internal/diag"
 	"netpulse/internal/envcheck"
+	"netpulse/internal/monitor"
 	"netpulse/internal/mtr"
+	"netpulse/internal/netcard"
 	"netpulse/internal/ping"
 	"netpulse/internal/probeops"
 	"netpulse/internal/session"
@@ -24,6 +26,9 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	monitor        *monitor.Runner
+	netcard        *netcard.Service
+	sentinel       *netcard.Sentinel
 	ctx            context.Context
 	manager        *session.Manager
 	store          *storage.Store
@@ -57,8 +62,17 @@ func (a *App) startup(ctx context.Context) {
 		a.storageWarning = "历史数据库不可用，仍可运行探测：" + err.Error()
 	}
 	a.manager = session.New(ctx, a.store)
+	a.netcard = &netcard.Service{Exec: netcard.WindowsExecutor{}, Store: a.store}
+	a.monitor = monitor.New(ctx, a.dataDir, netcard.Notify)
+	a.sentinel = netcard.NewSentinel(ctx, a.netcard.Exec, func(ctx context.Context, message string, sound bool) { _ = netcard.Notify(ctx, message, true, sound) })
 }
 func (a *App) shutdown(context.Context) {
+	if a.monitor != nil {
+		a.monitor.Close()
+	}
+	if a.sentinel != nil {
+		a.sentinel.Close()
+	}
 	if a.manager != nil {
 		a.manager.Close()
 	}
