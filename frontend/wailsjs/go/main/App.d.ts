@@ -6,12 +6,13 @@ import {cameradesk} from '../models';
 import {cctvprov} from '../models';
 import {inventory} from '../models';
 import {cctv} from '../models';
+import {switchcli} from '../models';
 import {blackbox} from '../models';
+import {speedtest} from '../models';
 import {toolbox} from '../models';
 import {handover} from '../models';
 import {envcheck} from '../models';
 import {scanner} from '../models';
-import {switchcli} from '../models';
 import {baseline} from '../models';
 import {storage} from '../models';
 import {autoheal} from '../models';
@@ -39,9 +40,11 @@ import {perf} from '../models';
 import {l2radar} from '../models';
 import {snmpaudit} from '../models';
 import {auditlog} from '../models';
+import {ghostloss} from '../models';
 import {mtr} from '../models';
 import {probeops} from '../models';
 import {ping} from '../models';
+import {mactrace} from '../models';
 import {wifi} from '../models';
 
 export function AIApprove(arg1:number,arg2:number,arg3:boolean):Promise<void>;
@@ -82,11 +85,15 @@ export function Attendance(arg1:Array<string>):Promise<inventory.Matrix>;
 
 export function AuditCameras(arg1:cctv.Request):Promise<Array<cctv.Result>>;
 
+export function AuditSwitchConfigs(arg1:Array<string>,arg2:Array<switchcli.ConfigInput>,arg3:Array<switchcli.TrunkLink>):Promise<Array<switchcli.Finding>>;
+
 export function BlackboxEvents(arg1:number):Promise<Array<blackbox.Event>>;
 
 export function BlackboxNight(arg1:number):Promise<blackbox.NightReport>;
 
 export function BlackboxStatus():Promise<blackbox.Status>;
+
+export function Broadband(arg1:speedtest.Config):Promise<speedtest.Result>;
 
 export function CableEcho(arg1:string,arg2:number):Promise<main.CableSample>;
 
@@ -116,11 +123,15 @@ export function CameraTemplates():Promise<Array<cameradesk.Template>>;
 
 export function CancelServiceCheck():Promise<void>;
 
+export function CheckCertificate(arg1:string):Promise<speedtest.Certificate>;
+
 export function CheckEnvironment():Promise<envcheck.Report>;
 
 export function CheckService(arg1:scanner.Endpoint):Promise<scanner.Report>;
 
 export function CompareConfigs(arg1:string,arg2:string):Promise<switchcli.ConfigDiff>;
+
+export function CompareDNS(arg1:string):Promise<Array<speedtest.DNSResult>>;
 
 export function CompareHealth():Promise<baseline.Diff>;
 
@@ -149,6 +160,8 @@ export function Explain(arg1:string,arg2:number):Promise<diag.Explanation>;
 export function ExportAttendance(arg1:Array<string>,arg2:string):Promise<string>;
 
 export function ExportBlackbox(arg1:number):Promise<string>;
+
+export function ExportGhost(arg1:number,arg2:boolean):Promise<string>;
 
 export function ExportHandover(arg1:string):Promise<string>;
 
@@ -187,6 +200,8 @@ export function GetHistory(arg1:string):Promise<session.Session>;
 export function GetSession(arg1:string):Promise<session.Session>;
 
 export function GetVersion():Promise<string>;
+
+export function GhostFrames(arg1:number,arg2:number):Promise<main.GhostView>;
 
 export function HandoverStage(arg1:string):Promise<void>;
 
@@ -388,9 +403,13 @@ export function SetTargetBookmark(arg1:string,arg2:string,arg3:boolean):Promise<
 
 export function SetTrayEnabled(arg1:boolean):Promise<void>;
 
+export function SocketSummary():Promise<speedtest.SessionReport>;
+
 export function StartBlackbox(arg1:blackbox.Config):Promise<void>;
 
 export function StartFieldService(arg1:fieldserv.Config):Promise<fieldserv.State>;
+
+export function StartGhost(arg1:ghostloss.Config):Promise<number>;
 
 export function StartMTR(arg1:mtr.Config):Promise<string>;
 
@@ -469,6 +488,10 @@ export function TargetBookmarks():Promise<Array<storage.TargetBookmark>>;
 export function TestNotification(arg1:boolean):Promise<void>;
 
 export function Topology():Promise<topology.Graph>;
+
+export function TraceMAC(arg1:string):Promise<mactrace.Report>;
+
+export function TranslateSwitchLines(arg1:Array<string>):Promise<Array<switchcli.LogTranslation>>;
 
 export function TrayEnabled():Promise<boolean>;
 

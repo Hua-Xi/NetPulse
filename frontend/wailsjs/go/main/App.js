@@ -78,6 +78,10 @@ export function AuditCameras(arg1) {
   return window['go']['main']['App']['AuditCameras'](arg1);
 }
 
+export function AuditSwitchConfigs(arg1, arg2, arg3) {
+  return window['go']['main']['App']['AuditSwitchConfigs'](arg1, arg2, arg3);
+}
+
 export function BlackboxEvents(arg1) {
   return window['go']['main']['App']['BlackboxEvents'](arg1);
 }
@@ -88,6 +92,10 @@ export function BlackboxNight(arg1) {
 
 export function BlackboxStatus() {
   return window['go']['main']['App']['BlackboxStatus']();
+}
+
+export function Broadband(arg1) {
+  return window['go']['main']['App']['Broadband'](arg1);
 }
 
 export function CableEcho(arg1, arg2) {
@@ -146,6 +154,10 @@ export function CancelServiceCheck() {
   return window['go']['main']['App']['CancelServiceCheck']();
 }
 
+export function CheckCertificate(arg1) {
+  return window['go']['main']['App']['CheckCertificate'](arg1);
+}
+
 export function CheckEnvironment() {
   return window['go']['main']['App']['CheckEnvironment']();
 }
@@ -156,6 +168,10 @@ export function CheckService(arg1) {
 
 export function CompareConfigs(arg1, arg2) {
   return window['go']['main']['App']['CompareConfigs'](arg1, arg2);
+}
+
+export function CompareDNS(arg1) {
+  return window['go']['main']['App']['CompareDNS'](arg1);
 }
 
 export function CompareHealth() {
@@ -212,6 +228,10 @@ export function ExportAttendance(arg1, arg2) {
 
 export function ExportBlackbox(arg1) {
   return window['go']['main']['App']['ExportBlackbox'](arg1);
+}
+
+export function ExportGhost(arg1, arg2) {
+  return window['go']['main']['App']['ExportGhost'](arg1, arg2);
 }
 
 export function ExportHandover(arg1) {
@@ -288,6 +308,10 @@ export function GetSession(arg1) {
 
 export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
+}
+
+export function GhostFrames(arg1, arg2) {
+  return window['go']['main']['App']['GhostFrames'](arg1, arg2);
 }
 
 export function HandoverStage(arg1) {
@@ -690,12 +714,20 @@ export function SetTrayEnabled(arg1) {
   return window['go']['main']['App']['SetTrayEnabled'](arg1);
 }
 
+export function SocketSummary() {
+  return window['go']['main']['App']['SocketSummary']();
+}
+
 export function StartBlackbox(arg1) {
   return window['go']['main']['App']['StartBlackbox'](arg1);
 }
 
 export function StartFieldService(arg1) {
   return window['go']['main']['App']['StartFieldService'](arg1);
+}
+
+export function StartGhost(arg1) {
+  return window['go']['main']['App']['StartGhost'](arg1);
 }
 
 export function StartMTR(arg1) {
@@ -852,6 +884,14 @@ export function TestNotification(arg1) {
 
 export function Topology() {
   return window['go']['main']['App']['Topology']();
+}
+
+export function TraceMAC(arg1) {
+  return window['go']['main']['App']['TraceMAC'](arg1);
+}
+
+export function TranslateSwitchLines(arg1) {
+  return window['go']['main']['App']['TranslateSwitchLines'](arg1);
 }
 
 export function TrayEnabled() {

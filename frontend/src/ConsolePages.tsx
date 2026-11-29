@@ -1,3 +1,4 @@
+import {LogHelper} from "./SwitchChecks";
 import { ConfigDialog } from "./SwitchPanels";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
@@ -437,6 +438,7 @@ export function SwitchPage() {
     <section className="panel rel switch-workspace">
       <div className="terminal-panel">
         {!online&&<button onClick={()=>showConfig(true)}>查看配置备份与对比</button>}
+        <LogHelper lines={log.split(/\r?\n/).filter(Boolean)}/>
         {showBackup&&<ConfigDialog vendor={vendor} online={online} close={()=>showConfig(false)}/>}
         <form
           onSubmit={(e) => {

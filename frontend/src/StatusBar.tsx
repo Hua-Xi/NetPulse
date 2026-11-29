@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { SentinelToggle } from "./Netcard";
 import { routes } from "./navigation";
 export type Activity = { id: string; kind: string; target: string };
+import {VoiceToggle} from "./VoiceToggle";
 export function useActivity() {
   const [rows, set] = useState<Activity[]>([]);
   useEffect(() => {
@@ -51,6 +52,7 @@ export function StatusBar({
   async function stop(r: Activity) {
     try {
       switch (r.kind) {
+        case "ghostloss":await api.StopFieldAudit("ghostloss");break;
         case "discovery":
           await api.StopDiscovery();
           break;
@@ -90,7 +92,7 @@ export function StatusBar({
         <Icon name="terminal" size={14} />
         命令预览
       </button>
-      <SentinelToggle />
+      <VoiceToggle/><SentinelToggle />
       {showCmd && (
         <div className="command-pop">
           <code>{command || "等待填写本页参数"}</code>

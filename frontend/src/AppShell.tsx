@@ -1,3 +1,7 @@
+import "./field080.css";
+import {GhostPanel} from "./GhostPanel";
+import {TracePanel,AuditPanel} from "./SwitchChecks";
+import {SessionPanel,DNSPanel,CertificatePanel} from "./InternetChecks";
 import { WirelessPage, FirewallPanel } from "./WirelessPage";
 import { HandoverPage } from "./HandoverPage";
 import "./final070.css";
@@ -461,6 +465,11 @@ function Shell() {
               {mode === "inventory" && <button onClick={()=>go("handover")}>进入现场交付</button>}
               {mode === "handover" && <HandoverPage masked={shareMask}/>}
               {mode === "wifi" && <WirelessPage masked={shareMask}/>}
+              {(mode==="ports"||mode==="traffic")&&<SessionPanel/>}
+              {(mode==="monitor"&&!compact||mode==="blackbox")&&<GhostPanel masked={shareMask} gateway={m.environment?.interfaces.find(i=>i.up&&i.gateways?.length)?.gateways?.[0]||""}/>}
+              {(mode==="snmp"||mode==="switchcli")&&<TracePanel/>}
+              {mode==="switchcli"&&<AuditPanel/>}
+              {mode==="ping" && ["http","dns"].includes(m.config.protocol)&&<><DNSPanel seed={m.config.protocol==="dns"?(m.config.dnsName||""):""}/><CertificatePanel seed={m.config.protocol==="http"?m.config.target:""}/></>}
               {mode === "ports" && <FirewallPanel masked={shareMask}/>}
               {mode === "topology" && <TopologyPage />}
               {mode === "ipam" && (

@@ -14,3 +14,6 @@ var Glossary []byte
 
 //go:embed switch_manual_zh.json
 var SwitchManual []byte
+
+//go:embed switch_syslog_zh.json
+var SwitchSyslog []byte

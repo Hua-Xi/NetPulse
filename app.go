@@ -36,6 +36,7 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	ghost            ghostCapture
 	roaming          roamMonitor
 	fiberMu          sync.Mutex
 	heal             *autoheal.Engine
@@ -124,6 +125,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.sentinel = netcard.NewSentinel(ctx, a.netcard.Exec, func(ctx context.Context, message string, sound bool) { _ = netcard.Notify(ctx, message, true, sound) })
 	a.sentinel.OnLinkUp = func(ctx context.Context, index int) error {
+		runtime.EventsEmit(a.ctx, "field:voice", "sentinel")
 		if r, err := a.checkHeal(ctx, index, "插线哨兵"); err == nil && len(r.Plans) > 0 {
 			runtime.EventsEmit(a.ctx, "heal:sentinel", index)
 			_ = netcard.Notify(ctx, r.Evidence.Adapter+"："+r.Plans[0].Title+"。打开首页查看修复方案。", false, false)

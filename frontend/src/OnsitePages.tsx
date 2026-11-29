@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { useState, useEffect } from "react";
+import {LogHelper} from "./SwitchChecks";
 import license from "../../LICENSE?raw";
 import * as api from "../wailsjs/go/main/App";
 import { presentedText } from "./sharePrivacy";
@@ -200,6 +201,7 @@ export function FieldServices() {
           导出筛选日志
         </button>
       </div>
+      {kind==="syslog"&&<LogHelper lines={rows.map(r=>r.text)}/>}
       {rows.length ? (
         <div className="audit-scroll">
           <table>
@@ -511,7 +513,7 @@ export function About() {
         启用后，关闭窗口仍会继续记录。右键托盘图标可以暂停、恢复黑匣子或彻底退出。
       </p>
       <p role="status">{msg}</p>
-      <h3>关于 NetPulse 网脉 · V0.7.0</h3>
+      <h3>关于 NetPulse 网脉 · V0.8.0-alpha.1</h3>
       <p>
         NetPulse 是免费开源软件，按 GNU 通用公共许可证第 3
         版（GPL-3.0）发布。你可以依照许可证使用、研究、修改和再分发本软件。软件按现状提供。

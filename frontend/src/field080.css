@@ -1,0 +1,130 @@
+.field080 {
+  margin-block: 12px;
+  min-width: 0;
+}
+.field080 summary {
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 650;
+}
+.field080[open] > summary {
+  margin-bottom: 14px;
+}
+.field080 form,
+.field080 .controls080 {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.field080 label {
+  display: grid;
+  gap: 4px;
+}
+.field080 [role="alert"] {
+  color: var(--danger);
+}
+.field080 small {
+  color: var(--muted);
+}
+.field080 pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.field080 .readouts {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.field080 .readouts > span {
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.field080 .good {
+  color: var(--accent);
+}
+.field080 .warn {
+  color: var(--warning);
+}
+.field080 .bad {
+  color: var(--danger);
+}
+.session-grid080 {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) repeat(2, minmax(160px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.session-ring080 {
+  width: 132px;
+  height: 132px;
+  display: block;
+}
+.rank080 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 10px;
+  margin-block: 6px;
+}
+.rank080 span {
+  overflow-wrap: anywhere;
+}
+.rank080 i {
+  grid-column: 1/-1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.wave080 {
+  width: 100%;
+  height: 200px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.plot080 {
+  overflow-x: auto;
+}
+.field080 .log-lines {
+  max-height: 300px;
+  overflow: auto;
+}
+.field080 th,
+.field080 td {
+  text-align: left;
+  vertical-align: top;
+}
+.path080 {
+  padding-inline-start: 23px;
+}
+.path080 li {
+  margin: 6px 0;
+}
+.field080 .targets080 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+.targets080 input {
+  min-width: 0;
+}
+.field080 .legend080 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.field080 .legend080 i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 3px;
+}
+@media (max-width: 1000px) {
+  .session-grid080 {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+}

@@ -12,6 +12,11 @@ func (a *App) UIActivity() []session.Activity {
 	if a.manager != nil {
 		rows = a.manager.Activity()
 	}
+	a.ghost.mu.Lock()
+	if a.ghost.running {
+		rows = append(rows, session.Activity{ID: "ghostloss", Kind: "ghostloss", Target: "四点同轴丢包取证"})
+	}
+	a.ghost.mu.Unlock()
 	a.scanMu.Lock()
 	if a.scanCancel != nil {
 		rows = append(rows, session.Activity{ID: "scanner", Kind: "scanner", Target: "设备与端口核验"})

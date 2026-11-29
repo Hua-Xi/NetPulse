@@ -20,4 +20,8 @@ func LocalHosts() ([]Mapping, error) {
 	return Hosts(f)
 }
 
-func ActiveSockets(context.Context)([]Socket,error){return nil,errors.New("进程连接表需要 Windows")}
+func ActiveSockets(context.Context) ([]Socket, error) {
+	return nil, errors.New("进程连接表需要 Windows")
+}
+
+func AllSockets(ctx context.Context) ([]Socket, error) { return ActiveSockets(ctx) }

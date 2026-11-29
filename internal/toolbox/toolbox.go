@@ -178,4 +178,9 @@ func portName(pid int, names map[int]string) string {
 	return "PID " + strconv.Itoa(pid)
 }
 
-type Socket struct{ PortInfo Port; Remote string }
+type Socket struct {
+	PortInfo   Port
+	Remote     string
+	RemotePort int
+	State      string
+}

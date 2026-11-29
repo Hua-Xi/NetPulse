@@ -5,6 +5,7 @@ import {
   StopFieldAudit,
 } from "../wailsjs/go/main/App";
 import "./field-audits.css";
+import {announce} from "./speech";
 type Event = {
   observed: string;
   online: boolean;
@@ -114,6 +115,7 @@ export function CableLocator({ seed }: { seed: string }) {
             ring();
             alarm.current = window.setInterval(ring, 650);
           }
+          if (!v.online || last!==undefined) announce(v.online?"cableUp":"cableDown");
           last = v.online;
         }
         if (v.online && mode.current === "both") tone(320, 0.065);

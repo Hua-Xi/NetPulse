@@ -27,7 +27,7 @@ import (
 	"netpulse/internal/storage"
 )
 
-const version = "0.7.0"
+const version = "0.8.0-alpha.1"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
@@ -36,8 +36,8 @@ func main() {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, `NetPulse 0.7.0 — Windows 网络诊断
-用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|project|ipam|blame|radar|snmp|perf|traffic|cctv|cctv-batch|nvr|handover|wifi|firewall|heal|fiber|serve|blackbox|switch|capture|playbook|version> [参数]
+	fmt.Fprintln(w, `NetPulse 0.8.0-alpha.1 — Windows 网络诊断
+用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|project|ipam|blame|radar|snmp|perf|traffic|cctv|cctv-batch|nvr|mactrace|speedtest|ssl|handover|wifi|firewall|heal|fiber|serve|blackbox|switch|capture|playbook|version> [参数]
   各子命令 -h 查看完整参数。参数必须写在位置目标之前，推荐使用 -target。
 示例:
   netpulse-cli switch manual -vendor h3c -q VLAN
@@ -64,6 +64,13 @@ func run(args []string, out, errout io.Writer) error {
 	command := args[0]
 	if command == "heal" || command == "fiber" {
 		err := field060(command, args[1:], out, errout)
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if command == "mactrace" || command == "speedtest" || command == "ssl" {
+		err := field080CLI(command, args[1:], out, errout)
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}

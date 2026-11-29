@@ -170,7 +170,9 @@ try {
       console.error(e.message);
     });
     await page.addInitScript(() => {
-      window.runtime={EventsOnMultiple:()=>()=>{},EventsOff:()=>{}};
+      const listeners={};window.runtime={EventsOnMultiple:(key,cb)=>{listeners[key]=cb;return ()=>{if(listeners[key]===cb)delete listeners[key]}},EventsOff:()=>{}};window.fieldVoice=key=>listeners["field:voice"]?.(key);
+      window.spoken=[];Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>window.voiceList||[],speak:u=>window.spoken.push(u.text),cancel:()=>{}}});
+      Object.defineProperty(window,"SpeechSynthesisUtterance",{configurable:true,value:class {constructor(text){this.text=text}}});
       window.tones = [];
       window.AudioContext = class {
         state = "running";
@@ -386,7 +388,14 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "0.7.0",
+        GetVersion: "0.8.0-alpha.1",
+        SocketSummary:{total:10,tcp:8,udp:2,states:{ESTABLISHED:4,LISTEN:3,TIME_WAIT:1},processes:[{name:"浏览器示例",count:4}],services:[{name:"TCP/443",count:4}],warnings:[]},
+        TraceMAC:{conclusion:"落点为三楼 17 口",hops:[{switch:"192.0.2.10",port:"GE1/0/17",role:"接入口",count:1}],notes:[]},
+        CompareDNS:[{source:"测试 DoH",ms:12,ips:["192.0.2.21"],note:"返回地址有差异"}],
+        CheckCertificate:{host:"example.test",expires:"2026-12-01",issuer:"测试颁发者",matched:true,trusted:true,days:4,level:"danger",note:"证书将在 7 天内到期"},
+        AuditSwitchConfigs:[{device:"lab.cfg",port:"",line:3,title:"发现测试配置隐患",action:"复核此行",level:"warning"}],
+        ExportGhost:"test-capsule.html",Broadband:{download:{mbps:88.25,bytes:1000,seconds:1},upload:{mbps:43,bytes:500,seconds:1},note:"回环吞吐"},
+        GhostFrames:{id:0,total:0,from:0,frames:[],config:{targets:[]}},
         CurrentWiFi:{index:8,gateway:"192.0.2.1"},
         QuickHealthProgress:{running:false,ssid:"TP-LINK_5G_9D44",steps:["本机链路 / Wi-Fi","默认网关","系统代理与 Hosts","DNS","HTTPS"].map((title,i)=>({title,status:"ok",detail:i===0?"Wi-Fi · TP-LINK_5G_9D44 · 信号 81%":"检查通过"})),conclusion:"五项检查通过"},
         CheckEnvironment: {
@@ -455,6 +464,10 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if(key==="StartGhost"){window.ghostMock=args[0];return 1}
+                  if(key==="GhostFrames"&&window.ghostMock){const need=args[0]!==1||args[1]===0;return {id:1,total:1,from:need?0:1,config:window.ghostMock,frames:need?[{at:1720000000000,elapsedMs:3,event:"业务端点出现延迟尖峰",points:[{ok:true,rtt:2},{unknown:true},{unknown:true},{ok:true,rtt:120}]}]:[],note:"采集结束"}}
+                  if(key==="FieldServiceState"&&window.hasSyslog)return {kind:"syslog",logs:[{sequence:87,time:"12:00:00",peer:"192.0.2.1",level:"Warn",text:"LINK/3/UPDOWN"}]};
+                  if(key==="TranslateSwitchLines")return args[0].map(s=>({matched:s.includes("UPDOWN"),title:"链路变化测试",action:"核对网线"}));
                   if(key==="HealApply")window.healCalls=(window.healCalls||0)+1;
                   if(key==="WirelessScan"&&window.denyLocation)return {locationDenied:true,note:"请打开位置权限",aps:[],channels:[]};
                   if(key==="LocationSettings"){window.openedLocation=true;return}
@@ -893,6 +906,17 @@ try {
     await jump("故障黑匣子");
     await page.getByText(/夜间占全部断线的 75%/).waitFor();
     await page.getByText("此时段没有故障记录").waitFor();
+    await jump("监听端口查进程");await page.getByRole("img",{name:"TCP 状态与 UDP 端点分布"}).waitFor();await page.getByText("浏览器示例",{exact:true}).waitFor();
+    await jump("双端带宽测速");await page.getByRole("button",{name:"外网宽带测速",exact:true}).click();await page.getByRole("button",{name:"开始带宽测速"}).click();await page.getByText("下行 88.25 Mbps",{exact:true}).waitFor();
+    await jump("单目标深度 Ping");await page.getByLabel("探测协议").selectOption("dns");await page.getByText("多 DNS / DoH 并发比武",{exact:true}).click();await page.getByLabel("要对照的域名").fill("example.test");await page.getByRole("button",{name:"同时查四路 DNS"}).click();await page.getByText("测试 DoH",{exact:true}).waitFor();
+    await page.getByText("HTTPS / SSL 证书到期体检",{exact:true}).click();await page.getByLabel("域名或主机:端口").fill("example.test");await page.getByRole("button",{name:"读取证书",exact:true}).click();await page.getByText("剩余 4 天",{exact:true}).waitFor();await page.getByLabel("探测协议").selectOption("icmp");
+    await jump("交换机终端");await page.getByText("MAC 物理口溯源",{exact:true}).click();await page.getByLabel("终端 IP 或 MAC").fill("02:00:00:00:00:44");await page.getByRole("button",{name:"追到交换机端口"}).click();await page.getByText("落点为三楼 17 口").waitFor();
+    await page.getByText("交换机配置排雷",{exact:true}).click();await page.getByLabel("导入配置（.cfg / .txt）").setInputFiles({name:"lab.cfg",mimeType:"text/plain",buffer:Buffer.from("hostname lab")});await page.getByRole("button",{name:"检查所选配置"}).click();await page.getByText("发现测试配置隐患").waitFor();
+    await jump("故障黑匣子");await page.getByText("4 点同轴幽灵丢包取证",{exact:true}).click();await page.getByRole("button",{name:"开始同轴取证"}).click();await page.getByText(/业务端点出现延迟尖峰/).waitFor();await page.getByRole("button",{name:"导出交互式 HTML 时间胶囊"}).click();await page.getByText(/已保存 test-capsule.html/).waitFor();
+    await page.evaluate(()=>{window.hasSyslog=true});await jump("临时现场服务");await page.getByRole("checkbox",{name:"英文日志人话翻译"}).check();await page.getByText("链路变化测试",{exact:true}).waitFor();
+    await page.evaluate(()=>window.fieldVoice("roam"));assert.equal(await page.evaluate(()=>window.spoken.length),0);
+    await page.getByRole("button",{name:"语音播报关"}).click();await page.evaluate(()=>window.fieldVoice("roam"));assert.equal(await page.evaluate(()=>window.spoken.length),0);
+    await page.evaluate(()=>{window.voiceList=[{lang:"zh-CN",localService:true}];window.fieldVoice("roam");window.fieldVoice("roam")});assert.deepEqual(await page.evaluate(()=>window.spoken),["无线接入点已切换"]);await page.getByRole("button",{name:"语音播报开"}).click();
     await jump("Wi-Fi 信道雷达");
     await page.getByRole("button",{name:"扫描附近 Wi-Fi"}).click();
     await page.getByText("建议先试信道 6").waitFor();await page.getByText("测试热点",{exact:true}).waitFor();

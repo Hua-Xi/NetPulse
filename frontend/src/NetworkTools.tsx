@@ -1,3 +1,4 @@
+import {BroadbandPanel} from "./InternetChecks";
 import { CameraPlanning, CameraEvidencePanel } from "./CameraPlanning";
 import { useState, useEffect, useRef } from "react";
 import * as api from "../wailsjs/go/main/App";
@@ -732,7 +733,7 @@ export function NetworkTool({
       )}
       {mode==="cctv"&&<LoginAlerts/>}
       {mode === "perf" ? (
-        <PerfPage command={command} />
+        <><div className="rel-tabs" aria-label="测速方式">{[["audit","双端带宽测试"],["broadband","外网宽带测速"]].map(([k,s])=><button key={k} aria-pressed={tab===k} onClick={()=>setTab(k)}>{s}</button>)}</div>{tab==="broadband"?<BroadbandPanel command={command}/>:<PerfPage command={command}/>}</>
       ) : mode === "traffic" ? (
         <TrafficPage command={command} />
       ) : tab==="nvr"? <NVRPanel/> : tab === "audit" ? (

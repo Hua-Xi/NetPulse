@@ -35,7 +35,7 @@ func LocalHosts() ([]Mapping, error) {
 	return Hosts(f)
 }
 func LocalPorts(ctx context.Context) ([]Port, error) {
-	s, e := portRows(ctx, false)
+	s, e := portRows(ctx, tcpListeners)
 	if e != nil {
 		return nil, e
 	}
@@ -45,8 +45,18 @@ func LocalPorts(ctx context.Context) ([]Port, error) {
 	}
 	return out, nil
 }
-func ActiveSockets(ctx context.Context) ([]Socket, error) { return portRows(ctx, true) }
-func portRows(ctx context.Context, active bool) ([]Socket, error) {
+func ActiveSockets(ctx context.Context) ([]Socket, error) { return portRows(ctx, tcpEstablished) }
+
+type socketView int
+
+const (
+	tcpListeners socketView = iota
+	tcpEstablished
+	tcpAll
+)
+
+func AllSockets(ctx context.Context) ([]Socket, error) { return portRows(ctx, tcpAll) }
+func portRows(ctx context.Context, view socketView) ([]Socket, error) {
 	names := map[int]string{}
 	snap, e := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if e == nil {
@@ -64,8 +74,13 @@ func portRows(ctx context.Context, active bool) ([]Socket, error) {
 		family, cls           uintptr
 		size, addr, port, pid int
 	}{{"TCP", "GetExtendedTcpTable", 2, 3, 24, 4, 8, 20}, {"UDP", "GetExtendedUdpTable", 2, 1, 12, 0, 4, 8}, {"TCP6", "GetExtendedTcpTable", 23, 3, 56, 0, 20, 52}, {"UDP6", "GetExtendedUdpTable", 23, 1, 28, 0, 20, 24}} {
-		if active && x.cls == 3 {
-			x.cls = 4
+		if x.cls == 3 {
+			switch view {
+			case tcpEstablished:
+				x.cls = 4
+			case tcpAll:
+				x.cls = 5
+			}
 		}
 		buf := make([]byte, 4096)
 		for tries := 0; ; tries++ {
@@ -104,20 +119,23 @@ func portRows(ctx context.Context, active bool) ([]Socket, error) {
 					}
 				}
 				pid := int(binary.LittleEndian.Uint32(row[x.pid:]))
-				remote := ""
-				if active && x.cls == 4 {
-					state := 0
-					off := 12
+				socket := Socket{PortInfo: Port{x.name, address, int(binary.BigEndian.Uint16(row[x.port:])), pid, portName(pid, names)}}
+				if x.cls >= 3 {
+					stateOff, remoteOff, portOff := 0, 12, 16
 					if length == 16 {
-						state = 48
-						off = 24
+						stateOff, remoteOff, portOff = 48, 24, 44
 					}
-					if binary.LittleEndian.Uint32(row[state:]) != 5 {
+					state := binary.LittleEndian.Uint32(row[stateOff:])
+					if view == tcpEstablished && state != 5 {
 						continue
 					}
-					remote = net.IP(row[off : off+length]).String()
+					socket.State = tcpState(state)
+					if state != 2 {
+						socket.Remote = net.IP(row[remoteOff : remoteOff+length]).String()
+						socket.RemotePort = int(binary.BigEndian.Uint16(row[portOff:]))
+					}
 				}
-				out = append(out, Socket{PortInfo: Port{x.name, address, int(binary.BigEndian.Uint16(row[x.port:])), pid, portName(pid, names)}, Remote: remote})
+				out = append(out, socket)
 			}
 			break
 		}
@@ -129,4 +147,12 @@ func portRows(ctx context.Context, active bool) ([]Socket, error) {
 		return out[i].PortInfo.Protocol < out[j].PortInfo.Protocol
 	})
 	return out, nil
+}
+
+func tcpState(v uint32) string {
+	names := [...]string{"UNKNOWN", "CLOSED", "LISTEN", "SYN_SENT", "SYN_RCVD", "ESTABLISHED", "FIN_WAIT1", "FIN_WAIT2", "CLOSE_WAIT", "CLOSING", "LAST_ACK", "TIME_WAIT", "DELETE_TCB"}
+	if v >= uint32(len(names)) {
+		return "UNKNOWN"
+	}
+	return names[v]
 }

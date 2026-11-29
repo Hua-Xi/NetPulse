@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"netpulse/internal/firewall"
 	"netpulse/internal/wifi"
 )
@@ -51,6 +52,9 @@ func (a *App) StartRoaming(seconds int) error {
 	go func() {
 		defer stop()
 		err := wifi.Track(ctx, time.Duration(seconds)*time.Second, func(ev wifi.RoamEvent) {
+			if ev.Kind == "roam" {
+				runtime.EventsEmit(a.ctx, "field:voice", "roam")
+			}
 			m.Lock()
 			defer m.Unlock()
 			if len(m.view.Events) >= 300 {
