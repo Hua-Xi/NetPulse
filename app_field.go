@@ -1,0 +1,182 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"netpulse/internal/discovery"
+	"netpulse/internal/envcheck"
+	"netpulse/internal/inventory"
+
+	"netpulse/internal/scanner"
+	"netpulse/internal/storage"
+	"strings"
+)
+
+type FieldOptions struct {
+	Nmap     bool                `json:"nmap"`
+	Npcap    bool                `json:"npcap"`
+	Adapters []discovery.Adapter `json:"adapters"`
+}
+
+func (a *App) FieldOptions() (FieldOptions, error) {
+	ads, e := discovery.Adapters()
+	_, ne := envcheck.NmapPath()
+	return FieldOptions{ne == nil, discovery.PassiveAvailable(), ads}, e
+}
+func (a *App) RunNativeScan(c scanner.BatchConfig, o scanner.NativeOptions) (string, error) {
+	r, e := a.runScan(a.ctx, true, func(ctx context.Context) (scanner.Report, error) {
+		a.scanMu.Lock()
+		a.scanStatus.Progress.Stage = "本机 Nmap 正在测量"
+		a.scanMu.Unlock()
+		return scanner.Native(ctx, c, o)
+	})
+	return r.ID, e
+}
+func (a *App) Discover(c discovery.Config) (discovery.Result, error) { return a.discover(a.ctx, c) }
+func (a *App) discover(parent context.Context, c discovery.Config) (discovery.Result, error) {
+	a.scanMu.Lock()
+	if a.scanClosing || a.discoveryCancel != nil {
+		a.scanMu.Unlock()
+		return discovery.Result{}, errors.New("发现任务正在运行或软件正在退出")
+	}
+	ctx, cancel := context.WithCancel(parent)
+	a.discoveryCancel = cancel
+	a.scanWG.Add(1)
+	a.scanMu.Unlock()
+	defer func() { cancel(); a.scanMu.Lock(); a.discoveryCancel = nil; a.scanMu.Unlock(); a.scanWG.Done() }()
+	r, e := discovery.Run(ctx, c)
+	if e == nil {
+		a.scanMu.Lock()
+		a.lastDiscovery = r
+		a.scanMu.Unlock()
+	}
+	return r, e
+}
+func (a *App) DiscoveryLast() discovery.Result {
+	a.scanMu.Lock()
+	defer a.scanMu.Unlock()
+	return a.lastDiscovery
+}
+func (a *App) StopDiscovery() {
+	a.scanMu.Lock()
+	defer a.scanMu.Unlock()
+	if a.discoveryCancel != nil {
+		a.discoveryCancel()
+	}
+}
+func (a *App) SelectDiscoveryNIC(index int) error {
+	ads, e := discovery.Adapters()
+	if e != nil {
+		return e
+	}
+	for _, v := range ads {
+		if index == v.Index {
+			a.scanMu.Lock()
+			a.discoveryIndex = index
+			a.scanMu.Unlock()
+			return nil
+		}
+	}
+	return errors.New("请选择有效网卡")
+}
+func (a *App) ArchiveDiscovery(at string) (int, error) {
+	r := a.DiscoveryLast()
+	if at == "" || r.At != at {
+		return 0, errors.New("发现批次已变化，请刷新")
+	}
+	var hosts []scanner.Host
+	for _, d := range r.Devices {
+		hosts = append(hosts, scanner.Host{Address: d.IP, MAC: d.MAC, Name: d.Model, Discovery: strings.TrimSpace(strings.Join(d.Protocols, " / ") + " " + d.Mask + " " + d.Port + " " + strings.Join(d.URLs, " ")), Vendor: d.Vendor, Kind: strings.Join(d.Protocols, " / "), State: "up"})
+	}
+	return a.store.Archive(a.ctx, hosts, r.At)
+}
+func (a *App) ArchiveScan(id string) (int, error) {
+	r, e := a.store.Scan(a.ctx, id)
+	if e != nil {
+		return 0, e
+	}
+	at := r.ObservedAt
+	if at == "" {
+		at = r.Time
+	}
+	return a.store.Archive(a.ctx, r.Hosts, at)
+}
+func (a *App) InventoryList() ([]inventory.Asset, error) { return a.store.Assets(a.ctx) }
+func (a *App) InventoryEdit(v inventory.Edit) error      { return a.store.EditAsset(a.ctx, v) }
+func (a *App) InventoryDelete(key string) error          { return a.store.DeleteAsset(a.ctx, key) }
+func (a *App) InventoryDiff(before, after string) (inventory.Diff, error) {
+	return a.store.Compare(a.ctx, before, after)
+}
+func (a *App) InspectionLogs() ([]storage.InspectionLog, error) { return a.store.InspectionLogs(a.ctx) }
+func (a *App) InspectionPlans() ([]inventory.Plan, error) {
+	ns, e := a.store.DocumentNames(a.ctx, "inspection_plan")
+	if e != nil {
+		return nil, e
+	}
+	out := []inventory.Plan{}
+	for _, n := range ns {
+		var p inventory.Plan
+		if e = a.store.Document(a.ctx, "inspection_plan", n, &p); e != nil {
+			return nil, e
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+func (a *App) SaveInspection(p inventory.Plan) error {
+	if _, e := p.Config(); e != nil {
+		return e
+	}
+	a.planMu.Lock()
+	defer a.planMu.Unlock()
+	if e := a.store.PutDocument(a.ctx, "inspection_plan", p.Name, p); e != nil {
+		return e
+	}
+	a.inspector.Set(p)
+	return nil
+}
+func (a *App) DeleteInspection(name string) error {
+	a.planMu.Lock()
+	defer a.planMu.Unlock()
+	if e := a.store.DeleteDocument(a.ctx, "inspection_plan", name); e != nil {
+		return e
+	}
+	a.inspector.Set(inventory.Plan{Name: name})
+	return nil
+}
+func (a *App) inspectOnce(ctx context.Context, p inventory.Plan) {
+	c, e := p.Config()
+	if e != nil {
+		return
+	}
+	r, e := a.live(ctx, c)
+	if ctx.Err() != nil {
+		return
+	}
+	if e != nil {
+		_ = a.store.LogInspection(ctx, p.Name, "", e.Error())
+		return
+	}
+	d, e := a.store.Compare(ctx, "", r.ID)
+	if e != nil {
+		_ = a.store.LogInspection(ctx, p.Name, r.ID, e.Error())
+		return
+	}
+	var alarms []string
+	for _, v := range d.Changes {
+		if v.Alert {
+			alarms = append(alarms, v.Kind+" "+v.IP)
+		}
+	}
+	msg := fmt.Sprintf("%d 项变更，%d 项告警", len(d.Changes), len(alarms))
+	if len(alarms) > 0 {
+		msg += " · " + strings.Join(alarms[:min(3, len(alarms))], "、")
+	}
+	_ = a.store.LogInspection(ctx, p.Name, r.ID, msg)
+	if len(alarms) > 0 {
+		if err := a.inspectionNotify(ctx, "巡检 "+p.Name+"："+msg, true, false); err != nil {
+			_ = a.store.LogInspection(ctx, p.Name, r.ID, "系统通知未送达："+err.Error())
+		}
+	}
+}

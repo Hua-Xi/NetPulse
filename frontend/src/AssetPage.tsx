@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
+import {
+  DiscoveryPage,
+  NativePanel,
+  useOptions,
+  fieldAPI,
+  type Prefill,
+} from "./FieldPages";
+import { InventoryPage, DiffView } from "./InventoryPage";
 import { LiveScan } from "./LiveScan";
 import { Help } from "./glossary";
 type Service = {
+  version?: string;
+  evidence?: { id: string; output: string }[];
   protocol: string;
   port: number;
   state: string;
@@ -15,6 +25,9 @@ type Service = {
   risk?: string;
 };
 type Host = {
+  os?: string;
+  evidence?: { id: string; output: string }[];
+  route?: { ttl: number; ip: string; rtt: string }[];
   address: string;
   name?: string;
   state: string;
@@ -74,11 +87,33 @@ export function AssetPage({
   id,
   setID,
   command,
+  jump,
 }: {
+  jump?: (v: Prefill) => void;
   id: string;
   setID: (s: string) => void;
   command: (s: string) => void;
 }) {
+  const { o: fieldOptions, error: optionsError } = useOptions();
+  const [engine, setEngine] = useState("go"),
+    [delta, setDelta] =
+      useState<
+        Awaited<ReturnType<NonNullable<typeof fieldAPI>["InventoryDiff"]>>
+      >();
+  useEffect(() => {
+    let live = true;
+    setDelta(undefined);
+    if (id)
+      fieldAPI
+        ?.InventoryDiff("", id)
+        .then((d) => {
+          if (live) setDelta(d);
+        })
+        .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [id]);
   const [tab, setTab] = useState("live"),
     [ep, setEP] = useState<Endpoint>({
       target: "",
@@ -133,7 +168,7 @@ export function AssetPage({
     };
   }, [id, data?.id]);
   useEffect(() => {
-    if (tab === "live") return;
+    if (tab === "live" || tab === "field" || tab === "inventory") return;
     let v = "netpulse-cli scan ";
     if (tab === "service")
       v +=
@@ -225,8 +260,50 @@ export function AssetPage({
             导入 Nmap XML
           </button>
         </div>
-        {tab === "live" ? (
-          <LiveScan command={command} select={setID} />
+        <div className="alpha-controls">
+          <button
+            className={tab === "field" ? "alpha-selected" : ""}
+            onClick={() => setTab("field")}
+          >
+            工程宝发现
+          </button>
+          <button
+            className={tab === "inventory" ? "alpha-selected" : ""}
+            onClick={() => setTab("inventory")}
+          >
+            资产台账与巡检
+          </button>
+        </div>
+        {tab === "field" ? (
+          <DiscoveryPage jump={jump} command={command} />
+        ) : tab === "inventory" ? (
+          <InventoryPage history={history} current={id} command={command} />
+        ) : tab === "live" ? (
+          <>
+            <div className="alpha-controls">
+              <label>
+                扫描引擎
+                <select
+                  value={engine}
+                  onChange={(e) => setEngine(e.target.value)}
+                >
+                  <option value="go">纯 Go 内置引擎</option>
+                  <option disabled={!fieldOptions?.nmap} value="native">
+                    本机原生 Nmap 引擎
+                  </option>
+                </select>
+              </label>
+              {fieldOptions && !fieldOptions.nmap && (
+                <span className="subtle">未检测到本机 Nmap</span>
+              )}
+              {optionsError && <span>{optionsError}</span>}
+            </div>
+            {engine === "native" ? (
+              <NativePanel select={setID} command={command} />
+            ) : (
+              <LiveScan select={setID} command={command} />
+            )}
+          </>
         ) : tab === "service" ? (
           <>
             <div className="alpha-controls">
@@ -447,6 +524,17 @@ export function AssetPage({
           >
             导出报告
           </button>
+          <button
+            disabled={!activeReport || busy}
+            onClick={() =>
+              void act(async () => {
+                const n = await fieldAPI!.ArchiveScan(id);
+                setNote("已归档 " + n + " 台有可达证据的资产");
+              })
+            }
+          >
+            将扫描结果归档
+          </button>
         </div>
         {activeReport ? (
           <>
@@ -461,6 +549,14 @@ export function AssetPage({
               )}{" "}
               条服务记录
             </p>
+            {delta && (
+              <details>
+                <summary>
+                  本次扫描差异 · {delta.changes?.length || 0} 项
+                </summary>
+                <DiffView v={delta} />
+              </details>
+            )}
             {groupedView ? (
               <HostList hosts={activeReport.hosts} />
             ) : (
@@ -501,7 +597,15 @@ export function AssetPage({
                           <td>
                             {s && (
                               <>
-                                {[s.name, s.product, s.title]
+                                {[
+                                  s.name,
+                                  s.product,
+                                  s.version,
+                                  s.evidence
+                                    ?.map((v) => v.id + " " + v.output)
+                                    .join(" · "),
+                                  s.title,
+                                ]
                                   .filter(Boolean)
                                   .join(" · ")}
                                 <div>{s.reason}</div>
@@ -581,7 +685,11 @@ function HostList({ hosts }: { hosts: Host[] }) {
           {expanded === h.address && (
             <>
               <p className="subtle">
-                {h.discovery} {h.mac}
+                {h.discovery} {h.mac} {h.os}{" "}
+                {h.evidence?.map((v) => v.id + " " + v.output).join(" · ")}{" "}
+                {h.route
+                  ?.map((v) => v.ttl + " " + v.ip + " " + v.rtt + " ms")
+                  .join(" → ")}
               </p>
               <HostPorts host={h} />
             </>
@@ -648,6 +756,8 @@ function HostPorts({ host: h }: { host: Host }) {
                 {[
                   s.reason,
                   s.product,
+                  s.version,
+                  s.evidence?.map((v) => v.id + " " + v.output).join(" · "),
                   s.title,
                   s.issuer,
                   s.certDays != null ? "证书剩余 " + s.certDays + " 天" : "",

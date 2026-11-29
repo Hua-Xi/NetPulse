@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"netpulse/internal/ai"
 	"netpulse/internal/diag"
+	"netpulse/internal/discovery"
 	"netpulse/internal/envcheck"
 	"netpulse/internal/mtr"
 	"netpulse/internal/netcard"
@@ -55,6 +56,10 @@ func (d diagnostics) Read(ctx context.Context, name string) (any, error) {
 	case "get_monitor_state_and_events":
 		v := a.monitor.View(time.Now().Unix() - 4)
 		return ai.Object{"workspace": v.Workspace, "running": v.Running, "recentFrames": v.Frames, "events": lastN(v.Events, 16), "marks": lastN(v.Marks, 16)}, nil
+	case "get_asset_inventory":
+		return a.store.Assets(ctx)
+	case "diff_latest_scan":
+		return a.store.Compare(ctx, "trusted", "")
 	case "get_recent_scans":
 		return a.store.RecentScans(ctx, 12)
 	case "get_recent_history":
@@ -146,6 +151,16 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 			return ai.Result{}, errors.New("每次最多 64 个地址")
 		}
 		id, err = m.StartSweep(probeops.SweepConfig{Targets: target, Concurrency: 4, TimeoutMS: 600})
+	case "run_l2_discovery":
+		d.a.scanMu.Lock()
+		index := d.a.discoveryIndex
+		d.a.discoveryIndex = 0
+		d.a.scanMu.Unlock()
+		if index == 0 {
+			return ai.Result{}, errors.New("请先在工程宝发现页选定本次使用的网卡")
+		}
+		v, e := d.a.discover(ctx, discovery.Config{Index: index, Seconds: 3})
+		return ai.Result{Page: "scanner", Data: v}, e
 	case "run_port_scan":
 		if ports, ok := args["ports"].(string); ok {
 			return d.a.checkBatchPermit(ctx, target, ports)

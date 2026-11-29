@@ -319,7 +319,7 @@ func TestPauseSteerAndStreamKeyRedaction(t *testing.T) {
 }
 func TestRegistryValidationAndScope(t *testing.T) {
 	r := NewRegistry(nil, nil)
-	if len(r.List()) != 16 {
+	if len(r.List()) != 19 {
 		t.Fatal(len(r.List()))
 	}
 	for _, tc := range [][2]string{{"run_ip_sweep", `{"target":"10.0.0.0/8"}`}, {"run_tcping", `{"target":"x","port":65536}`}, {"run_ping", `{"target":"x","count":999999}`}, {"run_mtr", `null`}, {"run_ping", `{}`}, {"unknown", `{}`}} {

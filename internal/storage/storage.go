@@ -33,7 +33,10 @@ type Record struct {
 	Payload    string `json:"payload,omitempty"`
 }
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db       *sql.DB
+	readonly bool
+}
 
 // Open creates a database parent directory when needed. The path is a literal
 // local filename, not a caller-supplied SQLite URI. An empty path is rejected.
@@ -110,6 +113,17 @@ func (s *Store) initialize() error {
 	}
 	if _, err = tx.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS scan_reports_time ON scan_reports(observed DESC,id DESC)"); err != nil {
 		return err
+	}
+	for _, q := range []string{
+		"CREATE TABLE IF NOT EXISTS inventory_assets(k TEXT PRIMARY KEY,ip TEXT,body BLOB NOT NULL)",
+		"CREATE INDEX IF NOT EXISTS inventory_ip ON inventory_assets(ip)",
+		"CREATE TABLE IF NOT EXISTS inventory_heads(scope TEXT PRIMARY KEY,id TEXT NOT NULL)",
+		"CREATE TABLE IF NOT EXISTS inventory_diffs(seq INTEGER PRIMARY KEY,report TEXT UNIQUE NOT NULL,body BLOB NOT NULL)",
+		"CREATE TABLE IF NOT EXISTS inspection_log(seq INTEGER PRIMARY KEY,created TEXT NOT NULL,plan TEXT NOT NULL,report TEXT NOT NULL,message TEXT NOT NULL)",
+	} {
+		if _, err = tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=1"); err != nil {
 		return err
@@ -227,4 +241,29 @@ func (s *Store) GetSession(id string) (Record, error) {
 		return Record{}, err
 	}
 	return r, nil
+}
+
+func OpenReadOnly(path string) (*Store, error) {
+	abs, e := filepath.Abs(path)
+	if e != nil {
+		return nil, e
+	}
+	if _, e = os.Stat(abs); e != nil {
+		return nil, e
+	}
+	p := filepath.ToSlash(abs)
+	if filepath.VolumeName(abs) != "" && !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	u := url.URL{Scheme: "file", Path: p, RawQuery: "mode=ro"}
+	db, e := sql.Open("sqlite", u.String())
+	if e != nil {
+		return nil, e
+	}
+	db.SetMaxOpenConns(1)
+	if e = db.Ping(); e != nil {
+		db.Close()
+		return nil, e
+	}
+	return &Store{db: db, readonly: true}, nil
 }

@@ -1,4 +1,21 @@
-# NetPulse 0.2.0-alpha.1
+# NetPulse 0.2.0-alpha.2
+ 
+## alpha.2 新增功能
+
+**原生 Nmap**。纯 Go 仍为默认引擎。本机可执行文件来自安装目录或 PATH，界面只提交结构化选项。后端固定命令、将目标解析成 IP、用标准输入传入地址，通过参数数组执行并从标准输出解析 XML。支持 TCP Connect、UDP、轻量服务版本、OS 指纹和 Nmap 支持的路由追踪组合。部分功能取决于权限及 Npcap。允许的 NSE 脚本为 http-title、ssl-cert、snmp-info 和 smb-os-discovery。界面提供固定脚本组合。本版未提供 SYN、ACK、防火墙绕行型分片 / MTU、指定源端口、default / safe 整类 NSE 或用户自定义脚本。原生扫描保留服务版本、路由、OS 及已选脚本的简短证据，可导出到 XML、CSV、JSON、HTML。
+
+**工程宝发现**。网卡下拉列出启用且支持组播的 IPv4 接口；有 Npcap 时也可在无 IPv4 地址的接口上只监听链路元数据。每次向固定组发一轮 ONVIF、海康 SADP、大华 DHIP、mDNS 及 SSDP 请求。DHIP 同时覆盖请求指定的 .252 和设备实现常用的 .251；有效应答按 IP / MAC 汇总。管理 URL 作为文本展示，程序不会自动请求设备管理页。设备是否同网段根据所选网卡的实际前缀计算。只有设备公布掩码时才预填该前缀。本机 ARP 只能补充同一链路的 MAC，未公布型号的设备保留空值。
+
+**Npcap 与网卡联动**。从 Windows 系统 Npcap 目录动态装载 DLL，按网卡索引转换 GUID。固定以太网过滤器、非混杂模式、非阻塞限时读取；只保留设备与链路元数据。LLDP / CDP 可提供对端名称、端口和管理地址。陌生 IPv4 观察值按 /24 展示，不能据此确定设备掩码。未安装驱动时仍可使用 UDP。选择跨网段设备会打开网卡管家，预填索引、IP 和已知前缀；原有普通用户只读、静态网卡限制、/24–/30 临时配置、冲突探测、确认、备份与还原继续生效。
+
+**台账、差异与巡检**。归档保存在原 SQLite 数据库的增量表中。可信基线只在明确设置信任或点击更新时改变。设备移动通过 MAC 辅助识别。相同目标及探测范围的连续扫描自动比较，也可手选历史记录。过滤、未测或缺少地址均保留不确定性；只有明确拒绝的端口才标为关闭。巡检周期支持 15/30/60 分钟。每个计划固定最多 64 个内网地址、100 个端口、4 个并发，桌面关闭时取消并等待在途任务。告警记录计划名、时间、报告 ID 和变更摘要，Windows 小弹窗针对新增陌生设备、IP/MAC 变更及首次观察到的高风险开放端口。
+
+**AI 与 CLI**。新增三项 read_only 工具 run_l2_discovery、get_asset_inventory、diff_latest_scan。助手发现只可使用操作者选定一次的网卡，使用三秒 UDP 窗口。CLI 新增 discover 和 inventory；台账查看使用 SQLite 只读模式。Npcap、Nmap 和数据包抓取库均未作为编译依赖。
+
+协议与格式参考 [ONVIF 开发指南](https://www.onvif.org/wp-content/uploads/2016/12/ONVIF_WG-APG-Application_Programmers_Guide-1.pdf)、[SADP 字段](https://hiktools.readthedocs.io/en/latest/sadp.html)、[DHIP 发现帧实测](https://github.com/rroller/dahua/blob/main/custom_components/dahua/discovery.py)、[Npcap 非阻塞读取](https://npcap.com/guide/wpcap/pcap_setnonblock.html) 与 [Nmap XML](https://nmap.org/book/nmap-dtd.html)。
+
+## alpha.1 保留功能
+
 
 基线为已验收的 V0.1.0 源码包。原会话、工作区、网卡备份及 AI 预设继续使用原 SQLite 数据库。新资产记录存放在独立表中。
 

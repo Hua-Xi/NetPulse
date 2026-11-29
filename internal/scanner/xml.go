@@ -31,6 +31,7 @@ type xmlScript struct {
 	Output string `xml:"output,attr"`
 }
 type xmlService struct {
+	Version    string `xml:"version,attr,omitempty"`
 	Name       string `xml:"name,attr"`
 	Product    string `xml:"product,attr,omitempty"`
 	Method     string `xml:"method,attr"`
@@ -59,13 +60,21 @@ type extra struct {
 	Count   int           `xml:"count,attr"`
 	Reasons []extraReason `xml:"extrareasons"`
 }
+type xmlHostScripts struct {
+	Items []Evidence `xml:"script"`
+}
+type xmlTrace struct {
+	Hops []Hop `xml:"hop"`
+}
 type xmlHost struct {
-	Status    xmlState     `xml:"status"`
-	Addresses []xmlAddress `xml:"address"`
-	Names     []xmlName    `xml:"hostnames>hostname"`
-	Extras    []extra      `xml:"ports>extraports"`
-	Ports     []xmlPort    `xml:"ports>port"`
-	OS        []xmlOS      `xml:"os>osmatch"`
+	Status    xmlState        `xml:"status"`
+	Addresses []xmlAddress    `xml:"address"`
+	Names     []xmlName       `xml:"hostnames>hostname"`
+	Extras    []extra         `xml:"ports>extraports"`
+	Ports     []xmlPort       `xml:"ports>port"`
+	OS        []xmlOS         `xml:"os>osmatch"`
+	Scripts   *xmlHostScripts `xml:"hostscript,omitempty"`
+	Trace     *xmlTrace       `xml:"trace,omitempty"`
 }
 type finish struct {
 	Time    int64  `xml:"time,attr"`
@@ -199,6 +208,17 @@ func readHost(h xmlHost) (Host, error) {
 	if out.State != "up" && out.State != "down" && out.State != "skipped" {
 		out.State = "unknown"
 	}
+	if h.Scripts != nil {
+		out.Evidence = safeEvidence(h.Scripts.Items)
+	}
+	if h.Trace != nil {
+		for _, v := range h.Trace.Hops {
+			if _, e := netip.ParseAddr(v.IP); e == nil && v.TTL > 0 && v.TTL <= 255 && len(out.Route) < 255 {
+				v.RTT = clean(v.RTT)
+				out.Route = append(out.Route, v)
+			}
+		}
+	}
 	for _, a := range h.Addresses {
 		if a.Type == "mac" {
 			out.MAC = clean(a.Addr)
@@ -242,9 +262,12 @@ func readHost(h xmlHost) (Host, error) {
 		if p.Service != nil {
 			s.Name = clean(p.Service.Name)
 			s.Product = clean(p.Service.Product)
+			s.Version = clean(p.Service.Version)
 		}
 		for _, v := range p.Scripts {
 			switch v.ID {
+			case "ssl-cert", "snmp-info", "smb-os-discovery":
+				s.Evidence = append(s.Evidence, Evidence{v.ID, clean(v.Output)})
 			case "http-title":
 				s.Title = clean(v.Output)
 			case "netpulse-cert-issuer":
@@ -269,13 +292,19 @@ func exportXML(r Report) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	doc := xmlRun{Scanner: "nmap", Version: "NetPulse 0.2.0-alpha.1", Format: "1.05", Start: at.Unix()}
+	doc := xmlRun{Scanner: "nmap", Version: "NetPulse 0.2.0-alpha.2", Format: "1.05", Start: at.Unix()}
 	for _, h := range r.Hosts {
 		typeName := "ipv4"
 		if strings.Contains(h.Address, ":") {
 			typeName = "ipv6"
 		}
 		host := xmlHost{Status: xmlState{State: h.State, Reason: "recorded"}, Addresses: []xmlAddress{{Addr: h.Address, Type: typeName}}}
+		if len(h.Evidence) > 0 {
+			host.Scripts = &xmlHostScripts{h.Evidence}
+		}
+		if len(h.Route) > 0 {
+			host.Trace = &xmlTrace{h.Route}
+		}
 		if h.MAC != "" {
 			host.Addresses = append(host.Addresses, xmlAddress{h.MAC, "mac", h.Vendor})
 		}
@@ -291,7 +320,10 @@ func exportXML(r Report) ([]byte, error) {
 		for _, s := range h.Services {
 			p := xmlPort{ID: s.Port, Protocol: s.Protocol, State: xmlState{State: s.State, Reason: s.Reason}}
 			if s.Name != "" || s.Product != "" {
-				p.Service = &xmlService{Name: s.Name, Product: s.Product, Method: "probed"}
+				p.Service = &xmlService{Name: s.Name, Product: s.Product, Version: s.Version, Method: "probed"}
+			}
+			for _, v := range s.Evidence {
+				p.Scripts = append(p.Scripts, xmlScript{v.ID, v.Output})
 			}
 			if s.Title != "" {
 				p.Scripts = append(p.Scripts, xmlScript{"http-title", s.Title})
@@ -316,4 +348,18 @@ func exportXML(r Report) ([]byte, error) {
 	doc.Stats.Finished = finish{Time: at.Unix() + int64(r.ElapsedSeconds), Exit: "success", Elapsed: strconv.FormatFloat(r.ElapsedSeconds, 'f', 3, 64), Summary: "NetPulse asset report"}
 	b, e := xml.MarshalIndent(doc, "", "  ")
 	return append([]byte(xml.Header), b...), e
+}
+
+func safeEvidence(in []Evidence) []Evidence {
+	var out []Evidence
+	for _, v := range in {
+		switch v.ID {
+		case "snmp-info", "smb-os-discovery", "ssl-cert", "http-title":
+			out = append(out, Evidence{v.ID, clean(v.Output)})
+		}
+		if len(out) >= 8 {
+			break
+		}
+	}
+	return out
 }

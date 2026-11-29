@@ -46,6 +46,14 @@ export function AIView() {
   return window['go']['main']['App']['AIView']();
 }
 
+export function ArchiveDiscovery(arg1) {
+  return window['go']['main']['App']['ArchiveDiscovery'](arg1);
+}
+
+export function ArchiveScan(arg1) {
+  return window['go']['main']['App']['ArchiveScan'](arg1);
+}
+
 export function CancelServiceCheck() {
   return window['go']['main']['App']['CancelServiceCheck']();
 }
@@ -56,6 +64,18 @@ export function CheckEnvironment() {
 
 export function CheckService(arg1) {
   return window['go']['main']['App']['CheckService'](arg1);
+}
+
+export function DeleteInspection(arg1) {
+  return window['go']['main']['App']['DeleteInspection'](arg1);
+}
+
+export function Discover(arg1) {
+  return window['go']['main']['App']['Discover'](arg1);
+}
+
+export function DiscoveryLast() {
+  return window['go']['main']['App']['DiscoveryLast']();
 }
 
 export function Explain(arg1, arg2) {
@@ -72,6 +92,10 @@ export function ExportScan(arg1, arg2) {
 
 export function ExportSession(arg1, arg2) {
   return window['go']['main']['App']['ExportSession'](arg1, arg2);
+}
+
+export function FieldOptions() {
+  return window['go']['main']['App']['FieldOptions']();
 }
 
 export function GetGlossary() {
@@ -96,6 +120,30 @@ export function ImportMonitor(arg1) {
 
 export function ImportScanXML(arg1, arg2, arg3) {
   return window['go']['main']['App']['ImportScanXML'](arg1, arg2, arg3);
+}
+
+export function InspectionLogs() {
+  return window['go']['main']['App']['InspectionLogs']();
+}
+
+export function InspectionPlans() {
+  return window['go']['main']['App']['InspectionPlans']();
+}
+
+export function InventoryDelete(arg1) {
+  return window['go']['main']['App']['InventoryDelete'](arg1);
+}
+
+export function InventoryDiff(arg1, arg2) {
+  return window['go']['main']['App']['InventoryDiff'](arg1, arg2);
+}
+
+export function InventoryEdit(arg1) {
+  return window['go']['main']['App']['InventoryEdit'](arg1);
+}
+
+export function InventoryList() {
+  return window['go']['main']['App']['InventoryList']();
 }
 
 export function ListHistory() {
@@ -166,8 +214,20 @@ export function RunLiveScan(arg1) {
   return window['go']['main']['App']['RunLiveScan'](arg1);
 }
 
+export function RunNativeScan(arg1, arg2) {
+  return window['go']['main']['App']['RunNativeScan'](arg1, arg2);
+}
+
+export function SaveInspection(arg1) {
+  return window['go']['main']['App']['SaveInspection'](arg1);
+}
+
 export function SaveWorkspace(arg1) {
   return window['go']['main']['App']['SaveWorkspace'](arg1);
+}
+
+export function SelectDiscoveryNIC(arg1) {
+  return window['go']['main']['App']['SelectDiscoveryNIC'](arg1);
 }
 
 export function SentinelStatus() {
@@ -208,6 +268,10 @@ export function StartSizeSweep(arg1) {
 
 export function StartSweep(arg1) {
   return window['go']['main']['App']['StartSweep'](arg1);
+}
+
+export function StopDiscovery() {
+  return window['go']['main']['App']['StopDiscovery']();
 }
 
 export function StopMonitor() {

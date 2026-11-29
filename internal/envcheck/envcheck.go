@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
+
 	"runtime"
 	"sort"
 	"time"
@@ -87,8 +87,8 @@ func Check(dataDir string) Report {
 		}
 		r.Checks = append(r.Checks, CheckResult{"网卡枚举", "ok", fmt.Sprintf("发现 %d 张网卡；包含虚拟网卡与回环接口", len(r.Interfaces))})
 	}
-	if path, e := exec.LookPath("nmap"); e == nil {
-		r.Checks = append(r.Checks, CheckResult{"Nmap（可选）", "info", "发现可执行文件：" + path + "；Step 1 不调用扫描器"})
+	if path, e := NmapPath(); e == nil {
+		r.Checks = append(r.Checks, CheckResult{"Nmap（可选）", "info", "发现可执行文件：" + path + ""})
 	} else {
 		r.Checks = append(r.Checks, CheckResult{"Nmap（可选）", "info", "未发现 Nmap；不影响 Ping、MTR、TCP 或 HTTP 探测"})
 	}

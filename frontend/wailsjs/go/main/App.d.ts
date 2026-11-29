@@ -3,11 +3,13 @@
 import {ai} from '../models';
 import {envcheck} from '../models';
 import {scanner} from '../models';
+import {discovery} from '../models';
 import {diag} from '../models';
+import {main} from '../models';
 import {session} from '../models';
 import {monitor} from '../models';
 import {storage} from '../models';
-import {main} from '../models';
+import {inventory} from '../models';
 import {netcard} from '../models';
 import {mtr} from '../models';
 import {probeops} from '../models';
@@ -35,11 +37,21 @@ export function AITunnelHint(arg1:string,arg2:number):Promise<string>;
 
 export function AIView():Promise<ai.View>;
 
+export function ArchiveDiscovery(arg1:string):Promise<number>;
+
+export function ArchiveScan(arg1:string):Promise<number>;
+
 export function CancelServiceCheck():Promise<void>;
 
 export function CheckEnvironment():Promise<envcheck.Report>;
 
 export function CheckService(arg1:scanner.Endpoint):Promise<scanner.Report>;
+
+export function DeleteInspection(arg1:string):Promise<void>;
+
+export function Discover(arg1:discovery.Config):Promise<discovery.Result>;
+
+export function DiscoveryLast():Promise<discovery.Result>;
 
 export function Explain(arg1:string,arg2:number):Promise<diag.Explanation>;
 
@@ -48,6 +60,8 @@ export function ExportMonitorPNG(arg1:number):Promise<string>;
 export function ExportScan(arg1:string,arg2:string):Promise<string>;
 
 export function ExportSession(arg1:string,arg2:string):Promise<string>;
+
+export function FieldOptions():Promise<main.FieldOptions>;
 
 export function GetGlossary():Promise<Record<string, Record<string, string>>>;
 
@@ -60,6 +74,18 @@ export function GetVersion():Promise<string>;
 export function ImportMonitor(arg1:string):Promise<Array<monitor.Target>>;
 
 export function ImportScanXML(arg1:string,arg2:string,arg3:scanner.Filter):Promise<scanner.Report>;
+
+export function InspectionLogs():Promise<Array<storage.InspectionLog>>;
+
+export function InspectionPlans():Promise<Array<inventory.Plan>>;
+
+export function InventoryDelete(arg1:string):Promise<void>;
+
+export function InventoryDiff(arg1:string,arg2:string):Promise<inventory.Diff>;
+
+export function InventoryEdit(arg1:inventory.Edit):Promise<void>;
+
+export function InventoryList():Promise<Array<inventory.Asset>>;
 
 export function ListHistory():Promise<Array<storage.Record>>;
 
@@ -95,7 +121,13 @@ export function RecentScans():Promise<Array<storage.ScanRecord>>;
 
 export function RunLiveScan(arg1:scanner.BatchConfig):Promise<string>;
 
+export function RunNativeScan(arg1:scanner.BatchConfig,arg2:scanner.NativeOptions):Promise<string>;
+
+export function SaveInspection(arg1:inventory.Plan):Promise<void>;
+
 export function SaveWorkspace(arg1:monitor.Workspace):Promise<void>;
+
+export function SelectDiscoveryNIC(arg1:number):Promise<void>;
 
 export function SentinelStatus():Promise<netcard.SentinelView>;
 
@@ -116,6 +148,8 @@ export function StartPing(arg1:ping.Config):Promise<string>;
 export function StartSizeSweep(arg1:probeops.SizeConfig):Promise<string>;
 
 export function StartSweep(arg1:probeops.SweepConfig):Promise<string>;
+
+export function StopDiscovery():Promise<void>;
 
 export function StopMonitor():Promise<void>;
 

@@ -210,7 +210,7 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
 
 function App() {
   const [mode, setMode] = useState<Mode>("ping");
-  const [version, setVersion] = useState("0.2.0-alpha.1");
+  const [version, setVersion] = useState("0.2.0-alpha.2");
   const [config, setConfig] = useState<ProbeConfig>(initial);
   const [assistantOpen,setAssistantOpen]=useState(false),[aiTrigger,setAITrigger]=useState(0);
   const [prefill,setPrefill]=useState<{page:Mode;target:string}>();
@@ -228,6 +228,7 @@ function App() {
   const [exportFormat, setExportFormat] = useState<"csv" | "json" | "html">(
     "csv",
   );
+  const [nicDraft,setNicDraft]=useState<import("./FieldPages").Prefill>();
   const [scanID,setScanID]=useState("");
   const [operationCommand, setOperationCommand] = useState("");
   const [glossary, setGlossary] = useState<
@@ -542,7 +543,7 @@ function App() {
             <div className="page-heading">
               <div>
                 <div className="eyebrow">
-                  NETWORK DIAGNOSTICS <span>/ V0.2.0-alpha.1</span>
+                  NETWORK DIAGNOSTICS <span>/ V0.2.0-alpha.2</span>
                 </div>
                 <h1>
                   {titles[mode]}{" "}
@@ -1364,9 +1365,9 @@ function App() {
             {mode === "environment" && (
               <EnvironmentView environment={environment} loading={envBusy} />
             )}
-            {mode==="scanner"&&<AssetPage id={scanID} setID={setScanID} command={setOperationCommand}/>}
+            {mode==="scanner"&&<AssetPage id={scanID} setID={setScanID} command={setOperationCommand} jump={v=>{setNicDraft(v);setMode("netcard")}}/>}
             {mode==="monitor"&&<MonitorPage/>}
-            {mode==="netcard"&&<NetcardPage/>}
+            {mode==="netcard"&&<NetcardPage prefill={nicDraft} consume={()=>setNicDraft(undefined)}/>}
             {(mode === "sweep" || mode === "mtu" || mode === "size") && (
               <>
                 <Operations
@@ -1463,7 +1464,7 @@ function App() {
               </section>
             )}
             <div className="scope-note">
-              <span>NETPULSE · 0.2.0-alpha.1</span>
+              <span>NETPULSE · 0.2.0-alpha.2</span>
               包含多目标诊断与网卡管家。探测历史与配置备份保存在本机。
             </div>
           </div>

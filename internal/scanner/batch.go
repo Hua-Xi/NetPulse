@@ -140,6 +140,7 @@ func RunBatch(ctx context.Context, c BatchConfig, notify func(Progress)) (Report
 	if e != nil {
 		return r, e
 	}
+	r.Scope = p.scope()
 	start := time.Now()
 	run := batchRun{ctx, p, time.NewTicker(time.Duration(p.cfg.IntervalMS) * time.Millisecond)}
 	defer run.gate.Stop()

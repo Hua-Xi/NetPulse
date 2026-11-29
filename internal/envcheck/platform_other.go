@@ -23,3 +23,5 @@ func inspectPlatform() platformInfo {
 		{"Npcap（可选）", "info", "本平台不检查 Npcap；基础 TCP / HTTP 探测无需抓包驱动"},
 	}}
 }
+
+func ARPForInterface(ctx context.Context, index int) (map[string]string, error) { return ARP(ctx) }

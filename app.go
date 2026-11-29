@@ -13,7 +13,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"netpulse/internal/ai"
 	"netpulse/internal/diag"
+	"netpulse/internal/discovery"
 	"netpulse/internal/envcheck"
+	"netpulse/internal/inventory"
 	"netpulse/internal/monitor"
 	"netpulse/internal/mtr"
 	"netpulse/internal/netcard"
@@ -28,24 +30,30 @@ import (
 var knowledge embed.FS
 
 type App struct {
-	scanMu         sync.Mutex
-	scanClosing    bool
-	scanCancel     context.CancelFunc
-	scanWG         sync.WaitGroup
-	scanPermit     *scanner.Endpoint
-	batchPermit    *scanner.BatchConfig
-	scanStatus     LiveStatus
-	agent          *ai.Engine
-	presets        *ai.Presets
-	monitor        *monitor.Runner
-	netcard        *netcard.Service
-	sentinel       *netcard.Sentinel
-	ctx            context.Context
-	manager        *session.Manager
-	store          *storage.Store
-	dataDir        string
-	storageWarning string
-	mu             sync.Mutex
+	inspectionNotify func(context.Context, string, bool, bool) error
+	inspector        *inventory.Scheduler
+	planMu           sync.Mutex
+	discoveryIndex   int
+	discoveryCancel  context.CancelFunc
+	lastDiscovery    discovery.Result
+	scanMu           sync.Mutex
+	scanClosing      bool
+	scanCancel       context.CancelFunc
+	scanWG           sync.WaitGroup
+	scanPermit       *scanner.Endpoint
+	batchPermit      *scanner.BatchConfig
+	scanStatus       LiveStatus
+	agent            *ai.Engine
+	presets          *ai.Presets
+	monitor          *monitor.Runner
+	netcard          *netcard.Service
+	sentinel         *netcard.Sentinel
+	ctx              context.Context
+	manager          *session.Manager
+	store            *storage.Store
+	dataDir          string
+	storageWarning   string
+	mu               sync.Mutex
 }
 
 func NewApp() *App { return &App{} }
@@ -77,15 +85,30 @@ func (a *App) startup(ctx context.Context) {
 	a.agent = ai.NewEngine(ctx, ai.NewRegistry(diagnostics{a}, diagnostics{a}))
 	a.netcard = &netcard.Service{Exec: netcard.WindowsExecutor{}, Store: a.store}
 	a.monitor = monitor.New(ctx, a.dataDir, netcard.Notify)
+	a.inspectionNotify = netcard.Notify
+	a.inspector = inventory.NewScheduler(ctx, a.inspectOnce)
+	if plans, e := a.InspectionPlans(); e == nil {
+		for _, p := range plans {
+			if _, e = p.Config(); e == nil {
+				a.inspector.Set(p)
+			}
+		}
+	}
 	a.sentinel = netcard.NewSentinel(ctx, a.netcard.Exec, func(ctx context.Context, message string, sound bool) { _ = netcard.Notify(ctx, message, true, sound) })
 }
 func (a *App) shutdown(context.Context) {
 	a.scanMu.Lock()
 	a.scanClosing = true
+	if a.discoveryCancel != nil {
+		a.discoveryCancel()
+	}
 	if a.scanCancel != nil {
 		a.scanCancel()
 	}
 	a.scanMu.Unlock()
+	if a.inspector != nil {
+		a.inspector.Close()
+	}
 	a.scanWG.Wait()
 	if a.agent != nil {
 		a.agent.Close()

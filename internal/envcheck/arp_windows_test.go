@@ -27,6 +27,23 @@ func TestParseARPBoundsAndRows(t *testing.T) {
 	}
 }
 
+func TestARPForSelectedInterfaceWithOverlappingIPs(t *testing.T) {
+	data := make([]byte, 4+2*24)
+	binary.LittleEndian.PutUint32(data, 2)
+	for i, adapter := range []uint32{7, 12} {
+		row := data[4+i*24:]
+		binary.LittleEndian.PutUint32(row, adapter)
+		binary.LittleEndian.PutUint32(row[4:], 6)
+		copy(row[8:], []byte{2, 0, 0, 0, 0, byte(adapter)})
+		copy(row[16:], []byte{192, 168, 1, 1})
+		binary.LittleEndian.PutUint32(row[20:], 3)
+	}
+	rows, err := parseARPForInterface(data, 7)
+	if err != nil || len(rows) != 1 || rows["192.168.1.1"] != "02:00:00:00:00:07" {
+		t.Fatal(rows, err)
+	}
+}
+
 func TestARPCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

@@ -17,7 +17,7 @@ function decode(text:string):Profile["addresses"]{
 function Panel({title,children}:{title:string;children:React.ReactNode}){
  return <section className="panel alpha-panel"><h2 className="panel-title">{title}</h2>{children}</section>
 }
-export function NetcardPage(){
+export function NetcardPage({prefill,consume}:{prefill?:import("./FieldPages").Prefill;consume?:()=>void}={}){
  const api=advancedAPI;
  const [inv,setInv]=useState<Inventory>();
  const [profiles,setProfiles]=useState<Profile[]>([]);
@@ -31,6 +31,7 @@ export function NetcardPage(){
  const [alias,setAlias]=useState("");
  const [target,setTarget]=useState("");
  const [prefix,setPrefix]=useState(24);
+ useEffect(()=>{if(!prefill||!inv)return;setTarget(prefill.ip);setPrefix(prefill.prefix);setIndex(prefill.index);setNotice("已从发现结果填入目标，请核对网卡与前缀。未公布掩码时须手动填写，临时配置支持 /24–/30。");consume?.()},[prefill,inv,consume]);
  const [backup,setBackup]=useState("");
  const [routeFilter,setRouteFilter]=useState("");
  const [routePage,setRoutePage]=useState(0);
@@ -110,8 +111,8 @@ export function NetcardPage(){
     <label>辅助地址 <input value={alias} onChange={e=>setAlias(e.target.value)} placeholder="192.168.10.21/24，可填写多个"/></label>
     <button disabled={!writable||!alias.trim()} onClick={()=>{try{stage("叠加辅助 IPv4 地址",{mode:"alias",profile:{...defaultProfile,addresses:decode(alias).map(a=>({...a,skip:true}))}})}catch(e){setError(String(e))}}}>叠加多个 IP</button>
     <label>目标 IPv4 <input value={target} onChange={e=>setTarget(e.target.value)} placeholder="192.168.10.10"/></label>
-    <label>前缀 <input type="number" min={24} max={30} value={prefix} onChange={e=>setPrefix(+e.target.value)}/></label>
-    <button disabled={!writable||!target.trim()} onClick={()=>stage("探测并配置同网段临时地址",{mode:"temporary",target,prefix})}>配置临时同网段 IP</button>
+    <label>前缀 <input type="number" min={24} max={30} value={prefix||""} placeholder="核对设备掩码" onChange={e=>setPrefix(+e.target.value)}/></label>
+    <button disabled={!writable||!target.trim()||prefix<24||prefix>30} onClick={()=>stage("探测并配置同网段临时地址",{mode:"temporary",target,prefix})}>配置临时同网段 IP</button>
    </div>
    <p className="subtle">辅助地址与临时地址适用于静态 IPv4 网卡。变更仅作用于 Windows 当前活动配置，保存的方案可随时再次应用。</p>
    <div className="alpha-controls alpha-rule">

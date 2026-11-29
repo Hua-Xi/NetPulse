@@ -1,7 +1,7 @@
 {
   "name": "netpulse-frontend",
   "private": true,
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "type": "module",
   "scripts": { "test": "node tests/render.test.mjs", "dev": "vite --host 127.0.0.1", "build": "tsc --noEmit && vite build", "preview": "vite preview --host 127.0.0.1", "check": "tsc --noEmit" },
   "dependencies": { "react": "18.3.1", "react-dom": "18.3.1" },

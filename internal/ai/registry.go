@@ -86,6 +86,9 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		{"get_env_and_nics", "读取本机环境、接口和网关", "environment", ReadOnly},
 		{"get_routes_and_metrics", "读取本机路由与接口 Metric", "netcard", ReadOnly},
 		{"get_monitor_state_and_events", "读取监控状态、近期事件和打点", "monitor", ReadOnly},
+		{"run_l2_discovery", "在操作者选定的网卡执行一次三秒本地组播发现", "scanner", ReadOnly},
+		{"get_asset_inventory", "读取本地资产台账、分组与信任状态", "scanner", ReadOnly},
+		{"diff_latest_scan", "读取最近扫描与信任基线的差异", "scanner", ReadOnly},
 		{"get_recent_scans", "读取最近的本地资产核验及导入记录", "scanner", ReadOnly},
 		{"run_port_scan", "核验资产页选定的 TCP 服务。批量参数 target 和 ports 原样引用选定范围，最多 16 台；单个服务可使用 port。每次须人工确认", "scanner", HighLoad},
 		{"get_recent_history", "查看最近的探测会话与摘要", "history", ReadOnly},
@@ -111,6 +114,7 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		switch {
 		case entry.risk == Mutating:
 			field("plan", str("网卡、现状、拟设 IP 或 Metric、理由与还原步骤"), true)
+		case name == "run_l2_discovery":
 		case strings.HasPrefix(name, "run_"):
 			field("target", str("用户指定的完整目标或其脱敏别名"), true)
 			if name == "run_port_scan" || name == "run_tcping" || name == "run_udp_dns_ping" {
@@ -125,7 +129,7 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		}
 		t := Tool{Name: name, Description: entry.desc, Page: entry.page, Risk: entry.risk, Schema: Object{"type": "object", "properties": props, "required": req, "additionalProperties": false}}
 		err := r.Register(t, func(ctx context.Context, a Object) (Result, error) {
-			if strings.HasPrefix(name, "get_") {
+			if strings.HasPrefix(name, "get_") || name == "diff_latest_scan" {
 				if data == nil {
 					return Result{}, errors.New("数据源未连接")
 				}

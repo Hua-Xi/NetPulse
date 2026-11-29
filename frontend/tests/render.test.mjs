@@ -83,6 +83,9 @@ try {
     "开始实时扫描",
     "已知服务核验",
     "导入 Nmap XML",
+    "工程宝发现",
+    "资产台账与巡检",
+    "本机原生 Nmap 引擎",
     "扫描目标",
   ])
     assert(initialPage.includes(label), label);

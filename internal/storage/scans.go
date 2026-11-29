@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"netpulse/internal/scanner"
@@ -53,6 +54,10 @@ func (s *Store) SaveScan(ctx context.Context, r scanner.Report) error {
 	if e != nil {
 		return e
 	}
+	r.Hosts = hosts
+	if e = recordDiff(ctx, tx, r); e != nil {
+		return e
+	}
 	return tx.Commit()
 }
 func (s *Store) RecentScans(ctx context.Context, limit int) ([]ScanRecord, error) {
@@ -79,15 +84,25 @@ func (s *Store) Scan(ctx context.Context, id string) (scanner.Report, error) {
 	if s == nil {
 		return r, errors.New("SQLite 不可用")
 	}
+	return scanFrom(ctx, s.db, id)
+}
+
+type scanReader interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func scanFrom(ctx context.Context, q scanReader, id string) (scanner.Report, error) {
+	var r scanner.Report
 	var b []byte
-	e := s.db.QueryRowContext(ctx, "SELECT body FROM scan_reports WHERE id=?", id).Scan(&b)
+	e := q.QueryRowContext(ctx, "SELECT body FROM scan_reports WHERE id=?", id).Scan(&b)
 	if e == nil {
 		e = json.Unmarshal(b, &r)
 	}
 	if e != nil || r.Hosts != nil {
 		return r, e
 	}
-	rows, e := s.db.QueryContext(ctx, "SELECT body FROM scan_hosts WHERE report=? ORDER BY seq", id)
+	rows, e := q.QueryContext(ctx, "SELECT body FROM scan_hosts WHERE report=? ORDER BY seq", id)
 	if e != nil {
 		return r, e
 	}

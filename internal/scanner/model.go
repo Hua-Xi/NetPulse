@@ -26,18 +26,29 @@ type Endpoint struct {
 type Engine interface {
 	Check(context.Context, Endpoint) (Report, error)
 }
+type Evidence struct {
+	ID     string `json:"id" xml:"id,attr"`
+	Output string `json:"output" xml:"output,attr"`
+}
+type Hop struct {
+	TTL int    `json:"ttl" xml:"ttl,attr"`
+	IP  string `json:"ip" xml:"ipaddr,attr"`
+	RTT string `json:"rtt" xml:"rtt,attr,omitempty"`
+}
 type Service struct {
-	Port     int    `json:"port"`
-	Protocol string `json:"protocol"`
-	State    string `json:"state"`
-	Reason   string `json:"reason"`
-	Name     string `json:"name"`
-	Product  string `json:"product,omitempty"`
-	Title    string `json:"title,omitempty"`
-	Issuer   string `json:"issuer,omitempty"`
-	CertDays *int   `json:"certDays,omitempty"`
-	Note     string `json:"note"`
-	Risk     string `json:"risk,omitempty"`
+	Version  string     `json:"version,omitempty"`
+	Evidence []Evidence `json:"evidence,omitempty"`
+	Port     int        `json:"port"`
+	Protocol string     `json:"protocol"`
+	State    string     `json:"state"`
+	Reason   string     `json:"reason"`
+	Name     string     `json:"name"`
+	Product  string     `json:"product,omitempty"`
+	Title    string     `json:"title,omitempty"`
+	Issuer   string     `json:"issuer,omitempty"`
+	CertDays *int       `json:"certDays,omitempty"`
+	Note     string     `json:"note"`
+	Risk     string     `json:"risk,omitempty"`
 }
 type PortGroup struct {
 	State    string `json:"state"`
@@ -47,6 +58,8 @@ type PortGroup struct {
 	Count    int    `json:"count"`
 }
 type Host struct {
+	Evidence  []Evidence  `json:"evidence,omitempty"`
+	Route     []Hop       `json:"route,omitempty"`
 	Groups    []PortGroup `json:"groups,omitempty"`
 	Discovery string      `json:"discovery,omitempty"`
 	Address   string      `json:"address"`
@@ -59,6 +72,7 @@ type Host struct {
 	Services  []Service   `json:"services"`
 }
 type Report struct {
+	Scope          string  `json:"scope,omitempty"`
 	ElapsedSeconds float64 `json:"elapsedSeconds"`
 	ObservedAt     string  `json:"observedAt,omitempty"`
 	ID             string  `json:"id"`

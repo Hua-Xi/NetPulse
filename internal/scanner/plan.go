@@ -2,7 +2,9 @@ package scanner
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -255,4 +257,21 @@ func CommonAIPorts(raw string) bool {
 		}
 	}
 	return true
+}
+
+func (p plan) scope() string {
+	h := sha256.New()
+	for _, t := range p.targets {
+		fmt.Fprintln(h, t.ip)
+	}
+	fmt.Fprintln(h, p.tcp, p.udp, p.cfg.Preset, p.cfg.NoPing)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func ValidateInspection(c BatchConfig) error {
+	p, e := resolvePlan(context.Background(), c)
+	if e == nil && len(p.tcp) > 100 {
+		return errors.New("轻量巡检最多 100 个 TCP 端口")
+	}
+	return e
 }

@@ -99,7 +99,8 @@ func enrichInterfaces(items []Adapter) error {
 // ARP returns the current local IPv4 neighbor cache. It never sends ARP packets
 // and cannot discover MAC addresses across a router. The OS call is synchronous
 // and local; cancellation is checked immediately before and after it.
-func ARP(ctx context.Context) (map[string]string, error) {
+func ARP(ctx context.Context) (map[string]string, error) { return ARPForInterface(ctx, 0) }
+func ARPForInterface(ctx context.Context, index int) (map[string]string, error) {
 	result := map[string]string{}
 	if err := ctx.Err(); err != nil {
 		return result, err
@@ -137,14 +138,15 @@ func ARP(ctx context.Context) (map[string]string, error) {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
-		parsed, err := parseARP(buffer)
+		parsed, err := parseARPForInterface(buffer, index)
 		runtime.KeepAlive(buffer)
 		return parsed, err
 	}
 	return result, errors.New("ARP 表变化过快，请稍后重试")
 }
 
-func parseARP(buffer []byte) (map[string]string, error) {
+func parseARP(buffer []byte) (map[string]string, error) { return parseARPForInterface(buffer, 0) }
+func parseARPForInterface(buffer []byte, index int) (map[string]string, error) {
 	result := map[string]string{}
 	if len(buffer) < 4 {
 		return result, errors.New("ARP 表头不完整")
@@ -157,6 +159,9 @@ func parseARP(buffer []byte) (map[string]string, error) {
 	}
 	for i := 0; i < count; i++ {
 		row := buffer[4+i*24 : 4+(i+1)*24]
+		if index != 0 && binary.LittleEndian.Uint32(row[:4]) != uint32(index) {
+			continue
+		}
 		length := binary.LittleEndian.Uint32(row[4:8])
 		kind := binary.LittleEndian.Uint32(row[20:24])
 		if length != 6 || (kind != 3 && kind != 4) {
