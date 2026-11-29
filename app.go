@@ -1,0 +1,184 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"netpulse/internal/diag"
+	"netpulse/internal/envcheck"
+	"netpulse/internal/mtr"
+	"netpulse/internal/ping"
+	"netpulse/internal/probeops"
+	"netpulse/internal/session"
+	"netpulse/internal/storage"
+)
+
+//go:embed VERSION data/*
+var knowledge embed.FS
+
+type App struct {
+	ctx            context.Context
+	manager        *session.Manager
+	store          *storage.Store
+	dataDir        string
+	storageWarning string
+	mu             sync.Mutex
+}
+
+func NewApp() *App { return &App{} }
+func userDataDir() string {
+	if dir := os.Getenv("NETPULSE_HOME"); dir != "" {
+		if abs, e := filepath.Abs(dir); e == nil {
+			return abs
+		}
+	}
+	dir := os.Getenv("LOCALAPPDATA")
+	if dir == "" {
+		dir, _ = os.UserConfigDir()
+	}
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	return filepath.Join(dir, "NetPulse")
+}
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	a.dataDir = userDataDir()
+	var err error
+	a.store, err = storage.Open(filepath.Join(a.dataDir, "history.db"))
+	if err != nil {
+		a.storageWarning = "历史数据库不可用，仍可运行探测：" + err.Error()
+	}
+	a.manager = session.New(ctx, a.store)
+}
+func (a *App) shutdown(context.Context) {
+	if a.manager != nil {
+		a.manager.Close()
+	}
+	if a.store != nil {
+		_ = a.store.Close()
+	}
+}
+func (a *App) GetVersion() string {
+	data, _ := knowledge.ReadFile("VERSION")
+	return strings.TrimSpace(string(data))
+}
+func (a *App) CheckEnvironment() envcheck.Report {
+	r := envcheck.Check(a.dataDir)
+	if a.storageWarning != "" {
+		r.Checks = append(r.Checks, envcheck.CheckResult{Name: "历史记录", Status: "warn", Detail: a.storageWarning})
+	}
+	return r
+}
+func (a *App) GetGlossary() (map[string]map[string]string, error) {
+	data, err := knowledge.ReadFile("data/glossary_zh.json")
+	if err != nil {
+		return nil, err
+	}
+	var result map[string]map[string]string
+	err = json.Unmarshal(data, &result)
+	return result, err
+}
+func (a *App) Explain(status string, code uint32) diag.Explanation {
+	return diag.ExplanationFor(status, code)
+}
+func (a *App) ready() error {
+	if a.manager == nil {
+		return errors.New("桌面后端尚未就绪")
+	}
+	return nil
+}
+func (a *App) StartPing(c ping.Config) (string, error) {
+	if e := a.ready(); e != nil {
+		return "", e
+	}
+	return a.manager.StartPing(c)
+}
+func (a *App) StartMTR(c mtr.Config) (string, error) {
+	if e := a.ready(); e != nil {
+		return "", e
+	}
+	return a.manager.StartMTR(c)
+}
+func (a *App) StartMTU(c probeops.MTUConfig) (string, error) {
+	if e := a.ready(); e != nil {
+		return "", e
+	}
+	return a.manager.StartMTU(c)
+}
+func (a *App) StartSizeSweep(c probeops.SizeConfig) (string, error) {
+	if e := a.ready(); e != nil {
+		return "", e
+	}
+	return a.manager.StartSizeSweep(c)
+}
+func (a *App) StartSweep(c probeops.SweepConfig) (string, error) {
+	if e := a.ready(); e != nil {
+		return "", e
+	}
+	return a.manager.StartSweep(c)
+}
+func (a *App) StopSession(id string) error {
+	if e := a.ready(); e != nil {
+		return e
+	}
+	return a.manager.Stop(id)
+}
+func (a *App) GetSession(id string) (session.Session, error) {
+	if e := a.ready(); e != nil {
+		return session.Session{}, e
+	}
+	return a.manager.Get(id)
+}
+func (a *App) ListHistory() ([]storage.Record, error) {
+	if e := a.ready(); e != nil {
+		return nil, e
+	}
+	return a.manager.ListHistory()
+}
+func (a *App) GetHistory(id string) (session.Session, error) {
+	if e := a.ready(); e != nil {
+		return session.Session{}, e
+	}
+	return a.manager.GetHistory(id)
+}
+func (a *App) ExportSession(id, format string) (string, error) {
+	if e := a.ready(); e != nil {
+		return "", e
+	}
+	s, err := a.manager.Get(id)
+	if err != nil {
+		return "", err
+	}
+	var content []byte
+	switch format {
+	case "json":
+		content, err = diag.ExportJSON(s)
+	case "csv":
+		content, err = diag.ExportCSV(s)
+	case "html":
+		content, err = diag.ExportHTML(s)
+	default:
+		return "", errors.New("仅支持 CSV、JSON 或 HTML 格式")
+	}
+	if err != nil {
+		return "", err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "导出诊断报告", DefaultFilename: "NetPulse-" + s.Kind + "-" + id[:8] + "." + format, Filters: []runtime.FileFilter{{DisplayName: strings.ToUpper(format) + " 报告", Pattern: "*." + format}}})
+	if err != nil || path == "" {
+		return "", err
+	}
+	if err = os.WriteFile(path, content, 0600); err != nil {
+		return "", err
+	}
+	return path, nil
+}

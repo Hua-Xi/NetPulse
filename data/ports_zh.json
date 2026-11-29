@@ -1,0 +1,33 @@
+{
+  "version":"0.1.0-alpha.1",
+  "note":"以下为惯常用途，不表示扫描结论；实际服务可以使用任意端口。",
+  "ports":[
+    {"port":20,"protocol":"tcp","name":"FTP 数据","risk":"明文传输可能泄露内容"},
+    {"port":21,"protocol":"tcp","name":"FTP 控制","risk":"检查是否允许匿名与明文登录"},
+    {"port":22,"protocol":"tcp","name":"SSH 安全远程管理","risk":"限制管理来源与登录凭据"},
+    {"port":23,"protocol":"tcp","name":"Telnet 远程管理","risk":"通常明文，建议使用 SSH"},
+    {"port":25,"protocol":"tcp","name":"SMTP 邮件传输","risk":"检查开放中继与访问控制"},
+    {"port":53,"protocol":"udp/tcp","name":"DNS 域名解析","risk":"限制递归解析来源"},
+    {"port":67,"protocol":"udp","name":"DHCP 服务器","risk":"未知服务器可能分配错误网关"},
+    {"port":68,"protocol":"udp","name":"DHCP 客户端","risk":"与 DHCP 服务器配合使用"},
+    {"port":80,"protocol":"tcp","name":"HTTP 网页","risk":"明文，敏感操作宜使用 HTTPS"},
+    {"port":123,"protocol":"udp","name":"NTP 网络校时","risk":"错误时间会影响录像与审计"},
+    {"port":135,"protocol":"tcp","name":"Windows RPC 服务映射","risk":"限制在可信管理网络"},
+    {"port":139,"protocol":"tcp","name":"NetBIOS 会话","risk":"限制文件共享暴露范围"},
+    {"port":161,"protocol":"udp","name":"SNMP 设备管理","risk":"避免默认团体字，优先 SNMPv3"},
+    {"port":162,"protocol":"udp","name":"SNMP Trap 事件接收","risk":"限制可信设备来源"},
+    {"port":389,"protocol":"tcp/udp","name":"LDAP 目录服务","risk":"检查认证与加密策略"},
+    {"port":443,"protocol":"tcp","name":"HTTPS 加密网页","risk":"检查证书与认证"},
+    {"port":445,"protocol":"tcp","name":"SMB 文件共享","risk":"限制管理网与必要主机"},
+    {"port":514,"protocol":"udp","name":"Syslog 日志","risk":"传统 UDP 日志可能明文且无认证"},
+    {"port":554,"protocol":"tcp/udp","name":"RTSP 监控视频","risk":"检查账号权限与视频网络隔离"},
+    {"port":1900,"protocol":"udp","name":"SSDP / UPnP 设备发现","risk":"仅在需要的局域网启用"},
+    {"port":3306,"protocol":"tcp","name":"MySQL 数据库","risk":"限制数据库访问来源"},
+    {"port":3389,"protocol":"tcp","name":"Windows 远程桌面","risk":"限制管理来源并加强认证"},
+    {"port":3702,"protocol":"udp","name":"WS-Discovery / 常见 ONVIF 发现","risk":"发现消息不等于已通过认证"},
+    {"port":5432,"protocol":"tcp","name":"PostgreSQL 数据库","risk":"限制数据库访问来源"},
+    {"port":8080,"protocol":"tcp","name":"常见替代 HTTP / 管理界面","risk":"实际用途需结合响应判断"},
+    {"port":8000,"protocol":"tcp","name":"常见设备服务 / 应用端口","risk":"并非所有设备都使用相同协议"},
+    {"port":37777,"protocol":"tcp","name":"部分安防设备服务端口","risk":"厂商与配置不同可能改变用途"}
+  ]
+}

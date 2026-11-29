@@ -1,0 +1,11 @@
+/frontend/node_modules/
+/build/bin/
+/build/*.syso
+/*.syso
+/.local/
+*.db
+*.db-shm
+*.db-wal
+/reports/
+*.exe
+*.test

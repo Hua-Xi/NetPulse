@@ -1,0 +1,43 @@
+name: Windows checks and build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: egor-tensin/setup-mingw@v2
+        with:
+          platform: x64
+      - name: Types, build, vet, race tests
+        shell: pwsh
+        run: ./scripts/check.ps1
+      - name: Build pure Go desktop and CLI
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.2
+          ./scripts/build.ps1 -SkipFrontend
+      - name: Package source with root files
+        shell: pwsh
+        run: ./scripts/package-source.ps1 -Destination "$env:RUNNER_TEMP/NetPulse-0.1.0-alpha.1-source.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetPulse-0.1.0-alpha.1-windows-amd64
+          path: build/bin/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetPulse-0.1.0-alpha.1-source
+          path: ${{ runner.temp }}/NetPulse-0.1.0-alpha.1-source.zip

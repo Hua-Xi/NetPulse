@@ -1,0 +1,186 @@
+{
+  "icmp": {
+    "title": "ICMP Ping",
+    "description": "请求目标回一声，观察网络来回需要多久。设备可能过滤或限制回应，没回应不一定断网。"
+  },
+  "tcp": {
+    "title": "TCPing",
+    "description": "尝试连接指定 TCP 端口，检查服务入口是否可达；不发送业务请求。"
+  },
+  "http": {
+    "title": "HTTP 探测",
+    "description": "发送 HTTP 请求，观察网站响应。状态码异常表示服务器有回应，需同时检查应用层。"
+  },
+  "udp": {
+    "title": "UDP 探测",
+    "description": "UDP 没有连接握手。通用载荷没有回包，不能直接证明端口关闭或链路丢包。"
+  },
+  "rttMs": {
+    "title": "往返延迟",
+    "description": "一次请求发出到收到回应的时间，单位毫秒。ICMP 的系统计时精度可能使本机延迟显示为 0 ms。"
+  },
+  "lossPercent": {
+    "title": "丢包率",
+    "description": "已发送请求中没有成功回应的比例。ICMP 回应限速与过滤也会影响这个数字。"
+  },
+  "jitterMs": {
+    "title": "抖动",
+    "description": "相邻成功回应延迟差的平均绝对值；体现延迟的波动程度。"
+  },
+  "p50Ms": {
+    "title": "P50 延迟",
+    "description": "成功样本延迟排序后的中位数。"
+  },
+  "p95Ms": {
+    "title": "P95 延迟",
+    "description": "95% 的成功样本不超过的延迟；反映多数较慢请求的体验。"
+  },
+  "p99Ms": {
+    "title": "P99 延迟",
+    "description": "99% 的成功样本不超过的延迟；样本太少时解读价值有限。"
+  },
+  "intervalMs": {
+    "title": "探测间隔",
+    "description": "相邻探测之间的等待时间；探测本身耗时可能使实际周期更长。"
+  },
+  "timeoutMs": {
+    "title": "等待超时",
+    "description": "每次最多等待回应的时长。太短会把慢响应当作超时。"
+  },
+  "size": {
+    "title": "载荷大小",
+    "description": "ICMP 数据部分的字节数，不包含 IP 与 ICMP 头。IPv4 常规头部共 28 字节。"
+  },
+  "ttl": {
+    "title": "TTL / 跳数上限",
+    "description": "数据包最多经过多少个路由跳；每经过一跳减一，减到零时返回 TTL 耗尽。"
+  },
+  "tos": {
+    "title": "TOS / DS 字段",
+    "description": "IPv4 服务区分字段。仅在网络设备有相应策略时影响优先级，设置后不保证更快。"
+  },
+  "df": {
+    "title": "禁止分片 DF",
+    "description": "要求 IPv4 路径不拆包；超出未分片大小时可能返回需要分片，或只出现超时。"
+  },
+  "source": {
+    "title": "源 IP",
+    "description": "指定本机发出请求的地址；必须属于本机，并与目标地址族一致。"
+  },
+  "mtr": {
+    "title": "连续路由追踪",
+    "description": "反复探测每个 TTL 的回应，统计中间路由跳与终点延迟。回包路径可能与去程不同。"
+  },
+  "maxHops": {
+    "title": "最大路由跳数",
+    "description": "每轮最多追踪多少跳；若终点不回应，可能一直追踪到这个限制。"
+  },
+  "intermediate_loss": {
+    "title": "中间跳丢包",
+    "description": "中间设备可能少回 ICMP 以保护自身。后续跳和终点不丢包时，不能据此认定业务流量丢包。"
+  },
+  "mtu": {
+    "title": "路径 MTU",
+    "description": "整条路径能转发而不分片的最大 IP 包大小。超时并不能准确证明 MTU 阈值。"
+  },
+  "size_sweep": {
+    "title": "包大小扫描",
+    "description": "逐个尝试不同载荷，比较大小包回应差异；它不是带宽测速。"
+  },
+  "ip_sweep": {
+    "title": "IP 扫描",
+    "description": "在有限地址范围中逐个检查是否回应。未回应设备仍可能在线。"
+  },
+  "arp": {
+    "title": "ARP 邻居缓存",
+    "description": "本机同一二层网络已学习的 IPv4 与 MAC 对照；跨路由目标通常只能看到网关。"
+  },
+  "oui": {
+    "title": "MAC 厂商前缀",
+    "description": "MAC 前三字节登记的组织名称，不能可靠判断设备型号；样本库未命中显示未知。"
+  },
+  "gateway": {
+    "title": "默认网关",
+    "description": "访问本地网段以外地址时常用的下一跳路由器；多网卡可能有多个网关。"
+  },
+  "linkSpeedMbps": {
+    "title": "协商链路速率",
+    "description": "网卡报告的发送链路速率，单位 Mbps。虚拟网卡或驱动可能报告零或非实际带宽值。"
+  },
+  "npcap": {
+    "title": "Npcap（可选）",
+    "description": "用于未来底层抓包能力的驱动，基础原生 ICMP / MTR / TCP / HTTP 不需要安装。"
+  },
+  "nmap": {
+    "title": "Nmap（可选）",
+    "description": "未来扫描模块可调用的外部工具；当前基础探测不依赖它。"
+  },
+  "webview2": {
+    "title": "WebView2 Runtime",
+    "description": "Windows 桌面界面使用的本地网页渲染运行时；CLI 不依赖它。"
+  },
+  "udpPayload": {
+    "title": "UDP 请求内容",
+    "description": "发送服务能够理解的请求；普通 UDP 没有回包不能直接表示端口关闭。"
+  },
+  "minMTU": {
+    "title": "MTU 下界",
+    "description": "自动测量从这个 IP 包大小开始验证；包括 IPv4 与 ICMP 头部的 28 字节。"
+  },
+  "startSize": {
+    "title": "起始载荷",
+    "description": "包大小扫描的最小 ICMP 数据字节数，不包括 IP 与 ICMP 头部。"
+  },
+  "concurrency": {
+    "title": "并发数量",
+    "description": "地址扫描同时处理的目标数。较高并发更快，也会增加本机与网络负载；最大 64。"
+  },
+  "keyword": {
+    "title": "HTTP 关键字",
+    "description": "检查响应正文中是否包含此文字；最多读取受限的正文长度，避免大响应占用内存。"
+  },
+  "reverseDns": {
+    "title": "反向解析",
+    "description": "尝试把回应 IP 解析为域名，失败时仍显示 IP；名称不代表设备真实性。"
+  },
+  "dnsName": {
+    "title": "DNS 查询名称",
+    "description": "向指定 DNS 服务器查询这个名称，例如 example.com；DNS 回应属于 UDP 服务级确认。"
+  },
+  "maxMTU": {
+    "title": "MTU 上界",
+    "description": "仅在此上限内寻找可通过的最大包；达到上限时真实 MTU 仍可能更大。"
+  },
+  "step": {
+    "title": "大小步长",
+    "description": "每轮增加多少字节；较小步长更细，但会产生更多探测请求。"
+  },
+  "endSize": {
+    "title": "终止载荷",
+    "description": "包大小扫描的最大 ICMP 数据字节数，测试过程逐步增加到不超过此值。"
+  },
+  "autoTcpFallback": {
+    "title": "自动 TCP 补充探测",
+    "description": "连续 ICMP 超时后尝试设定的 TCP 端口，成功时记录 fallback 与 fallbackPort 作为额外连通性线索。原 ICMP 状态与丢包统计保持不变，TCP 成功不能当作 ICMP 回包。"
+  },
+  "dnsType": {
+    "title": "DNS 记录类型",
+    "description": "A 返回 IPv4 地址，AAAA 返回 IPv6 地址；服务器可能合法返回没有记录。"
+  },
+  "count": {
+    "title": "次数 / 轮数",
+    "description": "Ping 为请求次数，MTR 为路由轮数；0 表示持续运行，直到点击停止。"
+  },
+  "fallbackPorts": {
+    "title": "TCP 补充端口",
+    "description": "ICMP 超时后尝试的 TCP 服务端口列表。连接成功只说明该端口可达，不改变原 ICMP 丢包统计。"
+  },
+  "fallbackAfter": {
+    "title": "TCP 补充触发阈值",
+    "description": "连续多少次 ICMP 超时后启用 TCP 补充探测；仅用于判断 ICMP 是否可能被过滤或限速。"
+  },
+  "port": {
+    "title": "服务端口",
+    "description": "TCP / UDP 目标服务的端口号，范围 1–65535；HTTP 端口写在 URL 中，ICMP 不使用端口。"
+  }
+}

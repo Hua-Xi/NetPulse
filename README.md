@@ -1,2 +1,104 @@
-# NetPulse
-网脉 · 面向 Windows 网络运维与弱电现场的离线诊断工具箱，提供桌面版和命令行。
+# NetPulse（网脉）
+
+**0.1.0-alpha.1 · Step 1** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
+
+Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 Go SQLite。静态资源、白话词典和 OUI 示例库随软件携带；运行时不加载 CDN、远程字体或外部脚本。探测只访问用户指定的目标与其 DNS；反向 DNS、自动 TCP 甄别均可关闭。
+
+## 已实现
+
+- 环境体检：进程管理员权限、IPv4/IPv6 网卡、MAC、MTU、默认网关、发送/接收协商速率，以及 WebView2、Npcap、Nmap 状态。Npcap/Nmap 均为可选，不阻止基础探测。
+- Windows 原生 IPv4 `IcmpSendEcho2Ex` / IPv6 `Icmp6SendEcho2`，无原始套接字依赖。支持源地址、TTL/Hop Limit、载荷、IPv4 DF、TOS 入参、反向 DNS。间隔 50–60000ms，持续或有限次运行，最多 128 个在途探测。TCP 防禁 Ping 辅助甄别单独记录，不掩盖 ICMP 丢包。
+- TCP 握手、HTTP/HTTPS（DNS/TCP/TLS/TTFB/总耗时、状态码、正文关键词、证书颁发者与到期天数）、可指定载荷的 UDP、指定 DNS 服务器的查询探测。
+- IPv4 DF Path MTU 二分（默认 576–1500、可至 9000）、DF 包大小递增扫描、CIDR/IPv4 范围/多行 IP 批量探测。最多 4096 地址、64 并发；读取本地 IPv4 ARP 缓存补充 MAC 和离线厂商。
+- 连续 MTR：逐跳统计、丢包、最新/最小/平均/最大/P95/抖动，疑似重复跳点提示，路由变化记录。
+- 中文暗色界面、可折叠高级参数、问号白话说明、等效命令复制、实时延迟图、批量筛选、SQLite 历史、CSV/JSON/离线 HTML 报告。
+- `cmd/netpulse-cli` 与桌面共享引擎，提供 `env / ping / tcping / http / udp / dns / mtu / size / sweep / mtr` 子命令。
+
+## 构建与启动
+
+准备 Windows x64、Go 1.22+（本 alpha 完整验证使用 Go 1.22.12）、Node.js 20.19+ 或 22.12+、npm、WebView2 Evergreen Runtime。普通发布构建 **不需要 GCC、不需要 CGO、不需要 Npcap/Nmap**。首次下载开发依赖需要网络；锁文件及编译后的 `frontend/dist/` 已提供，成品运行时不联网获取资源。
+
+```powershell
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.2
+cd frontend
+npm ci
+npm run build
+cd ..
+$env:CGO_ENABLED='0'
+wails build -platform windows/amd64 -webview2 error -trimpath
+go build -trimpath -o build/bin/netpulse-cli.exe ./cmd/netpulse-cli
+```
+
+也可运行 `powershell -ExecutionPolicy Bypass -File scripts/build.ps1`。产物位于 `build/bin/`。目录部署时将 `data/` 与生成的程序放在同一目录；词典与 OUI 同时有内嵌备份，移动工作目录不影响运行。若电脑未安装 WebView2，需事先安装微软官方离线安装程序；本项目不会自动下载或安装它。
+
+此 alpha 的可复现桌面构建使用 **Go 1.22.12 + Wails CLI 2.10.2**，CI 也使用 Go 1.22。已确认 Wails 2.10.2 的旧绑定分析器与 Go 1.27 不兼容；编译该 alpha 请将 Go 1.22.12 放在 PATH 前部。引擎源码声明 Go 1.22 最低版本，不代表所有后续 Go 与旧版 Wails CLI 的组合都经过验证。
+
+开发界面：`wails dev`。单独 `npm run dev` 只用于界面开发，会明确显示未连接桌面后端并禁用探测。
+
+## CLI 实机验收
+
+```powershell
+.\build\bin\netpulse-cli.exe env
+.\build\bin\netpulse-cli.exe ping -target 127.0.0.1 -count 10 -interval 50 -timeout 1000
+.\build\bin\netpulse-cli.exe ping -target 192.168.1.1 -source 192.168.1.20 -df -size 1400 -ttl 64 -dscp 0
+.\build\bin\netpulse-cli.exe tcping -target 192.168.1.1 -port 443 -count 4
+.\build\bin\netpulse-cli.exe http -target https://example.com -keyword Example
+.\build\bin\netpulse-cli.exe udp -target 192.168.1.10 -port 7 -payload NetPulse
+.\build\bin\netpulse-cli.exe dns -target 192.168.1.1 -dns-name example.com -dns-type A
+.\build\bin\netpulse-cli.exe mtu -target 192.168.1.1 -min 576 -max 1500
+.\build\bin\netpulse-cli.exe size -target 192.168.1.1 -start-size 32 -end-size 1472 -step 128 -count 3
+.\build\bin\netpulse-cli.exe sweep -targets 192.168.1.0/24 -concurrency 32
+.\build\bin\netpulse-cli.exe mtr -target 192.168.1.1 -count 3 -max-hops 30 -export route.html -format html
+```
+
+`sweep -mode size` 也支持包大小扫描。参数写在位置目标之前，推荐统一使用 `-target`。`-count 0 -stream` 为持续探测和逐秒 JSONL 快照；Ctrl+C 停止后输出最终 JSON。`-export` 和 `-format csv|json|html` 可用于各探测子命令。`-h` 显示参数说明。
+
+## 数据与边界
+
+- 默认历史：`%LOCALAPPDATA%\NetPulse\history.db`。设置 `NETPULSE_HOME` 或 CLI `-data-dir` 可更改；不可写/损坏数据库保留原文件并提示，探测仍可运行。历史只保存完成/取消/失败时的快照，意外断电不保证保存正在运行的任务。
+- 同时最多 2 个任务。单次探测超时 100–5000ms。Windows 同步 ICMP 无直接取消接口：取消后停止新发包，并等待在途调用最多一个超时窗口退出；退出时等待工作线程和句柄释放。
+- Windows RTT 和 HTTP 各阶段使用原生 QueryPerformanceCounter / Frequency 高精度单调计时并保留 0.01ms；其他平台使用 Go 单调时钟。表示精度不等于线路级测量准确度；Windows 调度、驱动和 API 开销均包含在测量值中。累计丢包、均值、极值和 Jitter 全程计算；P95 使用最近 4096 个成功样本的 nearest-rank。Jitter 为按完成顺序相邻成功样本的绝对差均值。
+- 持续 Ping 仅保留最近 10000 个明细点；累计统计继续增长。桌面内存最多保留约 16 个会话，已持久化历史仍可加载；每次扫描点数/包数都有上限。路由变更最多保留最近 1000 条。
+- ICMP 中间跳未响应可能是路由器限速；不能仅凭某一跳丢包认定转发故障。重复地址只是疑似环路，也可能是设备接口/负载均衡行为。
+- UDP 必须收到响应才标为成功，静默结果不证明端口关闭。批量“未回应”不证明 IP 空闲，不可据此直接分配地址；ARP 只是本地 IPv4 缓存，可能过期或缺少跨网段设备。
+- Path MTU 当前通过 IPv4 DF 实现；超时保留无法判定，不当成需要分片。结果包含 IPv4+ICMP 共 28 字节头；达到设定上限只证明该上限可用。Size Sweep 输入是载荷字节。
+- Windows 文档说明 TOS 字段可能被系统忽略；程序提供入参，不承诺线上 DSCP 生效。IPv6 提供 Hop Limit，不使用 IPv4 DF/TOS。
+- HTTP 不跟随重定向；完整保留状态码，503 等响应表示传输可达，服务状态需另看。关键词最多读取 1MiB，超出范围找不到关键词不代表完整页面无此词。证书遵守系统信任验证，不绕过验证。
+- OUI 是 53 条经过来源核对的常见厂商**示例前缀**，不是完整 IEEE 厂商库；本地管理 MAC 不强行归属厂商。数据可独立维护，当前内嵌数据更新需重新编译。
+- 不实现 AI、修改网卡 IP、原始扫描/NSE、抓包或二层发现；导航保留下一阶段入口。
+
+## 质量验证
+
+```powershell
+cd frontend
+npm ci
+npm run build
+cd ..
+go vet ./...
+# race 检查本身需要受 Go 支持的 Windows x64 GCC/MinGW；普通产品构建不需要。
+$env:CGO_ENABLED='1'
+go test -race ./...
+```
+
+完整入口：`scripts/check.ps1`。覆盖非法输入、/8 拒绝、范围去重、并发限流/取消、统计数学、MTU 二分模拟、Size Sweep 边界、原生 ABI 布局、环回协议、错误白话、OUI、SQLite 损坏与 CSV/HTML 转义。具体交付验证和 IPv6 主机限制见 [docs/VALIDATION.md](docs/VALIDATION.md)。
+
+## 目录
+
+```text
+VERSION / go.mod / go.sum / wails.json / main.go / app.go
+cmd/netpulse-cli/           无界面入口
+internal/envcheck/          Windows 环境、网关/速率、ARP
+internal/ping/              原生 ICMP + TCP/HTTP/UDP/DNS、统计、并发调度
+internal/mtr/               TTL 路由追踪、变化、疑似环路
+internal/probeops/          MTU、Size Sweep、IP Sweep
+internal/session/           任务生命周期、快照、持久化整合
+internal/probeclock/        Windows QPC / 其他平台单调计时
+internal/diag/              白话原因、厂商、CSV/JSON/HTML
+internal/storage/           纯 Go SQLite，Schema v1
+data/                      离线词典与厂商示例
+frontend/                  前端源码、锁文件、离线 dist
+scripts/ / docs/ / .github/workflows/
+```
+
+详见 [版本日志](docs/UPDATE_V0.1.0.md)、[架构说明](docs/ARCHITECTURE.md)、[第三方来源](docs/THIRD_PARTY.md)。
+
