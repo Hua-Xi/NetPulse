@@ -70,6 +70,10 @@ export function ArchiveScan(arg1) {
   return window['go']['main']['App']['ArchiveScan'](arg1);
 }
 
+export function AssetTimeline(arg1) {
+  return window['go']['main']['App']['AssetTimeline'](arg1);
+}
+
 export function Attendance(arg1) {
   return window['go']['main']['App']['Attendance'](arg1);
 }
@@ -204,6 +208,10 @@ export function DeleteInspection(arg1) {
 
 export function DescribeHeal(arg1, arg2, arg3) {
   return window['go']['main']['App']['DescribeHeal'](arg1, arg2, arg3);
+}
+
+export function DisconnectShare(arg1, arg2) {
+  return window['go']['main']['App']['DisconnectShare'](arg1, arg2);
 }
 
 export function Discover(arg1) {
@@ -482,6 +490,10 @@ export function NetcardSaveProfile(arg1) {
   return window['go']['main']['App']['NetcardSaveProfile'](arg1);
 }
 
+export function OfficeCheck(arg1) {
+  return window['go']['main']['App']['OfficeCheck'](arg1);
+}
+
 export function OpenCameraStream(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['OpenCameraStream'](arg1, arg2, arg3, arg4);
 }
@@ -528,6 +540,18 @@ export function PreviewCameraReplacement(arg1, arg2, arg3, arg4) {
 
 export function PreviewCameraWithLink(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['PreviewCameraWithLink'](arg1, arg2, arg3, arg4);
+}
+
+export function PrinterAudit(arg1) {
+  return window['go']['main']['App']['PrinterAudit'](arg1);
+}
+
+export function PrinterGuide(arg1) {
+  return window['go']['main']['App']['PrinterGuide'](arg1);
+}
+
+export function PrinterRepair(arg1) {
+  return window['go']['main']['App']['PrinterRepair'](arg1);
 }
 
 export function Projects() {
@@ -896,6 +920,10 @@ export function TranslateSwitchLines(arg1) {
 
 export function TrayEnabled() {
   return window['go']['main']['App']['TrayEnabled']();
+}
+
+export function UDPDiscover(arg1) {
+  return window['go']['main']['App']['UDPDiscover'](arg1);
 }
 
 export function UIActivity() {

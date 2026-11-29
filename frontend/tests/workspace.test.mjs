@@ -388,7 +388,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "0.8.0-alpha.1",
+        GetVersion: "0.8.0",
         SocketSummary:{total:10,tcp:8,udp:2,states:{ESTABLISHED:4,LISTEN:3,TIME_WAIT:1},processes:[{name:"浏览器示例",count:4}],services:[{name:"TCP/443",count:4}],warnings:[]},
         TraceMAC:{conclusion:"落点为三楼 17 口",hops:[{switch:"192.0.2.10",port:"GE1/0/17",role:"接入口",count:1}],notes:[]},
         CompareDNS:[{source:"测试 DoH",ms:12,ips:["192.0.2.21"],note:"返回地址有差异"}],
@@ -464,6 +464,13 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if(key==="PrinterGuide")return [{id:"P01",title:"共享驱动核对",codes:["0x00000709"],check:"先打测试页",action:"核对队列名",source:"微软",sources:[],keywords:[]}].filter(x=>!args[0]||x.codes.includes(args[0]));
+                  if(key==="PrinterAudit"){window.lastPrinter=args[0];return {os:"Windows 10",bits:"64 位",spooler:"Running",managedDefault:false,queues:[{name:"接待打印机",jobs:2,oldestSeconds:200,port:"WSD-demo",portType:"WSD",driver:"测试驱动",driverType:"v4",isDefault:true}],events:[],ports:[],findings:[],supplies:[],matches:[],receipt:"打印现场 · 已取得三张测试页对照"}}
+                  if(key==="PrinterRepair"){window.lastPrinterRepair=args[0];return}
+                  if(key==="OfficeCheck")return {elapsedMs:22,findings:[{area:"smb",level:"warn",title:"已有共享连接",detail:"核对同一主机的旧会话"}],sessions:[{path:"共享测试路径"}]};
+                  if(key==="DisconnectShare"){window.lastShare=args;return}
+                  if(key==="AssetTimeline")return [{id:"t1",time:"2026-11-28T10:00:00Z",scope:"一楼",changes:[{kind:"新观察到高危端口",ip:"192.0.2.15",detail:"3389/tcp",alert:true}]}];
+                  if(key==="UDPDiscover")return {detail:"观察到两个独立服务地址",alerts:["多个 DHCP 服务器"],offers:[]};
                   if(key==="StartGhost"){window.ghostMock=args[0];return 1}
                   if(key==="GhostFrames"&&window.ghostMock){const need=args[0]!==1||args[1]===0;return {id:1,total:1,from:need?0:1,config:window.ghostMock,frames:need?[{at:1720000000000,elapsedMs:3,event:"业务端点出现延迟尖峰",points:[{ok:true,rtt:2},{unknown:true},{unknown:true},{ok:true,rtt:120}]}]:[],note:"采集结束"}}
                   if(key==="FieldServiceState"&&window.hasSyslog)return {kind:"syslog",logs:[{sequence:87,time:"12:00:00",peer:"192.0.2.1",level:"Warn",text:"LINK/3/UPDOWN"}]};
@@ -644,8 +651,32 @@ try {
     await page.locator(".quick-health").getByText(/TP-LINK_5G_9D44/).waitFor();
     assert.equal(await page.locator(".driver-links").count(),0);
     assert.equal(await page.getByLabel("快速探测目标").inputValue(),"192.0.2.1");
-    assert.deepEqual((await page.locator(".quick-grid button strong").allTextContents()).slice(0,2),["网页打不开排查（分锅诊断）","一键排障剧本"]);
+    assert.deepEqual((await page.locator(".quick-grid button strong").allTextContents()).slice(0,2),["上不了网 / 网页打不开","网很卡 / 偶发掉线"]);
     assert.equal(await page.locator(".quick-grid button").count(),6);
+    const symptom=page.locator(".symptom-grid");
+    const cardRows=await symptom.locator("button").evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));
+    assert.deepEqual([...new Set(cardRows)].map(y=>cardRows.filter(v=>v===y).length),[3,3]);
+    await symptom.getByRole("button",{name:/打印机脱机/}).click();
+    await heading("打印机与共享急救");await page.getByLabel("按现象或错误码搜索").fill("0x00000709");
+    await page.getByText("共享驱动核对",{exact:false}).first().waitFor();
+    await page.getByRole("button",{name:"读取打印现场"}).click();
+    await page.getByText("打印现场 · 已取得三张测试页对照").waitFor();
+    const clear=page.getByRole("button",{name:"清空这条队列并重启服务"});
+    await clear.click();await page.getByRole("button",{name:"取消",exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.lastPrinterRepair),undefined);
+    await clear.click();await page.getByRole("button",{name:"确认执行",exact:true}).click();
+    await page.waitForFunction(()=>window.lastPrinterRepair?.confirmed && window.lastPrinterRepair?.queue==="接待打印机");
+    await page.getByRole("button",{name:/回首页选症状/}).click();
+    await symptom.getByRole("button",{name:/共享无权限/}).click();
+    await page.getByRole("button",{name:"开始办公网检查"}).click();
+    await page.getByRole("button",{name:"断开这一条连接"}).click();await page.getByRole("button",{name:"取消",exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.lastShare),undefined);
+    await jump("多轮出席矩阵");await page.getByText("局域网变化时光机",{exact:true}).click();
+    await page.getByText("新观察到高危端口",{exact:true}).waitFor();
+    await jump("二层网络雷达");await page.getByText("免驱动查多台 DHCP",{exact:true}).click();
+    await page.getByRole("button",{name:"开始免驱动探测"}).click();
+    await page.getByText("观察到两个独立服务地址").waitFor();
+    await jump("首页总览");
     const eye=page.getByRole("button",{name:"外发打码"});await eye.click();
     await page.locator(".quick-health").getByText(/Wi-Fi #1/).waitFor();
     assert.equal(await page.locator(".global-status [title='本机主机名']").innerText(),"本机");

@@ -14,8 +14,10 @@ import (
 	"netpulse/internal/discovery"
 	"netpulse/internal/envcheck"
 	"netpulse/internal/mtr"
+	"netpulse/internal/mystery"
 	"netpulse/internal/netcard"
 	"netpulse/internal/ping"
+	"netpulse/internal/printer"
 	"netpulse/internal/probeops"
 	"netpulse/internal/session"
 	"netpulse/internal/switchcli"
@@ -169,6 +171,15 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 		return ai.Result{Data: result, Page: "home"}, err
 	}
 	switch name {
+	case "run_printer_audit":
+		role, _ := args["role"].(string)
+		code, _ := args["code"].(string)
+		v, e := d.a.printerAudit(ctx, printer.Request{Role: role, Target: target, Code: code})
+		return ai.Result{Page: "printer", Data: ai.Object{"receipt": v.Receipt, "findings": v.Findings, "ports": v.Ports, "events": v.Events}}, e
+	case "run_office_mystery":
+		mode, _ := args["mode"].(string)
+		v, e := d.a.officeCheck(ctx, mystery.Request{Mode: mode, Target: target})
+		return ai.Result{Page: "office", Data: ai.Object{"findings": v.Findings}}, e
 	case "run_switch_inspect":
 		v, err := d.a.switchInspection(ctx, args["vendor"].(string), args["task"].(string))
 		return ai.Result{Data: v, Page: "switchcli"}, err

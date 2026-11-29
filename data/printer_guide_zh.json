@@ -1,0 +1,367 @@
+[
+  {
+    "id": "P01",
+    "title": "前台一下班，全办公室都打不了",
+    "check": "核对大家的端口是否都指向前台电脑。",
+    "action": "让前台主机开机、唤醒并连回办公网，再从客户端打同一张测试页。USB 打印机自己的电源亮着，共享主机仍可能已经睡眠。",
+    "source": "https://support.microsoft.com/en-au/windows/hardware/printer/share-a-printer-as-a-network-printer",
+    "sources": [
+      "https://support.microsoft.com/en-au/windows/hardware/printer/share-a-printer-as-a-network-printer"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P02",
+    "title": "“网络”里没有打印机，同事却一直能打",
+    "check": "手工输入准确的 \\\\主机名\\共享名。",
+    "action": "能添加，说明共享队列可用，问题集中在自动发现。两种方式都失败，再查共享是否开启、名称是否改过、活动网络是否套用了公用网络规则。 Windows 未找到打印机，先核对共享名和主机是否开机。",
+    "source": "https://support.microsoft.com/en-us/windows/hardware/printer/fix-shared-printer-connection-problems-in-windows",
+    "sources": [
+      "https://support.microsoft.com/en-us/windows/hardware/printer/fix-shared-printer-connection-problems-in-windows",
+      "https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1700-3999-"
+    ],
+    "codes": [
+      "0x00000bc4"
+    ],
+    "keywords": []
+  },
+  {
+    "id": "P03",
+    "title": "主机 Ping 得通，双击共享却提示找不到",
+    "check": "分别测试主机名和 IP 的 UNC 路径，在共享主机检查当前配置文件中“文件和打印机共享”的入站规则。",
+    "action": "名称失败、IP 成功提示优先查名称解析。445 通只说明 SMB 入口可连接，尚未验证队列、权限或打印 RPC。 RPC 服务不可用。核对主机服务和网络配置文件下的共享放行规则。 Win11 22H2 起打印 RPC 默认使用 TCP。若老客户端可打而新电脑卡在添加，核对共享主机支持的传输和当前防火墙规则。",
+    "source": "https://support.microsoft.com/en-us/windows/hardware/printer/fix-shared-printer-connection-problems-in-windows",
+    "sources": [
+      "https://support.microsoft.com/en-us/windows/hardware/printer/fix-shared-printer-connection-problems-in-windows",
+      "https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements",
+      "https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1700-3999-",
+      "https://learn.microsoft.com/en-us/troubleshoot/windows-client/printing/windows-11-rpc-connection-updates-for-print"
+    ],
+    "codes": [
+      "0x000006ba"
+    ],
+    "keywords": [
+      "Win11",
+      "22H2"
+    ]
+  },
+  {
+    "id": "P04",
+    "title": "换 Wi-Fi 后还能上网，却找不到旁边的打印机",
+    "check": "在办公有线网或员工 Wi-Fi 对照测试。",
+    "action": "访客 Wi-Fi、AP 客户端隔离可能允许上网，同时阻止电脑访问打印机或共享主机。同一个无线名称也值得核对隔离设置。",
+    "source": "https://support.hp.com/us-en/document/ish_8085688-8063994-16",
+    "sources": [
+      "https://support.hp.com/us-en/document/ish_8085688-8063994-16"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P05",
+    "title": "Win10 连 Win7 老主机一直弹用户名密码，另一台却免密",
+    "check": "先确认弹窗要求的是共享主机凭据，可用共享主机认可且有打印权限的账号测试。",
+    "action": "若仅以前用 Guest 的机器失效，核对 Win10 具体版本、版本类型及来宾策略。Win7 支持 SMB 2.1，看到 Win7 本身不能得出“要开 SMB1”的结论。 登录失败。核对所连共享主机以及账号所属的电脑或域。",
+    "source": "https://support.microsoft.com/en-us/windows/hardware/printer/fix-shared-printer-connection-problems-in-windows",
+    "sources": [
+      "https://support.microsoft.com/en-us/windows/hardware/printer/fix-shared-printer-connection-problems-in-windows",
+      "https://learn.microsoft.com/en-us/windows-server/storage/file-server/enable-insecure-guest-logons-smb2-and-smb3",
+      "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/a64e55aa-1152-48e4-8206-edd96444e7f7",
+      "https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1300-1699-"
+    ],
+    "codes": [
+      "0x0000052e"
+    ],
+    "keywords": []
+  },
+  {
+    "id": "P06",
+    "title": "刚改账号或密码，明明输对还报错，有时出现 1219",
+    "check": "先用 net use 查看当前用户是否已用另一个身份连接同一主机的共享文件夹。",
+    "action": "文件共享和打印共享可能复用同一服务器会话。确认工作文件已关闭，再由用户处理那一条冲突连接，保留其他映射盘。 句柄无效。记下出错步骤，重新打开该队列核对；此码本身不能证明账号冲突。",
+    "source": "https://learn.microsoft.com/da-dk/troubleshoot/windows-server/networking/cannot-connect-to-network-share",
+    "sources": [
+      "https://learn.microsoft.com/da-dk/troubleshoot/windows-server/networking/cannot-connect-to-network-share",
+      "https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-"
+    ],
+    "codes": [
+      "0x00000006"
+    ],
+    "keywords": []
+  },
+  {
+    "id": "P07",
+    "title": "Win10 64 位主机自己能打，Win7 32 位客户端都提示找驱动",
+    "check": "核对客户端系统位数及厂商是否仍提供匹配的驱动。",
+    "action": "经典 v3 共享可在主机「共享 → 其他驱动程序」提供对应的 x86/x64 包，或由管理员在客户端预装。优先比较同型号另一台能打印的 Win7 用的驱动名与版本。",
+    "source": "https://support.brother.com/g/b/faqend.aspx?c=us&faqid=faqp00001480_000&lang=en&pfs=1&prod=ql1060neus",
+    "sources": [
+      "https://support.brother.com/g/b/faqend.aspx?c=us&faqid=faqp00001480_000&lang=en&pfs=1&prod=ql1060neus"
+    ],
+    "codes": [],
+    "keywords": [
+      "位数"
+    ]
+  },
+  {
+    "id": "P08",
+    "title": "Win7 能接入 Win10 的共享队列，双面、纸盒、装订选项却不一样",
+    "check": "先查主机用 v3 还是 v4。",
+    "action": "微软说明 Win7 连接 v4 共享队列使用增强型 Point and Print 驱动，由服务器渲染。比较主机和客户端的设备选件，并核对厂商完整驱动在该 Win7 版本上的支持范围。",
+    "source": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/working-well-with-enhanced-point-and-print",
+    "sources": [
+      "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/working-well-with-enhanced-point-and-print"
+    ],
+    "codes": [],
+    "keywords": [
+      "v4"
+    ]
+  },
+  {
+    "id": "P09",
+    "title": "老同事一直能打，新电脑添加时必须输管理员密码",
+    "check": "新电脑需要首次安装驱动，老电脑可能已经装好。",
+    "action": "2021 年 8 月起，适用更新默认要求管理员安装或更新来自远端的打印驱动。用管理员预装批准的匹配驱动，再回普通账号测试。共享账号验证和本机安装驱动提权是两个不同步骤。",
+    "source": "https://support.microsoft.com/en-us/servicing/os/windows/2021/08/kb5005652-manage-new-point-and-print-default-driver-installation-behavior-cve-2021-34481",
+    "sources": [
+      "https://support.microsoft.com/en-us/servicing/os/windows/2021/08/kb5005652-manage-new-point-and-print-default-driver-installation-behavior-cve-2021-34481"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P10",
+    "title": "Win7 作为共享主机，真实电脑名能连，公司统一起的别名却连不上",
+    "check": "分别使用真实主机名和 DNS 别名指向同一个队列。",
+    "action": "微软记录过 Win7 / Server 2008 R2 打印后台服务处理 CNAME 的特定问题。若只有别名失败，把两条路径及结果交给维护 DNS、打印服务的同事。",
+    "source": "https://learn.microsoft.com/en-us/troubleshoot/windows-server/printing/windows-couldnt-connect-printer",
+    "sources": [
+      "https://learn.microsoft.com/en-us/troubleshoot/windows-server/printing/windows-couldnt-connect-printer"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P11",
+    "title": "共享主机更新重启后还可以本机打，部分老客户端连接报 0x0000011b",
+    "check": "记录谁是共享主机、谁是客户端、两端补丁日期、出错是在添加还是提交作业。",
+    "action": "把双方打印 RPC 身份验证是否兼容列为候选。KB4599464 记录了加固及强制生效阶段，并未给这个错误码指定唯一原因。优先核对两端适用更新并保留保护设置。",
+    "source": "https://support.microsoft.com/en-us/servicing/os/windows-server/2020/12/managing-deployment-of-printer-rpc-binding-changes-for-cve-2021-1678-kb4599464",
+    "sources": [
+      "https://support.microsoft.com/en-us/servicing/os/windows-server/2020/12/managing-deployment-of-printer-rpc-binding-changes-for-cve-2021-1678-kb4599464"
+    ],
+    "codes": [
+      "0x0000011b"
+    ],
+    "keywords": [
+      "RPC"
+    ]
+  },
+  {
+    "id": "P12",
+    "title": "弹 0x00000709、0x0000007c 或 0x000006e4",
+    "check": "0x00000709 表示打印机名称无效，0x0000007c 表示调用时指定的信息级别无效。先记清是在添加远程队列还是设置默认队列时出错。",
+    "action": "微软在特定 Win10 构建的 KB5007253 中修过连接远程队列出现这三个码的问题。今天遇到同码仍要核对实际队列名、构建和最近变化；历史 KB 用于比对。",
+    "source": "https://support.microsoft.com/en-us/servicing/os/windows-10/2021/11/november-22-2021-kb5007253-os-builds-19041-1387-19042-1387-19043-1387-and-19044-1387-preview",
+    "sources": [
+      "https://support.microsoft.com/en-us/servicing/os/windows-10/2021/11/november-22-2021-kb5007253-os-builds-19041-1387-19042-1387-19043-1387-and-19044-1387-preview",
+      "https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1700-3999-",
+      "https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-"
+    ],
+    "codes": [
+      "0x00000709",
+      "0x0000007c",
+      "0x000006e4"
+    ],
+    "keywords": []
+  },
+  {
+    "id": "P13",
+    "title": "Win7 加队列提示找不到驱动、签名失败，Win10 同型号正常",
+    "check": "看客户端 PrintService/Admin 同一时刻的事件。",
+    "action": "215 记录驱动安装失败，808 可提示插件 DLL 加载失败，组策略日志中的 0x80070bcb 表示本机缺驱动、需要下载。同步核对厂商支持、系统位数、Win7 SP1 更新基线和签名错误原文。 缓冲区不足。记录驱动版本和执行步骤，核对厂商支持的驱动包。",
+    "source": "https://learn.microsoft.com/en-us/troubleshoot/windows-server/printing/event-ids-associated-point-print-restrictions",
+    "sources": [
+      "https://learn.microsoft.com/en-us/troubleshoot/windows-server/printing/event-ids-associated-point-print-restrictions",
+      "https://support.microsoft.com/en-gb/servicing/os/windows/2020/09/2019-sha-2-code-signing-support-requirement-for-windows-and-wsus",
+      "https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-"
+    ],
+    "codes": [
+      "0x80070bcb",
+      "0x0000007a"
+    ],
+    "keywords": [
+      "215",
+      "808",
+      "0x80070bcb"
+    ]
+  },
+  {
+    "id": "P14",
+    "title": "Win10 USB 打印机多出一个“副本 1”，Windows 测试页能打，财务软件却失效",
+    "check": "分别从原队列和副本打印测试页，核对业务软件写死的队列名。",
+    "action": "微软曾记录 2022 年部分 Win10 更新后出现重复 USB 队列、按固定名称调用的应用失效；该特定问题后来已修复。动原队列前先记录能工作的端口和驱动。",
+    "source": "https://support.microsoft.com/en-us/servicing/os/windows-10/2022/06/june-28-2022-kb5014666-os-builds-19042-1806-19043-1806-and-19044-1806-preview",
+    "sources": [
+      "https://support.microsoft.com/en-us/servicing/os/windows-10/2022/06/june-28-2022-kb5014666-os-builds-19042-1806-19043-1806-and-19044-1806-preview"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P15",
+    "title": "针式票据机或小票机集体停打，换色带和换线都没用",
+    "check": "给同一台机打面板自检，再比对两台电脑的系统更新日期。",
+    "action": "历史上微软修复过特定 Win10 更新导致部分 Epson SIDM 针式机和 TM 小票机停打的问题。只有机型、构建和时间吻合，才把这条放在前面。",
+    "source": "https://support.microsoft.com/en-gb/servicing/os/windows-10/2017/11/november-22-2017-kb4055254-os-build-15063-729",
+    "sources": [
+      "https://support.microsoft.com/en-gb/servicing/os/windows-10/2017/11/november-22-2017-kb4055254-os-build-15063-729"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P16",
+    "title": "网络打印机网页能打开，Windows 队列一直显示脱机",
+    "check": "核对打印机配置页上的当前 IP、队列端口、暂停/脱机开关。",
+    "action": "惠普在部分机型记录过 WSD 队列离线，可保留旧队列，用同驱动、明确 IP 的标准 TCP/IP 队列做对照。还要查 SNMP 状态查询与实际打印协议是否分别可达。",
+    "source": "https://support.hp.com/ph-en/document/c05352586",
+    "sources": [
+      "https://support.hp.com/ph-en/document/c05352586",
+      "https://learn.microsoft.com/en-us/troubleshoot/windows-server/printing/standard-port-monitor-for-tcpip",
+      "https://support.brother.com/g/b/faqend.aspx?c=eu_ot&faqid=faq00002646_007&ftype3=1977&lang=en&pfs=1&prod=mfcl2751dw_eu_as"
+    ],
+    "codes": [],
+    "keywords": [
+      "WSD",
+      "SNMP",
+      "脱机"
+    ]
+  },
+  {
+    "id": "P17",
+    "title": "换路由器后地址变了，或“IP 通、网页通，任务就是卡住”",
+    "check": "先比配置页与队列绑定的地址，再按机器实际配置核对协议。",
+    "action": "标准 TCP/IP 常用 RAW 9100，LPR 用 TCP 515，还须核对 LPR 队列名。只测试正在使用的协议；对 USB 共享应查共享主机，不能拿它的 9100 当结论。",
+    "source": "https://learn.microsoft.com/en-us/troubleshoot/windows-server/printing/standard-port-monitor-for-tcpip",
+    "sources": [
+      "https://learn.microsoft.com/en-us/troubleshoot/windows-server/printing/standard-port-monitor-for-tcpip",
+      "https://support.microsoft.com/en-au/windows/hardware/printer/share-a-printer-as-a-network-printer"
+    ],
+    "codes": [],
+    "keywords": [
+      "DHCP",
+      "IP 漂移"
+    ]
+  },
+  {
+    "id": "P18",
+    "title": "第一份作业“正在删除”很久，后面全堵；或者一按打印，服务就停",
+    "check": "查所有队列是否都受影响，以及客户端或共享主机上哪一端的 Print Spooler 停了。",
+    "action": "先取消单个故障作业；若每次同一文件或驱动都会让服务停止，记下触发作业与事件。重启共享主机的打印服务会影响其他用户，清空后台目录会丢掉其中的待打任务。 I/O 操作已中止。确认是否取消过作业或重启过服务，再看相同时间的日志。",
+    "source": "https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows",
+    "sources": [
+      "https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows",
+      "https://support.microsoft.com/en-gb/windows/hardware/printer/fix-print-spooler-service-not-running-errors-in-windows",
+      "https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--500-999-"
+    ],
+    "codes": [
+      "0x000003e3"
+    ],
+    "keywords": [
+      "队列卡住",
+      "Spooler"
+    ]
+  },
+  {
+    "id": "P19",
+    "title": "前天打到财务室，今天跑去隔壁，或者出成一个 PDF",
+    "check": "看应用打印对话框实际选的是哪台，再看 Win10 是否启用了“让 Windows 管理我的默认打印机”。",
+    "action": "该设置会按最近使用的打印机调整默认项；应用也可能保留自己的队列选择。用明确指定的实体队列打一次测试页。",
+    "source": "https://support.microsoft.com/en-us/windows/hardware/printer/set-a-default-printer-in-windows",
+    "sources": [
+      "https://support.microsoft.com/en-us/windows/hardware/printer/set-a-default-printer-in-windows",
+      "https://support.microsoft.com/en-us/servicing/os/windows-10/2022/06/june-28-2022-kb5014666-os-builds-19042-1806-19043-1806-and-19044-1806-preview"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P20",
+    "title": "测试页和记事本都正常，只有某一份 PDF 打白纸、乱码或卡住",
+    "check": "用同一客户端、同一队列分别打简单文本、另一份 PDF 和出错 PDF 的同一页。",
+    "action": "Adobe 提供“作为图像打印”来绕开部分字体或图形处理问题；若对照成功，就有理由先查文档、渲染和驱动。",
+    "source": "https://helpx.adobe.com/acrobat/desktop/troubleshoot/print-scan-issues/printing-errors.html",
+    "sources": [
+      "https://helpx.adobe.com/acrobat/desktop/troubleshoot/print-scan-issues/printing-errors.html",
+      "https://learn.microsoft.com/en-us/troubleshoot/windows-server/printing/troubleshoot-printing-and-best-practices"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P21",
+    "title": "任务已经送到机器，面板要求装纸或按 OK，明明纸盒是满的",
+    "check": "核对文档页面尺寸、驱动纸张规格/来源、机器纸盒设置三处。",
+    "action": "特别留意 A4 与 Letter、手送与自动纸盒。机器在等待指定纸张时，客户端可能看起来像已经发完。",
+    "source": "https://support.hp.com/gb-en/document/ish_2041502-1777828-16",
+    "sources": [
+      "https://support.hp.com/gb-en/document/ish_2041502-1777828-16"
+    ],
+    "codes": [],
+    "keywords": [
+      "纸盒"
+    ]
+  },
+  {
+    "id": "P22",
+    "title": "老员工能打，新员工看得到队列却“拒绝访问”；也有人能打却不能管别人的任务",
+    "check": "用同一台客户端、同一个准确队列，比较两个账号能否连接、提交自己的测试页、管理他人作业。",
+    "action": "分别核对队列「安全」里的打印和管理权限，并记清是否另有装驱动的管理员弹窗。",
+    "source": "https://support.microsoft.com/en-us/windows/hardware/printer/fix-shared-printer-connection-problems-in-windows",
+    "sources": [
+      "https://support.microsoft.com/en-us/windows/hardware/printer/fix-shared-printer-connection-problems-in-windows",
+      "https://support.microsoft.com/en-us/servicing/os/windows/2021/08/kb5005652-manage-new-point-and-print-default-driver-installation-behavior-cve-2021-34481",
+      "https://learn.microsoft.com/en-us/troubleshoot/windows-server/printing/troubleshoot-printing-and-best-practices"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P23",
+    "title": "传真一体机只要走自动进稿器复印就有一根竖线，电脑打印正常",
+    "check": "用同一张原稿各做一次平板复印和自动进稿器复印。",
+    "action": "若只有进稿器有固定竖线，按机型手册检查那条窄扫描玻璃和对应白条上的污点。先做这两张对照，能避免误换硒鼓。",
+    "source": "https://support.brother.com/g/s/id/htmldoc/mfc/cv_dcp772dw/uke/PDF/PDF.pdf",
+    "sources": [
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_dcp772dw/uke/PDF/PDF.pdf"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P24",
+    "title": "好几台电脑打印都有相同色带、黑点或重影",
+    "check": "从机器面板直接打质量测试页，记录缺陷颜色、位置及是否按固定距离重复。",
+    "action": "自检页也有同样痕迹，就按该机型的样张对照查耗材、鼓组件或走纸部件；把样页留下，可供维修人员比对。",
+    "source": "https://support.brother.com/g/b/faqend.aspx?c=us&faqid=faq00002573_001&lang=en&prod=hl3070cw_all",
+    "sources": [
+      "https://support.brother.com/g/b/faqend.aspx?c=us&faqid=faq00002573_001&lang=en&prod=hl3070cw_all"
+    ],
+    "codes": [],
+    "keywords": []
+  },
+  {
+    "id": "P25",
+    "title": "有时一次吞两张，有时响一阵报缺纸，同一部门所有电脑都一样",
+    "check": "在机器面板直接试打，换一小叠合规干燥的纸，检查纸盒导轨、纸张上限和搓纸轮；如有第二纸盒，再用相同纸张对照。",
+    "action": "注明“哪只纸盒、哪种纸、单张还是连张”，比只报“卡纸”更便于维修。",
+    "source": "https://support.hp.com/si-en/document/ish_6496773-6496872-16",
+    "sources": [
+      "https://support.hp.com/si-en/document/ish_6496773-6496872-16"
+    ],
+    "codes": [],
+    "keywords": []
+  }
+]

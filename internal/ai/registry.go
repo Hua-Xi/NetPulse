@@ -96,6 +96,8 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		risk             Risk
 	}{
 		{"compare_scan_matrix", "对比操作员已勾选的 2–8 条快照", "matrix", ReadOnly}, {"get_topology_state", "读取本机已保存的拓扑证据与待核对区域", "topology", ReadOnly}, {"compare_health_baseline", "对照已保存的健康基线", "baseline", ReadOnly}, {"get_local_ports", "读取本机端口与进程名", "toolbox", ReadOnly}, {"send_wol", "向指定 MAC 发送一次本地唤醒报文，必须人工批准", "toolbox", Mutating},
+		{"run_printer_audit", "只读检查本机打印与共享情况", "printer", ReadOnly},
+		{"run_office_mystery", "只读检查共享策略、网络节能、双栈与联网状态", "office", ReadOnly},
 		{"get_heal_plans", "查看本机离线修复建议和对应的 planId", "home", ReadOnly},
 		{"heal_flush_dns", "清除本机 DNS 缓存", "home", Mutating},
 		{"heal_renew_dhcp", "在指定网卡上重新申请 DHCP 租约", "home", Mutating},
@@ -150,6 +152,13 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 			field("plan", str("网卡、现状、拟设 IP 或 Metric、理由与还原步骤"), true)
 		case name == "run_l2_radar" || name == "run_packet_capture":
 			field("interface", Object{"type": "integer", "minimum": 1, "maximum": 2147483647}, true)
+		case name == "run_printer_audit":
+			field("role", Object{"type": "string", "enum": []string{"client", "host", "direct"}}, false)
+			field("target", str("操作员指定的直连打印机 IP"), false)
+			field("code", str("打印报错的完整十六进制码"), false)
+		case name == "run_office_mystery":
+			field("mode", Object{"type": "string", "enum": []string{"all", "smb", "ipv6", "power", "ncsi"}}, false)
+			field("target", str("操作员指定的共享主机或域名"), false)
 		case name == "run_l2_discovery" || name == "run_traffic":
 		case strings.HasPrefix(name, "run_"):
 			field("target", str("用户指定的完整目标或其脱敏别名"), true)

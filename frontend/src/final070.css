@@ -1,4 +1,5 @@
 .sidebar-bottom .version-link {
+  white-space: nowrap;
   cursor: pointer;
   background: transparent;
   color: var(--muted);

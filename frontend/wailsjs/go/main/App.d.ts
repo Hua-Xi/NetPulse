@@ -26,9 +26,11 @@ import {monitor} from '../models';
 import {selfcheck} from '../models';
 import {playbook} from '../models';
 import {netcard} from '../models';
+import {mystery} from '../models';
 import {capture} from '../models';
 import {topology} from '../models';
 import {fieldtarget} from '../models';
+import {printer} from '../models';
 import {health} from '../models';
 import {ipam} from '../models';
 import {nvr} from '../models';
@@ -80,6 +82,8 @@ export function ArchiveDiscovery(arg1:string):Promise<number>;
 export function ArchiveDiscoveryFor(arg1:number,arg2:string):Promise<number>;
 
 export function ArchiveScan(arg1:string):Promise<number>;
+
+export function AssetTimeline(arg1:number):Promise<Array<inventory.TimelineEntry>>;
 
 export function Attendance(arg1:Array<string>):Promise<inventory.Matrix>;
 
@@ -148,6 +152,8 @@ export function CurrentWiFi():Promise<envcheck.Link>;
 export function DeleteInspection(arg1:string):Promise<void>;
 
 export function DescribeHeal(arg1:number,arg2:string,arg3:string):Promise<autoheal.Plan>;
+
+export function DisconnectShare(arg1:string,arg2:boolean):Promise<void>;
 
 export function Discover(arg1:discovery.Config):Promise<discovery.Result>;
 
@@ -287,6 +293,8 @@ export function NetcardProfiles():Promise<Array<netcard.Profile>>;
 
 export function NetcardSaveProfile(arg1:netcard.Profile):Promise<void>;
 
+export function OfficeCheck(arg1:mystery.Request):Promise<mystery.Report>;
+
 export function OpenCameraStream(arg1:string,arg2:cctvprov.Device,arg3:cameradesk.Login,arg4:boolean):Promise<string>;
 
 export function OpenDriverSite(arg1:string):Promise<void>;
@@ -310,6 +318,12 @@ export function PreviewCameraBatch(arg1:Array<cctvprov.Device>,arg2:cctvprov.Cha
 export function PreviewCameraReplacement(arg1:string,arg2:cctvprov.Device,arg3:cameradesk.Login,arg4:boolean):Promise<cameradesk.Preview>;
 
 export function PreviewCameraWithLink(arg1:cctvprov.Device,arg2:cctvprov.Change,arg3:cameradesk.Login,arg4:main.CameraLink):Promise<cameradesk.Preview>;
+
+export function PrinterAudit(arg1:printer.Request):Promise<printer.Report>;
+
+export function PrinterGuide(arg1:string):Promise<Array<printer.Case>>;
+
+export function PrinterRepair(arg1:printer.RepairRequest):Promise<void>;
 
 export function Projects():Promise<Array<storage.Project>>;
 
@@ -494,6 +508,8 @@ export function TraceMAC(arg1:string):Promise<mactrace.Report>;
 export function TranslateSwitchLines(arg1:Array<string>):Promise<Array<switchcli.LogTranslation>>;
 
 export function TrayEnabled():Promise<boolean>;
+
+export function UDPDiscover(arg1:number):Promise<l2radar.Report>;
 
 export function UIActivity():Promise<Array<session.Activity>>;
 

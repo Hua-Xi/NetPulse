@@ -206,6 +206,14 @@ export function ToolHub({ go }: { go: Nav }) {
     </>
   );
 }
+const symptoms: {page: Mode; title: string; detail: string; icon: string}[] = [
+  {page:"home",title:"上不了网 / 网页打不开",detail:"从网线到网页查五步，看看能修哪一步",icon:"network"},
+  {page:"blame",title:"网很卡 / 偶发掉线",detail:"先查哪段慢，也能同时盯住四个位置",icon:"pulse"},
+  {page:"printer",title:"打印机脱机 / 共享报错",detail:"看队列堵在哪，按报错找处理办法",icon:"folder"},
+  {page:"office",title:"共享无权限 / 办公网玄学",detail:"查共享、网页转圈、锁屏掉线和小黄叹号",icon:"shield"},
+  {page:"discovery",title:"找设备 / 查监控 / 谁在蹭网",detail:"找出接入设备，再查端口、对照台账",icon:"radar"},
+  {page:"playbook",title:"一键排障剧本 / 交差导出",detail:"按步骤检查，整理现场交付材料",icon:"history"},
+];
 export function Home({
   heal,
   env,
@@ -233,6 +241,16 @@ export function Home({
   const address = draft ?? gw ?? "127.0.0.1";
   return (
     <>
+      <h2 className="section-title">你遇到了什么问题？</h2>
+      <div className="quick-grid symptom-grid">
+        {symptoms.map(({page, title, detail, icon}) => <button key={page} onClick={() => {
+          if (page === "home") {
+            const button = document.querySelector<HTMLButtonElement>(".quick-health header button");
+            button?.scrollIntoView({block:"center"});
+            button?.focus({preventScroll:true});
+          } else go(page);
+        }}><span className="tile-icon"><Icon name={icon}/></span><strong>{title}</strong><span>{detail}</span><b aria-hidden="true">↗</b></button>)}
+      </div>
       <QuickHealth masked={masked} openHosts={()=>go("hosts")}/>
       {heal}
       <div className="home-summary">
@@ -295,21 +313,6 @@ export function Home({
             <small>{gw || "网关待检测"}</small>
           </i>
         </div>
-      </div>
-      <h2 className="section-title">快捷入口</h2>
-      <div className="quick-grid">
-        {(
-          ["blame", "playbook", "discovery", "monitor", "topology", "netcard"] as Mode[]
-        ).map((k) => (
-          <button key={k} onClick={() => go(k)}>
-            <span className="tile-icon">
-              <Icon name={routes[k].icon} />
-            </span>
-            <strong>{k==="blame"?"网页打不开排查（分锅诊断）":k==="playbook"?"一键排障剧本":routes[k].title}</strong>
-            <span>{routes[k].sub}</span>
-            <b>↗</b>
-          </button>
-        ))}
       </div>
       <div className="panel recent-panel">
         <header>

@@ -26,11 +26,11 @@ type API = {
   StopQuickHealth(): Promise<void>;
 };
 const labels = [
-  "本机链路 / Wi-Fi",
-  "默认网关",
-  "系统代理与 Hosts",
-  "本地与阿里 DNS",
-  "百度 HTTPS",
+  "网线或无线信号",
+  "能否连到路由器",
+  "代理和本机网址规则",
+  "能否查到网站地址",
+  "能否打开百度",
 ];
 function backend() {
   return typeof window === "undefined"
@@ -142,7 +142,7 @@ export function QuickHealth({masked=false,openHosts}:{masked?:boolean;openHosts?
       <header>
         <div>
           <h2>五步网络体检</h2>
-          <p>约 5 秒检查本机到百度 HTTPS 的访问路径。</p>
+          <p>约 5 秒，从本机网线或无线信号一路查到百度网页。</p>
         </div>
         <button
           className="button primary"
@@ -158,7 +158,7 @@ export function QuickHealth({masked=false,openHosts}:{masked?:boolean;openHosts?
           <li key={s.title} data-state={s.status}>
             <span aria-hidden="true">{symbols[s.status]}</span>
             <b>
-              {i + 1}. {s.title}
+              {i + 1}. {labels[i]||s.title}
             </b>
             {s.detail && <small>{masked && state?.ssid ? s.detail.split(state.ssid).join("Wi-Fi #1") : s.detail}</small>}
             {i===2 && openHosts && <button type="button" className="hosts-shortcut" onClick={openHosts}>Hosts 速查</button>}

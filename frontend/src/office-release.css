@@ -1,0 +1,56 @@
+.symptom-grid {
+  margin: 10px 0 18px;
+}
+.office-release {
+  margin-block: 12px;
+}
+.office-release legend {
+  font-weight: 650;
+  margin-bottom: 12px;
+}
+.office-inputs,
+.office-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-block: 10px;
+}
+.office-release label {
+  display: grid;
+  gap: 5px;
+}
+.office-release details {
+  margin-block: 10px;
+}
+.office-release summary {
+  cursor: pointer;
+}
+.office-queue {
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+}
+.office-queue h3,
+.office-queue h4 {
+  margin: 3px 0;
+}
+.office-warn,
+.office-level-warn {
+  color: var(--warning);
+}
+.office-level-danger,
+.office-level-fail {
+  color: var(--danger);
+}
+.receipt-text {
+  white-space: pre-line;
+}
+.print-cases details {
+  border-bottom: 1px solid var(--line);
+  padding-block: 6px;
+}
+@media (min-width: 1000px) {
+  .symptom-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

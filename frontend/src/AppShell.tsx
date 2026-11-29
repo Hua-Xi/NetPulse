@@ -1,4 +1,5 @@
 import "./field080.css";
+import { PrinterPage, OfficePage, TimelinePanel, DHCPPanel } from "./OfficeRelease";
 import {GhostPanel} from "./GhostPanel";
 import {TracePanel,AuditPanel} from "./SwitchChecks";
 import {SessionPanel,DNSPanel,CertificatePanel} from "./InternetChecks";
@@ -247,6 +248,8 @@ function Shell() {
   const cmd =
     (
       {
+        printer: "netpulse-cli printer audit",
+        office: "netpulse-cli mystery check",
         home: "netpulse-cli -h",
         ai: "netpulse-cli ai-tools",
         capture: "netpulse-cli capture -h",
@@ -426,6 +429,13 @@ function Shell() {
                   active={activity.length}
                 />
               )}
+              {(mode==="printer" || mode==="office") && <button className="back-tool" onClick={()=>go("home")}>← 回首页选症状</button>}
+              {mode==="printer" && <PrinterPage/>}
+              {mode==="office" && <OfficePage/>}
+              {(mode==="inventory" || mode==="matrix") && <TimelinePanel/>}
+              {mode==="radar" && <DHCPPanel/>}
+              {mode==="blame" && <button onClick={()=>go("blackbox")}>偶发掉线？打开四点丢包取证</button>}
+              {mode==="playbook" && <button onClick={()=>go("handover")}>整理现场交付包</button>}
               {mode === "ai" && <div ref={setHost} id="ai-host" />}
               {["ping", "mtr"].includes(mode) && <ProbePage model={m} />}
               {["mtu", "size", "sweep"].includes(mode) && (

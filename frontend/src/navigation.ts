@@ -46,6 +46,8 @@ export const groups: {
 ];
 type Route = { title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
+  printer: {title:"打印机与共享急救", sub:"先选打印机怎么接，再查队列和报错", icon:"folder", group:"home"},
+  office: {title:"办公网排障", sub:"查共享权限、网页转圈、锁屏掉线和网络小黄叹号", icon:"network", group:"home"},
   fiber: {title:"光纤与线缆体检",sub:"光功率、OTDR 曲线与铜缆测距",icon:"route",group:"toolbox"},
   remote: {
     title: "手机扫码遥控",
@@ -152,7 +154,7 @@ export const routes: Record<Mode, Route> = {
   },
   home: {
     title: "首页总览",
-    sub: "本机状态与现场诊断入口",
+    sub: "选眼前遇到的问题，一步步查，确认后再修",
     icon: "home",
     group: "home",
   },

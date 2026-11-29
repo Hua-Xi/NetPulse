@@ -17,3 +17,6 @@ var SwitchManual []byte
 
 //go:embed switch_syslog_zh.json
 var SwitchSyslog []byte
+
+//go:embed printer_guide_zh.json
+var PrinterGuide []byte

@@ -1,4 +1,6 @@
 export type Mode =
+  | "printer"
+  | "office"
   | "fiber"
   | "remote"
   | "morse"
