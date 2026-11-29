@@ -1,4 +1,5 @@
 import { SaveOffice } from "../wailsjs/go/main/App";
+import { HealPanel } from "./HealPanel";
 import { RemoteGuard } from "./RemoteGuard";
 import { WiFiStatus } from "./QuickHealth";
 import { Icon } from "./Icon";
@@ -180,6 +181,7 @@ export function NetcardPage({
   return (
     <div className="alpha-stack">
       <RemoteGuard revision={revision} refresh={refresh} />
+      <HealPanel index={nic?.index || 0}/>
       <WiFiStatus masked={masked} />
       <Panel title="网口物理链路">
         <div className="alpha-controls">

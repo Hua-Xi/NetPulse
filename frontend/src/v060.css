@@ -1,0 +1,84 @@
+.fiber-suite,
+.heal-panel {
+  display: grid;
+  gap: 14px;
+}
+.fiber-suite .panel {
+  padding: var(--pad-card);
+}
+.heal-panel header,
+.heal-panel article,
+.fiber-suite header,
+.fiber-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.heal-panel h2,
+.fiber-suite h2 {
+  margin: 0;
+}
+.heal-panel p,
+.fiber-suite p {
+  margin: 6px 0;
+}
+.heal-panel article,
+.heal-result,
+.fiber-reading {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.fiber-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 15px 0;
+}
+.fiber-form label {
+  display: grid;
+  gap: 6px;
+}
+.fiber-form input {
+  max-width: 112px;
+}
+.fiber-trace {
+  width: 100%;
+  min-height: 180px;
+  background: var(--field);
+  border-radius: 8px;
+  margin-top: 12px;
+}
+.fiber-trace text {
+  fill: var(--secondary);
+  font-size: 12px;
+}
+.fiber-trace .scope-layer text {
+  fill: var(--tooltip-fg);
+}
+.fiber-warn,
+.fiber-reading[data-grade="marginal"] {
+  color: var(--warning);
+}
+.fiber-reading[data-grade="overload"],
+.fiber-reading[data-grade="weak"] {
+  color: var(--danger);
+}
+.fiber-reading[data-grade="healthy"] strong {
+  color: var(--accent);
+}
+.fiber-evidence {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.fiber-table {
+  max-height: 320px;
+  overflow: auto;
+}
+.fiber-actions {
+  justify-content: flex-start;
+}

@@ -19,7 +19,7 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
-	"netpulse/internal/envcheck"
+	"golang.org/x/sys/windows"
 )
 
 type WindowsExecutor struct{}
@@ -28,7 +28,7 @@ func (WindowsExecutor) Inspect(ctx context.Context) (Inventory, error) {
 	var out Inventory
 	err := powerShell(ctx, inventoryScript, nil, &out, 25*time.Second)
 	if err == nil {
-		out.Admin = envcheck.Check("").Admin
+		out.Admin = windows.GetCurrentProcessToken().IsElevated()
 	}
 	return out, err
 }
@@ -91,6 +91,7 @@ $ipifs=@(Get-NetIPInterface -PolicyStore ActiveStore)
 $ips=@(Get-NetIPAddress -AddressFamily IPv4 -PolicyStore ActiveStore)
 $routes=@(Get-NetRoute -PolicyStore ActiveStore)
 $servers=@(Get-DnsClientServerAddress)
+$badNeighbors=@(Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.State -in @('Unreachable','Incomplete') })
 $metrics=@{}
 foreach($i in $ipifs){$metrics["$($i.InterfaceIndex)/$($i.AddressFamily)"]=[int]$i.InterfaceMetric}
 $rt=@(foreach($r in $routes){
@@ -112,6 +113,7 @@ $rows=@(foreach($a in $netAdapters){
  wired=([bool]$a.HardwareInterface -and ([int]$a.NdisPhysicalMedium -eq 14 -or ([int]$a.NdisPhysicalMedium -eq 0 -and [int]$a.InterfaceType -eq 6)));
  ipv4=($v4.Count -gt 0); dhcp=($v4.Count -gt 0 -and $v4[0].Dhcp -eq 'Enabled');
  addresses=@(foreach($x in $ips | Where-Object InterfaceIndex -eq $n){if($x.PrefixOrigin -eq 'Manual'){@{ip=[string]$x.IPAddress;prefix=[int]$x.PrefixLength;skip=[bool]$x.SkipAsSource}}});
+ badNeighbors=@($badNeighbors | Where-Object InterfaceIndex -eq $n | ForEach-Object { [string]$_.IPAddress });
  liveAddresses=@($ips | Where-Object InterfaceIndex -eq $n | ForEach-Object { [string]$_.IPAddress });
  dnsSettings=@(foreach($d in $servers | Where-Object InterfaceIndex -eq $n){
   $family=switch([int]$d.AddressFamily){2{'IPv4'} 23{'IPv6'} default{''}}
@@ -184,6 +186,19 @@ function SetIPv4($dhcp,$addresses,$gateways){
  }
 }
 switch($p.mode){
+ 'renewDHCP'{
+  $cfg=@(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "InterfaceIndex=$n" | Where-Object DHCPEnabled)
+  if ($cfg.Count -ne 1){throw 'DHCP adapter changed'}
+  if ((Invoke-CimMethod -InputObject $cfg[0] -MethodName RenewDHCPLease).ReturnValue -ne 0){throw 'Windows could not renew the lease'}
+ }
+ 'repairDNS'{
+  $dns=Get-DnsClientServerAddress -InterfaceIndex $n -AddressFamily IPv4
+  Clear-DnsClientCache
+  Set-DnsClientServerAddress -InputObject $dns -ServerAddresses @('223.5.5.5','119.29.29.29')
+ }
+ 'restoreDNS'{RestoreDNS $n @($p.restore.dnsSettings | Where-Object family -eq 'IPv4')}
+ 'clearARP'{Get-NetNeighbor -InterfaceIndex $n -AddressFamily IPv4 | Where-Object { $_.State -in @('Unreachable','Incomplete') } | Remove-NetNeighbor -Confirm:$false}
+ 'flushDNS'{Clear-DnsClientCache}
  'metric'{SetMetric $p.metric}
  'restoreMetrics'{foreach($m in $p.restore.metrics){SetMetric $m}}
  'alias'{

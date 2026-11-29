@@ -175,3 +175,7 @@
 
 .ai-drawer label{padding-inline:4px;box-sizing:border-box;min-width:0}.ai-editor{overflow-wrap:anywhere}.ai-drawer input,.ai-drawer select,.ai-drawer textarea{box-sizing:border-box}
 .ai-markdown{line-height:1.65;overflow-wrap:anywhere}.ai-markdown p,.ai-markdown ul,.ai-markdown ol{margin:.55em 0}.ai-markdown ul,.ai-markdown ol{padding-left:1.5em}.ai-markdown blockquote{border-left:3px solid var(--line-strong);margin:.6em 0;padding-left:12px;color:var(--secondary);white-space:pre-line}.ai-markdown code{background:var(--canvas);border-radius:var(--radius-control);padding:1px 3px}.md-code{background:var(--canvas);border-radius:var(--radius-control);padding:8px}.md-code>div{display:flex;align-items:center;justify-content:space-between;color:var(--secondary)}.md-code pre{max-height:260px;overflow:auto;white-space:pre}
+
+.ai-provider-list {border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 6px; padding: 10px;}
+.ai-provider-list > div {display:flex; align-items:center; justify-content:space-between; gap:8px;}
+.ai-provider-list a {color:var(--accent); font-size:12px;}

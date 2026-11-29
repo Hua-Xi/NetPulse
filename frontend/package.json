@@ -1,7 +1,7 @@
 {
   "name": "netpulse-frontend",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "test": "node tests/render.test.mjs && node tests/workspace.test.mjs && node tests/release-targets.test.mjs && node tests/release-sharing.test.mjs",

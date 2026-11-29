@@ -207,6 +207,7 @@ export function ToolHub({ go }: { go: Nav }) {
   );
 }
 export function Home({
+  heal,
   env,
   go,
   masked,
@@ -215,6 +216,7 @@ export function Home({
   load,
   active,
 }: {
+  heal?: import("react").ReactNode;
   env?: Environment;
   go: Nav;
   masked: boolean;
@@ -232,6 +234,7 @@ export function Home({
   return (
     <>
       <QuickHealth masked={masked} openHosts={()=>go("hosts")}/>
+      {heal}
       <div className="home-summary">
         {[
           [masked ? "本机" : env?.hostname || "待检测", "本机主机", "monitor"],

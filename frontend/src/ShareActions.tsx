@@ -30,6 +30,7 @@ type ShareAPI = {
   ): Promise<string>;
 };
 type Props = {
+  provided?: ResultReport;
   mode: Mode;
   title: string;
   session?: Session;
@@ -93,6 +94,7 @@ function Sheet({ r, fields }: { r: ResultReport; fields: AcceptanceFields }) {
 }
 export function ShareActions({
   mode,
+  provided,
   title,
   session,
   scanID,
@@ -105,6 +107,7 @@ export function ShareActions({
   const lock = useRef(false);
   const api = window.go?.main?.App as unknown as ShareAPI | undefined;
   async function capture() {
+    if(provided)return provided;
     if (mode === "discovery") {
       const index = selectedDiscoveryInterface();
       if (!api || !index) throw Error("请先选择发现网卡。");
@@ -163,7 +166,7 @@ export function ShareActions({
         >
           复制群聊简报
         </button>
-        <button
+        {!provided && <button
           disabled={busy}
           onClick={() =>
             void run(async () => {
@@ -177,7 +180,7 @@ export function ShareActions({
           }
         >
           保存结果长图 (PNG)
-        </button>
+        </button>}
         <button
           disabled={busy}
           onClick={() => void run(async () => save(await capture()))}

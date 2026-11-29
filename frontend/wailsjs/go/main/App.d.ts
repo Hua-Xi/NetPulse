@@ -12,8 +12,10 @@ import {envcheck} from '../models';
 import {scanner} from '../models';
 import {baseline} from '../models';
 import {storage} from '../models';
+import {autoheal} from '../models';
 import {discovery} from '../models';
 import {diag} from '../models';
+import {fiber} from '../models';
 import {fieldserv} from '../models';
 import {session} from '../models';
 import {monitor} from '../models';
@@ -105,6 +107,8 @@ export function CurrentWiFi():Promise<envcheck.Link>;
 
 export function DeleteInspection(arg1:string):Promise<void>;
 
+export function DescribeHeal(arg1:number,arg2:string,arg3:string):Promise<autoheal.Plan>;
+
 export function Discover(arg1:discovery.Config):Promise<discovery.Result>;
 
 export function DiscoveryFor(arg1:number):Promise<discovery.Result>;
@@ -127,6 +131,14 @@ export function ExportServiceLog(arg1:string,arg2:string,arg3:string):Promise<st
 
 export function ExportSession(arg1:string,arg2:string):Promise<string>;
 
+export function FiberCalculate(arg1:fiber.PowerInput):Promise<fiber.PowerResult>;
+
+export function FiberEvidence():Promise<Array<main.CableEvidence>>;
+
+export function FiberOpenTrace():Promise<fiber.Trace>;
+
+export function FiberSpecs():Promise<Array<fiber.Spec>>;
+
 export function FieldOptions():Promise<main.FieldOptions>;
 
 export function FieldServiceState(arg1:string):Promise<fieldserv.State>;
@@ -140,6 +152,14 @@ export function GetHistory(arg1:string):Promise<session.Session>;
 export function GetSession(arg1:string):Promise<session.Session>;
 
 export function GetVersion():Promise<string>;
+
+export function HealApply(arg1:number,arg2:string,arg3:boolean):Promise<autoheal.Outcome>;
+
+export function HealCheck(arg1:number):Promise<autoheal.Report>;
+
+export function HealLatest():Promise<main.HealView>;
+
+export function HealUndoProxy(arg1:string,arg2:boolean):Promise<void>;
 
 export function HealthSaved():Promise<baseline.Snapshot>;
 

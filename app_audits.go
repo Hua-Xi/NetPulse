@@ -70,7 +70,11 @@ func (a *App) runSNMP(ctx context.Context, ip, community string) (snmpaudit.Repo
 		return snmpaudit.Report{}, e
 	}
 	defer end()
-	return snmpaudit.Run(ctx, a.store, ip, community)
+	r, err := snmpaudit.Run(ctx, a.store, ip, community)
+	if err == nil && len(r.Optics) > 0 {
+		err = a.rememberCable(ctx, CableEvidence{Source: "SNMP 光模块", Device: r.Target, Optics: r.Optics})
+	}
+	return r, err
 }
 func (a *App) RunSNMP(ip, community string) (snmpaudit.Report, error) {
 	a.recipe.Note("snmp")

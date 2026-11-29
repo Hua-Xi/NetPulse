@@ -43,9 +43,13 @@ func (s *Service) armGuard(b Backup) {
 		g.clock = realGuardClock{}
 	}
 	g.backup = b
-	g.deadline = g.clock.Now().Add(confirmationWindow)
+	window := confirmationWindow
+	if b.GuardSeconds > 0 {
+		window = time.Duration(b.GuardSeconds) * time.Second
+	}
+	g.deadline = g.clock.Now().Add(window)
 	g.status = GuardStatus{BackupID: b.ID, Adapter: b.Adapter.Name, State: "pending", DeadlineMS: g.deadline.UnixMilli()}
-	g.timer = g.clock.AfterFunc(confirmationWindow, func() {
+	g.timer = g.clock.AfterFunc(window, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if g.status.BackupID == b.ID && g.status.State == "pending" {
@@ -94,7 +98,7 @@ func (s *Service) revertLocked() {
 	// App shutdown may already have cancelled its context. The repair needs its own deadline.
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	if err := s.Exec.Apply(ctx, b.Adapter, Change{Mode: "restoreIP", restore: b.Adapter}); err != nil {
+	if err := s.Exec.Apply(ctx, b.Adapter, restoration(b)); err != nil {
 		g.status.State = "failed"
 		g.status.Detail = fmt.Sprintf("自动还原失败，请使用备份 %s 手动还原：%v", b.ID, err)
 	} else {

@@ -16,6 +16,7 @@ export function ScopeCursor({
   right = 0,
   y,
   values,
+  unit = "ms",
 }: {
   points: Point[];
   width: number;
@@ -25,6 +26,7 @@ export function ScopeCursor({
   right?: number;
   y: (n: number) => number;
   values?: number[];
+  unit?: string;
 }) {
   const [at, pick] = useState<number>();
   const valid = useMemo(
@@ -71,7 +73,7 @@ export function ScopeCursor({
               textAnchor={i ? "end" : "start"}
               fill={i ? "var(--warning)" : "var(--info)"}
             >
-              {label} {Number(v).toFixed(2)} ms
+              {label} {Number(v).toFixed(2)} {unit}
             </text>
           </g>
         ))}
@@ -90,7 +92,7 @@ export function ScopeCursor({
               cx={p.x}
               cy={y(p.value)}
               r="4"
-              fill={"var(--" + latencyTone(p.value) + ")"}
+              fill={"var(--" + (unit === "ms" ? latencyTone(p.value) : "accent") + ")"}
             />
           )}
           <rect
@@ -105,7 +107,7 @@ export function ScopeCursor({
             {p.heading}
           </text>
           <text x={box + 9} y={top + 43} fill="var(--tooltip-fg)">
-            {p.value === undefined ? "未响应" : p.value.toFixed(2) + " ms"}{" "}
+            {p.value === undefined ? "未响应" : p.value.toFixed(2) + " " + unit}{" "}
             {p.detail}
           </text>
         </g>
@@ -117,7 +119,7 @@ export function ScopeCursor({
         height={bottom - top}
         fill="transparent"
         tabIndex={0}
-        aria-label="逐点查看延迟，左右方向键切换"
+        aria-label={unit === "ms" ? "逐点查看延迟，左右方向键切换" : "逐点查看光纤曲线，左右方向键切换"}
         onPointerMove={(e) => {
           const svg = e.currentTarget.ownerSVGElement;
           if (!svg) return;

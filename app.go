@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"netpulse/internal/autoheal"
 	"netpulse/internal/blackbox"
 	"netpulse/internal/cameradesk"
 	"netpulse/internal/datadir"
@@ -35,6 +36,9 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	fiberMu          sync.Mutex
+	heal             *autoheal.Engine
+	healView         healCache
 	cameraDesk       cameradesk.Desk
 	streamSlots      chan struct{}
 	recipe           playbook.Recorder
@@ -102,6 +106,7 @@ func (a *App) startup(ctx context.Context) {
 	a.presets = &ai.Presets{Store: a.catalog}
 	a.agent = ai.NewEngine(ctx, ai.NewRegistry(diagnostics{a}, diagnostics{a}))
 	a.netcard = &netcard.Service{Exec: netcard.WindowsExecutor{}, Store: a.store}
+	a.heal = autoheal.New(a.netcard)
 	a.monitor = monitor.New(ctx, a.dataDir, netcard.Notify)
 	a.inspectionNotify = netcard.Notify
 	a.inspector = inventory.NewScheduler(ctx, a.inspectOnce)
@@ -114,6 +119,10 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.sentinel = netcard.NewSentinel(ctx, a.netcard.Exec, func(ctx context.Context, message string, sound bool) { _ = netcard.Notify(ctx, message, true, sound) })
 	a.sentinel.OnLinkUp = func(ctx context.Context, index int) error {
+		if r, err := a.checkHeal(ctx, index, "插线哨兵"); err == nil && len(r.Plans) > 0 {
+			runtime.EventsEmit(a.ctx, "heal:sentinel", index)
+			_ = netcard.Notify(ctx, r.Evidence.Adapter+"："+r.Plans[0].Title+"。打开首页查看修复方案。", false, false)
+		}
 		_, e := a.discover(ctx, discovery.Config{Index: index, Seconds: 2, Rounds: 3})
 		return e
 	}

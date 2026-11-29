@@ -44,6 +44,7 @@ type DNSSetting struct {
 	Servers []string `json:"servers"`
 }
 type Adapter struct {
+	BadNeighbors  []string     `json:"badNeighbors,omitempty"`
 	DNSSettings   []DNSSetting `json:"dnsSettings,omitempty"`
 	Index         int          `json:"index"`
 	ID            string       `json:"id"`
@@ -85,6 +86,7 @@ type Change struct {
 	restore     Adapter
 }
 type Backup struct {
+	GuardSeconds int     `json:"guardSeconds,omitempty"`
 	MetricFamily string  `json:"metricFamily,omitempty"`
 	ID           string  `json:"id"`
 	Adapter      Adapter `json:"adapter"`
@@ -208,6 +210,9 @@ func lastIP(p netip.Prefix) netip.Addr {
 }
 
 func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup, error) {
+	return s.change(ctx, c, confirmed, false)
+}
+func (s *Service) change(ctx context.Context, c Change, confirmed bool, heal bool) (Backup, error) {
 	if !confirmed {
 		return Backup{}, errors.New("请二次确认网卡变更")
 	}
@@ -217,12 +222,12 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 		return Backup{}, errors.New("网卡管理服务已关闭")
 	}
 	if s.guard.status.State == "pending" {
-		return Backup{}, errors.New("请先确认网络正常，或等待 15 秒自动还原")
+		return Backup{}, errors.New("请先确认网络正常，或等待倒计时结束自动还原")
 	}
 	if c.Mode == "office" {
 		c.RemoteGuard = true
 	}
-	if c.RemoteGuard && c.Mode != "profile" && c.Mode != "office" {
+	if !heal && c.RemoteGuard && c.Mode != "profile" && c.Mode != "office" {
 		return Backup{}, errors.New("远程防失联模式用于修改 IP 方案")
 	}
 	state, err := s.Exec.Inspect(ctx)
@@ -247,6 +252,21 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 	}
 	mode := c.Mode
 	switch c.Mode {
+	case "renewDHCP", "repairDNS":
+		if c.Mode == "repairDNS" {
+			valid := false
+			for _, d := range a.DNSSettings {
+				if d.Family == "IPv4" && (!d.Manual || len(d.Servers) > 0) {
+					valid = true
+				}
+			}
+			if !valid {
+				return Backup{}, errors.New("无法备份 IPv4 DNS 设置，已取消变更")
+			}
+		}
+		if !heal || !a.IPv4 || (c.Mode == "renewDHCP" && !a.DHCP) {
+			return Backup{}, errors.New("网卡状态已变化，请重新检查")
+		}
 	case "profile":
 		if !a.IPv4 {
 			return Backup{}, errors.New("网卡没有启用 IPv4")
@@ -304,7 +324,9 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 		if b.Adapter.ID != a.ID {
 			return Backup{}, errors.New("备份属于另一张网卡")
 		}
-		if b.Mode == "metric" {
+		if b.Mode == "repairDNS" {
+			c.Mode = "restoreDNS"
+		} else if b.Mode == "metric" {
 			c.Mode = "restoreMetrics"
 			c.Profile = Profile{}
 		} else {
@@ -335,6 +357,12 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 	}
 	now := time.Now().UTC()
 	b := Backup{ID: now.Format("20060102T150405.000000000Z") + "-" + hex.EncodeToString(nonce), Adapter: a, Mode: mode, Time: now.Format(time.RFC3339Nano)}
+	if heal {
+		b.GuardSeconds = 30
+	}
+	if c.Mode == "restoreDNS" {
+		b.Mode = "repairDNS"
+	}
 	if c.Mode == "restoreMetrics" {
 		b.Mode = "metric"
 	}
@@ -345,7 +373,7 @@ func (s *Service) Change(ctx context.Context, c Change, confirmed bool) (Backup,
 		return Backup{}, fmt.Errorf("备份失败，已取消修改：%w", err)
 	}
 	if err = s.Exec.Apply(ctx, a, c); err != nil {
-		fallback := Change{Mode: "restoreIP", restore: a}
+		fallback := restoration(b)
 		if c.Mode == "metric" || c.Mode == "restoreMetrics" {
 			fallback.Mode = "restoreMetrics"
 			if c.Metric.Family != "" {

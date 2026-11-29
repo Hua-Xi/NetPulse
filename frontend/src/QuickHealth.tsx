@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { HealCheck } from "../wailsjs/go/main/App";
 import { Icon } from "./Icon";
 import type { Session } from "./types";
 import "./quick-health.css";
@@ -83,6 +84,7 @@ export function WiFiStatus({masked=false}:{masked?:boolean}={}) {
   );
 }
 export function QuickHealth({masked=false,openHosts}:{masked?:boolean;openHosts?:()=>void}={}) {
+  const checkRepairs=useRef(false);
   const [state, setState] = useState<Progress>(),
     [error, say] = useState(""),
     [busy, wait] = useState(false),
@@ -96,6 +98,7 @@ export function QuickHealth({masked=false,openHosts}:{masked?:boolean;openHosts?
         if (live && s) {
           setState(s);
           if (s.running) t = window.setTimeout(poll, 140);
+          else if(checkRepairs.current){checkRepairs.current=false;void HealCheck(s.linkIndex||0).catch(e=>{if(live)say(String(e))})}
         }
       } catch (e) {
         if (live) say(String(e));
@@ -113,8 +116,8 @@ export function QuickHealth({masked=false,openHosts}:{masked?:boolean;openHosts?
     wait(true);
     say("");
     try {
-      if (state?.running) await api.StopQuickHealth();
-      else await api.StartQuickHealth();
+      if (state?.running){checkRepairs.current=false;await api.StopQuickHealth()}
+      else {await api.StartQuickHealth();checkRepairs.current=true}
       refresh((n) => n + 1);
     } catch (e) {
       say(String(e));

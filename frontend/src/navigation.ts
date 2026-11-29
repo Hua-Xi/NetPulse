@@ -46,6 +46,7 @@ export const groups: {
 ];
 type Route = { title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
+  fiber: {title:"光纤与线缆体检",sub:"光功率、OTDR 曲线与铜缆测距",icon:"route",group:"toolbox"},
   remote: {
     title: "手机扫码遥控",
     sub: "在机柜旁查看电脑上的检测结果",
@@ -293,7 +294,7 @@ export const toolGroups: { title: string; items: Mode[] }[] = [
   },
   {
     title: "计算与测量",
-    items: ["cidr", "mac", "perf", "blame", "cctv", "selfcheck"],
+    items: ["cidr", "mac", "perf", "blame", "cctv", "selfcheck", "fiber"],
   },
   {
     title: "记录与体检",

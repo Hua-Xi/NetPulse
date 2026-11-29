@@ -445,7 +445,7 @@ func (e *Engine) process(ctx context.Context, rev int, t Turn, id int, c Call, s
 	if err != nil {
 		return done("blocked", err.Error(), Result{}, 0)
 	}
-	if tool.Risk == Mutating && tool.Name != "send_wol" {
+	if tool.Risk == Mutating && tool.execute == nil {
 		return done("proposal", "待确认网卡方案："+fmt.Sprint(args["plan"])+"。请在网卡管家核对、备份并确认。", Result{}, 0)
 	}
 	if tool.Risk == Mutating || tool.Risk == HighLoad || !t.AllRead || t.Mode == "teach" || !inScope(tool.Name, args, t.Scope) {

@@ -325,7 +325,7 @@ func TestRegistryValidationAndScope(t *testing.T) {
 	if tdef, _, err := r.check("run_packet_capture", `{"interface":1}`); err != nil || tdef.Risk != ReadOnly {
 		t.Fatal("capture registration", err)
 	}
-	if len(r.List()) != 30 {
+	if len(r.List()) != 40 {
 		t.Fatal(len(r.List()))
 	}
 	for _, tc := range [][2]string{{"run_ip_sweep", `{"target":"10.0.0.0/8"}`}, {"run_tcping", `{"target":"x","port":65536}`}, {"run_ping", `{"target":"x","count":999999}`}, {"run_mtr", `null`}, {"run_ping", `{}`}, {"unknown", `{}`}} {

@@ -1,3 +1,6 @@
+import { FiberPage } from "./FiberPage";
+import { HealPanel, SentinelNotice } from "./HealPanel";
+import { RemoteGuard } from "./RemoteGuard";
 import { CapturePage, SwitchPage } from "./ConsolePages";
 import { FieldKit, DriverLinks } from "./FieldKit";
 import { FieldServices, Blackbox, About } from "./OnsitePages";
@@ -241,6 +244,7 @@ function Shell() {
         ai: "netpulse-cli ai-tools",
         capture: "netpulse-cli capture -h",
         switchcli: "netpulse-cli switch ports",
+        fiber: "netpulse-cli fiber specs",
         fieldserv: "netpulse-cli serve syslog -h",
         blackbox: "netpulse-cli blackbox events -hours 24",
         about: "netpulse-cli version",
@@ -395,8 +399,12 @@ function Shell() {
                   />
                 )}
               {["scanner","capture","radar","traffic"].includes(mode) && <DriverLinks scanner={mode==="scanner"}/>} 
+              {mode!=="netcard" && <RemoteGuard revision={0} refresh={async()=>{}}/>}
+              {mode!=="home" && <SentinelNotice open={()=>go("home")}/>}
+              {mode==="fiber" && <FiberPage analyze={analyze} masked={shareMask} notify={m.notify}/>}
               {mode === "home" && (
                 <Home
+                  heal={<HealPanel/>}
                   env={m.environment}
                   go={go}
                   masked={shareMask}

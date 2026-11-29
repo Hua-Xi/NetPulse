@@ -21,7 +21,7 @@ export async function pagePacket(
   const json = JSON.stringify(
     current.get(page) ?? { status: "当前页尚无结果" },
     null,
-    2,
+    page==="fiber"?undefined:2,
   );
   return [
     "# NetPulse 诊断包",

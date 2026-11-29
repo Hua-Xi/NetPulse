@@ -151,7 +151,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
             <input value={main} onChange={(e) => setMain(e.target.value)} />
           </label>
         </details>
-        <div className="rel-toolbar">
+        <div className="rel-toolbar camera-list-actions">
           <button
             onClick={() => {
               const addr = ip.trim();
@@ -306,7 +306,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                   <input
                     value={change.hostname || ""}
                     onChange={(e) => field("hostname", e.target.value)}
-                    placeholder="可选，使用字母、数字和短横线"
+                    placeholder="可选，字母/数字/短横线"
                   />
                 </label>
                 <label>

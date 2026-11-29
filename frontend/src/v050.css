@@ -107,3 +107,6 @@
     padding: 12px 0 0;
   }
 }
+
+.camera-console .camera-list-actions { align-items: baseline; }
+.camera-list-actions > button { margin-block: 0; padding-block: 0; height: 35px; line-height: 1.25; }

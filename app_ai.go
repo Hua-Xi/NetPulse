@@ -18,8 +18,10 @@ import (
 	"netpulse/internal/ping"
 	"netpulse/internal/probeops"
 	"netpulse/internal/session"
+	"netpulse/internal/switchcli"
 	"netpulse/internal/toolbox"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -40,6 +42,26 @@ func firstN[T any](v []T, n int) []T {
 func (d diagnostics) Read(ctx context.Context, name string) (any, error) {
 	a := d.a
 	switch name {
+	case "get_heal_plans":
+		return a.checkHeal(ctx, 0, "AI 只读检查")
+	case "get_switch_tdr":
+		rows, err := a.cableEvidence(ctx)
+		var pairs []CableEvidence
+		for _, r := range rows {
+			if len(r.Pairs) > 0 {
+				pairs = append(pairs, r)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if terminal, e := a.currentSwitch(); e == nil {
+			parsed := switchcli.ParseTDR(terminal.View(0).Text)
+			if len(parsed) > 0 {
+				pairs = append([]CableEvidence{{Source: "当前终端回显", Device: a.switchPeer(terminal), Pairs: parsed}}, pairs...)
+			}
+		}
+		return pairs, nil
 	case "compare_scan_matrix":
 		a.mu.Lock()
 		ids := append([]string(nil), a.matrixIDs...)
@@ -140,7 +162,16 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 	if ctx.Err() != nil {
 		return ai.Result{}, ctx.Err()
 	}
+	if strings.HasPrefix(name, "heal_") {
+		index := int(args["interface"].(float64))
+		id := args["planId"].(string)
+		result, err := d.a.executeHeal(ctx, index, id, name, true)
+		return ai.Result{Data: result, Page: "home"}, err
+	}
 	switch name {
+	case "run_switch_inspect":
+		v, err := d.a.switchInspection(ctx, args["vendor"].(string), args["task"].(string))
+		return ai.Result{Data: v, Page: "switchcli"}, err
 	case "run_packet_capture":
 		job, end, e := d.a.fieldJobs.begin(ctx, "capture")
 		if e != nil {

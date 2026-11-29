@@ -114,7 +114,7 @@ try {
   assert.equal(toolGroups.length, 4);
   assert.deepEqual(
     toolGroups.map((g) => g.items.length),
-    [6, 6, 6, 6],
+    [6, 6, 7, 6],
   );
   const { HostList, matchesHostFilter } = await load("AssetPage.tsx");
   const hosts = [
@@ -250,6 +250,10 @@ try {
             tips: [],
           },
         ],
+        FiberSpecs:[{id:"1g-sm-10",name:"千兆单模 10 km"}],FiberEvidence:[],
+        FiberCalculate:{grade:"healthy",conclusion:"收光健康",marginDB:8},
+        FiberOpenTrace:{version:"2",wavelengthNM:1550,index:1.468,pulseNS:50,lengthM:1234,lengthKnown:true,totalLossDB:1.2,events:[{number:1,m:1234,kind:"光纤末端",lossDB:1,reflectionDB:-40,warning:true}],points:[{m:0,db:12},{m:1234,db:3}],warnings:[]},
+        HealLatest:{report:{evidence:{index:7,adapter:"测试以太网",admin:true},plans:[{id:"test-plan",title:"刷新 DNS 缓存",tool:"heal_flush_dns",detail:"清理缓存后再解析",guarded:false,needsAdmin:true}]},source:"本机检查"},
         CurrentProject: "default",
         Projects: [{ id: "default", name: "默认现场" }],
         ReadIPAM: {
@@ -369,7 +373,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "0.5.0",
+        GetVersion: "0.6.0",
         CurrentWiFi:{index:8,gateway:"192.0.2.1"},
         QuickHealthProgress:{running:false,ssid:"TP-LINK_5G_9D44",steps:["本机链路 / Wi-Fi","默认网关","系统代理与 Hosts","DNS","HTTPS"].map((title,i)=>({title,status:"ok",detail:i===0?"Wi-Fi · TP-LINK_5G_9D44 · 信号 81%":"检查通过"})),conclusion:"五项检查通过"},
         CheckEnvironment: {
@@ -438,6 +442,7 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if(key==="HealApply")window.healCalls=(window.healCalls||0)+1;
                   if(key==="ApplyCameraBatch")window.cameraApplies=(window.cameraApplies||0)+1;
                   if(key==="CameraSnapshots" || key==="CameraExportFrames"){
                     const c=document.createElement("canvas");c.width=16;c.height=9;
@@ -700,12 +705,36 @@ try {
     await page.waitForFunction(
       () => window.savedCable?.[0] === "192.168.0.254",
     );
+    await jump("光纤与线缆体检");
+    await page.getByLabel("实测收光 Rx (dBm)").fill("-12");
+    await page.getByRole("button",{name:"计算光衰"}).click();
+    await page.getByText("收光健康",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"打开 .sor 文件"}).click();
+    await page.getByText(/光纤末端 · 损耗/).waitFor();
+    const opticalCursor=page.getByLabel("逐点查看光纤曲线，左右方向键切换");await opticalCursor.focus();await opticalCursor.press("ArrowRight");
+    await page.locator(".scope-layer").getByText("3.00 dB",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"送给 AI 研判"}).waitFor();
+    await jump("首页总览");
+    await page.getByRole("button",{name:"允许修复",exact:true}).click();
+    await page.getByRole("dialog").getByRole("button",{name:"取消"}).click();
+    assert.equal(await page.evaluate(()=>window.healCalls||0),0);
+    await page.getByRole("button",{name:"允许修复",exact:true}).click();
+    await page.getByRole("dialog").getByRole("button",{name:"确认执行"}).click();
+    await page.waitForFunction(()=>window.healCalls===1);
     await jump("网络与业务分锅诊断");
     await page.getByLabel(/目标 IP、域名/).fill("127.0.0.1");
     await page.getByRole("button", { name: "开始分层诊断" }).click();
     await page.getByText("已收到服务端 503").waitFor();
     await page.getByRole("button", { name: "复制微信群聊简报" }).waitFor();
     await jump("AI 指挥台");
+    await page.getByRole("button",{name:"配置中心",exact:true}).click();
+    for(const [name,base,model] of [["DeepSeek","https://api.deepseek.com/v1","deepseek-chat"],["智谱 GLM","https://open.bigmodel.cn/api/paas/v4","glm-4-flash"],["硅基流动","https://api.siliconflow.cn/v1","deepseek-ai/DeepSeek-V3"],["Lacanien 中转站","https://lacanien.com/v1","deepseek-chat"]]){
+      await page.getByRole("button",{name,exact:true}).click();
+      assert.equal(await page.getByLabel("Base URL",{exact:true}).inputValue(),base);
+      assert.equal(await page.getByLabel("模型标识",{exact:true}).inputValue(),model);
+      assert((await page.getByRole("link",{name:name+" 官网"}).getAttribute("href")).startsWith("https://"));
+    }
+    await page.getByRole("button",{name:"配置中心",exact:true}).click();
     await page
       .getByRole("button", { name: "翻译成发给客户/领导的汇报话术" })
       .click();

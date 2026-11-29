@@ -1,4 +1,5 @@
 export type Mode =
+  | "fiber"
   | "remote"
   | "morse"
   | "selfcheck"

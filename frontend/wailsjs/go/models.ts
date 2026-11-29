@@ -175,6 +175,152 @@ export namespace ai {
 
 }
 
+export namespace autoheal {
+	
+	export class Evidence {
+	    index: number;
+	    adapterId: string;
+	    adapter: string;
+	    exit: string;
+	    admin: boolean;
+	    dhcp: boolean;
+	    addresses: string[];
+	    staticPrefixes: string[];
+	    gateway: string;
+	    dns: string[];
+	    office: boolean;
+	    badNeighbor: boolean;
+	    metricConflict: boolean;
+	    proxy?: string;
+	    proxyRefused: boolean;
+	    gatewayTest: string;
+	    dnsTest: string;
+	    connectivity: string;
+	    fallbackDNS: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Evidence(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.adapterId = source["adapterId"];
+	        this.adapter = source["adapter"];
+	        this.exit = source["exit"];
+	        this.admin = source["admin"];
+	        this.dhcp = source["dhcp"];
+	        this.addresses = source["addresses"];
+	        this.staticPrefixes = source["staticPrefixes"];
+	        this.gateway = source["gateway"];
+	        this.dns = source["dns"];
+	        this.office = source["office"];
+	        this.badNeighbor = source["badNeighbor"];
+	        this.metricConflict = source["metricConflict"];
+	        this.proxy = source["proxy"];
+	        this.proxyRefused = source["proxyRefused"];
+	        this.gatewayTest = source["gatewayTest"];
+	        this.dnsTest = source["dnsTest"];
+	        this.connectivity = source["connectivity"];
+	        this.fallbackDNS = source["fallbackDNS"];
+	    }
+	}
+	export class Plan {
+	    id: string;
+	    tool: string;
+	    title: string;
+	    detail: string;
+	    needsAdmin: boolean;
+	    guarded: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Plan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.tool = source["tool"];
+	        this.title = source["title"];
+	        this.detail = source["detail"];
+	        this.needsAdmin = source["needsAdmin"];
+	        this.guarded = source["guarded"];
+	    }
+	}
+	export class Report {
+	    evidence: Evidence;
+	    plans: Plan[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Report(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.evidence = this.convertValues(source["evidence"], Evidence);
+	        this.plans = this.convertValues(source["plans"], Plan);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Outcome {
+	    before: Report;
+	    after: Report;
+	    backupId: string;
+	    summary: string;
+	    guard: netcard.GuardStatus;
+	
+	    static createFrom(source: any = {}) {
+	        return new Outcome(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.before = this.convertValues(source["before"], Report);
+	        this.after = this.convertValues(source["after"], Report);
+	        this.backupId = source["backupId"];
+	        this.summary = source["summary"];
+	        this.guard = this.convertValues(source["guard"], netcard.GuardStatus);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+
+}
+
 export namespace baseline {
 	
 	export class Item {
@@ -1260,6 +1406,173 @@ export namespace envcheck {
 
 }
 
+export namespace fiber {
+	
+	export class Event {
+	    number: number;
+	    m: number;
+	    kind: string;
+	    code: string;
+	    lossDB: number;
+	    reflectionDB: number;
+	    warning: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Event(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.number = source["number"];
+	        this.m = source["m"];
+	        this.kind = source["kind"];
+	        this.code = source["code"];
+	        this.lossDB = source["lossDB"];
+	        this.reflectionDB = source["reflectionDB"];
+	        this.warning = source["warning"];
+	    }
+	}
+	export class Point {
+	    m: number;
+	    db: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Point(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.m = source["m"];
+	        this.db = source["db"];
+	    }
+	}
+	export class PowerInput {
+	    specId: string;
+	    rxDBm: number;
+	    txDBm?: number;
+	    lengthKm?: number;
+	    connectors: number;
+	    splices: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PowerInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.specId = source["specId"];
+	        this.rxDBm = source["rxDBm"];
+	        this.txDBm = source["txDBm"];
+	        this.lengthKm = source["lengthKm"];
+	        this.connectors = source["connectors"];
+	        this.splices = source["splices"];
+	    }
+	}
+	export class PowerResult {
+	    grade: string;
+	    conclusion: string;
+	    marginDB: number;
+	    lossDB?: number;
+	    expectedDB?: number;
+	    deviationDB?: number;
+	    note: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PowerResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.grade = source["grade"];
+	        this.conclusion = source["conclusion"];
+	        this.marginDB = source["marginDB"];
+	        this.lossDB = source["lossDB"];
+	        this.expectedDB = source["expectedDB"];
+	        this.deviationDB = source["deviationDB"];
+	        this.note = source["note"];
+	    }
+	}
+	export class Spec {
+	    id: string;
+	    name: string;
+	    sensitivityDBm: number;
+	    overloadDBm: number;
+	    wavelengthNM: number;
+	    attenuationDBKm: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Spec(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.sensitivityDBm = source["sensitivityDBm"];
+	        this.overloadDBm = source["overloadDBm"];
+	        this.wavelengthNM = source["wavelengthNM"];
+	        this.attenuationDBKm = source["attenuationDBKm"];
+	    }
+	}
+	export class Trace {
+	    version: string;
+	    wavelengthNM: number;
+	    pulseNS: number;
+	    index: number;
+	    lengthM: number;
+	    lengthKnown: boolean;
+	    totalLossDB?: number;
+	    averageDBKm?: number;
+	    instrument: string;
+	    operator: string;
+	    cable: string;
+	    events: Event[];
+	    points?: Point[];
+	    warnings: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Trace(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.wavelengthNM = source["wavelengthNM"];
+	        this.pulseNS = source["pulseNS"];
+	        this.index = source["index"];
+	        this.lengthM = source["lengthM"];
+	        this.lengthKnown = source["lengthKnown"];
+	        this.totalLossDB = source["totalLossDB"];
+	        this.averageDBKm = source["averageDBKm"];
+	        this.instrument = source["instrument"];
+	        this.operator = source["operator"];
+	        this.cable = source["cable"];
+	        this.events = this.convertValues(source["events"], Event);
+	        this.points = this.convertValues(source["points"], Point);
+	        this.warnings = source["warnings"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace fieldserv {
 	
 	export class Config {
@@ -1920,6 +2233,46 @@ export namespace main {
 	        this.rows = source["rows"];
 	    }
 	}
+	export class CableEvidence {
+	    at: string;
+	    source: string;
+	    device: string;
+	    port: string;
+	    optics?: snmpaudit.Sensor[];
+	    pairs?: switchcli.Pair[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CableEvidence(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.at = source["at"];
+	        this.source = source["source"];
+	        this.device = source["device"];
+	        this.port = source["port"];
+	        this.optics = this.convertValues(source["optics"], snmpaudit.Sensor);
+	        this.pairs = this.convertValues(source["pairs"], switchcli.Pair);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CableSample {
 	    online: boolean;
 	    ms: number;
@@ -1986,6 +2339,44 @@ export namespace main {
 	        this.nmap = source["nmap"];
 	        this.npcap = source["npcap"];
 	        this.adapters = this.convertValues(source["adapters"], discovery.Adapter);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class HealView {
+	    at: string;
+	    source: string;
+	    action: string;
+	    report?: autoheal.Report;
+	    result?: autoheal.Outcome;
+	
+	    static createFrom(source: any = {}) {
+	        return new HealView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.at = source["at"];
+	        this.source = source["source"];
+	        this.action = source["action"];
+	        this.report = this.convertValues(source["report"], autoheal.Report);
+	        this.result = this.convertValues(source["result"], autoheal.Outcome);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2555,6 +2946,7 @@ export namespace netcard {
 	    }
 	}
 	export class Adapter {
+	    badNeighbors?: string[];
 	    dnsSettings?: DNSSetting[];
 	    index: number;
 	    id: string;
@@ -2578,6 +2970,7 @@ export namespace netcard {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.badNeighbors = source["badNeighbors"];
 	        this.dnsSettings = this.convertValues(source["dnsSettings"], DNSSetting);
 	        this.index = source["index"];
 	        this.id = source["id"];
@@ -2616,6 +3009,7 @@ export namespace netcard {
 	}
 	
 	export class Backup {
+	    guardSeconds?: number;
 	    metricFamily?: string;
 	    id: string;
 	    adapter: Adapter;
@@ -2628,6 +3022,7 @@ export namespace netcard {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.guardSeconds = source["guardSeconds"];
 	        this.metricFamily = source["metricFamily"];
 	        this.id = source["id"];
 	        this.adapter = this.convertValues(source["adapter"], Adapter);

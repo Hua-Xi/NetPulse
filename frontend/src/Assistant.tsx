@@ -1,5 +1,8 @@
 import { createPortal } from "react-dom";
 import { pagePacket } from "./evidence";
+import { BrowserOpenURL } from "../wailsjs/runtime/runtime";
+import { useDecision } from "./Dialog";
+import { DescribeHeal, HealLatest, RestartAsAdmin } from "../wailsjs/go/main/App";
 import { AIRoutes } from "./AIRoutes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Mode, ProbeConfig } from "./types";
@@ -64,6 +67,12 @@ type AIBackend = {
 export const assistant = window.go?.main?.App as unknown as
   | AIBackend
   | undefined;
+const providers = [
+  ["DeepSeek","https://platform.deepseek.com/","https://api.deepseek.com/v1","deepseek-chat"],
+  ["智谱 GLM","https://open.bigmodel.cn/","https://open.bigmodel.cn/api/paas/v4","glm-4-flash"],
+  ["硅基流动","https://cloud.siliconflow.cn/","https://api.siliconflow.cn/v1","deepseek-ai/DeepSeek-V3"],
+  ["Lacanien 中转站","https://lacanien.com/","https://lacanien.com/v1","deepseek-chat"],
+] as const;
 const blank: Preset = {
   name: "",
   protocol: "openai",
@@ -133,6 +142,14 @@ function PresetEditor({
   return (
     <section className="ai-editor">
       <h3>API 配置中心</h3>
+      <fieldset className="ai-provider-list"><legend>常用接口一键填入</legend>
+      {providers.map(([name,site,baseUrl,model])=><div key={name}>
+        <button type="button" disabled={busy} onClick={()=>{
+          const existing=settings.presets.find(v=>v.name===name);
+          edit({...blank,...(existing?.baseUrl===baseUrl?existing:{}),name,baseUrl,model,protocol:"openai"});
+          if(existing && existing.baseUrl!==baseUrl)setClear(true);
+        }}>{name}</button><a href={site} onClick={e=>{if((window as Window & {runtime?:{BrowserOpenURL?:(url:string)=>void}}).runtime?.BrowserOpenURL){e.preventDefault();BrowserOpenURL(site)}}} target="_blank" rel="noreferrer" aria-label={name+" 官网"}>前往官网 ↗</a>
+      </div>)}</fieldset>
       <label>
         已有预设
         <select
@@ -358,6 +375,7 @@ export function Assistant({
   useEffect(() => {
     if (draft) setPrompt(draft.text);
   }, [draft]);
+  const decide=useDecision();
   const seenTrigger = useRef(0),
     mounted = useRef(true),
     lock = useRef(false);
@@ -466,6 +484,12 @@ export function Assistant({
   async function approve(c: Card, ok: boolean) {
     if (!view || !assistant) return;
     try {
+      if(ok && c.risk==="mutating" && c.name.startsWith("heal_")){
+        const args=JSON.parse(c.args);
+        const p=await DescribeHeal(args.interface,args.planId,c.name);
+        if(p.needsAdmin && !(await HealLatest()).report?.evidence.admin){if(await decide("需要管理员权限。重开网卡管家后，请重新检查并核对方案。"))await RestartAsAdmin();return}
+        if(!await decide(p.title+"。"+p.detail+(p.guarded?" 系统会先备份，30 秒内未确认就会还原。":"")+" 允许本次修复？"))return;
+      }
       await assistant.AIApprove(view.turnId, c.id, ok);
       setView(await assistant.AIView());
     } catch (e) {
@@ -635,7 +659,7 @@ export function Assistant({
                           disabled={view.paused}
                           onClick={() => void approve(c, true)}
                         >
-                          同意执行这一步
+                          {c.name.startsWith("heal_")?"允许修复":"同意执行这一步"}
                         </button>
                         <button
                           disabled={view.paused}

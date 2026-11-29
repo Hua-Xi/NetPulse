@@ -50,6 +50,13 @@ type ToolRegistry struct {
 	tools map[string]Tool
 }
 
+func isHealTool(name string) bool {
+	switch name {
+	case "heal_flush_dns", "heal_renew_dhcp", "heal_clear_arp", "heal_disable_stale_proxy", "heal_switch_dns", "heal_set_metric", "heal_apply_nic_guarded":
+		return true
+	}
+	return false
+}
 func (r *ToolRegistry) Register(t Tool, exec Executor) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -59,9 +66,9 @@ func (r *ToolRegistry) Register(t Tool, exec Executor) error {
 	if err := validateSchema(t.Schema); err != nil {
 		return err
 	}
-	needsExecutor := t.Risk != Mutating || t.Name == "send_wol"
-	if t.Name == "send_wol" && t.Risk != Mutating {
-		return errors.New("WOL 工具必须逐次批准")
+	needsExecutor := t.Risk != Mutating || t.Name == "send_wol" || isHealTool(t.Name)
+	if (t.Name == "send_wol" || isHealTool(t.Name)) && t.Risk != Mutating {
+		return errors.New("此工具必须逐次批准")
 	}
 	if t.Name == "" || t.Schema == nil || r.tools[t.Name].Name != "" || (needsExecutor && exec == nil) || (t.Risk != ReadOnly && t.Risk != HighLoad && t.Risk != Mutating) {
 		return errors.New("工具注册无效")
@@ -89,6 +96,16 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		risk             Risk
 	}{
 		{"compare_scan_matrix", "对比操作员已勾选的 2–8 条快照", "matrix", ReadOnly}, {"get_topology_state", "读取本机已保存的拓扑证据与待核对区域", "topology", ReadOnly}, {"compare_health_baseline", "对照已保存的健康基线", "baseline", ReadOnly}, {"get_local_ports", "读取本机端口与进程名", "toolbox", ReadOnly}, {"send_wol", "向指定 MAC 发送一次本地唤醒报文，必须人工批准", "toolbox", Mutating},
+		{"get_heal_plans", "查看本机离线修复建议和对应的 planId", "home", ReadOnly},
+		{"heal_flush_dns", "清除本机 DNS 缓存", "home", Mutating},
+		{"heal_renew_dhcp", "在指定网卡上重新申请 DHCP 租约", "home", Mutating},
+		{"heal_clear_arp", "清理指定网卡未能解析的 ARP 项", "home", Mutating},
+		{"heal_disable_stale_proxy", "停用已验证失效的本机代理，保留设置供撤销", "home", Mutating},
+		{"heal_switch_dns", "备份并临时切换指定网卡 IPv4 DNS，30 秒内未确认自动恢复", "home", Mutating},
+		{"heal_set_metric", "调整指定网卡跃点数，30 秒内未确认自动恢复", "home", Mutating},
+		{"heal_apply_nic_guarded", "应用当前已列出的 DHCP 或办公网修复建议，30 秒内未确认自动恢复", "home", Mutating},
+		{"run_switch_inspect", "读取已连接交换机的接口、光模块、MAC、ARP 或日志", "switchcli", ReadOnly},
+		{"get_switch_tdr", "查看当前会话已有的线缆测距结果", "switchcli", ReadOnly},
 		{"get_env_and_nics", "读取本机环境、接口和网关", "environment", ReadOnly},
 		{"get_routes_and_metrics", "读取本机路由与接口 Metric", "netcard", ReadOnly},
 		{"get_monitor_state_and_events", "读取监控状态、近期事件和打点", "monitor", ReadOnly},
@@ -121,6 +138,12 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		}
 		str := func(desc string) Object { return Object{"type": "string", "description": desc} }
 		switch {
+		case isHealTool(name):
+			field("interface", Object{"type": "integer", "minimum": 1, "maximum": 2147483647}, true)
+			field("planId", str("本机当前修复建议中的精确 ID"), true)
+		case name == "run_switch_inspect":
+			field("vendor", Object{"type": "string", "enum": []string{"huawei", "h3c", "ruijie", "cisco"}}, true)
+			field("task", Object{"type": "string", "enum": []string{"interfaces", "optics", "mac", "arp", "logs"}}, true)
 		case name == "send_wol":
 			field("mac", str("要唤醒的设备 MAC"), true)
 		case entry.risk == Mutating:

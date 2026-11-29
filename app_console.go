@@ -18,6 +18,7 @@ type fieldConsole struct {
 	session    *switchcli.Session
 	last       *capture.Report
 	generation uint64
+	peer       string
 }
 
 func (a *App) PacketCapture(c capture.Config) (capture.Report, error) {
@@ -89,6 +90,7 @@ func (a *App) SwitchConnect(c switchcli.Config, password string) (SwitchLogin, e
 		s.Close()
 		return SwitchLogin{}, context.Canceled
 	}
+	a.console.peer = c.Address
 	a.console.session = s
 	return SwitchLogin{Ready: true}, nil
 }
@@ -97,6 +99,7 @@ func (a *App) SwitchDisconnect() {
 	a.StopFieldAudit("switch-command")
 	a.console.mu.Lock()
 	s := a.console.session
+	a.console.peer = ""
 	a.console.session = nil
 	a.console.generation++
 	a.console.mu.Unlock()
@@ -146,20 +149,33 @@ func (a *App) SwitchInspect(vendor, task, port string, approved bool) ([]switchc
 	defer end()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	peer := a.switchPeer(s)
 	if task == "tdr" {
-		return s.Measure(ctx, vendor, port, approved)
+		pairs, err := s.Measure(ctx, vendor, port, approved)
+		if err == nil {
+			err = a.rememberCable(ctx, CableEvidence{Source: "TDR 测距", Device: peer, Port: port, Pairs: pairs})
+		}
+		return pairs, err
 	}
 	out, e := s.Execute(ctx, lines, true)
 	if e != nil {
 		return nil, e
 	}
-	return switchcli.ParseTDR(out), nil
+	pairs := switchcli.ParseTDR(out)
+	if task == "tdr-result" && len(pairs) > 0 {
+		e = a.rememberCable(ctx, CableEvidence{Source: "TDR 读取", Device: peer, Port: port, Pairs: pairs})
+	}
+	return pairs, e
 }
 func (a *App) SwitchPairs(text string) []switchcli.Pair {
 	if len(text) > 512<<10 {
 		return nil
 	}
-	return switchcli.ParseTDR(text)
+	pairs := switchcli.ParseTDR(text)
+	if len(pairs) > 0 && a.store != nil {
+		_ = a.rememberCable(a.ctx, CableEvidence{Source: "终端回显解析", Device: "手动选取的回显", Pairs: pairs})
+	}
+	return pairs
 }
 func (a *App) SwitchBackup(vendor string) (string, error) {
 	s, e := a.currentSwitch()

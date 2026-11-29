@@ -138,6 +138,10 @@ export function DeleteInspection(arg1) {
   return window['go']['main']['App']['DeleteInspection'](arg1);
 }
 
+export function DescribeHeal(arg1, arg2, arg3) {
+  return window['go']['main']['App']['DescribeHeal'](arg1, arg2, arg3);
+}
+
 export function Discover(arg1) {
   return window['go']['main']['App']['Discover'](arg1);
 }
@@ -182,6 +186,22 @@ export function ExportSession(arg1, arg2) {
   return window['go']['main']['App']['ExportSession'](arg1, arg2);
 }
 
+export function FiberCalculate(arg1) {
+  return window['go']['main']['App']['FiberCalculate'](arg1);
+}
+
+export function FiberEvidence() {
+  return window['go']['main']['App']['FiberEvidence']();
+}
+
+export function FiberOpenTrace() {
+  return window['go']['main']['App']['FiberOpenTrace']();
+}
+
+export function FiberSpecs() {
+  return window['go']['main']['App']['FiberSpecs']();
+}
+
 export function FieldOptions() {
   return window['go']['main']['App']['FieldOptions']();
 }
@@ -208,6 +228,22 @@ export function GetSession(arg1) {
 
 export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
+}
+
+export function HealApply(arg1, arg2, arg3) {
+  return window['go']['main']['App']['HealApply'](arg1, arg2, arg3);
+}
+
+export function HealCheck(arg1) {
+  return window['go']['main']['App']['HealCheck'](arg1);
+}
+
+export function HealLatest() {
+  return window['go']['main']['App']['HealLatest']();
+}
+
+export function HealUndoProxy(arg1, arg2) {
+  return window['go']['main']['App']['HealUndoProxy'](arg1, arg2);
 }
 
 export function HealthSaved() {
