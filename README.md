@@ -51,3 +51,7 @@ $env:Path = "$(go env GOPATH)\bin;$env:Path"
 - [现场使用手册](docs/FIELD_GUIDE.md)涵盖 CLI 参数、数据目录、协议限制和实机示例。
 - [架构说明](docs/ARCHITECTURE.md)介绍探测调度、数据存储与桌面绑定。
 - [第三方依赖与来源](docs/THIRD_PARTY.md)列出项目使用的组件和参考资料。
+
+## 致谢
+
+由gpt，Gemini，反重力大力支持
