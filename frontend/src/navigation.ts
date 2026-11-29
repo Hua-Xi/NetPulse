@@ -78,7 +78,7 @@ export const routes: Record<Mode, Route> = {
   },
   switchcli: {
     title: "交换机终端",
-    sub: "SSH、Telnet、串口与线缆测距",
+    sub: "连交换机、看型号、查离线手册",
     icon: "terminal",
     group: "toolbox",
   },
@@ -114,7 +114,7 @@ export const routes: Record<Mode, Route> = {
   },
   cctv: {
     title: "摄像头 RTSP 体检",
-    sub: "帧率、丢包与现场避坑库",
+    sub: "帧率、丢包、批量配置与多宫格看图",
     icon: "radar",
     group: "toolbox",
   },

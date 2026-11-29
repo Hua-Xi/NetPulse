@@ -161,7 +161,7 @@ try {
         : { channel: "msedge", headless: true },
     );
     const page = await browser.newPage({
-      viewport: { width: 1360, height: 800 },
+      viewport: { width: 1440, height: 940 },
     });
     const errors = [];
     page.setDefaultTimeout(9000);
@@ -363,7 +363,13 @@ try {
           })),
         },
 
-        GetVersion: "0.4.1",
+        SwitchManual:[{id:"vlan",vendor:"huawei",title:"创建 VLAN",commands:["display vlan"],notes:"查看当前 VLAN",keywords:["VLAN"]}],
+        SwitchManualFiles:[],
+        PreviewCameraBatch:{ticket:"one-use",rows:[{ip:"192.0.2.50",name:"南门",changes:[{field:"点位名称",before:"南门",after:"东门",known:true}]}]},
+        ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
+        OpenCameraStream:"http://127.0.0.1:19413/v/test",
+        SaveCameraMosaic:"camera.png",
+        GetVersion: "0.5.0",
         CurrentWiFi:{index:8,gateway:"192.0.2.1"},
         QuickHealthProgress:{running:false,ssid:"TP-LINK_5G_9D44",steps:["本机链路 / Wi-Fi","默认网关","系统代理与 Hosts","DNS","HTTPS"].map((title,i)=>({title,status:"ok",detail:i===0?"Wi-Fi · TP-LINK_5G_9D44 · 信号 81%":"检查通过"})),conclusion:"五项检查通过"},
         CheckEnvironment: {
@@ -432,6 +438,12 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if(key==="ApplyCameraBatch")window.cameraApplies=(window.cameraApplies||0)+1;
+                  if(key==="CameraSnapshots" || key==="CameraExportFrames"){
+                    const c=document.createElement("canvas");c.width=16;c.height=9;
+                    return args[0].map(d=>({ip:d.ip,name:d.name,captured:"12:34:56",message:"",jpeg:c.toDataURL("image/jpeg")}));
+                  }
+                  if(key==="SaveCameraMosaic")window.cameraMosaic=args[0];
                   if (key === "ReadIPAM") window.lastIPAM=args[0];
                   if (key === "CreateProject")
                     fixture.Projects.push({ id: "site-2", name: args[0] });
@@ -477,6 +489,8 @@ try {
     const heading = (s) =>
       page.getByRole("heading", { name: s, exact: true }).first().waitFor();
     await heading("首页总览");
+    const cards = await page.locator(".home-summary .panel").evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));
+    assert.equal(cards.length,4);assert.equal(new Set(cards).size,1);
     assert.equal(
       await page
         .getByRole("navigation", { name: "主导航", exact: true })
@@ -520,9 +534,36 @@ try {
       assert.ok(metrics[0]>=13 && metrics[0]<=20 && metrics[1]>=13 && metrics[1]<=20,pageName+" "+metrics);
       assert.ok(["flex","inline-flex"].includes(metrics[2]));assert.deepEqual(metrics.slice(3),["center","row","8px"]);
     }
+    await jump("摄像头 RTSP 体检");
+    await page.getByRole("button",{name:"监控批量配置",exact:true}).click();
+    await page.getByLabel("设备 IP",{exact:true}).fill("192.0.2.50");
+    await page.getByLabel("点位名",{exact:true}).fill("南门");
+    await page.getByRole("button",{name:"加入列表"}).click();
+    await page.getByLabel("统一点位名").fill("东门");
+    await page.getByRole("button",{name:"预览本批变更"}).click();
+    const apply=page.getByRole("button",{name:"确认并下发"});
+    await apply.click();await page.getByRole("dialog").getByRole("button",{name:"取消"}).click();
+    assert.equal(await page.evaluate(()=>window.cameraApplies || 0),0);
+    await apply.click();await page.getByRole("dialog").getByRole("button",{name:"确认执行"}).click();
+    await page.getByText(/设备已接收变更/).waitFor();
+    assert.equal(await page.evaluate(()=>window.cameraApplies),1);
+    await page.getByRole("button",{name:"多宫格看图",exact:true}).click();
+    await page.route("http://127.0.0.1:19413/**",r=>r.fulfill({contentType:"application/x-ndjson",headers:{"Access-Control-Allow-Origin":"*"},body:JSON.stringify({error:"H.265 当前无法解码"})+"\n"}));
+    await page.getByLabel("看图方式").selectOption("live");
+    await page.getByRole("button",{name:"开始看图"}).click();
+    await page.getByText(/已切到抓图/).waitFor();
+    await page.locator(".wall-grid img").waitFor();
+    await page.getByRole("button",{name:"停止",exact:true}).click();
+    await page.getByRole("button",{name:"保存本页验收拼图 PNG"}).click();
+    await page.getByText("拼图已保存").waitFor();
+    assert.match(await page.evaluate(()=>window.cameraMosaic),/^iVBOR/);
     await checkBox("小白抓包",/DNS/);
+    assert.equal(await page.locator(".capture-filters").evaluate(n=>getComputedStyle(n).columnGap),"16px");
     assert.equal(await page.locator(".panel.rel h2").count(),0);
     await checkBox("交换机终端",/加密保存/);
+    await page.getByLabel("查命令或用途").fill("VLAN");
+    await page.getByText("创建 VLAN",{exact:true}).click();
+    await page.getByText("display vlan",{exact:true}).waitFor();
     await checkBox("工程宝发现",/同时读取本机 ARP/);
     assert.ok(await page.getByRole("button",{name:"在本网卡发现设备"}).evaluate(e=>e.classList.contains("primary")));
     await checkBox("现场网络拓扑",/展开外网路由路径/);

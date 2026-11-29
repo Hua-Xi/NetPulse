@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"netpulse/internal/blackbox"
+	"netpulse/internal/cameradesk"
 	"netpulse/internal/datadir"
 	"netpulse/internal/health"
 	"os"
@@ -34,6 +35,8 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	cameraDesk       cameradesk.Desk
+	streamSlots      chan struct{}
 	recipe           playbook.Recorder
 	phone            mobileView
 	console          fieldConsole
@@ -76,7 +79,7 @@ type App struct {
 	mu               sync.Mutex
 }
 
-func NewApp() *App        { return &App{} }
+func NewApp() *App        { return &App{streamSlots: make(chan struct{}, 16)} }
 func userDataDir() string { return datadir.Current().Path }
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx

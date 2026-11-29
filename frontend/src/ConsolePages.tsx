@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { capture, switchcli } from "../wailsjs/go/models";
+import { SwitchManual } from "./SwitchManual";
 import { useDecision } from "./Dialog";
 import { presentedText } from "./sharePrivacy";
 
@@ -145,7 +146,7 @@ export function CapturePage() {
               placeholder="可选"
             />
           </label>
-          <div>
+          <div className="capture-filters">
             {filters.map(([k, v]) => (
               <label key={k}>
                 <input
@@ -286,6 +287,9 @@ export function SwitchPage() {
     [hidden, secret] = useState(false),
     [backup, keep] = useState(false),
     [pairs, result] = useState<switchcli.Pair[]>([]);
+  const [identity, setIdentity] =
+    useState<Awaited<ReturnType<typeof api.SwitchIdentify>>>();
+  const identified = useRef(false);
   const decide = useDecision(),
     cursor = useRef(0),
     view = useRef<HTMLPreElement>(null),
@@ -374,9 +378,28 @@ export function SwitchPage() {
       output("");
       result([]);
       cursor.current = 0;
+      identified.current = false;
+      setIdentity(undefined);
       connected(true);
     }
   }
+  async function identify() {
+    const result = await api.SwitchIdentify();
+    if (!mounted.current) return;
+    setIdentity(result);
+    if (result.vendor) brand(result.vendor);
+  }
+  useEffect(() => {
+    if (
+      !online ||
+      identified.current ||
+      !/[>#]\s*$/.test(log) ||
+      /(?:bootrom|bootware|rommon|loader)[^\n]*[>#]\s*$/i.test(log)
+    )
+      return;
+    identified.current = true;
+    void action(identify);
+  }, [online, log]);
   async function send() {
     const risk = await api.SwitchApproval(cmd);
     if (
@@ -409,229 +432,248 @@ export function SwitchPage() {
     result(v || []);
   }
   return (
-    <section className="panel rel">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void action(connect);
-        }}
-      >
-        <fieldset disabled={busy || online} className="onsite-fields">
-          <label>
-            连接方式
-            <select value={proto} onChange={(e) => protocol(e.target.value)}>
-              <option value="ssh">SSH</option>
-              <option value="telnet">Telnet</option>
-              <option value="serial">COM 串口</option>
-            </select>
-          </label>
-          {proto === "serial" ? (
-            <>
-              <label>
-                串口
-                <select value={com} onChange={(e) => serial(e.target.value)}>
-                  {coms.map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" onClick={refresh}>
-                重新枚举
-              </button>
-              <label>
-                波特率
-                <select value={baud} onChange={(e) => speed(+e.target.value)}>
-                  <option>9600</option>
-                  <option>115200</option>
-                </select>
-              </label>
-              {!coms.length && (
-                <small>未发现串口，请接入 Console 转接线。</small>
-              )}
-            </>
-          ) : (
+    <section className="panel rel switch-workspace">
+      <div className="terminal-panel">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void action(connect);
+          }}
+        >
+          <fieldset disabled={busy || online} className="onsite-fields">
             <label>
-              主机与端口
-              <input
-                required
-                placeholder={
-                  proto === "ssh" ? "192.168.1.1:22" : "192.168.1.1:23"
-                }
-                value={addr}
-                onChange={(e) => address(e.target.value)}
-              />
+              连接方式
+              <select value={proto} onChange={(e) => protocol(e.target.value)}>
+                <option value="ssh">SSH</option>
+                <option value="telnet">Telnet</option>
+                <option value="serial">COM 串口</option>
+              </select>
             </label>
-          )}
-          {proto === "ssh" && (
-            <>
+            {proto === "serial" ? (
+              <>
+                <label>
+                  串口
+                  <select value={com} onChange={(e) => serial(e.target.value)}>
+                    {coms.map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" onClick={refresh}>
+                  重新枚举
+                </button>
+                <label>
+                  波特率
+                  <select value={baud} onChange={(e) => speed(+e.target.value)}>
+                    <option>9600</option>
+                    <option>115200</option>
+                  </select>
+                </label>
+                {!coms.length && (
+                  <small>未发现串口，请接入 Console 转接线。</small>
+                )}
+              </>
+            ) : (
               <label>
-                用户名
+                主机与端口
                 <input
                   required
-                  value={user}
-                  onChange={(e) => name(e.target.value)}
+                  placeholder={
+                    proto === "ssh" ? "192.168.1.1:22" : "192.168.1.1:23"
+                  }
+                  value={addr}
+                  onChange={(e) => address(e.target.value)}
                 />
               </label>
+            )}
+            {proto === "ssh" && (
+              <>
+                <label>
+                  用户名
+                  <input
+                    required
+                    value={user}
+                    onChange={(e) => name(e.target.value)}
+                  />
+                </label>
+                <label>
+                  密码
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={password}
+                    placeholder="可使用已保存凭据"
+                    onChange={(e) => pass(e.target.value)}
+                  />
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={save}
+                    onChange={(e) => remember(e.target.checked)}
+                  />
+                  验证成功后加密保存
+                </label>
+              </>
+            )}
+            {proto === "telnet" && (
+              <p>Telnet 以明文传输登录信息，仅在可信管理网使用。</p>
+            )}
+            <button className="primary" disabled={proto === "serial" && !com}>
+              连接
+            </button>
+          </fieldset>
+        </form>
+        {online && (
+          <>
+            <button
+              onClick={() =>
+                void action(async () => {
+                  await api.SwitchDisconnect();
+                  setIdentity(undefined);
+                  connected(false);
+                  output("");
+                  line("");
+                  result([]);
+                })
+              }
+            >
+              断开连接
+            </button>
+            <label>
+              厂商系统
+              <select
+                value={vendor}
+                disabled={busy}
+                onChange={(e) => brand(e.target.value)}
+              >
+                {[
+                  ["huawei", "华为 VRP"],
+                  ["h3c", "H3C Comware"],
+                  ["ruijie", "锐捷 RGOS"],
+                  ["cisco", "Cisco IOS"],
+                  ["tplink", "TP-Link 商用"],
+                  ["zte", "中兴 ZXR10"],
+                ].map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset
+              disabled={busy || ["tplink", "zte"].includes(vendor)}
+              className="onsite-fields"
+            >
+              {tasks.map(([k, t]) => (
+                <button key={k} onClick={() => void action(() => inspect(k))}>
+                  {t}
+                </button>
+              ))}
+              <button
+                onClick={() =>
+                  void action(async () => {
+                    const path = await api.SwitchBackup(vendor);
+                    if (path) info("已加密留档 " + path);
+                  })
+                }
+              >
+                备份运行配置
+              </button>
+            </fieldset>
+            <pre ref={view} className="switch-console" aria-label="设备回显">
+              {log || "等待设备提示符…"}
+            </pre>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void action(send);
+              }}
+            >
               <label>
-                密码
+                单行命令或登录应答
                 <input
-                  type="password"
+                  type={hidden ? "password" : "text"}
                   autoComplete="off"
-                  value={password}
-                  placeholder="可使用已保存凭据"
-                  onChange={(e) => pass(e.target.value)}
+                  required
+                  value={cmd}
+                  onChange={(e) => line(e.target.value)}
                 />
-              </label>
+              </label>{" "}
+              <button disabled={busy || !cmd}>发送</button>{" "}
               <label>
                 <input
                   type="checkbox"
-                  checked={save}
-                  onChange={(e) => remember(e.target.checked)}
+                  checked={hidden}
+                  onChange={(e) => secret(e.target.checked)}
                 />
-                验证成功后加密保存
+                隐藏输入
+              </label>{" "}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={backup}
+                  onChange={(e) => keep(e.target.checked)}
+                />
+                需确认的操作前备份配置
               </label>
-            </>
-          )}
-          {proto === "telnet" && (
-            <p>Telnet 以明文传输登录信息，仅在可信管理网使用。</p>
-          )}
-          <button className="primary" disabled={proto === "serial" && !com}>
-            连接
-          </button>
-        </fieldset>
-      </form>
-      {online && (
-        <>
-          <button
-            onClick={() =>
-              void action(async () => {
-                await api.SwitchDisconnect();
-                connected(false);
-                output("");
-                line("");
-                result([]);
-              })
-            }
-          >
-            断开连接
-          </button>
-          <label>
-            厂商系统
-            <select
-              value={vendor}
-              disabled={busy}
-              onChange={(e) => brand(e.target.value)}
-            >
-              {[
-                ["huawei", "华为 VRP"],
-                ["h3c", "H3C Comware"],
-                ["ruijie", "锐捷 RGOS"],
-                ["cisco", "Cisco IOS"],
-              ].map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <fieldset disabled={busy} className="onsite-fields">
-            {tasks.map(([k, t]) => (
-              <button key={k} onClick={() => void action(() => inspect(k))}>
-                {t}
-              </button>
-            ))}
-            <button
-              onClick={() =>
-                void action(async () => {
-                  const path = await api.SwitchBackup(vendor);
-                  if (path) info("已加密留档 " + path);
-                })
-              }
-            >
-              备份运行配置
-            </button>
-          </fieldset>
-          <pre ref={view} className="switch-console" aria-label="设备回显">
-            {log || "等待设备提示符…"}
-          </pre>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void action(send);
-            }}
-          >
-            <label>
-              单行命令或登录应答
-              <input
-                type={hidden ? "password" : "text"}
-                autoComplete="off"
-                required
-                value={cmd}
-                onChange={(e) => line(e.target.value)}
-              />
-            </label>{" "}
-            <button disabled={busy || !cmd}>发送</button>{" "}
-            <label>
-              <input
-                type="checkbox"
-                checked={hidden}
-                onChange={(e) => secret(e.target.checked)}
-              />
-              隐藏输入
-            </label>{" "}
-            <label>
-              <input
-                type="checkbox"
-                checked={backup}
-                onChange={(e) => keep(e.target.checked)}
-              />
-              需确认的操作前备份配置
-            </label>
-          </form>
-          <fieldset disabled={busy} className="onsite-fields">
-            <label>
-              测距铜口
-              <input
-                placeholder="GigabitEthernet1/0/1"
-                value={port}
-                onChange={(e) => intf(e.target.value)}
-              />
-            </label>
-            <button
-              disabled={!port}
-              onClick={() => void action(() => inspect("tdr"))}
-            >
-              启动 TDR 测距
-            </button>
-            {["cisco", "ruijie"].includes(vendor) && (
+            </form>
+            <fieldset disabled={busy} className="onsite-fields">
+              <label>
+                测距铜口
+                <input
+                  placeholder="GigabitEthernet1/0/1"
+                  value={port}
+                  onChange={(e) => intf(e.target.value)}
+                />
+              </label>
               <button
                 disabled={!port}
-                onClick={() => void action(() => inspect("tdr-result"))}
+                onClick={() => void action(() => inspect("tdr"))}
               >
-                读取测距结果
+                启动 TDR 测距
               </button>
-            )}
-            <button
-              onClick={() =>
-                void action(async () => {
-                  const v = await api.SwitchPairs(log);
-                  result(v || []);
-                  if (!v?.length) info("当前回显中尚无可识别的线对结果");
-                })
-              }
-            >
-              解析终端回显
-            </button>
-          </fieldset>
-          {pairs.map((p) => (
-            <p key={p.pair}>
-              线对 {p.pair} · {p.state}
-              {p.meters != null ? " · " + p.meters + " 米" : ""}
-            </p>
-          ))}
-        </>
-      )}
-      <p role="status">{msg}</p>
+              {["cisco", "ruijie"].includes(vendor) && (
+                <button
+                  disabled={!port}
+                  onClick={() => void action(() => inspect("tdr-result"))}
+                >
+                  读取测距结果
+                </button>
+              )}
+              <button
+                onClick={() =>
+                  void action(async () => {
+                    const v = await api.SwitchPairs(log);
+                    result(v || []);
+                    if (!v?.length) info("当前回显中尚无可识别的线对结果");
+                  })
+                }
+              >
+                解析终端回显
+              </button>
+            </fieldset>
+            {pairs.map((p) => (
+              <p key={p.pair}>
+                线对 {p.pair} · {p.state}
+                {p.meters != null ? " · " + p.meters + " 米" : ""}
+              </p>
+            ))}
+          </>
+        )}
+        <p role="status">{msg}</p>
+      </div>
+      <SwitchManual
+        identity={identity}
+        online={online && !busy}
+        identify={() => void action(identify)}
+        backup={(v) =>
+          void action(async () => {
+            const path = await api.SwitchBackup(v);
+            if (path) info("已加密保存交换机配置");
+          })
+        }
+      />
     </section>
   );
 }

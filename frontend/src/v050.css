@@ -1,0 +1,109 @@
+.switch-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr);
+  gap: var(--pad-card);
+}
+.terminal-panel,
+.switch-reference,
+.camera-console {
+  min-width: 0;
+}
+.switch-reference {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--pad-card);
+}
+.switch-reference header,
+.camera-roster li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.switch-reference h3 {
+  margin-inline-end: auto;
+}
+.manual-entries,
+.camera-roster {
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.manual-entries details,
+.camera-recovery details {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.manual-entries pre {
+  background: var(--field);
+  color: var(--ink);
+  padding: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.v050-warning {
+  background: var(--danger-soft);
+  color: var(--danger);
+  padding: 10px;
+  border-inline-start: 3px solid var(--danger);
+}
+.camera-console > fieldset:first-child,
+.camera-recovery {
+  border-bottom: 1px solid var(--line);
+  padding-block: 12px;
+}
+.camera-roster {
+  padding-inline-start: 0;
+}
+.camera-roster li {
+  border-bottom: 1px solid var(--line);
+  padding: 4px;
+}
+.camera-roster li button {
+  margin-inline-start: auto;
+}
+.wall-grid {
+  display: grid;
+  gap: 8px;
+}
+.wall-grid article {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--field);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.wall-grid article.wall-large {
+  grid-column: 1/-1;
+}
+.wall-grid canvas,
+.wall-grid img,
+.wall-standby {
+  display: block;
+  aspect-ratio: 16/9;
+  width: 100%;
+  object-fit: contain;
+}
+.wall-standby {
+  display: grid;
+  place-content: center;
+  color: var(--muted);
+}
+.wall-grid footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px;
+}
+.wall-grid footer small {
+  flex-basis: 100%;
+}
+@media (max-width: 1000px) {
+  .switch-workspace {
+    grid-template-columns: 1fr;
+  }
+  .switch-reference {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+    padding: 12px 0 0;
+  }
+}

@@ -27,7 +27,7 @@ import (
 	"netpulse/internal/storage"
 )
 
-const version = "0.4.1"
+const version = "0.5.0"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
@@ -36,10 +36,12 @@ func main() {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, `NetPulse 0.4.1 — Windows 网络诊断
-用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|project|ipam|blame|radar|snmp|perf|traffic|cctv|serve|blackbox|switch|capture|playbook|version> [参数]
+	fmt.Fprintln(w, `NetPulse 0.5.0 — Windows 网络诊断
+用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|discover|inventory|toolbox|baseline|project|ipam|blame|radar|snmp|perf|traffic|cctv|cctv-batch|serve|blackbox|switch|capture|playbook|version> [参数]
   各子命令 -h 查看完整参数。参数必须写在位置目标之前，推荐使用 -target。
 示例:
+  netpulse-cli switch manual -vendor h3c -q VLAN
+  netpulse-cli cctv-batch -file cameras.json
   netpulse-cli radar -interface 7 -seconds 5 -dhcp
   netpulse-cli snmp -target 192.0.2.2 -community public
   netpulse-cli ping -target 127.0.0.1 -count 5 -interval 50
@@ -60,6 +62,9 @@ func run(args []string, out, errout io.Writer) error {
 		return nil
 	}
 	command := args[0]
+	if command == "cctv-batch" {
+		return cameraCLI(args[1:], os.Stdin, out, errout)
+	}
 	if command == "playbook" {
 		return playbookCLI(args[1:], out, errout)
 	}

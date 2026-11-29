@@ -3,6 +3,7 @@ import * as api from "../wailsjs/go/main/App";
 import { presentedText } from "./sharePrivacy";
 import { usePageEvidence } from "./evidence";
 import type { ReactNode } from "react";
+import { CameraConsole } from "./CameraConsole";
 type Mode = "perf" | "traffic" | "cctv";
 type Command = (s: string) => void;
 function useRun<T>(kind: Mode) {
@@ -707,14 +708,34 @@ export function NetworkTool({
   mode: Mode;
   command: Command;
 }) {
+  const [tab, setTab] = useState("audit");
   return (
     <section className="rel panel audit-page">
+      {mode === "cctv" && (
+        <div className="rel-tabs" aria-label="监控工具">
+          {[
+            ["audit", "RTSP 体检"],
+            ["batch", "监控批量配置"],
+            ["wall", "多宫格看图"],
+          ].map(([id, title]) => (
+            <button
+              key={id}
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      )}
       {mode === "perf" ? (
         <PerfPage command={command} />
       ) : mode === "traffic" ? (
         <TrafficPage command={command} />
-      ) : (
+      ) : tab === "audit" ? (
         <CameraPage command={command} />
+      ) : (
+        <CameraConsole wall={tab === "wall"} />
       )}
     </section>
   );

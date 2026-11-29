@@ -1,5 +1,20 @@
 # NetPulse 交付验证
 
+## 0.5.0 · Windows 本地验收
+
+| 检查 | 结果 |
+| --- | --- |
+| Windows PowerShell 5.1.19041.3803 | `scripts/check.ps1` 与 `scripts/build.ps1` 退出码均为 0。 |
+| Go 1.22.12 | `go vet ./...` 通过。全仓 `go test -race -count=2 ./...` 通过，42 个有测试的包通过，3 个包没有独立测试。 |
+| 摄像头模拟设备 | ONVIF、ISAPI、CGI、RTSP/RTP、凭据加密与现场交接包隔离、CSV/IPAM 冲突、凭据按设备隔离、一次性预览、部分成功回执、重启提示和 XML 请求打包通过。 |
+| 交换机模拟终端 | 六品牌、Comware V5/V7、普通命令提示符与启动/登录提示区分、厂商手册搜索通过。Windows 实际目录联接被拒绝。 |
+| Microsoft Edge | 1440 × 940 四卡同排、协议选项间距、弹窗取消/确认、H.265 回退、抓图与验收 PNG、离线手册交互和原有桌面回归通过。单独从生产构建加载应用，本机生成的 H.264 与 MJPEG 帧均在画布上显示出预期像素。 |
+| 前端构建 | TypeScript 与 Vite 通过。最大 JavaScript 分包 341,402 字节。离线 CAD 的本地 WASM 仍随包提供。 |
+| 程序 | 桌面版及 CLI 均为 Windows amd64，`CGO_ENABLED=0`。CLI 版本为 `0.5.0`，`switch manual -vendor h3c -q VLAN` 返回 3 项，`cctv-batch -file` 成功预览单台点位改名。 |
+| 离线与打包 | PowerShell 三个脚本均带 UTF-8 BOM。生产入口引用本地资源；前端扫描及回归检查未检出原生 confirm、alert 或不安全的 HTML 注入。 |
+
+本次验收使用本地协议模拟设备，没有连接客户现场的摄像头或交换机。新机激活与官方恢复回执的下发在厂商工具内完成，交换机向导覆盖停机准备、官方支持和正常登录后的备份。具体协议与固件条件见 [V0.5.0 使用说明](UPDATE_V0.5.0.md)。
+
 ## 0.4.1 体验补丁 · Windows 本地验收
 
 - 在 Windows PowerShell 5.1.19041.3803 下运行 `scripts/check.ps1` 和 `scripts/build.ps1`，两个脚本均正常退出。

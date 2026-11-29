@@ -46,6 +46,10 @@ export function AIView() {
   return window['go']['main']['App']['AIView']();
 }
 
+export function ApplyCameraBatch(arg1, arg2) {
+  return window['go']['main']['App']['ApplyCameraBatch'](arg1, arg2);
+}
+
 export function ArchiveDiscovery(arg1) {
   return window['go']['main']['App']['ArchiveDiscovery'](arg1);
 }
@@ -82,8 +86,20 @@ export function CalculateSubnet(arg1, arg2) {
   return window['go']['main']['App']['CalculateSubnet'](arg1, arg2);
 }
 
+export function CameraExportFrames(arg1, arg2) {
+  return window['go']['main']['App']['CameraExportFrames'](arg1, arg2);
+}
+
+export function CameraReceipts() {
+  return window['go']['main']['App']['CameraReceipts']();
+}
+
 export function CameraRules() {
   return window['go']['main']['App']['CameraRules']();
+}
+
+export function CameraSnapshots(arg1, arg2) {
+  return window['go']['main']['App']['CameraSnapshots'](arg1, arg2);
 }
 
 export function CancelServiceCheck() {
@@ -330,8 +346,16 @@ export function NetcardSaveProfile(arg1) {
   return window['go']['main']['App']['NetcardSaveProfile'](arg1);
 }
 
+export function OpenCameraStream(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['OpenCameraStream'](arg1, arg2, arg3, arg4);
+}
+
 export function OpenDriverSite(arg1) {
   return window['go']['main']['App']['OpenDriverSite'](arg1);
+}
+
+export function OpenSwitchManual(arg1, arg2) {
+  return window['go']['main']['App']['OpenSwitchManual'](arg1, arg2);
 }
 
 export function PacketCapture(arg1) {
@@ -356,6 +380,10 @@ export function PickShareRoot() {
 
 export function PinStatus() {
   return window['go']['main']['App']['PinStatus']();
+}
+
+export function PreviewCameraBatch(arg1, arg2, arg3) {
+  return window['go']['main']['App']['PreviewCameraBatch'](arg1, arg2, arg3);
 }
 
 export function Projects() {
@@ -438,6 +466,10 @@ export function SaveCableNote(arg1, arg2) {
   return window['go']['main']['App']['SaveCableNote'](arg1, arg2);
 }
 
+export function SaveCameraMosaic(arg1) {
+  return window['go']['main']['App']['SaveCameraMosaic'](arg1);
+}
+
 export function SaveCapture() {
   return window['go']['main']['App']['SaveCapture']();
 }
@@ -468,6 +500,10 @@ export function SavePhotoMap(arg1) {
 
 export function SavePlaybook(arg1) {
   return window['go']['main']['App']['SavePlaybook'](arg1);
+}
+
+export function SaveRecoveryRequests(arg1) {
+  return window['go']['main']['App']['SaveRecoveryRequests'](arg1);
 }
 
 export function SaveResultPNG(arg1) {
@@ -614,8 +650,20 @@ export function SwitchDisconnect() {
   return window['go']['main']['App']['SwitchDisconnect']();
 }
 
+export function SwitchIdentify() {
+  return window['go']['main']['App']['SwitchIdentify']();
+}
+
 export function SwitchInspect(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['SwitchInspect'](arg1, arg2, arg3, arg4);
+}
+
+export function SwitchManual(arg1, arg2) {
+  return window['go']['main']['App']['SwitchManual'](arg1, arg2);
+}
+
+export function SwitchManualFiles(arg1) {
+  return window['go']['main']['App']['SwitchManualFiles'](arg1);
 }
 
 export function SwitchPairs(arg1) {
@@ -632,6 +680,10 @@ export function SwitchProject(arg1) {
 
 export function SwitchRead(arg1) {
   return window['go']['main']['App']['SwitchRead'](arg1);
+}
+
+export function SwitchRecoveryGuide(arg1) {
+  return window['go']['main']['App']['SwitchRecoveryGuide'](arg1);
 }
 
 export function SwitchSend(arg1, arg2) {

@@ -48,6 +48,9 @@ func consoleCLI(cmd string, args []string, out, errout io.Writer) error {
 		}
 		return json.NewEncoder(out).Encode(r)
 	}
+	if len(args) > 0 && args[0] == "manual" {
+		return manualCLI(args[1:], out, errout)
+	}
 	if len(args) == 1 && args[0] == "ports" {
 		p, e := switchcli.Ports()
 		if e != nil {

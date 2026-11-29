@@ -270,7 +270,9 @@ button:hover:not(:disabled) {
   display: grid;
   gap: 12px;
 }
-.home-summary,
+.home-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .quick-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

@@ -1,0 +1,524 @@
+import { useEffect, useState } from "react";
+import * as api from "../wailsjs/go/main/App";
+import { cameradesk, cctvprov } from "../wailsjs/go/models";
+import { useDecision } from "./Dialog";
+import { CameraWall } from "./CameraWall";
+import { CameraRecovery } from "./CameraRecovery";
+import "./v050.css";
+
+export type Device = cctvprov.Device;
+export type Login = cameradesk.Login;
+type Change = cctvprov.Change;
+export const cameraVendors = [
+  ["onvif", "标准 ONVIF（宇视、TP-Link 等）"],
+  ["hikvision", "海康 ISAPI"],
+  ["dahua", "大华 CGI"],
+];
+const initialChange = () =>
+  new cctvprov.Change({
+    hostname: "",
+    startIP: "",
+    mask: "",
+    gateway: "",
+    dns: "",
+    name: "",
+    csv: "",
+    ntp: "",
+    timeOSD: null,
+    rotatePassword: false,
+  });
+const advice: Record<string, string> = {
+  network:
+    "按下方列表的顺序，从起始 IP 逐个分配。执行前会再查一次这个现场的 IPAM。",
+  labels: "可统一填写点位名，也可导入每台一个名称的 CSV。时间水印可单独开关。",
+  password: "请填入已有管理员账号和原密码。新密码只在确认后下发。",
+  ntp: "填写现场可用的 NTP 服务器 IPv4 地址。",
+};
+
+function selectVendor(v: string) {
+  if (/海康|hikvision/i.test(v)) return "hikvision";
+  return /大华|dahua/i.test(v) ? "dahua" : "onvif";
+}
+export function CameraConsole({ wall = false }: { wall?: boolean }) {
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [ip, setIP] = useState(""),
+    [name, setName] = useState(""),
+    [vendor, setVendor] = useState("onvif");
+  const [port, setPort] = useState(""),
+    [sub, setSub] = useState(""),
+    [main, setMain] = useState("");
+  const [user, setUser] = useState(""),
+    [password, setPassword] = useState(""),
+    [next, setNext] = useState("");
+  const [remember, setRemember] = useState(false),
+    [operation, setOperation] = useState("labels");
+  const [change, setChange] = useState<Change>(initialChange);
+  const [preview, setPreview] =
+    useState<Awaited<ReturnType<typeof api.PreviewCameraBatch>>>();
+  const [results, setResults] = useState<cctvprov.Result[]>([]),
+    [msg, setMsg] = useState(""),
+    [busy, setBusy] = useState(false);
+  const [receipts, setReceipts] =
+    useState<Awaited<ReturnType<typeof api.CameraReceipts>>>();
+  const decide = useDecision();
+  const login = new cameradesk.Login({
+    user,
+    password,
+    newPassword: next,
+    remember,
+  });
+  useEffect(() => {
+    setPreview(undefined);
+    setResults([]);
+  }, [devices, change]);
+  useEffect(
+    () => () => {
+      void api.StopFieldAudit("camera-config");
+      void api.StopFieldAudit("camera-preview");
+    },
+    [],
+  );
+  function field<K extends keyof Change>(k: K, value: Change[K]) {
+    setChange((v) => new cctvprov.Change({ ...v, [k]: value }));
+  }
+  function add(rows: Device[]) {
+    setDevices((list) => {
+      const known = new Set(list.map((d) => d.ip));
+      const additions = rows.filter((d) => {
+        if (known.has(d.ip)) return false;
+        known.add(d.ip);
+        return true;
+      });
+      return [...list, ...additions].slice(0, 128);
+    });
+  }
+  async function action(job: () => Promise<void>) {
+    setBusy(true);
+    setMsg("");
+    try {
+      await job();
+    } catch (e) {
+      setMsg(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="camera-console">
+      <fieldset disabled={busy}>
+        <label>
+          设备 IP
+          <input
+            value={ip}
+            onChange={(e) => setIP(e.target.value)}
+            placeholder="192.168.10.101"
+          />
+        </label>
+        <label>
+          点位名
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="例如 南门"
+          />
+        </label>
+        <label>
+          管理接口
+          <select value={vendor} onChange={(e) => setVendor(e.target.value)}>
+            {cameraVendors.map(([k, t]) => (
+              <option value={k} key={k}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <details>
+          <summary>管理地址与码流地址</summary>
+          <label>
+            HTTP 或 HTTPS 管理地址
+            <input
+              value={port}
+              onChange={(e) => setPort(e.target.value)}
+              placeholder="留空使用设备 IP 的 HTTP 端口"
+            />
+          </label>
+          <label>
+            子码流 RTSP 地址
+            <input value={sub} onChange={(e) => setSub(e.target.value)} />
+          </label>
+          <label>
+            主码流 RTSP 地址
+            <input value={main} onChange={(e) => setMain(e.target.value)} />
+          </label>
+        </details>
+        <div className="rel-toolbar">
+          <button
+            onClick={() => {
+              const addr = ip.trim();
+              if (
+                !/^(\d{1,3}\.){3}\d{1,3}$/.test(addr) ||
+                addr.split(".").some((s) => +s > 255)
+              ) {
+                setMsg("请填一台摄像头的 IPv4 地址");
+                return;
+              }
+              if (devices.some((d) => d.ip === addr)) {
+                setMsg("列表里已有这个 IP");
+                return;
+              }
+              if (devices.length >= 128) {
+                setMsg("每批最多 128 台");
+                return;
+              }
+              add([
+                new cctvprov.Device({
+                  ip: addr,
+                  name: name.trim(),
+                  vendor,
+                  baseURL: port.trim(),
+                  subRTSP: sub.trim(),
+                  mainRTSP: main.trim(),
+                }),
+              ]);
+              setIP("");
+              setName("");
+              setPort("");
+              setSub("");
+              setMain("");
+              setMsg("");
+            }}
+          >
+            加入列表
+          </button>
+          <button
+            onClick={() =>
+              void action(async () => {
+                const last = await api.DiscoveryLast();
+                const rows = (last?.devices || []).filter((d) =>
+                  /onvif|sadp|dahua|大华|海康/i.test(
+                    [d.vendor, ...(d.protocols || [])].join(" "),
+                  ),
+                );
+                if (!rows.length) {
+                  setMsg("这次工程宝发现里没有摄像头，可以手动添加。");
+                  return;
+                }
+                add(
+                  rows.map(
+                    (d) =>
+                      new cctvprov.Device({
+                        ip: d.ip,
+                        name: d.model,
+                        mac: d.mac,
+                        vendor: selectVendor(d.vendor),
+                      }),
+                  ),
+                );
+              })
+            }
+          >
+            带入上次发现的摄像头
+          </button>
+        </div>
+        {devices.length > 0 && (
+          <ol className="camera-roster">
+            {devices.map((d) => (
+              <li key={d.ip}>
+                <span>
+                  {d.name || "未命名"} · {d.ip}
+                </span>
+                <small>
+                  {cameraVendors.find((v) => v[0] === d.vendor)?.[1]}
+                </small>
+                <button
+                  aria-label={"移除 " + d.ip}
+                  onClick={() => setDevices(devices.filter((row) => row !== d))}
+                >
+                  移除
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        <div className="onsite-fields">
+          <label>
+            管理员账号
+            <input
+              autoComplete="off"
+              value={user}
+              onChange={(e) => setUser(e.target.value)}
+              placeholder="留空使用本机已存凭据"
+            />
+          </label>
+          <label>
+            原密码
+            <input
+              type="password"
+              autoComplete="off"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {!wall && (
+            <label>
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+              />
+              配置成功后在本机加密记住
+            </label>
+          )}
+        </div>
+      </fieldset>
+      {wall ? (
+        <CameraWall devices={devices} login={login} />
+      ) : (
+        <>
+          <fieldset disabled={busy}>
+            <label>
+              这次改什么
+              <select
+                value={operation}
+                onChange={(e) => {
+                  const op = e.target.value;
+                  setOperation(op);
+                  setNext("");
+                  setChange(
+                    new cctvprov.Change({
+                      ...initialChange(),
+                      rotatePassword: op === "password",
+                    }),
+                  );
+                }}
+              >
+                <option value="labels">点位名和时间水印</option>
+                <option value="network">网络地址</option>
+                <option value="password">登录密码</option>
+                <option value="ntp">NTP 校时</option>
+              </select>
+            </label>
+            <p>{advice[operation]}</p>
+            {operation === "labels" && (
+              <>
+                <label>
+                  设备主机名
+                  <input
+                    value={change.hostname || ""}
+                    onChange={(e) => field("hostname", e.target.value)}
+                    placeholder="可选，使用字母、数字和短横线"
+                  />
+                </label>
+                <label>
+                  统一点位名
+                  <input
+                    value={change.name}
+                    onChange={(e) => field("name", e.target.value)}
+                  />
+                </label>
+                <label>
+                  点位表（IP 或 MAC,点位名）
+                  <textarea
+                    rows={3}
+                    value={change.csv}
+                    onChange={(e) => field("csv", e.target.value)}
+                    placeholder="192.168.10.101,南门"
+                  />
+                </label>
+                <label>
+                  导入 CSV
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        if (file.size > 131072) {
+                          setMsg("CSV 上限为 128 KiB");
+                          return;
+                        }
+                        void file
+                          .text()
+                          .then((s) => field("csv", s))
+                          .catch(() => setMsg("读取 CSV 失败"));
+                      }
+                    }}
+                  />
+                </label>
+                <label>
+                  时间水印
+                  <select
+                    value={
+                      change.timeOSD == null ? "keep" : String(change.timeOSD)
+                    }
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setChange(
+                        new cctvprov.Change({
+                          ...change,
+                          timeOSD: v === "keep" ? null : v === "true",
+                        }),
+                      );
+                    }}
+                  >
+                    <option value="keep">保持原样</option>
+                    <option value="true">开启</option>
+                    <option value="false">关闭</option>
+                  </select>
+                </label>
+              </>
+            )}
+            {operation === "network" && (
+              <div className="onsite-fields">
+                {(
+                  [
+                    ["startIP", "起始 IP"],
+                    ["mask", "掩码"],
+                    ["gateway", "网关"],
+                    ["dns", "DNS"],
+                  ] as const
+                ).map(([k, title]) => (
+                  <label key={k}>
+                    {title}
+                    <input
+                      value={change[k]}
+                      onChange={(e) => field(k, e.target.value)}
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+            {operation === "ntp" && (
+              <label>
+                NTP 服务器
+                <input
+                  value={change.ntp}
+                  onChange={(e) => field("ntp", e.target.value)}
+                />
+              </label>
+            )}
+            {operation === "password" && (
+              <label>
+                新密码
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={next}
+                  onChange={(e) => {
+                    setNext(e.target.value);
+                    setPreview(undefined);
+                  }}
+                />
+              </label>
+            )}
+            <button
+              className="primary"
+              disabled={!devices.length || (operation === "password" && !next)}
+              onClick={() =>
+                void action(async () => {
+                  setPreview(undefined);
+                  setResults([]);
+                  setPreview(await api.PreviewCameraBatch(devices, change,login));
+                })
+              }
+            >
+              预览本批变更
+            </button>
+          </fieldset>
+          {preview && (
+            <section>
+              <h3>确认要改的点位</h3>
+              <div className="rel-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>设备</th>
+                      <th>改动</th>
+                      <th>目前</th>
+                      <th>准备改为</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.rows.flatMap((r) =>
+                      r.changes.map((v) => (
+                        <tr key={r.ip + v.field}>
+                          <td>{r.ip}</td>
+                          <td>{v.field}</td>
+                          <td>{v.known ? v.before : "未读取"}</td>
+                          <td>{v.after}</td>
+                        </tr>
+                      )),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  void action(async () => {
+                    if (
+                      !(await decide(
+                        "确认按上表修改这 " +
+                          preview.rows.length +
+                          " 台设备？改 IP 可能短暂中断监看。",
+                      ))
+                    )
+                      return;
+                    const ticket = preview.ticket;
+                    setPreview(undefined);
+                    try {
+                      setResults(await api.ApplyCameraBatch(ticket, login));
+                    } finally {
+                      setPassword("");
+                      setNext("");
+                    }
+                  })
+                }
+              >
+                确认并下发
+              </button>
+            </section>
+          )}
+          {busy && (
+            <button onClick={() => void api.StopFieldAudit("camera-config")}>
+              停止后续下发
+            </button>
+          )}
+          {results.length > 0 && (
+            <ul>
+              {results.map((r) => (
+                <li key={r.ip}>
+                  {r.ip} · {r.ok ? "成功" : "未完成"} · {r.message}
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            onClick={() =>
+              void action(async () =>
+                setReceipts((await api.CameraReceipts()) || []),
+              )
+            }
+          >
+            查看最近下发记录
+          </button>
+          {receipts &&
+            (receipts.length ? (
+              <ul>
+                {receipts.map((r, i) => (
+                  <li key={i}>
+                    {r.at} · {r.result.ip} · {r.result.message}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>这个现场还没有下发记录。</p>
+            ))}
+          <CameraRecovery />
+        </>
+      )}
+      {msg && <p role="status">{msg}</p>}
+    </div>
+  );
+}

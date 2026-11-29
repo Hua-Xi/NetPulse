@@ -11,3 +11,6 @@ var CCTV []byte
 
 //go:embed glossary_zh.json
 var Glossary []byte
+
+//go:embed switch_manual_zh.json
+var SwitchManual []byte

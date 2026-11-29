@@ -1,0 +1,267 @@
+package cctvprov
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha1"
+	"encoding/base64"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+var camHTTP = &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{MaxIdleConns: 16, IdleConnTimeout: 15 * time.Second, MaxResponseHeaderBytes: 32768}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func Fetch(ctx context.Context, d Device, cr Credentials, method, raw, typ string, body []byte, maxBytes int64) ([]byte, error) {
+	base, e := d.Endpoint()
+	if e != nil {
+		return nil, e
+	}
+	u, e := base.Parse(raw)
+	if e != nil || u.Host != base.Host || u.Scheme != base.Scheme || u.User != nil {
+		return nil, errors.New("设备返回了另一台机器的地址")
+	}
+	a := Auth{}
+	for attempt := 0; attempt < 2; attempt++ {
+		req, e := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body))
+		if e != nil {
+			return nil, errors.New("设备请求格式不对")
+		}
+		if typ != "" {
+			req.Header.Set("Content-Type", typ)
+		}
+		if a.Challenge != "" {
+			s, e := a.Header(cr, method, u.RequestURI())
+			if e != nil {
+				return nil, e
+			}
+			req.Header.Set("Authorization", s)
+		}
+		res, e := camHTTP.Do(req)
+		if e != nil {
+			return nil, errors.New("设备连接失败，请检查管理地址和证书")
+		}
+		if res.StatusCode == 401 && attempt == 0 && cr.User != "" {
+			a.Challenge = res.Header.Get("WWW-Authenticate")
+			res.Body.Close()
+			continue
+		}
+		if res.StatusCode/100 != 2 {
+			res.Body.Close()
+			return nil, fmt.Errorf("设备返回 HTTP %d，检查权限和接口支持情况", res.StatusCode)
+		}
+		data, e := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+		res.Body.Close()
+		if e != nil || int64(len(data)) > maxBytes {
+			return nil, errors.New("设备回复中断或超出大小限制")
+		}
+		return data, nil
+	}
+	return nil, errors.New("设备拒绝登录")
+}
+
+func esc(v string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(v)); return b.String() }
+
+const devNS = "http://www.onvif.org/ver10/device/wsdl"
+const mediaNS = "http://www.onvif.org/ver10/media/wsdl"
+
+func soap(ctx context.Context, d Device, cr Credentials, path, ns, op, content string) ([]byte, error) {
+	var nonce [16]byte
+	if _, e := rand.Read(nonce[:]); e != nil {
+		return nil, e
+	}
+	stamp := time.Now().UTC().Format(time.RFC3339Nano)
+	hash := sha1.New()
+	hash.Write(nonce[:])
+	hash.Write([]byte(stamp))
+	hash.Write([]byte(cr.Password))
+	digest := base64.StdEncoding.EncodeToString(hash.Sum(nil))
+	sec := `<w:Security xmlns:w="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd" xmlns:u="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd"><w:UsernameToken><w:Username>` + esc(cr.User) + `</w:Username><w:Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">` + digest + `</w:Password><w:Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">` + base64.StdEncoding.EncodeToString(nonce[:]) + `</w:Nonce><u:Created>` + stamp + `</u:Created></w:UsernameToken></w:Security>`
+	env := `<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema"><s:Header>` + sec + `</s:Header><s:Body><` + op + ` xmlns="` + ns + `">` + content + `</` + op + `></s:Body></s:Envelope>`
+	data, e := Fetch(ctx, d, cr, "POST", path, `application/soap+xml; charset=utf-8; action="`+ns+"/"+op+`"`, []byte(env), 1<<20)
+	if e != nil {
+		return nil, e
+	}
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	found := false
+	for {
+		t, e := dec.Token()
+		if e == io.EOF {
+			break
+		}
+		if e != nil {
+			return nil, errors.New("摄像头 SOAP 回复不完整")
+		}
+		if s, ok := t.(xml.StartElement); ok {
+			if s.Name.Local == "Fault" {
+				return nil, fmt.Errorf("设备不接受 %s，请检查权限、时间及型号支持情况", op)
+			}
+			if s.Name.Local == op+"Response" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		return nil, errors.New("摄像头没有确认这项操作")
+	}
+	receipt(ctx, op, data)
+	return data, nil
+}
+func first(b []byte, tag, attr string) string {
+	d := xml.NewDecoder(bytes.NewReader(b))
+	for {
+		t, e := d.Token()
+		if e != nil {
+			return ""
+		}
+		if s, ok := t.(xml.StartElement); ok && s.Name.Local == tag {
+			if attr == "" {
+				var v string
+				if d.DecodeElement(&v, &s) == nil {
+					return strings.TrimSpace(v)
+				}
+			}
+			for _, a := range s.Attr {
+				if a.Name.Local == attr {
+					return a.Value
+				}
+			}
+		}
+	}
+}
+func mediaPath(ctx context.Context, d Device, c Credentials) (string, error) {
+	b, e := soap(ctx, d, c, "/onvif/device_service", devNS, "GetCapabilities", "<Category>Media</Category>")
+	if e != nil {
+		return "", e
+	}
+	dec := xml.NewDecoder(bytes.NewReader(b))
+	for {
+		t, e := dec.Token()
+		if e != nil {
+			break
+		}
+		if s, ok := t.(xml.StartElement); ok && s.Name.Local == "Media" {
+			var m struct{ XAddr string }
+			if dec.DecodeElement(&m, &s) == nil && m.XAddr != "" {
+				return m.XAddr, nil
+			}
+		}
+	}
+	return "", errors.New("设备未提供 ONVIF 媒体地址")
+}
+func mediaURI(ctx context.Context, d Device, c Credentials, live, main bool) (string, error) {
+	path, e := mediaPath(ctx, d, c)
+	if e != nil {
+		return "", e
+	}
+	profile := d.Profile
+	if profile == "" || live {
+		b, e := soap(ctx, d, c, path, mediaNS, "GetProfiles", "")
+		if e != nil {
+			return "", e
+		}
+		type profileInfo struct {
+			token string
+			size  int
+		}
+		var ps []profileInfo
+		dec := xml.NewDecoder(bytes.NewReader(b))
+		for {
+			t, e := dec.Token()
+			if e != nil {
+				break
+			}
+			s, ok := t.(xml.StartElement)
+			if !ok || s.Name.Local != "Profiles" {
+				continue
+			}
+			var p struct {
+				Token string `xml:"token,attr"`
+				W     int    `xml:"VideoEncoderConfiguration>Resolution>Width"`
+				H     int    `xml:"VideoEncoderConfiguration>Resolution>Height"`
+			}
+			if dec.DecodeElement(&p, &s) == nil && p.Token != "" {
+				ps = append(ps, profileInfo{p.Token, p.W * p.H})
+			}
+		}
+		if len(ps) == 0 {
+			return "", errors.New("没有可看的 ONVIF 通道")
+		}
+		pick := ps[0]
+		for _, p := range ps {
+			if main && p.size > pick.size || !main && p.size > 0 && (pick.size == 0 || p.size < pick.size) {
+				pick = p
+			}
+		}
+		profile = pick.token
+	}
+	op := "GetSnapshotUri"
+	setup := ""
+	if live {
+		op = "GetStreamUri"
+		setup = "<StreamSetup><tt:Stream>RTP-Unicast</tt:Stream><tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></StreamSetup>"
+	}
+	b, e := soap(ctx, d, c, path, mediaNS, op, setup+"<ProfileToken>"+esc(profile)+"</ProfileToken>")
+	if e != nil {
+		return "", e
+	}
+	uri := first(b, "Uri", "")
+	if uri == "" {
+		return "", errors.New("设备没有返回画面地址")
+	}
+	return uri, nil
+}
+func SnapshotURI(ctx context.Context, d Device, c Credentials) (string, error) {
+	switch strings.ToLower(d.Vendor) {
+	case "hikvision":
+		return "/ISAPI/Streaming/channels/101/picture", nil
+	case "dahua":
+		return "/cgi-bin/snapshot.cgi?channel=1", nil
+	}
+	return mediaURI(ctx, d, c, false, false)
+}
+func StreamURI(ctx context.Context, d Device, c Credentials, main bool) (string, error) {
+	if _, e := d.Endpoint(); e != nil {
+		return "", e
+	}
+	s := d.SubRTSP
+	if main {
+		s = d.MainRTSP
+	}
+	if s != "" {
+		return s, nil
+	}
+	switch strings.ToLower(d.Vendor) {
+	case "hikvision":
+		ch := "102"
+		if main {
+			ch = "101"
+		}
+		return "rtsp://" + d.IP + "/Streaming/Channels/" + ch, nil
+	case "dahua":
+		st := "1"
+		if main {
+			st = "0"
+		}
+		return "rtsp://" + d.IP + "/cam/realmonitor?channel=1&subtype=" + st, nil
+	}
+	return mediaURI(ctx, d, c, true, main)
+}
+
+func cgi(ctx context.Context, d Device, c Credentials, values url.Values) error {
+	values.Set("action", "setConfig")
+	b, e := Fetch(ctx, d, c, "GET", "/cgi-bin/configManager.cgi?"+values.Encode(), "", nil, 16384)
+	if e == nil && strings.TrimSpace(string(b)) != "OK" {
+		return errors.New("大华设备没有确认变更")
+	}
+	if e == nil {
+		receipt(ctx, "overlay", nil)
+	}
+	return e
+}

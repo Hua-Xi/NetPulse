@@ -61,6 +61,9 @@ func NeedsApproval(line string) (bool, error) {
 	if len(line) > 512 || strings.TrimSpace(line) == "" || strings.IndexFunc(line, unicode.IsControl) >= 0 {
 		return true, errors.New("终端仅接受单行命令，最多 512 字节")
 	}
+	if line == "show system-info" || line == "display version" || line == "show version" {
+		return false, nil
+	}
 	for _, commands := range templates {
 		for _, cmd := range commands {
 			if strings.EqualFold(strings.TrimSpace(line), cmd) {

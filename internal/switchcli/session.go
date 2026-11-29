@@ -152,14 +152,15 @@ func dial(ctx context.Context, c Config, password string, db *storage.Store) (io
 const journalLimit = 512 << 10
 
 type Session struct {
-	wire    io.ReadWriteCloser
-	mu      sync.Mutex
-	command sync.Mutex
-	log     []byte
-	offset  int64
-	done    chan struct{}
-	closed  bool
-	once    sync.Once
+	identity Identity
+	wire     io.ReadWriteCloser
+	mu       sync.Mutex
+	command  sync.Mutex
+	log      []byte
+	offset   int64
+	done     chan struct{}
+	closed   bool
+	once     sync.Once
 }
 
 func Connect(ctx context.Context, c Config, password string, db *storage.Store) (*Session, error) {
