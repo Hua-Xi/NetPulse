@@ -58,9 +58,9 @@ func (b *batchRun) parallel(n int, f func(int)) {
 func refused(e error) bool {
 	return errors.Is(e, syscall.ECONNREFUSED) || errors.Is(e, syscall.Errno(10061))
 }
-func (b *batchRun) discover(t targetHost, mac string) string {
-	if mac != "" {
-		return "本机邻居表中有 MAC 记录"
+func (b *batchRun) discover(t targetHost, reachable bool) string {
+	if reachable {
+		return "本机网卡刚确认设备在线"
 	}
 	if !b.permit() {
 		return ""
@@ -91,7 +91,7 @@ func (b *batchRun) service(t targetHost, port int, udp bool) Service {
 	}
 	proto := "tcp"
 	switch port {
-	case 80, 8008, 8080, 8888:
+	case 80, 8000, 8008, 8080, 8888:
 		proto = "http"
 	case 443, 8443:
 		proto = "https"
@@ -159,9 +159,10 @@ func RunBatch(ctx context.Context, c BatchConfig, notify func(Progress)) (Report
 		}
 	}
 	if !p.cfg.NoPing {
+		freshPeers := envcheck.ReachableNeighbors(ctx)
 		publish(true)
 		run.parallel(len(p.targets), func(i int) {
-			reason := run.discover(p.targets[i], arp[p.targets[i].ip])
+			reason := run.discover(p.targets[i], freshPeers[p.targets[i].ip])
 			mu.Lock()
 			defer mu.Unlock()
 			h := &r.Hosts[i]
@@ -228,6 +229,7 @@ func RunBatch(ctx context.Context, c BatchConfig, notify func(Progress)) (Report
 		return Report{}, ctx.Err()
 	}
 	fresh, _ := envcheck.ARP(ctx)
+	gateways := envcheck.Gateways(0)
 	for i := range r.Hosts {
 		h := &r.Hosts[i]
 		if mac := fresh[h.Address]; mac != "" {
@@ -248,7 +250,17 @@ func RunBatch(ctx context.Context, c BatchConfig, notify func(Progress)) (Report
 			return a.Port < b.Port
 		})
 		enrich(h)
+		if gateways[h.Address] {
+			h.Kind = "网关 / 路由器"
+		}
 	}
+	pr.Stage = "读取在线设备名称"
+	publish(true)
+	run.parallel(len(r.Hosts), func(i int) {
+		if r.Hosts[i].State == "up" && run.permit() {
+			enrichName(ctx, &r.Hosts[i], !p.skipNetBIOS)
+		}
+	})
 	pr.Stage = "完成"
 	publish(true)
 	r.ElapsedSeconds = time.Since(start).Seconds()

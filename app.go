@@ -7,6 +7,7 @@ import (
 	"errors"
 	"netpulse/internal/blackbox"
 	"netpulse/internal/datadir"
+	"netpulse/internal/health"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"netpulse/internal/mtr"
 	"netpulse/internal/netcard"
 	"netpulse/internal/ping"
+	"netpulse/internal/playbook"
 	"netpulse/internal/probeops"
 	"netpulse/internal/scanner"
 	"netpulse/internal/session"
@@ -32,6 +34,8 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	recipe           playbook.Recorder
+	phone            mobileView
 	console          fieldConsole
 	site             onsite
 	box              *blackbox.Recorder
@@ -41,7 +45,7 @@ type App struct {
 	siteID           string
 	blameMu          sync.Mutex
 	blameCancel      context.CancelFunc
-	health           quickCheck
+	health           health.Check
 	elevationMu      sync.Mutex
 	elevating        bool
 	topoMu           sync.Mutex
@@ -112,11 +116,15 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 func (a *App) shutdown(context.Context) {
+	a.phone.guard.Lock()
+	a.phone.closing = true
+	a.stopPhone()
+	a.phone.guard.Unlock()
 	a.closeOnsite()
 	a.SwitchDisconnect()
 	a.fieldJobs.close()
 	a.StopBlame()
-	a.health.stopAndWait()
+	a.health.Close()
 	if a.netcard != nil {
 		a.netcard.Close()
 	}
@@ -185,7 +193,14 @@ func (a *App) StartPing(c ping.Config) (string, error) {
 	if e := a.ready(); e != nil {
 		return "", e
 	}
-	return a.manager.StartPing(c)
+	id, e := a.manager.StartPing(c)
+	if e == nil {
+		a.phone.mu.Lock()
+		a.phone.lastID = id
+		a.phone.data.Ping = nil
+		a.phone.mu.Unlock()
+	}
+	return id, e
 }
 func (a *App) StartMTR(c mtr.Config) (string, error) {
 	if e := a.ready(); e != nil {

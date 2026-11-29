@@ -113,7 +113,7 @@ func ParseTDR(s string) []Pair {
 		case "normal", "ok":
 			p.State = "正常"
 		case "unknown", "invalid", "inprogress":
-			p.State = "待核实"
+			p.State = "结果未出"
 		}
 		num := lengthField.FindStringSubmatch(line)
 		if num == nil {

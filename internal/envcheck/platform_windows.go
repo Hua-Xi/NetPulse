@@ -46,9 +46,9 @@ func inspectPlatform() platformInfo {
 	_, driverErr := os.Stat(driver)
 	_, dllErr := os.Stat(dllPath)
 	if driverErr == nil && dllErr == nil {
-		p.checks = append(p.checks, CheckResult{"Npcap（可选）", "info", "发现 Npcap 驱动与 DLL；未验证驱动服务状态，Step 1 无需 Npcap"})
+		p.checks = append(p.checks, CheckResult{"Npcap（可选）", "info", "已安装 Npcap，打开抓包页可检查驱动是否可用"})
 	} else {
-		p.checks = append(p.checks, CheckResult{"Npcap（可选）", "info", "未发现完整 Npcap 安装；原生 Ping / MTR 不依赖抓包驱动"})
+		p.checks = append(p.checks, CheckResult{"Npcap（可选）", "info", "未装 Npcap（不影响 Ping 和扫网段；装约 1 MB 的官方驱动后可抓包、查环路）"})
 	}
 	return p
 }

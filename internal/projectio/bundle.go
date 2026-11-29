@@ -16,6 +16,7 @@ import (
 	"netpulse/internal/inventory"
 	"netpulse/internal/monitor"
 	"netpulse/internal/ping"
+	"netpulse/internal/playbook"
 	"netpulse/internal/scanner"
 	"netpulse/internal/storage"
 	"netpulse/internal/topology"
@@ -76,6 +77,7 @@ type Reservation struct {
 	Reserved bool   `json:"reserved"`
 }
 type Package struct {
+	Books        []playbook.Book          `json:"playbooks,omitempty"`
 	Schema       string                   `json:"schema"`
 	Project      storage.Project          `json:"project"`
 	Assets       []Asset                  `json:"assets"`
@@ -121,6 +123,11 @@ func Export(ctx context.Context, s *storage.Store, p storage.Project) ([]byte, e
 }
 func exportFrom(ctx context.Context, s *storage.Store, p storage.Project) ([]byte, error) {
 	b := Package{Schema: schema, Project: p}
+	var e error
+	b.Books, e = playbook.Custom(ctx, s)
+	if e != nil {
+		return nil, e
+	}
 	aa, e := s.Assets(ctx)
 	if e != nil {
 		return nil, e
@@ -300,6 +307,16 @@ func Import(ctx context.Context, c *storage.Store, root string, r io.Reader) (st
 		}
 		for _, t := range b.Targets {
 			if e := s.SetTargetBookmark(ctx, t.Target, t.Note, true); e != nil {
+				return e
+			}
+		}
+		seenBooks := map[string]bool{}
+		for _, book := range b.Books {
+			if seenBooks[book.Name] {
+				return errors.New("剧本重名")
+			}
+			seenBooks[book.Name] = true
+			if e := playbook.Save(ctx, s, book); e != nil {
 				return e
 			}
 		}

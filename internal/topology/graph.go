@@ -17,6 +17,7 @@ import (
 )
 
 type Node struct {
+	External bool   `json:"external,omitempty"`
 	Peer     string `json:"peer,omitempty"`
 	ID       string `json:"id"`
 	Label    string `json:"label"`
@@ -28,19 +29,23 @@ type Node struct {
 	Manual   bool   `json:"manual"`
 }
 type Graph struct {
-	Cursor int64           `json:"cursor"`
-	Nodes  map[string]Node `json:"nodes"`
-	Hints  []string        `json:"hints"`
+	HintIDs []string        `json:"hintIDs,omitempty"`
+	Cursor  int64           `json:"cursor"`
+	Nodes   map[string]Node `json:"nodes"`
+	Hints   []string        `json:"hints"`
 }
 
 func Key(scope, ip, mac string) string {
+	if ip, err := netip.ParseAddr(ip); err == nil {
+		return "ip/" + ip.Unmap().String()
+	}
 	if a, e := net.ParseMAC(mac); e == nil && len(a) == 6 {
 		return "mac/" + a.String()
 	}
 	return scope + "/" + ip
 }
 func (g *Graph) Add(n Node) {
-	if n.ID == "" {
+	if n.ID == "" || loop(n.IP) {
 		return
 	}
 	if g.Nodes == nil {
@@ -91,7 +96,7 @@ func (g Graph) cycle(child, parent string) bool {
 }
 func (g *Graph) Mount(child, parent string) error {
 	n, ok := g.Nodes[child]
-	if !ok || g.Nodes[parent].ID == "" || g.cycle(child, parent) {
+	if !ok || child == localRoot || (parent != localRoot && g.Nodes[parent].ID == "") || g.cycle(child, parent) {
 		return errors.New("请选择两个已有节点，挂载不能形成环")
 	}
 	n.Manual = true
@@ -100,7 +105,7 @@ func (g *Graph) Mount(child, parent string) error {
 	return nil
 }
 func (g *Graph) Observe(scope, gateway, gwMAC, ip, mac, label, source string, unknown bool, linkPort ...string) {
-	if ip == "" && mac == "" {
+	if loop(ip) || ip == "" && mac == "" {
 		return
 	}
 	anchor := "link/" + scope
@@ -132,7 +137,7 @@ func (g *Graph) Observe(scope, gateway, gwMAC, ip, mac, label, source string, un
 		g.Add(Node{ID: parent, Parent: anchor, Label: p, Evidence: "跨网段观察，下联关系待确认", Fog: true})
 	} else if mac != "" && !strings.Contains(source, "LLDP") && !strings.Contains(source, "CDP") {
 		parent = "segment/" + anchor
-		g.Add(Node{ID: parent, Parent: anchor, Label: "待核实的下联", Evidence: "同一链路观察到的 MAC", Fog: true})
+		g.Add(Node{ID: parent, Parent: anchor, Label: "未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）", Evidence: "同一网口下的设备", Fog: true})
 	}
 	g.Add(Node{ID: id, Parent: parent, IP: ip, MAC: mac, Label: label, Evidence: source})
 }

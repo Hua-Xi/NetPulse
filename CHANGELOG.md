@@ -1,5 +1,10 @@
 # NetPulse 更新日志
 
+## V0.4.0
+
+新增局域网手机遥控、端口闪灯、远端自检与项目排障剧本。扫描默认仅看在线，设备型号复用二层发现记录；拓扑按 IP 合并，插线建议可在画布定位。详见 [使用说明](docs/UPDATE_V0.4.0.md)。
+
+
 按版本从新到旧排列。每个版本的发布页都附有对应的原始源码 ZIP 和 SHA-256 校验值，预览版分别标为 Alpha 或 Beta。
 
 ## [v0.4.0-alpha.1](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.4.0-alpha.1) · 小白抓包与交换机终端

@@ -53,6 +53,9 @@ func (a *App) runScan(ctx context.Context, live bool, measure func(context.Conte
 	}()
 	r, e = measure(ctx)
 	if e == nil {
+		e = a.store.MergeNames(ctx, &r)
+	}
+	if e == nil {
 		e = a.store.SaveScan(ctx, r)
 		if e == nil {
 			_, e = a.graphUpdate(ctx, r, discovery.Result{}, false)

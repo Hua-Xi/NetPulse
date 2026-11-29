@@ -620,7 +620,21 @@ export function TopologyPage() {
       clearTimeout(t);
     };
   }, [tab, map, say]);
-  const nodes = Object.values(graph?.nodes || {});
+  const [outside, setOutside] = useState(false),
+    [focus, setFocus] = useState({ id: "", seq: 0 });
+  const nodes = Object.values(graph?.nodes || {})
+    .filter((n) => outside || !n.external)
+    .map((n) => {
+      if (outside || !graph?.nodes[n.parent]?.external) return n;
+      let parent = n.parent;
+      const visited = new Set<string>();
+      while (graph.nodes[parent]?.external && !visited.has(parent)) {
+        visited.add(parent);
+        parent = graph.nodes[parent].parent;
+      }
+      return new topology.Node({ ...n, parent: parent || "this-computer" });
+    });
+  const byID = new Map(nodes.map((n) => [n.id, n]));
   const ordered = nodes
     .filter((n) =>
       [n.ip, n.label, n.mac, n.evidence]
@@ -637,16 +651,16 @@ export function TopologyPage() {
       related.set(at.id, at);
       if (at.peer && graph?.nodes?.[at.peer])
         related.set(at.peer, graph.nodes[at.peer]);
-      at = graph?.nodes?.[at.parent];
+      at = byID.get(at.parent);
     }
   }
   const list = [...related.values()];
   const depth = (n: topology.Node) => {
     let d = 0;
-    let a = graph?.nodes?.[n.parent];
+    let a = byID.get(n.parent);
     while (a && d < 24) {
       d++;
-      a = graph?.nodes?.[a.parent];
+      a = byID.get(a.parent);
     }
     return d;
   };
@@ -706,7 +720,7 @@ export function TopologyPage() {
         <>
           <div className="rel-toolbar">
             <button onClick={refresh} disabled={busy}>
-              刷新拓扑证据
+              刷新拓扑
             </button>
             <input
               placeholder="查找设备、IP 或协议"
@@ -717,18 +731,58 @@ export function TopologyPage() {
               }}
             />
           </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={outside}
+              onChange={(e) => {
+                setOutside(e.target.checked);
+                pg(0);
+              }}
+            />
+            展开外网路由路径
+          </label>
           {graph?.hints?.length ? (
             <details open>
               <summary>下一处插线位置</summary>
-              {graph.hints.slice(0, 12).map((v) => (
-                <p key={v}>{v}</p>
+              {graph.hints.map((v, i) => (
+                <button
+                  key={v}
+                  onClick={() => {
+                    const id = graph.hintIDs?.[i];
+                    if (!id) return;
+                    query("");
+                    pg(
+                      Math.max(
+                        0,
+                        Math.floor(
+                          [...nodes]
+                            .sort((a, b) => a.id.localeCompare(b.id))
+                            .findIndex((n) => n.id === id) / 36,
+                        ),
+                      ),
+                    );
+                    c(id);
+                    setFocus((f) => ({ id, seq: f.seq + 1 }));
+                  }}
+                >
+                  {v}
+                </button>
               ))}
             </details>
           ) : (
-            <p>在工程宝发现中选定网卡补扫，或完成一次 MTR，以添加链路证据。</p>
+            <p>
+              在工程宝发现里选网卡找设备，找到附近的设备后，这里会告诉你下一处可以去哪儿插线。
+            </p>
           )}
           <div className="rel-canvas">
-            <GraphCanvas width={w} height={height}>
+            <GraphCanvas
+              width={w}
+              height={height}
+              focus={
+                focus.id ? { ...pos.get(focus.id)!, seq: focus.seq } : undefined
+              }
+            >
               {list.map((n) => {
                 const a = pos.get(n.id),
                   b = n.peer && pos.get(n.peer);
@@ -765,7 +819,8 @@ export function TopologyPage() {
                 const a = pos.get(n.id)!;
                 return (
                   <g
-                    key={n.id}
+                    key={n.id === focus.id ? n.id + focus.seq : n.id}
+                    className={n.id === focus.id ? "focused-device" : ""}
                     transform={`translate(${a.x} ${a.y})`}
                     onClick={() => c(n.id)}
                   >

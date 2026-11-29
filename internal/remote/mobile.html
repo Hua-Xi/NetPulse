@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>网脉 · 现场遥控</title
+  ><style>
+    body {
+      font: 16px system-ui;
+      background: #101c21;
+      color: #e3f0ef;
+      max-width: 42rem;
+      margin: auto;
+      padding: 1rem;
+    }
+    section {
+      background: #1e3036;
+      border-radius: 0.6rem;
+      padding: 1rem;
+      margin: 1rem 0;
+    }
+    button,
+    input {
+      padding: 0.65rem;
+      margin: 0.2rem;
+      font: inherit;
+    }
+    svg {
+      width: 100%;
+      height: 90px;
+    }
+    small {
+      color: #b7ccc8;
+    }
+  </style>
+  <h1>现场遥控</h1>
+  <form id="pair">
+    <label
+      >输入电脑上的六位配对码
+      <input
+        id="pin"
+        inputmode="numeric"
+        pattern="[0-9]{6}"
+        maxlength="6"
+        required /></label
+    ><button>配对</button>
+  </form>
+  <p id="notice" role="status"></p>
+  <main hidden>
+    <section>
+      <h2>Ping 曲线</h2>
+      <svg viewBox="0 0 300 85" preserveAspectRatio="none">
+        <polyline fill="none" stroke="#52dfb5" stroke-width="2" />
+      </svg>
+      <p id="lat"></p>
+      <button data-op="ping">测一次延迟</button>
+    </section>
+    <section>
+      <h2>声光寻线</h2>
+      <p id="cable"></p>
+      <button data-op="cable">检查通断</button>
+    </section>
+    <section>
+      <h2>分锅诊断</h2>
+      <p id="blame"></p>
+      <button data-op="blame">开始诊断</button>
+    </section>
+    <section>
+      <h2>抓包摘要</h2>
+      <p id="capture"></p>
+      <button data-op="capture">采集 3 秒</button>
+    </section>
+  </main>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    async function refresh() {
+      let r = await fetch("/state");
+      if (!r.ok) {
+        $("main").hidden = true;
+        $("#pair").hidden = false;
+        return;
+      }
+      let v = await r.json();
+      $("main").hidden = false;
+      $("#pair").hidden = true;
+      for (let k of ["cable", "blame", "capture"])
+        $("#" + k).textContent = v[k] || "还没有测量记录";
+      let a = v.ping || [],
+        max = Math.max(1, ...a);
+      $("polyline").setAttribute(
+        "points",
+        a
+          .map(
+            (n, i) =>
+              (300 * i) / Math.max(1, a.length - 1) +
+              "," +
+              (n < 0 ? 84 : 80 - (75 * n) / max),
+          )
+          .join(" "),
+      );
+      $("#lat").textContent = a.length
+        ? a.at(-1) < 0
+          ? "无响应"
+          : a.at(-1) + " ms"
+        : "还没有采样";
+    }
+    $("#pair").onsubmit = async (e) => {
+      e.preventDefault();
+      let r = await fetch("/pair", {
+        method: "POST",
+        body: new URLSearchParams({ pin: $("#pin").value }),
+      });
+      $("#notice").textContent = r.ok ? "已配对" : await r.text();
+      $("#pin").value = "";
+      refresh();
+    };
+    document.querySelectorAll("[data-op]").forEach(
+      (b) =>
+        (b.onclick = async () => {
+          b.disabled = true;
+          try {
+            let r = await fetch("/action/" + b.dataset.op, { method: "POST" });
+            $("#notice").textContent = r.ok ? "检查完成" : await r.text();
+            await refresh();
+          } finally {
+            b.disabled = false;
+          }
+        }),
+    );
+    refresh();
+    setInterval(
+      () =>
+        refresh().catch(() => ($("#notice").textContent = "与电脑断开连接")),
+      1500,
+    );
+  </script>
+</html>

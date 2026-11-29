@@ -80,7 +80,7 @@ const labels: Record<string, string> = {
   open: "开放，有响应",
   closed: "关闭，明确拒绝",
   filtered: "未收到连接答复",
-  "open|filtered": "无答复，开放性待核实",
+  "open|filtered": "无响应，端口状态未知",
   unknown: "未确定",
   unfiltered: "可达，开放性未定",
 };
@@ -544,7 +544,7 @@ export function AssetPage({
             onClick={() =>
               void act(async () => {
                 const n = await fieldAPI!.ArchiveScan(id);
-                setNote("已归档 " + n + " 台有可达证据的资产");
+                setNote("已归档 " + n + " 台在线设备");
               })
             }
           >
@@ -581,7 +581,7 @@ export function AssetPage({
                     <tr>
                       <th>地址 / 资产</th>
                       <th>端口 / 状态</th>
-                      <th>观测证据</th>
+                      <th>判断依据</th>
                       <th>运维说明</th>
                     </tr>
                   </thead>
@@ -664,7 +664,8 @@ export function AssetPage({
           </>
         ) : (
           <p className="subtle">
-            完成一次服务核验、导入 XML 或选择历史记录后，这里会显示资产和证据。
+            完成一次服务核验、导入 XML
+            或选择历史记录后，这里会列出找到的设备和开放端口。
           </p>
         )}
       </section>
@@ -672,16 +673,38 @@ export function AssetPage({
   );
 }
 
-function HostList({ hosts }: { hosts: Host[] }) {
+export const matchesHostFilter = (h: Host, k: string) =>
+  k === "全部" ||
+  (k === "仅在线"
+    ? h.state === "up"
+    : k === "有开放端口"
+      ? (h.services || []).some((s) => s.state === "open")
+      : h.state !== "up");
+export function HostList({ hosts }: { hosts: Host[] }) {
   const [page, setPage] = useState(0),
     [expanded, setExpanded] = useState("");
   useEffect(() => {
     setPage(0);
     setExpanded("");
   }, [hosts]);
+  const [filter, choose] = useState("仅在线");
+
+  const visibleHosts = hosts.filter((h) => matchesHostFilter(h, filter));
   return (
     <div className="live-hosts">
-      {hosts.slice(page * 40, page * 40 + 40).map((h) => (
+      {["仅在线", "有开放端口", "无响应", "全部"].map((k) => (
+        <button
+          key={k}
+          aria-pressed={filter === k}
+          onClick={() => {
+            choose(k);
+            setPage(0);
+          }}
+        >
+          {k}（{hosts.filter((h) => matchesHostFilter(h, k)).length}）
+        </button>
+      ))}
+      {visibleHosts.slice(page * 40, page * 40 + 40).map((h) => (
         <details
           key={h.address}
           open={expanded === h.address}
@@ -691,15 +714,16 @@ function HostList({ hosts }: { hosts: Host[] }) {
           }}
         >
           <summary>
-            <strong>{h.address}</strong> {h.name !== h.address ? h.name : ""} ·{" "}
-            {h.state === "up"
-              ? "有可达证据"
-              : h.state === "down"
-                ? "离线"
-                : "待核实"}{" "}
-            · <RoleBadge value={h.kind + " " + h.name + " " + h.vendor} />{" "}
-            {h.vendor} {h.kind} ·{" "}
-            {h.services.filter((s) => s.state === "open").length} 个开放端口
+            <strong>{h.address}</strong> ·{" "}
+            {h.state === "up" ? "在线" : "无响应"} ·{" "}
+            {h.kind && (
+              <RoleBadge value={[h.kind, h.name, h.vendor].join(" ")} />
+            )}{" "}
+            {h.vendor} {h.kind} {h.name !== h.address ? h.name : ""} ·{" "}
+            {(h.services || [])
+              .filter((s) => s.state === "open")
+              .map((s) => s.port)
+              .join("、") || "未发现开放端口"}
           </summary>
           {expanded === h.address && (
             <>
@@ -715,8 +739,13 @@ function HostList({ hosts }: { hosts: Host[] }) {
           )}
         </details>
       ))}
-      {hosts.length > 40 && (
-        <Pager page={page} count={hosts.length} size={40} setPage={setPage} />
+      {visibleHosts.length > 40 && (
+        <Pager
+          page={page}
+          count={visibleHosts.length}
+          size={40}
+          setPage={setPage}
+        />
       )}
     </div>
   );
@@ -760,7 +789,7 @@ function HostPorts({ host: h }: { host: Host }) {
           <tr>
             <th>端口</th>
             <th>状态</th>
-            <th>观测依据</th>
+            <th>判断依据</th>
             <th>用途与风险</th>
           </tr>
         </thead>

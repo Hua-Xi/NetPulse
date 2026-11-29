@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"netpulse/internal/l2radar"
 	"netpulse/internal/ping"
@@ -60,6 +61,7 @@ func (a *App) runRadar(ctx context.Context, i, seconds int, dhcp bool) (l2radar.
 	return l2radar.Run(ctx, i, seconds, dhcp)
 }
 func (a *App) RunRadar(i, seconds int, dhcp bool) (l2radar.Report, error) {
+	a.recipe.Note("radar")
 	return a.runRadar(a.ctx, i, seconds, dhcp)
 }
 func (a *App) runSNMP(ctx context.Context, ip, community string) (snmpaudit.Report, error) {
@@ -71,6 +73,7 @@ func (a *App) runSNMP(ctx context.Context, ip, community string) (snmpaudit.Repo
 	return snmpaudit.Run(ctx, a.store, ip, community)
 }
 func (a *App) RunSNMP(ip, community string) (snmpaudit.Report, error) {
+	a.recipe.Note("snmp")
 	return a.runSNMP(a.ctx, ip, community)
 }
 
@@ -97,6 +100,12 @@ func (a *App) CableEcho(ip string, interval int) (CableSample, error) {
 	if v.Status == "error" {
 		return CableSample{}, errors.New(v.Error)
 	}
+	a.phone.mu.Lock()
+	a.phone.data.Cable = "无响应"
+	if v.Status == "success" {
+		a.phone.data.Cable = fmt.Sprintf("在线 %.2f ms", v.RTTMs)
+	}
+	a.phone.mu.Unlock()
 	return CableSample{v.Status == "success", v.RTTMs, time.Now().Format(time.RFC3339Nano)}, nil
 }
 func (a *App) SaveCableNote(ip, note string) error {

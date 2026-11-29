@@ -17,8 +17,8 @@ func TestAnchorsAndMount(t *testing.T) {
 	if len(g.Hints) < 1 || len(g.Nodes) != 5 {
 		t.Fatal(g)
 	}
-	a := "mac/00:10:20:30:40:50"
-	root := "mac/00:01:02:03:04:05"
+	a := "ip/10.0.0.8"
+	root := "ip/10.0.0.1"
 	if e := g.Mount(a, root); e != nil {
 		t.Fatal(e)
 	}
@@ -26,7 +26,7 @@ func TestAnchorsAndMount(t *testing.T) {
 		t.Fatal("bad parent")
 	}
 	g.Observe("NIC B", "10.0.0.1", "00:01:02:03:04:05", "10.0.0.9", "00:10:20:30:40:50", "", "ARP", false)
-	if v := g.Nodes[a]; v.Parent != root || !v.Manual || v.IP != "10.0.0.9" || v.Label != "camera" {
+	if v := g.Nodes[a]; v.Parent != root || !v.Manual || v.IP != "10.0.0.8" || g.Nodes["ip/10.0.0.9"].IP != "10.0.0.9" || v.Label != "camera" {
 		t.Fatal(v)
 	}
 }

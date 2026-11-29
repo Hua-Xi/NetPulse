@@ -39,7 +39,7 @@ func TestCanceledDiagnosisAndAmbiguousLoss(t *testing.T) {
 		{Report{Local: Echo{Sent: 3, Received: 2}}, "本地网关"},
 		{Report{}, "解析"},
 		{Report{IPs: []string{"127.0.0.1"}}, "端口未连通"},
-		{Report{IPs: []string{"127.0.0.1"}, Remote: Echo{Sent: 3}, Connected: true, HTTP: 200}, "未取得明确"},
+		{Report{IPs: []string{"127.0.0.1"}, Remote: Echo{Sent: 3}, Connected: true, HTTP: 200}, "未发现故障"},
 	} {
 		if !strings.Contains(Judge(tc.r), tc.want) {
 			t.Fatal(tc)

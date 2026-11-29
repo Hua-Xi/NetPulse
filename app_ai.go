@@ -46,7 +46,11 @@ func (d diagnostics) Read(ctx context.Context, name string) (any, error) {
 		a.mu.Unlock()
 		return a.attendance(ctx, ids)
 	case "get_topology_state":
-		return a.getGraph(ctx)
+		g, e := a.getGraph(ctx)
+		if e != nil {
+			return nil, e
+		}
+		return a.siteTopology(ctx, g), nil
 	case "get_local_ports":
 		return toolbox.LocalPorts(ctx)
 	case "compare_health_baseline":

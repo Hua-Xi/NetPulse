@@ -23,3 +23,5 @@
 - OUI 来源：https://standards-oui.ieee.org/oui/oui.csv （仅摘取常见前缀，不声称完整覆盖）
 
 以上链接只用于开发参考，软件运行时不访问这些页面。
+
+手机遥控的二维码由 qrcode-generator 1.4.4 在本机生成，使用 MIT 许可证，见 frontend/licenses/qrcode-generator.txt。

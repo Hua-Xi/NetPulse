@@ -46,6 +46,30 @@ export const groups: {
 ];
 type Route = { title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
+  remote: {
+    title: "手机扫码遥控",
+    sub: "在机柜旁查看电脑上的检测结果",
+    icon: "monitor",
+    group: "toolbox",
+  },
+  morse: {
+    title: "端口闪灯寻线",
+    sub: "跟着长短信号找网线",
+    icon: "pulse",
+    group: "toolbox",
+  },
+  selfcheck: {
+    title: "远端自检报告",
+    sub: "导出脚本、查看对方发回的报告",
+    icon: "folder",
+    group: "toolbox",
+  },
+  playbook: {
+    title: "排障剧本",
+    sub: "按顺序检查并生成验收简报",
+    icon: "history",
+    group: "toolbox",
+  },
   capture: {
     title: "小白抓包",
     sub: "协议翻译与 PCAPNG 导出",
@@ -261,16 +285,26 @@ export const routes: Record<Mode, Route> = {
 export const toolGroups: { title: string; items: Mode[] }[] = [
   {
     title: "本机与网卡",
-    items: ["netcard", "ports", "hosts", "traffic", "fieldserv"],
+    items: ["netcard", "ports", "hosts", "traffic", "fieldserv", "remote"],
   },
   {
     title: "排障与现场辅助",
-    items: ["switchcli", "snmp", "cable", "wol", "radar"],
+    items: ["switchcli", "snmp", "cable", "wol", "radar", "morse"],
   },
-  { title: "计算与测量", items: ["cidr", "mac", "perf", "blame", "cctv"] },
+  {
+    title: "计算与测量",
+    items: ["cidr", "mac", "perf", "blame", "cctv", "selfcheck"],
+  },
   {
     title: "记录与体检",
-    items: ["capture", "environment", "history", "blackbox", "about"],
+    items: [
+      "capture",
+      "environment",
+      "history",
+      "blackbox",
+      "about",
+      "playbook",
+    ],
   },
 ];
 export const searchRoutes = (q: string) =>

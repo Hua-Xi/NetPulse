@@ -33,6 +33,7 @@ func (a *App) PacketCapture(c capture.Config) (capture.Report, error) {
 	if e == nil {
 		a.console.mu.Lock()
 		a.console.last = &r
+		a.rememberCapture(r)
 		a.console.mu.Unlock()
 	}
 	return r, e

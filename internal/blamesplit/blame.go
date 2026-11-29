@@ -130,7 +130,7 @@ func Judge(r Report) string {
 	case r.HTTP >= 400:
 		return "已收到 HTTP 错误响应，请核对地址、权限及业务配置。"
 	default:
-		return "目标端口可达，本轮未取得明确的网络或服务端故障证据。"
+		return "网络和服务端响应正常，未发现故障。"
 	}
 }
 func Run(parent context.Context, target string) (Report, error) {

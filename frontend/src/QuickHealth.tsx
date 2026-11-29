@@ -27,7 +27,7 @@ type API = {
 const labels = [
   "本机链路 / Wi-Fi",
   "默认网关",
-  "WinINet 代理与 Hosts",
+  "系统代理与 Hosts",
   "本地与阿里 DNS",
   "百度 HTTPS",
 ];

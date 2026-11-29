@@ -733,6 +733,7 @@ export namespace discovery {
 	    }
 	}
 	export class Config {
+	    neighbors?: boolean;
 	    index: number;
 	    rounds: number;
 	    seconds: number;
@@ -744,6 +745,7 @@ export namespace discovery {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.neighbors = source["neighbors"];
 	        this.index = source["index"];
 	        this.rounds = source["rounds"];
 	        this.seconds = source["seconds"];
@@ -751,6 +753,7 @@ export namespace discovery {
 	    }
 	}
 	export class Device {
+	    gateway?: boolean;
 	    hits: number;
 	    ip: string;
 	    mac: string;
@@ -770,6 +773,7 @@ export namespace discovery {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.gateway = source["gateway"];
 	        this.hits = source["hits"];
 	        this.ip = source["ip"];
 	        this.mac = source["mac"];
@@ -962,6 +966,7 @@ export namespace envcheck {
 	    PAC: boolean;
 	    AutoDetect: boolean;
 	    SavedDisabled: boolean;
+	    address?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProxyState(source);
@@ -973,6 +978,7 @@ export namespace envcheck {
 	        this.PAC = source["PAC"];
 	        this.AutoDetect = source["AutoDetect"];
 	        this.SavedDisabled = source["SavedDisabled"];
+	        this.address = source["address"];
 	    }
 	}
 	export class Report {
@@ -1126,6 +1132,67 @@ export namespace fieldtarget {
 	        this.source = source["source"];
 	        this.cidr = source["cidr"];
 	    }
+	}
+
+}
+
+export namespace health {
+	
+	export class HealthStep {
+	    title: string;
+	    status: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HealthStep(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class HealthProgress {
+	    running: boolean;
+	    steps: HealthStep[];
+	    conclusion: string;
+	    wifiAdvice?: string;
+	    linkIndex?: number;
+	    ssid?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HealthProgress(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.running = source["running"];
+	        this.steps = this.convertValues(source["steps"], HealthStep);
+	        this.conclusion = source["conclusion"];
+	        this.wifiAdvice = source["wifiAdvice"];
+	        this.linkIndex = source["linkIndex"];
+	        this.ssid = source["ssid"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }
@@ -1679,63 +1746,6 @@ export namespace main {
 		    return a;
 		}
 	}
-	export class HealthStep {
-	    title: string;
-	    status: string;
-	    detail: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new HealthStep(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.title = source["title"];
-	        this.status = source["status"];
-	        this.detail = source["detail"];
-	    }
-	}
-	export class HealthProgress {
-	    running: boolean;
-	    steps: HealthStep[];
-	    conclusion: string;
-	    wifiAdvice?: string;
-	    linkIndex?: number;
-	    ssid?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new HealthProgress(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.running = source["running"];
-	        this.steps = this.convertValues(source["steps"], HealthStep);
-	        this.conclusion = source["conclusion"];
-	        this.wifiAdvice = source["wifiAdvice"];
-	        this.linkIndex = source["linkIndex"];
-	        this.ssid = source["ssid"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
 	export class LiveStatus {
 	    progress: scanner.Progress;
 	    running: boolean;
@@ -2104,6 +2114,25 @@ export namespace monitor {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace morse {
+	
+	export class Result {
+	    sent: number;
+	    replies: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Result(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sent = source["sent"];
+	        this.replies = source["replies"];
+	    }
 	}
 
 }
@@ -2809,6 +2838,89 @@ export namespace ping {
 
 }
 
+export namespace playbook {
+	
+	export class Book {
+	    name: string;
+	    steps: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Book(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.steps = source["steps"];
+	    }
+	}
+	export class Recording {
+	    active: boolean;
+	    steps: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Recording(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.steps = source["steps"];
+	    }
+	}
+	export class Row {
+	    step: string;
+	    status: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Row(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.step = source["step"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class Report {
+	    name: string;
+	    rows: Row[];
+	    brief: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Report(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.rows = this.convertValues(source["rows"], Row);
+	        this.brief = source["brief"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace probeops {
 	
 	export class MTUConfig {
@@ -2986,6 +3098,27 @@ export namespace probeops {
 	        this.mac = source["mac"];
 	        this.vendor = source["vendor"];
 	        this.error = source["error"];
+	    }
+	}
+
+}
+
+export namespace remote {
+	
+	export class Status {
+	    url: string;
+	    pin: string;
+	    paired: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.url = source["url"];
+	        this.pin = source["pin"];
+	        this.paired = source["paired"];
 	    }
 	}
 
@@ -3280,6 +3413,73 @@ export namespace scanner {
 	        this.time = source["time"];
 	        this.source = source["source"];
 	        this.hosts = this.convertValues(source["hosts"], Host);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace selfcheck {
+	
+	export class Probe {
+	    state: string;
+	    ms: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Probe(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.ms = source["ms"];
+	    }
+	}
+	export class Report {
+	    schema: string;
+	    checkedAt: string;
+	    adapters: number;
+	    wifiSignal: number;
+	    proxy: string;
+	    routes: number;
+	    defaultRoutes: number;
+	    gateway: Probe;
+	    dns: Probe;
+	    internet: Probe;
+	
+	    static createFrom(source: any = {}) {
+	        return new Report(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.schema = source["schema"];
+	        this.checkedAt = source["checkedAt"];
+	        this.adapters = source["adapters"];
+	        this.wifiSignal = source["wifiSignal"];
+	        this.proxy = source["proxy"];
+	        this.routes = source["routes"];
+	        this.defaultRoutes = source["defaultRoutes"];
+	        this.gateway = this.convertValues(source["gateway"], Probe);
+	        this.dns = this.convertValues(source["dns"], Probe);
+	        this.internet = this.convertValues(source["internet"], Probe);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -3915,6 +4115,7 @@ export namespace topology {
 		}
 	}
 	export class Node {
+	    external?: boolean;
 	    peer?: string;
 	    id: string;
 	    label: string;
@@ -3931,6 +4132,7 @@ export namespace topology {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.external = source["external"];
 	        this.peer = source["peer"];
 	        this.id = source["id"];
 	        this.label = source["label"];
@@ -3943,6 +4145,7 @@ export namespace topology {
 	    }
 	}
 	export class Graph {
+	    hintIDs?: string[];
 	    cursor: number;
 	    nodes: Record<string, Node>;
 	    hints: string[];
@@ -3953,6 +4156,7 @@ export namespace topology {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hintIDs = source["hintIDs"];
 	        this.cursor = source["cursor"];
 	        this.nodes = this.convertValues(source["nodes"], Node, true);
 	        this.hints = source["hints"];

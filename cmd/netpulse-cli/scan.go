@@ -65,7 +65,9 @@ func scanCLI(args []string, out, errout io.Writer) error {
 			st, e = storage.Open(filepath.Join(homeDir(), "history.db"))
 			if e == nil {
 				defer st.Close()
-				e = st.SaveScan(ctx, r)
+				if e = st.MergeNames(ctx, &r); e == nil {
+					e = st.SaveScan(ctx, r)
+				}
 			}
 		}
 	} else {

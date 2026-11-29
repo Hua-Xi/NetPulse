@@ -112,6 +112,47 @@ try {
   const { groups, toolGroups } = await load("navigation.ts");
   assert.equal(groups.length, 6);
   assert.equal(toolGroups.length, 4);
+  assert.deepEqual(
+    toolGroups.map((g) => g.items.length),
+    [6, 6, 6, 6],
+  );
+  const { HostList, matchesHostFilter } = await load("AssetPage.tsx");
+  const hosts = [
+    {
+      address: "10.0.0.1",
+      state: "up",
+      kind: "网关",
+      name: "TL-XDR3010",
+      services: [{ state: "open", port: 443 }],
+    },
+    { address: "10.0.0.2", state: "down", services: [] },
+  ];
+  const view = renderToStaticMarkup(createElement(HostList, { hosts }));
+  assert.match(view, /仅在线（1）/);
+  assert.match(view, /TL-XDR3010/);
+  assert.doesNotMatch(view, /10\.0\.0\.2/);
+  assert.deepEqual(
+    ["仅在线", "有开放端口", "无响应", "全部"].map(
+      (k) => hosts.filter((h) => matchesHostFilter(h, k)).length,
+    ),
+    [1, 1, 1, 2],
+  );
+  const { QR, FieldKit } = await load("FieldKit.tsx");
+  assert.match(
+    renderToStaticMarkup(createElement(QR, { url: "http://192.168.1.2:3000" })),
+    /<path[^>]+M/,
+  );
+  for (const [mode, label] of [
+    ["remote", "开启手机遥控"],
+    ["morse", "开始闪灯寻线"],
+    ["playbook", "一键执行剧本"],
+    ["selfcheck", "导入远端自检 JSON"],
+  ]) {
+    assert.match(
+      renderToStaticMarkup(createElement(FieldKit, { mode, masked: false })),
+      new RegExp(label),
+    );
+  }
   if (process.platform === "win32" || process.env.NETPULSE_TEST_BROWSER) {
     await server.listen();
     browser = await chromium.launch(
@@ -129,6 +170,7 @@ try {
       console.error(e.message);
     });
     await page.addInitScript(() => {
+      window.runtime={EventsOnMultiple:()=>()=>{},EventsOff:()=>{}};
       window.tones = [];
       window.AudioContext = class {
         state = "running";
@@ -350,6 +392,11 @@ try {
           cards: [],
           question: "看一下线路",
         },
+        ListPlaybooks:[{name:"测试验收",steps:["health"]}],
+        RecipeRecording:{active:false,steps:[]},RemoteState:{url:"",pin:"",paired:false},
+        ImportSelfcheck:{schema:"netpulse.selfcheck/1",checkedAt:"2026-11-29T00:00:00Z",adapters:1,wifiSignal:82,proxy:"off",routes:4,defaultRoutes:1,gateway:{state:"ok",ms:3},dns:{state:"fail",ms:-1},internet:{state:"unknown",ms:-1}},
+        RunPlaybook:{rows:[{step:"五步体检",status:"green",detail:"五项检查通过"}],brief:"五项检查通过"},
+        RunMorse:{sent:12,replies:10},
         FieldOptions: {
           adapters: [
             { index: 7, name: "测试网口", prefixes: ["192.0.2.0/24"] },
@@ -463,6 +510,19 @@ try {
       await page.keyboard.press("Enter");
       await heading(name);
     }
+    await jump("端口闪灯寻线");
+    await page.getByLabel("设备 IP").fill("192.168.1.4");
+    await page.getByRole("button",{name:"开始闪灯寻线"}).click();
+    await page.getByText("寻线结束，发出 12 包，收到 10 个回复。").waitFor();
+    await jump("远端自检报告");
+    await page.getByRole("button",{name:"导入远端自检 JSON"}).click();
+    await page.getByText("DNS 服务器 · 无响应").waitFor();
+    await jump("排障剧本");
+    await page.getByRole("button",{name:"一键执行剧本"}).click();
+    await page.getByRole("button",{name:"复制验收简报"}).waitFor();
+    await jump("手机扫码遥控");
+    await page.getByRole("button",{name:"开启手机遥控"}).waitFor();
+    await jump("首页总览");
     await page.getByRole("button", { name: "现场管理", exact: true }).click();
     await page.getByRole("button", { name: "新建", exact: true }).click();
     await page.getByLabel("现场名称").fill("乙现场");

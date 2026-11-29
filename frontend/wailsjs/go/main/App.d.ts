@@ -15,13 +15,18 @@ import {diag} from '../models';
 import {fieldserv} from '../models';
 import {session} from '../models';
 import {monitor} from '../models';
+import {selfcheck} from '../models';
+import {playbook} from '../models';
 import {netcard} from '../models';
 import {capture} from '../models';
 import {topology} from '../models';
 import {fieldtarget} from '../models';
+import {health} from '../models';
 import {ipam} from '../models';
 import {traffic} from '../models';
+import {remote} from '../models';
 import {blamesplit} from '../models';
+import {morse} from '../models';
 import {perf} from '../models';
 import {l2radar} from '../models';
 import {snmpaudit} from '../models';
@@ -134,6 +139,8 @@ export function ImportProject():Promise<string>;
 
 export function ImportScanXML(arg1:string,arg2:string,arg3:scanner.Filter):Promise<scanner.Report>;
 
+export function ImportSelfcheck():Promise<selfcheck.Report>;
+
 export function InspectionLogs():Promise<Array<storage.InspectionLog>>;
 
 export function InspectionPlans():Promise<Array<inventory.Plan>>;
@@ -146,7 +153,11 @@ export function InventoryEdit(arg1:inventory.Edit):Promise<void>;
 
 export function InventoryList():Promise<Array<inventory.Asset>>;
 
+export function LaunchNpcap(arg1:string):Promise<void>;
+
 export function ListHistory():Promise<Array<storage.Record>>;
+
+export function ListPlaybooks():Promise<Array<playbook.Book>>;
 
 export function LiveScanStatus():Promise<main.LiveStatus>;
 
@@ -155,6 +166,8 @@ export function LoadScan(arg1:string):Promise<scanner.Report>;
 export function LoadWorkspace(arg1:string):Promise<monitor.Workspace>;
 
 export function LocalHosts():Promise<Array<toolbox.Mapping>>;
+
+export function LocalNpcapInstallers():Promise<Array<string>>;
 
 export function LocalPorts():Promise<Array<toolbox.Port>>;
 
@@ -186,6 +199,8 @@ export function NetcardProfiles():Promise<Array<netcard.Profile>>;
 
 export function NetcardSaveProfile(arg1:netcard.Profile):Promise<void>;
 
+export function OpenDriverSite(arg1:string):Promise<void>;
+
 export function PacketCapture(arg1:capture.Config):Promise<capture.Report>;
 
 export function PerfStatus():Promise<main.ServerStatus>;
@@ -200,13 +215,19 @@ export function PinStatus():Promise<Array<baseline.Reading>>;
 
 export function Projects():Promise<Array<storage.Project>>;
 
-export function QuickHealthProgress():Promise<main.HealthProgress>;
+export function QuickHealthProgress():Promise<health.HealthProgress>;
 
 export function ReadIPAM(arg1:string):Promise<ipam.Matrix>;
 
 export function ReadTraffic(arg1:number,arg2:number):Promise<traffic.Report>;
 
 export function RecentScans():Promise<Array<storage.ScanRecord>>;
+
+export function RecipeRecording():Promise<playbook.Recording>;
+
+export function RecordRecipe(arg1:boolean):Promise<playbook.Recording>;
+
+export function RemoteState():Promise<remote.Status>;
 
 export function RenameProject(arg1:string,arg2:string):Promise<void>;
 
@@ -216,9 +237,13 @@ export function RunBlame(arg1:string):Promise<blamesplit.Report>;
 
 export function RunLiveScan(arg1:scanner.BatchConfig):Promise<string>;
 
+export function RunMorse(arg1:number,arg2:string,arg3:number):Promise<morse.Result>;
+
 export function RunNativeScan(arg1:scanner.BatchConfig,arg2:scanner.NativeOptions):Promise<string>;
 
 export function RunPerf(arg1:perf.Config,arg2:string):Promise<perf.Report>;
+
+export function RunPlaybook(arg1:playbook.Book,arg2:string,arg3:number):Promise<playbook.Report>;
 
 export function RunRadar(arg1:number,arg2:number,arg3:boolean):Promise<l2radar.Report>;
 
@@ -242,7 +267,11 @@ export function SaveOffice(arg1:number,arg2:string):Promise<void>;
 
 export function SavePhotoMap(arg1:topology.Map):Promise<void>;
 
+export function SavePlaybook(arg1:playbook.Book):Promise<void>;
+
 export function SaveResultPNG(arg1:string):Promise<string>;
+
+export function SaveSelfcheck():Promise<string>;
 
 export function SaveWorkspace(arg1:monitor.Workspace):Promise<void>;
 
@@ -278,6 +307,8 @@ export function StartPing(arg1:ping.Config):Promise<string>;
 
 export function StartQuickHealth():Promise<void>;
 
+export function StartRemote(arg1:string,arg2:string,arg3:number):Promise<remote.Status>;
+
 export function StartSizeSweep(arg1:probeops.SizeConfig):Promise<string>;
 
 export function StartSweep(arg1:probeops.SweepConfig):Promise<string>;
@@ -297,6 +328,8 @@ export function StopFieldService(arg1:string):Promise<void>;
 export function StopMonitor():Promise<void>;
 
 export function StopQuickHealth():Promise<void>;
+
+export function StopRemote():Promise<void>;
 
 export function StopSession(arg1:string):Promise<void>;
 

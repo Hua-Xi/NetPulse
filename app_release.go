@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"net"
 	"net/netip"
 	"netpulse/internal/baseline"
 	"netpulse/internal/discovery"
@@ -107,7 +108,8 @@ func (a *App) MountNode(child, parent string) error {
 	if e = g.Mount(child, parent); e != nil {
 		return e
 	}
-	g.Guide()
+	view := a.siteTopology(a.ctx, g)
+	g.Hints, g.HintIDs = view.Hints, view.HintIDs
 	return a.store.PutDocument(a.ctx, "topology", "graph", g)
 }
 func (a *App) PhotoMap() (topology.Map, error) {
@@ -252,7 +254,7 @@ func (a *App) graphUpdate(ctx context.Context, r scanner.Report, round discovery
 					if _, ok := g.Nodes[key]; ok {
 						continue
 					}
-					g.Observe("历史快照 · 待核实接入口", "", "", h.Address, h.MAC, h.Name, r.Source+" "+h.Kind, true)
+					g.Observe("历史快照 · 未知接入口", "", "", h.Address, h.MAC, h.Name, r.Source+" "+h.Kind, true)
 					if h.MAC != "" {
 						known[h.Address] = key
 					}
@@ -291,6 +293,9 @@ func (a *App) graphUpdate(ctx context.Context, r scanner.Report, round discovery
 				continue
 			}
 			seenTarget[rec.Target] = true
+			if addr, e := netip.ParseAddr(s.Target); e == nil && addr.Unmap().IsLoopback() {
+				continue
+			}
 			parent := "route/" + s.Target
 			g.Add(topology.Node{ID: parent, Label: "MTR · " + s.Target, Evidence: "路由观测"})
 			for _, h := range s.Hops {
@@ -313,36 +318,55 @@ func (a *App) graphUpdate(ctx context.Context, r scanner.Report, round discovery
 			}
 		}
 	}
-	g.Guide()
-	if assets, err := a.store.Assets(ctx); err == nil {
-		locations := map[string]string{}
-		for _, asset := range assets {
-			if asset.Area != "" {
-				locations[asset.Key] = asset.Area
-			}
-			if asset.Last.Address != "" && asset.Area != "" {
-				locations["ip/"+asset.Last.Address] = asset.Area
-			}
-		}
-		seen := map[string]bool{}
-		for _, node := range g.Nodes {
-			area := locations[node.ID]
-			if area == "" {
-				area = locations["ip/"+node.IP]
-			}
-			parent := g.Nodes[node.Parent]
-			if area != "" && parent.Fog {
-				note := "到 " + area + " 核对 " + parent.Label + "，换口补扫后比较共同设备。"
-				if !seen[note] {
-					g.Hints = append(g.Hints, note)
-					seen[note] = true
-				}
-			}
-		}
-		sort.Strings(g.Hints)
-	}
-	return g, a.store.PutDocument(ctx, "topology", "graph", g)
+	view := a.siteTopology(ctx, g)
+	g.Hints, g.HintIDs = view.Hints, view.HintIDs
+	return view, a.store.PutDocument(ctx, "topology", "graph", g)
 }
 func (a *App) Topology() (topology.Graph, error) {
 	return a.graphUpdate(a.ctx, scanner.Report{}, discovery.Result{}, true)
+}
+
+func (a *App) siteTopology(ctx context.Context, g topology.Graph) topology.Graph {
+	locals := map[string]bool{}
+	addrs, _ := net.InterfaceAddrs()
+	for _, addr := range addrs {
+		if p, e := netip.ParsePrefix(addr.String()); e == nil {
+			locals[p.Addr().Unmap().String()] = true
+		}
+	}
+	view := g.View(locals)
+	if len(view.Hints) == 0 {
+		return view
+	}
+	areas := map[string]string{}
+	assets, _ := a.store.Assets(ctx)
+	for _, asset := range assets {
+		if asset.Area != "" {
+			areas[asset.Last.Address] = asset.Area
+		}
+	}
+	samples := map[string][]string{}
+	for _, n := range view.Nodes {
+		ip, e := netip.ParseAddr(n.IP)
+		if e != nil || !ip.IsPrivate() {
+			continue
+		}
+		name := ip.String()
+		if area := areas[n.IP]; area != "" {
+			name = area + " · " + name
+		}
+		samples[n.Parent] = append(samples[n.Parent], name)
+	}
+	for i, id := range view.HintIDs {
+		examples := samples[id]
+		if len(examples) == 0 {
+			continue
+		}
+		sort.Strings(examples)
+		if len(examples) > 2 {
+			examples = examples[:2]
+		}
+		view.Hints[i] = "到 " + strings.Join(examples, "、") + " 附近换口补扫。"
+	}
+	return view
 }

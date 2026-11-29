@@ -210,6 +210,10 @@ export function ImportScanXML(arg1, arg2, arg3) {
   return window['go']['main']['App']['ImportScanXML'](arg1, arg2, arg3);
 }
 
+export function ImportSelfcheck() {
+  return window['go']['main']['App']['ImportSelfcheck']();
+}
+
 export function InspectionLogs() {
   return window['go']['main']['App']['InspectionLogs']();
 }
@@ -234,8 +238,16 @@ export function InventoryList() {
   return window['go']['main']['App']['InventoryList']();
 }
 
+export function LaunchNpcap(arg1) {
+  return window['go']['main']['App']['LaunchNpcap'](arg1);
+}
+
 export function ListHistory() {
   return window['go']['main']['App']['ListHistory']();
+}
+
+export function ListPlaybooks() {
+  return window['go']['main']['App']['ListPlaybooks']();
 }
 
 export function LiveScanStatus() {
@@ -252,6 +264,10 @@ export function LoadWorkspace(arg1) {
 
 export function LocalHosts() {
   return window['go']['main']['App']['LocalHosts']();
+}
+
+export function LocalNpcapInstallers() {
+  return window['go']['main']['App']['LocalNpcapInstallers']();
 }
 
 export function LocalPorts() {
@@ -314,6 +330,10 @@ export function NetcardSaveProfile(arg1) {
   return window['go']['main']['App']['NetcardSaveProfile'](arg1);
 }
 
+export function OpenDriverSite(arg1) {
+  return window['go']['main']['App']['OpenDriverSite'](arg1);
+}
+
 export function PacketCapture(arg1) {
   return window['go']['main']['App']['PacketCapture'](arg1);
 }
@@ -358,6 +378,18 @@ export function RecentScans() {
   return window['go']['main']['App']['RecentScans']();
 }
 
+export function RecipeRecording() {
+  return window['go']['main']['App']['RecipeRecording']();
+}
+
+export function RecordRecipe(arg1) {
+  return window['go']['main']['App']['RecordRecipe'](arg1);
+}
+
+export function RemoteState() {
+  return window['go']['main']['App']['RemoteState']();
+}
+
 export function RenameProject(arg1, arg2) {
   return window['go']['main']['App']['RenameProject'](arg1, arg2);
 }
@@ -374,12 +406,20 @@ export function RunLiveScan(arg1) {
   return window['go']['main']['App']['RunLiveScan'](arg1);
 }
 
+export function RunMorse(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RunMorse'](arg1, arg2, arg3);
+}
+
 export function RunNativeScan(arg1, arg2) {
   return window['go']['main']['App']['RunNativeScan'](arg1, arg2);
 }
 
 export function RunPerf(arg1, arg2) {
   return window['go']['main']['App']['RunPerf'](arg1, arg2);
+}
+
+export function RunPlaybook(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RunPlaybook'](arg1, arg2, arg3);
 }
 
 export function RunRadar(arg1, arg2, arg3) {
@@ -426,8 +466,16 @@ export function SavePhotoMap(arg1) {
   return window['go']['main']['App']['SavePhotoMap'](arg1);
 }
 
+export function SavePlaybook(arg1) {
+  return window['go']['main']['App']['SavePlaybook'](arg1);
+}
+
 export function SaveResultPNG(arg1) {
   return window['go']['main']['App']['SaveResultPNG'](arg1);
+}
+
+export function SaveSelfcheck() {
+  return window['go']['main']['App']['SaveSelfcheck']();
 }
 
 export function SaveWorkspace(arg1) {
@@ -498,6 +546,10 @@ export function StartQuickHealth() {
   return window['go']['main']['App']['StartQuickHealth']();
 }
 
+export function StartRemote(arg1, arg2, arg3) {
+  return window['go']['main']['App']['StartRemote'](arg1, arg2, arg3);
+}
+
 export function StartSizeSweep(arg1) {
   return window['go']['main']['App']['StartSizeSweep'](arg1);
 }
@@ -536,6 +588,10 @@ export function StopMonitor() {
 
 export function StopQuickHealth() {
   return window['go']['main']['App']['StopQuickHealth']();
+}
+
+export function StopRemote() {
+  return window['go']['main']['App']['StopRemote']();
 }
 
 export function StopSession(arg1) {

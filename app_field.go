@@ -33,7 +33,10 @@ func (a *App) RunNativeScan(c scanner.BatchConfig, o scanner.NativeOptions) (str
 	})
 	return r.ID, e
 }
-func (a *App) Discover(c discovery.Config) (discovery.Result, error) { return a.discover(a.ctx, c) }
+func (a *App) Discover(c discovery.Config) (discovery.Result, error) {
+	a.recipe.Note("discover")
+	return a.discover(a.ctx, c)
+}
 func (a *App) discover(parent context.Context, c discovery.Config) (discovery.Result, error) {
 	a.scanMu.Lock()
 	if a.scanClosing || a.discoveryCancel != nil {

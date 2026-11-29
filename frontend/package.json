@@ -1,7 +1,7 @@
 {
   "name": "netpulse-frontend",
   "private": true,
-  "version": "0.4.0-alpha.1",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "test": "node tests/render.test.mjs && node tests/workspace.test.mjs && node tests/release-targets.test.mjs && node tests/release-sharing.test.mjs",
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@mlightcad/libredwg-web": "0.9.5",
+    "qrcode-generator": "1.4.4",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },

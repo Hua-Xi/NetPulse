@@ -106,7 +106,7 @@ func TestOfflineFilteringAndFormats(t *testing.T) {
 	if e != nil || len(out.Hosts) != 1 || len(out.Hosts[0].Services) != 1 || out.Hosts[0].Services[0].Port != 554 || len(r.Hosts[0].Services) != 2 {
 		t.Fatal(out, e)
 	}
-	if r.Hosts[0].Kind != "摄像头 / 录像机线索" || r.Hosts[0].Services[0].Risk == "" {
+	if r.Hosts[0].Kind != "摄像头 / 录像机" || r.Hosts[0].Services[0].Risk == "" {
 		t.Fatal(r)
 	}
 	b, e := Export(r, "xml")
@@ -153,10 +153,10 @@ func TestRejectsOversizeAndInvalid(t *testing.T) {
 	}
 }
 func TestPassiveDeviceEvidence(t *testing.T) {
-	for _, tc := range [][3]string{{"New H3C", "Comware switch", "交换机"}, {"Cisco", "Catalyst", "交换机"}, {"Dahua", "NVR", "录像机"}, {"Uniview", "RTSP camera", "摄像头"}, {"HP", "JetDirect", "打印机"}, {"", "Windows", "Windows"}, {"", "Debian Linux", "Linux"}, {"HUAWEI", "", "待核实"}} {
+	for _, tc := range [][3]string{{"New H3C", "Comware switch", "交换机"}, {"Cisco", "Catalyst", "交换机"}, {"Dahua", "NVR", "录像机"}, {"Uniview", "RTSP camera", "摄像头"}, {"HP", "JetDirect", "打印机"}, {"", "Windows", "Windows"}, {"", "Debian Linux", "Linux"}, {"HUAWEI", "", ""}} {
 		h := Host{Vendor: tc[0], Services: []Service{{State: "open", Product: tc[1]}}}
 		enrich(&h)
-		if !strings.Contains(h.Kind, tc[2]) {
+		if (tc[2] == "" && h.Kind != "") || !strings.Contains(h.Kind, tc[2]) {
 			t.Fatal(tc, h.Kind)
 		}
 	}

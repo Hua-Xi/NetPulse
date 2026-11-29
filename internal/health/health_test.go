@@ -1,4 +1,4 @@
-package main
+package health
 
 import (
 	"context"
@@ -22,8 +22,8 @@ func fakeHealth() healthInputs {
 	}
 }
 func TestFiveStepsInOrder(t *testing.T) {
-	var q quickCheck
-	defer q.stopAndWait()
+	var q Check
+	defer q.Close()
 	in := fakeHealth()
 	var targets []string
 	orig := in.probe
@@ -35,7 +35,7 @@ func TestFiveStepsInOrder(t *testing.T) {
 		t.Fatal(e)
 	}
 	<-q.done
-	s := q.view()
+	s := q.View()
 	if s.Running || len(s.Steps) != 5 || !strings.Contains(s.Conclusion, "五项检查通过") {
 		t.Fatal(s)
 	}
@@ -43,12 +43,12 @@ func TestFiveStepsInOrder(t *testing.T) {
 		t.Fatal(targets)
 	}
 	s.Steps[0].Status = "changed"
-	if q.view().Steps[0].Status != "ok" {
+	if q.View().Steps[0].Status != "ok" {
 		t.Fatal("aliased view")
 	}
 }
 func TestHealthDeadlineBlockedLocalRead(t *testing.T) {
-	var q quickCheck
+	var q Check
 	in := fakeHealth()
 	release, started := make(chan struct{}), make(chan struct{})
 	in.link = func() (envcheck.Link, error) { close(started); <-release; return envcheck.Link{}, nil }
@@ -65,14 +65,14 @@ func TestHealthDeadlineBlockedLocalRead(t *testing.T) {
 		t.Fatal("driver blocked deadline")
 	}
 	close(release)
-	q.stopAndWait()
-	s := q.view()
+	q.Close()
+	s := q.View()
 	if s.Running || s.Steps[4].Status != "skipped" {
 		t.Fatal(s)
 	}
 }
 func TestCancelHealth(t *testing.T) {
-	app := NewApp()
+	var checker Check
 	in := fakeHealth()
 	started := make(chan struct{})
 	in.probe = func(c context.Context, _ ping.Config, _ int) ping.Sample {
@@ -80,14 +80,14 @@ func TestCancelHealth(t *testing.T) {
 		<-c.Done()
 		return ping.Sample{Status: "cancelled"}
 	}
-	if e := app.health.start(context.Background(), in, 5*time.Second); e != nil {
+	if e := checker.start(context.Background(), in, 5*time.Second); e != nil {
 		t.Fatal(e)
 	}
 	<-started
-	app.StopQuickHealth()
-	<-app.health.done
-	app.health.stopAndWait()
-	if app.health.view().Conclusion != "体检已停止。" {
-		t.Fatal(app.health.view())
+	checker.Stop()
+	<-checker.done
+	checker.Close()
+	if checker.View().Conclusion != "体检已停止。" {
+		t.Fatal(checker.View())
 	}
 }

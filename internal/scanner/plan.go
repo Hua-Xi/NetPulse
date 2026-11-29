@@ -47,6 +47,7 @@ type BatchConfig struct {
 }
 type targetHost struct{ ip, name string }
 type plan struct {
+	skipNetBIOS         bool
 	cfg                 BatchConfig
 	targets             []targetHost
 	tcp, udp, discovery []int
@@ -148,6 +149,7 @@ func prepare(ctx context.Context, c BatchConfig, lookup lookupFunc) (plan, error
 	if e != nil {
 		return p, e
 	}
+	p.skipNetBIOS = exc[137]
 	explicit := len(inc) > 0
 	if !explicit {
 		for _, n := range defaults {

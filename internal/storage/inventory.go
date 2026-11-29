@@ -27,6 +27,8 @@ func assets(ctx context.Context, q scanReader) ([]inventory.Asset, error) {
 		if e = json.Unmarshal(b, &v); e != nil {
 			return nil, e
 		}
+		cleanLabels(&v.Last)
+		cleanLabels(v.Baseline)
 		out = append(out, v)
 	}
 	return out, rows.Err()

@@ -130,6 +130,7 @@ func scanFrom(ctx context.Context, q scanReader, id string) (scanner.Report, err
 		if e = json.Unmarshal(b, &h); e != nil {
 			return r, e
 		}
+		cleanLabels(&h)
 		r.Hosts = append(r.Hosts, h)
 	}
 	return r, rows.Err()

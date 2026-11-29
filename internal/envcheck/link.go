@@ -124,7 +124,10 @@ func bandFromBSS(raw, bssid []byte) string {
 	return ""
 }
 
-type ProxyState struct{ Manual, PAC, AutoDetect, SavedDisabled bool }
+type ProxyState struct {
+	Manual, PAC, AutoDetect, SavedDisabled bool
+	Address                                string `json:"address,omitempty"`
+}
 
 func proxyState(flags uint32, saved bool) ProxyState {
 	return ProxyState{Manual: flags&2 != 0, PAC: flags&4 != 0, AutoDetect: flags&8 != 0, SavedDisabled: flags&2 == 0 && saved}
@@ -132,9 +135,12 @@ func proxyState(flags uint32, saved bool) ProxyState {
 func (p ProxyState) Summary() string {
 	var items []string
 	if p.Manual {
-		items = append(items, "WinINet 手动代理已启用")
+		items = append(items, "已开启系统代理（若正在使用代理软件属正常）")
 	} else if p.SavedDisabled {
 		items = append(items, "留有已停用的手动代理配置")
+	}
+	if p.Manual && p.Address != "" {
+		items = append(items, "代理地址 "+p.Address)
 	}
 	if p.PAC {
 		items = append(items, "PAC 自动配置已启用")
@@ -143,7 +149,7 @@ func (p ProxyState) Summary() string {
 		items = append(items, "自动检测已启用")
 	}
 	if len(items) == 0 {
-		return "WinINet 未启用代理"
+		return "系统代理未开启"
 	}
 	return strings.Join(items, "；")
 }

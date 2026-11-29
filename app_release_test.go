@@ -50,7 +50,7 @@ func TestReleaseDesktopFlows(t *testing.T) {
 		t.Fatal(packet, e)
 	}
 	g, e := a.Topology()
-	key := "mac/" + mac
+	key := "ip/192.0.2.10"
 	if e != nil || g.Nodes[key].ID != key || g.Cursor < 2 {
 		t.Fatal(g, e)
 	}

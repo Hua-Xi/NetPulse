@@ -24,10 +24,11 @@ type Adapter struct {
 	Prefixes []string `json:"prefixes"`
 }
 type Config struct {
-	Index   int  `json:"index"`
-	Rounds  int  `json:"rounds"`
-	Seconds int  `json:"seconds"`
-	Passive bool `json:"passive"`
+	Neighbors bool `json:"neighbors,omitempty"`
+	Index     int  `json:"index"`
+	Rounds    int  `json:"rounds"`
+	Seconds   int  `json:"seconds"`
+	Passive   bool `json:"passive"`
 }
 type Result struct {
 	Rounds   int      `json:"rounds"`
@@ -184,6 +185,7 @@ func singleRound(ctx context.Context, c Config) (Result, error) {
 	for _, s := range a.Prefixes {
 		prefixes = append(prefixes, netip.MustParsePrefix(s))
 	}
+	gateways := envcheck.Gateways(a.Index)
 	rows := map[string]Device{}
 	macIPs := map[string]string{}
 	nets := map[string]bool{}
@@ -225,6 +227,7 @@ func singleRound(ctx context.Context, c Config) (Result, error) {
 		if !found && len(rows) >= 4096 {
 			return
 		}
+		d.Gateway = gateways[d.IP]
 		d.Interface = a.Index
 		ip, _ := netip.ParseAddr(d.IP)
 		for _, p := range prefixes {
@@ -278,6 +281,9 @@ func singleRound(ctx context.Context, c Config) (Result, error) {
 	}
 	if e != nil {
 		return r, e
+	}
+	if c.Neighbors {
+		job("网段探活", func() error { return neighbors(timed, a, record) })
 	}
 	for _, p := range pp {
 		job(p.name, func() error { return exchange(timed, n, net.IP(prefixes[0].Addr().AsSlice()), p, record) })

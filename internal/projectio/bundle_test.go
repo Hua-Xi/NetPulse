@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"netpulse/internal/playbook"
 	"netpulse/internal/scanner"
 	"netpulse/internal/storage"
 	"netpulse/internal/topology"
@@ -44,6 +45,7 @@ func TestIsolatedTransfer(t *testing.T) {
 	}
 	made := scanner.Report{ID: "sample", Time: "2026-11-29T00:00:00Z", Source: "local", Hosts: []scanner.Host{{Address: "192.0.2.1", State: "up", Services: []scanner.Service{{Port: 443, Protocol: "tcp", State: "open", Title: "private-example-value"}}}}}
 	must(s.SaveScan(ctx, made))
+	must(playbook.Save(ctx, s, playbook.Book{Name: "现场检查", Steps: []string{"health", "radar"}}))
 	b, e := Export(ctx, s, p)
 	must(e)
 	must(CheckVault(ctx, s, b))
@@ -64,6 +66,10 @@ func TestIsolatedTransfer(t *testing.T) {
 	second, e := storage.Open(filepath.Join(dir, "history.db"))
 	must(e)
 	defer second.Close()
+	books, errBooks := playbook.Custom(ctx, second)
+	if errBooks != nil || len(books) != 1 || books[0].Steps[1] != "radar" {
+		t.Fatal(books, errBooks)
+	}
 	var restored topology.Map
 	must(second.Document(ctx, "topology", "map", &restored))
 	if restored.CAD == nil || len(restored.CAD.Hidden) != 1 || len(restored.Pins) != 1 {

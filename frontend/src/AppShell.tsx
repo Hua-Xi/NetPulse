@@ -1,4 +1,5 @@
 import { CapturePage, SwitchPage } from "./ConsolePages";
+import { FieldKit, DriverLinks } from "./FieldKit";
 import { FieldServices, Blackbox, About } from "./OnsitePages";
 import { NetworkTool } from "./NetworkTools";
 import "./share.css";
@@ -393,6 +394,15 @@ function Shell() {
                     notify={m.notify}
                   />
                 )}
+              {[
+                "home",
+                "environment",
+                "discovery",
+                "scanner",
+                "capture",
+                "radar",
+                "traffic",
+              ].includes(mode) && <DriverLinks />}
               {mode === "home" && (
                 <Home
                   env={m.environment}
@@ -433,6 +443,13 @@ function Shell() {
                     go("netcard");
                   }}
                 />
+              )}
+              
+              {(mode === "remote" ||
+                mode === "morse" ||
+                mode === "selfcheck" ||
+                mode === "playbook") && (
+                <FieldKit key={mode} mode={mode} masked={shareMask} />
               )}
               {mode === "matrix" && <MatrixPage analyze={analyze} />}
               {mode === "baseline" && <BaselinePage />}

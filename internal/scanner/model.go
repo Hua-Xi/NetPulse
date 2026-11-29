@@ -133,19 +133,19 @@ func enrich(h *Host) {
 	evidence += " " + details
 	switch {
 	case anyOf(details, "printer", "jetdirect", "打印机", "ipp printing") || printPort && anyOf(evidence, "hewlett", "hp inc", "brother", "epson", "canon", "lexmark", "打印"):
-		h.Kind = "打印机线索"
+		h.Kind = "打印机"
 	case anyOf(evidence, "hikvision", "海康", "dahua", "大华", "uniview", "宇视") && (videoPort || anyOf(details, "camera", "nvr", "dvr", "rtsp", "摄像", "录像")):
-		h.Kind = "摄像头 / 录像机线索"
+		h.Kind = "摄像头 / 录像机"
 	case anyOf(evidence, "huawei", "h3c", "cisco", "ruijie", "华为", "华三", "锐捷", "思科") && anyOf(details, "switch", "catalyst", "comware", "交换机"):
-		h.Kind = "交换机线索"
+		h.Kind = "交换机"
 	case managementPort && anyOf(evidence, "huawei", "h3c", "cisco", "ruijie", "华为", "华三", "锐捷", "思科"):
-		h.Kind = "网管设备线索（交换机型号待核实）"
+		h.Kind = "网络设备"
 	case anyOf(details, "windows", "microsoft-iis"):
-		h.Kind = "Windows 主机线索"
+		h.Kind = "Windows 主机"
 	case anyOf(details, "linux", "ubuntu", "debian"):
-		h.Kind = "Linux 主机线索"
+		h.Kind = "Linux 主机"
 	default:
-		h.Kind = "类型待核实"
+		h.Kind = ""
 	}
 }
 func anyOf(s string, patterns ...string) bool {

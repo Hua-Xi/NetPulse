@@ -114,3 +114,25 @@ func Check(dataDir string) Report {
 	}
 	return r
 }
+
+// Gateways reads only interface properties. A zero index includes all local adapters.
+func Gateways(index int) map[string]bool {
+	out := map[string]bool{}
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return out
+	}
+	var adapters []Adapter
+	for _, n := range ifs {
+		if index == 0 || n.Index == index {
+			adapters = append(adapters, Adapter{Name: n.Name, Index: n.Index})
+		}
+	}
+	_ = enrichInterfaces(adapters)
+	for _, n := range adapters {
+		for _, ip := range n.Gateways {
+			out[ip] = true
+		}
+	}
+	return out
+}

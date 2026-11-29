@@ -125,7 +125,7 @@ func udpEndpoint(ctx context.Context, addr string, port int, timeout time.Durati
 					s.Reason = "收到匹配的协议答复"
 				} else {
 					s.State = "open"
-					s.Reason = "收到来自指定 UDP 端口的答复，协议待核实"
+					s.Reason = "收到来自指定 UDP 端口的答复，协议未知"
 					s.Name = "udp"
 				}
 				return s

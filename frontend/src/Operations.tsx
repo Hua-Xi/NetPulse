@@ -46,7 +46,7 @@ export function Operations({
     [count, setCount] = useState(3),
     [interval, setInterval] = useState(200);
   const [concurrency, setConcurrency] = useState(16),
-    [filter, setFilter] = useState("all"),
+    [filter, setFilter] = useState("online"),
     [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const matching = session?.kind === mode ? session : undefined;
@@ -423,8 +423,8 @@ export function Operations({
                   onChange={(e) => setFilter(e.target.value)}
                 >
                   <option value="all">全部状态</option>
-                  <option value="online">在线响应</option>
-                  <option value="unanswered">未回应</option>
+                  <option value="online">仅在线</option>
+                  <option value="unanswered">无响应</option>
                   <option value="candidate">空闲候选</option>
                 </select>
               </div>

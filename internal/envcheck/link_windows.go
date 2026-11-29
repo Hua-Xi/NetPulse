@@ -110,10 +110,14 @@ func ReadProxy() (ProxyState, error) {
 	}
 	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Internet Settings`, registry.QUERY_VALUE)
 	saved := false
+	address := ""
 	if err == nil {
 		defer key.Close()
 		server, _, _ := key.GetStringValue("ProxyServer")
 		saved = server != ""
+		address = safeProxyAddress(server)
 	}
-	return proxyState(flags, saved), nil
+	v := proxyState(flags, saved)
+	v.Address = address
+	return v, nil
 }

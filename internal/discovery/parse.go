@@ -15,6 +15,7 @@ import (
 )
 
 type Device struct {
+	Gateway    bool     `json:"gateway,omitempty"`
 	Hits       int      `json:"hits"`
 	IP         string   `json:"ip"`
 	MAC        string   `json:"mac"`

@@ -4,6 +4,7 @@ import { RoleBadge } from "./CanvasTools";
 import { useEffect, useState } from "react";
 export type Prefill = { ip: string; index: number; prefix: number };
 type Device = {
+  gateway?: boolean;
   hits?: number;
   ip: string;
   mac: string;
@@ -63,6 +64,7 @@ type API = {
     rounds?: number;
     seconds: number;
     passive: boolean;
+    neighbors?: boolean;
   }): Promise<Result>;
   DiscoveryFor(index: number): Promise<Result>;
   ArchiveDiscoveryFor(index: number, at: string): Promise<number>;
@@ -322,6 +324,7 @@ export function DiscoveryPage({
   const { o, error } = useOptions(),
     [index, choose] = useState(0),
     [passive, setPassive] = useState(false),
+    [neighbors, setNeighbors] = useState(false),
     [r, setR] = useState<Result>(),
     [busy, working] = useState(false),
     [seconds, time] = useState(3),
@@ -371,7 +374,9 @@ export function DiscoveryPage({
     working(true);
     say("");
     try {
-      setR(await fieldAPI.Discover({ index, seconds, rounds, passive }));
+      setR(
+        await fieldAPI.Discover({ index, seconds, rounds, passive, neighbors }),
+      );
     } catch (e) {
       say(String(e));
     } finally {
@@ -405,6 +410,14 @@ export function DiscoveryPage({
             disabled={busy}
             onChange={(e) => time(+e.target.value)}
           />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={neighbors}
+            onChange={(e) => setNeighbors(e.target.checked)}
+          />
+          同时读取本机 ARP / 网段探活
         </label>
         <label>
           <input
@@ -511,7 +524,12 @@ export function DiscoveryPage({
                     </td>
                     <td>
                       <RoleBadge
-                        value={[d.vendor, d.model, ...d.protocols].join(" ")}
+                        value={[
+                          d.gateway ? "网关" : "",
+                          d.vendor,
+                          d.model,
+                          ...d.protocols,
+                        ].join(" ")}
                       />{" "}
                       {d.vendor} {d.model}
                       <div>{d.activation && "激活状态 " + d.activation}</div>
@@ -520,7 +538,7 @@ export function DiscoveryPage({
                       {d.hits || 1}/{r.rounds || 1}{" "}
                       {(d.hits || 1) === (r.rounds || 1)
                         ? "稳定"
-                        : "偶发漏扫，请核对链路与设备响应"}
+                        : "偶发未响应（可能是手机息屏休眠或无线信号弱）"}
                     </td>
                     <td>
                       {d.protocols.join(" / ")} {d.port && "对端端口 " + d.port}

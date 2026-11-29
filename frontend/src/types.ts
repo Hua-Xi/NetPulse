@@ -1,4 +1,8 @@
 export type Mode =
+  | "remote"
+  | "morse"
+  | "selfcheck"
+  | "playbook"
   | "capture"
   | "switchcli"
   | "ping"
@@ -10,7 +14,31 @@ export type Mode =
   | "size"
   | "monitor"
   | "netcard"
-  | "fieldserv" | "blackbox" | "about" | "perf" | "traffic" | "cctv" | "radar" | "snmp" | "cable" | "blame" | "ipam" | "home" | "ai" | "discovery" | "inventory" | "ports" | "hosts" | "cidr" | "mac" | "wol" | "scanner" | "matrix" | "topology" | "toolbox" | "baseline";
+  | "fieldserv"
+  | "blackbox"
+  | "about"
+  | "perf"
+  | "traffic"
+  | "cctv"
+  | "radar"
+  | "snmp"
+  | "cable"
+  | "blame"
+  | "ipam"
+  | "home"
+  | "ai"
+  | "discovery"
+  | "inventory"
+  | "ports"
+  | "hosts"
+  | "cidr"
+  | "mac"
+  | "wol"
+  | "scanner"
+  | "matrix"
+  | "topology"
+  | "toolbox"
+  | "baseline";
 export interface ProbeConfig {
   target: string;
   protocol: "icmp" | "tcp" | "http" | "udp" | "dns";
@@ -56,8 +84,8 @@ export interface Sample {
   answers?: string[];
   fallback?: boolean;
   fallbackPort?: number;
-  cause?:string;
-  advice?:string;
+  cause?: string;
+  advice?: string;
 }
 export interface Stats {
   sent: number;
@@ -84,7 +112,7 @@ export interface Hop {
   reached?: boolean;
 }
 export interface Session {
-  config?:string;
+  config?: string;
   playback?: import("./Playback").MTRFrame[];
   mos?: number;
   grade?: string;
@@ -97,8 +125,8 @@ export interface Session {
   hops: Hop[];
   error?: string;
   startedAt: string;
-  storageWarning?:string;
-  truncated?:boolean;
+  storageWarning?: string;
+  truncated?: boolean;
   mtuResult?: {
     mtu: number;
     payloadSize: number;

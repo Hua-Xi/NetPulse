@@ -104,7 +104,14 @@ func (a *App) RunBlame(target string) (blamesplit.Report, error) {
 	a.blameCancel = cancel
 	a.blameMu.Unlock()
 	defer func() { cancel(); a.blameMu.Lock(); a.blameCancel = nil; a.blameMu.Unlock() }()
-	return blamesplit.Run(ctx, target)
+	a.recipe.Note("blame")
+	r, e := blamesplit.Run(ctx, target)
+	if e == nil {
+		a.phone.mu.Lock()
+		a.phone.data.Blame = r.Conclusion
+		a.phone.mu.Unlock()
+	}
+	return r, e
 }
 func (a *App) StopBlame() {
 	a.blameMu.Lock()

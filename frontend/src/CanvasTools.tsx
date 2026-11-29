@@ -4,7 +4,7 @@ import { Icon } from "./Icon";
 import { SaveInspectionPNG } from "../wailsjs/go/main/App";
 export function roleOf(kind: string) {
   if (/网关|gateway|router|路由器/i.test(kind))
-    return { label: "网关", icon: "radar", tone: "warning" };
+    return { label: "网关 / 路由器", icon: "radar", tone: "warning" };
   if (/交换机|switch|LLDP|CDP/i.test(kind))
     return { label: "交换机", icon: "network", tone: "info" };
   if (/摄像|安防|NVR|camera|ONVIF|SADP|DHIP|海康|大华|宇视/i.test(kind))
@@ -26,15 +26,22 @@ export function GraphCanvas({
   width,
   height,
   children,
+  focus,
 }: {
   width: number;
   height: number;
   children: ReactNode;
+  focus?: { x: number; y: number; seq: number };
 }) {
   const svg = useRef<SVGSVGElement>(null),
     pan = useRef<{ x: number; y: number; ox: number; oy: number }>(),
     moved = useRef(false);
   const [view, set] = useState({ x: 0, y: 0, k: 1 });
+  useEffect(() => {
+    if (focus && Number.isFinite(focus.x)) {
+      set({ k: 1, x: width / 2 - focus.x - 96, y: height / 2 - focus.y - 21 });
+    }
+  }, [focus?.seq, focus?.x, focus?.y, width, height]);
   const reset = () => set({ x: 0, y: 0, k: 1 });
   useEffect(() => {
     const el = svg.current;
