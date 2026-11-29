@@ -94,6 +94,8 @@ func (c *Config) normalize() error {
 	if len(c.Targets) < 1 || len(c.Targets) > 8 || c.Interval < 5 || c.Interval > 30 || c.Days < 1 || c.Days > 30 || math.IsNaN(c.Threshold) || c.Threshold < 1 || c.Threshold > 5000 {
 		return errors.New("请选择 1–8 个单播 IP、5–30 秒间隔、1–30 天与 1–5000 ms 阈值")
 	}
+	// The recorder owns its targets while the caller can reuse the same configuration.
+	c.Targets = append([]string(nil), c.Targets...)
 	seen := map[string]bool{}
 	for i, v := range c.Targets {
 		a, e := netip.ParseAddr(strings.TrimSpace(v))

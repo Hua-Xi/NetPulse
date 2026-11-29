@@ -99,3 +99,18 @@ func TestFaultClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeOwnsTargetSlice(t *testing.T) {
+	targets := []string{" 127.0.0.1 "}
+	cfg := Config{Targets: targets}
+	if e := cfg.normalize(); e != nil {
+		t.Fatal(e)
+	}
+	if targets[0] != " 127.0.0.1 " {
+		t.Fatal("modified original targets")
+	}
+	targets[0] = "192.0.2.1"
+	if cfg.Targets[0] != "127.0.0.1" {
+		t.Fatal("shared mutable target slice")
+	}
+}
