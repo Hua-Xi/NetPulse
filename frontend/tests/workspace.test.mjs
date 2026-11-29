@@ -352,7 +352,7 @@ try {
           interface: "以太网",
         },
         MACVendor: "TP-Link",
-        Topology: { nodes: { "fog":{id:"fog",label:"未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）",ip:"",mac:"",evidence:"当前网口",fog:true,parent:""}, "peer":{id:"peer",label:"192.168.0.100",ip:"192.168.0.100",mac:"",evidence:"ARP",parent:"fog"} } },
+        Topology: { nodes: { "up":{id:"up",label:"192.168.1.1",ip:"192.168.1.1",parent:"fog",uplink:true}, "fog":{id:"fog",label:"未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）",ip:"",mac:"",evidence:"当前网口",fog:true,parent:""}, "peer":{id:"peer",label:"192.168.0.100",ip:"192.168.0.100",mac:"",evidence:"ARP",parent:"fog"} } },
         PhotoMap: {
           photo: map.toDataURL(),
           pins: [{ ip: "192.0.2.9", label: "摄像头", x: 0.25, y: 0.4 }],
@@ -389,7 +389,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "1.0.0",
+        GetVersion: "1.0.1",
         SocketSummary:{total:10,tcp:8,udp:2,states:{ESTABLISHED:4,LISTEN:3,TIME_WAIT:1},processes:[{name:"浏览器示例",count:4}],services:[{name:"TCP/443",count:4}],warnings:[]},
         TraceMAC:{conclusion:"落点为三楼 17 口",hops:[{switch:"192.0.2.10",port:"GE1/0/17",role:"接入口",count:1}],notes:[]},
         CompareDNS:[{source:"测试 DoH",ms:12,ips:["192.0.2.21"],note:"返回地址有差异"}],
@@ -886,6 +886,18 @@ try {
       await page.locator(".pan-canvas > g").getAttribute("transform"),
       /scale\(1\)/,
     );
+    await page.locator(".pan-canvas").getByText("↑ 上行 / 宽带出口",{exact:true}).waitFor();
+    assert(await page.locator('.pan-canvas path[stroke="var(--info)"]:not([stroke-dasharray])').count()>0,"上行应使用独立实线");
+    const label=page.locator(".pan-canvas text").filter({hasText:"未知连接设备"}).first();
+    await label.scrollIntoViewIfNeeded();
+    const box=await label.boundingBox(), canvasGroup=page.locator(".pan-canvas > g");
+    const beforePan=await canvasGroup.getAttribute("transform");
+    await page.mouse.move(box.x+3,box.y+box.height/2);
+    await page.mouse.down();
+    await page.mouse.move(box.x+55,box.y+box.height/2+9,{steps:8});
+    await page.mouse.up();
+    assert.notEqual(await canvasGroup.getAttribute("transform"),beforePan);
+    assert.equal(await page.evaluate(()=>window.getSelection().toString()),"");
     await page.getByRole("button", { name: "现场底图", exact: true }).click();
     const pin = page.getByRole("button", { name: "调整标点 192.0.2.9" });
     await pin.scrollIntoViewIfNeeded();

@@ -6385,6 +6385,7 @@ export namespace topology {
 		}
 	}
 	export class Node {
+	    uplink?: boolean;
 	    external?: boolean;
 	    peer?: string;
 	    id: string;
@@ -6402,6 +6403,7 @@ export namespace topology {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uplink = source["uplink"];
 	        this.external = source["external"];
 	        this.peer = source["peer"];
 	        this.id = source["id"];

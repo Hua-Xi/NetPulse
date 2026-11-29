@@ -36,12 +36,12 @@ jobs:
           ./scripts/build.ps1 -SkipFrontend
       - name: Package source with root files
         shell: pwsh
-        run: ./scripts/package-source.ps1 -Destination "$env:RUNNER_TEMP/NetPulse-1.0.0-source.zip"
+        run: ./scripts/package-source.ps1 -Destination "$env:RUNNER_TEMP/NetPulse-1.0.1-source.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: NetPulse-1.0.0-windows-amd64
+          name: NetPulse-1.0.1-windows-amd64
           path: build/bin/
       - uses: actions/upload-artifact@v4
         with:
-          name: NetPulse-1.0.0-source
-          path: ${{ runner.temp }}/NetPulse-1.0.0-source.zip
+          name: NetPulse-1.0.1-source
+          path: ${{ runner.temp }}/NetPulse-1.0.1-source.zip

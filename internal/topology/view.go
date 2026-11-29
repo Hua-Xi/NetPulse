@@ -18,6 +18,9 @@ func loop(ip string) bool { a, _ := netip.ParseAddr(ip); return a.Unmap().IsLoop
 
 // View retains the raw observations for future manual mounts; displayed nodes keep their representative's ID.
 func (g Graph) View(locals map[string]bool) Graph {
+	return g.ViewForLink(locals, "")
+}
+func (g Graph) ViewForLink(locals map[string]bool, wifiGateway string) Graph {
 	v := Graph{Cursor: g.Cursor, Nodes: map[string]Node{}, Hints: []string{}, HintIDs: []string{}}
 	v.Nodes[localRoot] = Node{ID: localRoot, Label: "本机", Evidence: "当前电脑"}
 	ids := make([]string, 0, len(g.Nodes))
@@ -100,9 +103,13 @@ func (g Graph) View(locals map[string]bool) Graph {
 			n.Label = fmt.Sprintf("未知跳点 ×%d", counts[id])
 			n.IP = ""
 		}
-		if strings.HasPrefix(id, "segment/") {
+		if strings.HasPrefix(id, "segment/") || strings.HasPrefix(id, "fog/") {
 			n.Label = "未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）"
-			n.Evidence = "同一网口下的设备"
+			n.Evidence = "同一接入口下的设备"
+			if wifiGateway != "" && g.Nodes[n.Parent].IP == wifiGateway {
+				n.Label = "同一路由器 / Wi-Fi 下其他设备"
+				n.Evidence = "未发现二层管理协议"
+			}
 		}
 		n.External = isRoute(id) && !lan(n.IP)
 		v.Nodes[id] = n
@@ -117,6 +124,45 @@ func (g Graph) View(locals map[string]bool) Graph {
 			v.Nodes[id] = n
 		}
 	}
+	// A private address can be an upstream router. Follow the measured hop
+	// sequence back to the gateway rather than inferring direction from IP class.
+	for _, id := range ids {
+		hop := g.Nodes[id]
+		if !strings.HasPrefix(id, "hop/") {
+			continue
+		}
+		dst := alias[id]
+		n, ok := v.Nodes[dst]
+		if !ok || dst == localRoot || n.Manual || strings.HasPrefix(n.Label, "网关 /") {
+			continue
+		}
+		parent := hop.Parent
+		prev := alias[parent]
+		for limit := 0; parent != "" && prev == dst && limit < 65; limit++ {
+			parent = g.Nodes[parent].Parent
+			prev = alias[parent]
+			if parent == hop.Parent {
+				break
+			}
+		}
+		if prev == "" || prev == dst {
+			continue
+		}
+		for at, limit := parent, 0; strings.HasPrefix(at, "hop/") && limit < 65; limit++ {
+			anchor := v.Nodes[alias[at]]
+			if strings.HasPrefix(anchor.Label, "网关 /") {
+				if !n.Uplink && !v.cycle(dst, prev) {
+					n.Uplink = true
+					n.External = !lan(n.IP)
+					n.Parent = prev
+					v.Nodes[dst] = n
+				}
+				break
+			}
+			at = g.Nodes[at].Parent
+		}
+	}
+
 	hint := map[string]int{}
 	for _, n := range v.Nodes {
 		p := v.Nodes[n.Parent]
@@ -128,9 +174,16 @@ func (g Graph) View(locals map[string]bool) Graph {
 	for _, n := range v.Nodes {
 		children[n.Parent]++
 	}
-	for id, n := range v.Nodes {
-		if children[id] == 0 && n.Fog && (strings.HasPrefix(id, "segment/") || strings.HasPrefix(id, "fog/")) {
+	// Removing a leaf group can also empty its historical anchor.
+	for id := range v.Nodes {
+		for children[id] == 0 {
+			n, ok := v.Nodes[id]
+			if !ok || !n.Fog || !(strings.HasPrefix(id, "segment/") || strings.HasPrefix(id, "fog/") || strings.HasPrefix(id, "link/")) {
+				break
+			}
 			delete(v.Nodes, id)
+			id = n.Parent
+			children[id]--
 		}
 	}
 	for _, id := range ids {

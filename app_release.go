@@ -96,6 +96,7 @@ func (a *App) getGraph(ctx context.Context) (topology.Graph, error) {
 	if errors.Is(e, sql.ErrNoRows) {
 		e = nil
 	}
+	g.NormalizeGroups()
 	return g, e
 }
 func (a *App) MountNode(child, parent string) error {
@@ -334,7 +335,11 @@ func (a *App) siteTopology(ctx context.Context, g topology.Graph) topology.Graph
 			locals[p.Addr().Unmap().String()] = true
 		}
 	}
-	view := g.View(locals)
+	wifiGateway := ""
+	if link, err := envcheck.ActiveLink(); err == nil && link.Wireless {
+		wifiGateway = link.Gateway
+	}
+	view := g.ViewForLink(locals, wifiGateway)
 	if len(view.Hints) == 0 {
 		return view
 	}

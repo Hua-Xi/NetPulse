@@ -808,6 +808,10 @@ progress {
   border-radius: 4px;
   font-size: 11px;
 }
+.pan-canvas,
+.pan-canvas text {
+  user-select: none;
+}
 .pan-canvas {
   touch-action: none;
   cursor: grab;

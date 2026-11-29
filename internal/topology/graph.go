@@ -17,6 +17,7 @@ import (
 )
 
 type Node struct {
+	Uplink   bool   `json:"uplink,omitempty"`
 	External bool   `json:"external,omitempty"`
 	Peer     string `json:"peer,omitempty"`
 	ID       string `json:"id"`
@@ -128,19 +129,39 @@ func (g *Graph) Observe(scope, gateway, gwMAC, ip, mac, label, source string, un
 	parent := anchor
 	if len(linkPort) > 0 && linkPort[0] != "" && g.Nodes[linkPort[0]].ID != "" {
 		parent = linkPort[0]
-	} else if unknown {
-		p := "未知地址"
-		if a, e := netip.ParseAddr(ip); e == nil && a.Is4() {
-			p = netip.PrefixFrom(a, 24).Masked().String()
-		}
-		parent = "fog/" + anchor + "/" + p
-		g.Add(Node{ID: parent, Parent: anchor, Label: p, Evidence: "跨网段观察，下联关系待确认", Fog: true})
-	} else if mac != "" && !strings.Contains(source, "LLDP") && !strings.Contains(source, "CDP") {
-		parent = "segment/" + anchor
-		g.Add(Node{ID: parent, Parent: anchor, Label: "未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）", Evidence: "同一网口下的设备", Fog: true})
+	} else if unknown || !strings.Contains(source, "LLDP") && !strings.Contains(source, "CDP") {
+		parent = g.unconfirmedGroup(anchor, ip)
 	}
 	g.Add(Node{ID: id, Parent: parent, IP: ip, MAC: mac, Label: label, Evidence: source})
 }
+
+// Group unresolved devices by gateway and IPv4 prefix. This is not a physical switch.
+func (g *Graph) unconfirmedGroup(anchor, ip string) string {
+	prefix := "未知地址"
+	if a, err := netip.ParseAddr(ip); err == nil && a.Unmap().Is4() {
+		prefix = netip.PrefixFrom(a.Unmap(), 24).Masked().String()
+	} else if err == nil {
+		prefix = a.String()
+	}
+	id := "fog/" + anchor + "/" + prefix
+	if _, ok := g.Nodes[id]; !ok {
+		g.Add(Node{ID: id, Parent: anchor, Label: prefix, Evidence: "下联方式未确认", Fog: true})
+	}
+	return id
+}
+
+// NormalizeGroups upgrades the old one-segment-per-anchor format on load.
+// Explicit operator mounts and advertised ports retain their original identities.
+func (g *Graph) NormalizeGroups() {
+	for id, n := range g.Nodes {
+		group := g.Nodes[n.Parent]
+		if !n.Manual && !group.Manual && strings.HasPrefix(group.ID, "segment/") {
+			n.Parent = g.unconfirmedGroup(group.Parent, n.IP)
+			g.Nodes[id] = n
+		}
+	}
+}
+
 func (g *Graph) Guide() {
 	g.Hints = []string{}
 	counts := map[string]int{}

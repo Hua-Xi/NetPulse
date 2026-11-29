@@ -654,7 +654,7 @@ export function TopologyPage() {
       at = byID.get(at.parent);
     }
   }
-  const list = [...related.values()];
+  const list = [...related.values()].sort((a,b)=>Number(!!b.uplink)-Number(!!a.uplink));
   const depth = (n: topology.Node) => {
     let d = 0;
     let a = byID.get(n.parent);
@@ -809,8 +809,9 @@ export function TopologyPage() {
                       key={n.id}
                       d={`M${a.x + 192} ${a.y + 20} C${a.x + 200} ${a.y + 20},${b.x - 12} ${b.y + 20},${b.x} ${b.y + 20}`}
                       fill="none"
-                      stroke={n.manual ? "var(--accent)" : "var(--muted)"}
-                      strokeDasharray={n.manual ? "" : "4 3"}
+                      stroke={n.uplink ? "var(--info)" : n.manual ? "var(--accent)" : "var(--muted)"}
+                      strokeWidth={n.uplink ? 2 : 1}
+                      strokeDasharray={n.uplink || n.manual ? undefined : "4 3"}
                     />
                   )
                 );
@@ -851,7 +852,7 @@ export function TopologyPage() {
                       <text x="0" y="17">{n.label?.startsWith("未知连接设备")?"未知连接设备":n.label || n.ip || n.mac}</text>
                     </svg>
                     <svg x="9" y="23" width="176" height="18" overflow="hidden">
-                      <text className="rel-svg-sub" x="0" y="11">{n.label?.startsWith("未知连接设备")?"可能接在傻瓜交换机 / Wi-Fi":n.manual?"人工挂载":n.ip || n.evidence}</text>
+                      <text className="rel-svg-sub" x="0" y="11">{n.uplink?"↑ 上行 / 宽带出口":n.label?.startsWith("同一路由器")?n.evidence:n.label?.startsWith("未知连接设备")?"可能接在傻瓜交换机 / Wi-Fi":n.manual?"人工挂载":n.ip || n.evidence}</text>
                     </svg>
                   </g>
                 );
