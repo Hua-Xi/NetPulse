@@ -2,6 +2,7 @@ package perf
 
 import (
 	"context"
+	"net"
 	"reflect"
 	"strings"
 	"testing"
@@ -92,4 +93,27 @@ func TestBounds(t *testing.T) {
 	if (Config{Seconds: 31, Direction: "up"}).valid() || (Config{Seconds: 0, Direction: "both"}).valid() {
 		t.Fatal("duration")
 	}
+}
+
+func TestEphemeralTicketReservesBothProtocols(t *testing.T) {
+	s, e := Listen("127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	a, e := net.ResolveUDPAddr("udp", s.Ticket().Listen)
+	if e != nil {
+		t.Fatal(e)
+	}
+	// A different local service must not acquire the UDP port after the ticket becomes visible.
+	if other, e := net.ListenUDP("udp", a); e == nil {
+		other.Close()
+		t.Fatal("ticket published without reserving UDP")
+	}
+	s.Close()
+	other, e := net.ListenUDP("udp", a)
+	if e != nil {
+		t.Fatal("reservation not released", e)
+	}
+	other.Close()
 }

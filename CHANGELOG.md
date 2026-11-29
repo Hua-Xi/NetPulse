@@ -7,6 +7,7 @@
 - 按网卡和协议采集有界报文，识别连接重置、序号回退、DNS 错误、ARP 地址变化和 ICMP 不可达，导出原始 PCAPNG 或群聊简报。
 - 新增 SSH、Telnet 与 Windows COM 终端，四种交换机系统提供巡检和铜口测距模板。SSH 首次连接核对指纹，手动命令按风险确认，运行配置可用当前 Windows 用户加密留档。
 - 工具箱调整为四组各五项，修整现场服务与黑匣子表单，放宽并发测试期间的系统句柄波动余量。[使用与更新说明](docs/UPDATE_V0.4.0.md)
+- 修复双端测速在 TCP 自动选定的端口已被 UDP 占用时偶发提前断开。
 
 ## [v0.3.0](https://github.com/Hua-Xi/NetPulse/releases/tag/v0.3.0) · 修复 Win64 Ping 崩溃，加入 CAD 底图与故障黑匣子
 

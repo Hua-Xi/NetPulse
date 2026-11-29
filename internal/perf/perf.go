@@ -54,24 +54,46 @@ type local struct {
 	Rx   Direction
 }
 type Server struct {
-	ln     net.Listener
-	ticket Ticket
+	ln       net.Listener
+	reserved *net.UDPConn // Same-port reservation when the caller requests port zero.
+	ticket   Ticket
 }
 
 func Listen(addr string) (*Server, error) {
-	ln, e := net.Listen("tcp", addr)
+	var key [16]byte
+	if _, e := rand.Read(key[:]); e != nil {
+		return nil, e
+	}
+	_, port, e := net.SplitHostPort(addr)
 	if e != nil {
 		return nil, e
 	}
-	var key [16]byte
-	if _, e = rand.Read(key[:]); e != nil {
+	for attempt := 0; attempt < 16; attempt++ {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			return nil, err
+		}
+		server := &Server{ln: ln, ticket: Ticket{ln.Addr().String(), hex.EncodeToString(key[:])}}
+		if port != "0" {
+			return server, nil
+		}
+		// TCP and UDP have separate port spaces. Reserve the UDP socket before publishing the ticket.
+		a := ln.Addr().(*net.TCPAddr)
+		server.reserved, e = net.ListenUDP("udp", &net.UDPAddr{IP: a.IP, Zone: a.Zone, Port: a.Port})
+		if e == nil {
+			return server, nil
+		}
 		ln.Close()
-		return nil, e
 	}
-	return &Server{ln, Ticket{ln.Addr().String(), hex.EncodeToString(key[:])}}, nil
+	return nil, e
 }
 func (s *Server) Ticket() Ticket { return s.ticket }
-func (s *Server) Close()         { s.ln.Close() }
+func (s *Server) Close() {
+	s.ln.Close()
+	if s.reserved != nil {
+		s.reserved.Close()
+	}
+}
 func (c Config) valid() bool {
 	return c.Seconds >= 1 && c.Seconds <= 30 && (c.Direction == "up" || c.Direction == "down" || c.Direction == "both")
 }
@@ -132,7 +154,7 @@ func (s *Server) session(ctx context.Context, c net.Conn) (Report, bool, error) 
 		_ = send(c, accept{})
 		return Report{}, false, nil
 	}
-	s.Close()
+	s.ln.Close()
 	cfg := h.Config
 	c.SetDeadline(time.Now().Add(time.Duration(cfg.Seconds+6) * time.Second))
 	reply := accept{OK: true}
@@ -140,11 +162,14 @@ func (s *Server) session(ctx context.Context, c net.Conn) (Report, bool, error) 
 	if cfg.UDP {
 		addr := c.LocalAddr().(*net.TCPAddr)
 		var e error
-		u, e = net.ListenUDP("udp", &net.UDPAddr{IP: addr.IP, Zone: addr.Zone, Port: addr.Port})
-		if e != nil {
-			return Report{}, true, e
+		u = s.reserved
+		if u == nil {
+			u, e = net.ListenUDP("udp", &net.UDPAddr{IP: addr.IP, Zone: addr.Zone, Port: addr.Port})
+			if e != nil {
+				return Report{}, true, e
+			}
+			defer u.Close()
 		}
-		defer u.Close()
 		reply.Port = u.LocalAddr().(*net.UDPAddr).Port
 		reply.Cookie = make([]byte, 16)
 		if _, e = rand.Read(reply.Cookie); e != nil {

@@ -8,6 +8,7 @@
 | 产品构建 | build.ps1 使用 CGO_ENABLED=0 生成 Windows amd64 桌面程序与 CLI；CLI version 返回 0.4.0-alpha.1。 |
 | 报文 | 合成帧覆盖 RST、序号重叠、NXDOMAIN、SERVFAIL、不可达、ARP 变化、协议与地址过滤及包数和字节边界。独立 dpkt 读取 Go 导出的 PCAPNG，核对以太网类型、微秒时间、TCP 源端口及 RST 标志。 |
 | SSH / Telnet | 回环 mock 验证 SSH 首次核指纹前没有密码尝试，确认后登录、凭据加密、重复连接和指纹变更拒绝。Telnet 验证 IAC 协商与读写；测试覆盖高危命令拒绝、阻塞写取消、TDR 多步确认与回显。 |
+| 双端测速回归 | 加入自动端口同时预留 TCP / UDP 及关闭释放断言，在 Windows 回环执行 6 轮 UDP 模式和新断言。 |
 | 串口 / TDR | Windows amd64 与 386 的 DCB 为 28 字节，COMMTIMEOUTS 为 20 字节。CLI 实际枚举结果为空。四厂商文本样本通过；CLI 离线样本返回线对 C、开路、27 米。 |
 | 权限 / 隐私 | 本机未检测到 Npcap，CLI 捕获返回中文原因，不生成空文件。只读 AI 工具已列出；项目交接测试验证 SSH 凭据排除和备注泄漏拦截。 |
 | 实机边界 | 本机没有可用的 Npcap 采集驱动、COM 设备或四款实体交换机。现场带流量采集、USB 串口收发及真实线缆距离仍需相应硬件验证。 |
