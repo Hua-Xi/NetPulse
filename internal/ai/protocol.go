@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -191,14 +190,15 @@ func converse(ctx context.Context, p Preset, key, system string, history []messa
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 16385))
 		if len(tools) > 0 && (res.StatusCode == 400 || res.StatusCode == 422 || res.StatusCode == 501 || res.StatusCode == 404) {
-			b, _ := io.ReadAll(io.LimitReader(res.Body, 16384))
+
 			s := strings.ToLower(string(b))
 			if (strings.Contains(s, "tool") || strings.Contains(s, "function")) && (strings.Contains(s, "support") || strings.Contains(s, "unknown") || strings.Contains(s, "not enabled") || strings.Contains(s, "not allowed")) {
 				return result, errNoTools
 			}
 		}
-		return result, fmt.Errorf("AI 服务返回 HTTP %d", res.StatusCode)
+		return result, providerError(res.StatusCode, b, key)
 	}
 	calls := map[int]Call{}
 	finished := false

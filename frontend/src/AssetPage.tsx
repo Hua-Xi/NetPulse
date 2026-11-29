@@ -1,0 +1,685 @@
+import { useEffect, useMemo, useState } from "react";
+import { LiveScan } from "./LiveScan";
+import { Help } from "./glossary";
+type Service = {
+  protocol: string;
+  port: number;
+  state: string;
+  name: string;
+  reason: string;
+  product?: string;
+  title?: string;
+  issuer?: string;
+  certDays?: number;
+  note: string;
+  risk?: string;
+};
+type Host = {
+  address: string;
+  name?: string;
+  state: string;
+  mac?: string;
+  vendor?: string;
+  kind: string;
+  services: Service[];
+  discovery?: string;
+  groups?: {
+    protocol: string;
+    ports: string;
+    state: string;
+    reason: string;
+    count: number;
+  }[];
+};
+type Report = { id: string; source: string; time: string; hosts: Host[] };
+type Listing = {
+  id: string;
+  source: string;
+  time: string;
+  hosts: number;
+  services: number;
+};
+type Endpoint = {
+  target: string;
+  port: number;
+  protocol: string;
+  timeoutMs: number;
+};
+type Filter = {
+  targets: string;
+  ports: string;
+  exclude: string;
+  excludePorts: string;
+};
+type Backend = {
+  CancelServiceCheck(): Promise<void>;
+  CheckService(c: Endpoint): Promise<Report>;
+  SetServicePermit(c: Endpoint): Promise<void>;
+  ImportScanXML(text: string, preset: string, f: Filter): Promise<Report>;
+  RecentScans(): Promise<Listing[]>;
+  LoadScan(id: string): Promise<Report>;
+  ExportScan(id: string, format: string): Promise<string>;
+};
+const backend = window.go?.main?.App as unknown as Backend | undefined;
+const quote = (s: string) => "'" + s.replace(/'/g, "''") + "'";
+const labels: Record<string, string> = {
+  open: "开放，有响应",
+  closed: "关闭，明确拒绝",
+  filtered: "未收到连接答复",
+  "open|filtered": "无答复，开放性待核实",
+  unknown: "未确定",
+  unfiltered: "可达，开放性未定",
+};
+export function AssetPage({
+  id,
+  setID,
+  command,
+}: {
+  id: string;
+  setID: (s: string) => void;
+  command: (s: string) => void;
+}) {
+  const [tab, setTab] = useState("live"),
+    [ep, setEP] = useState<Endpoint>({
+      target: "",
+      port: 443,
+      protocol: "tcp",
+      timeoutMs: 1500,
+    });
+  const [preset, setPreset] = useState("inventory"),
+    [file, setFile] = useState<File>(),
+    [filter, setFilter] = useState<Filter>({
+      targets: "",
+      ports: "",
+      exclude: "",
+      excludePorts: "",
+    });
+  const [history, setHistory] = useState<Listing[]>([]),
+    [data, setData] = useState<Report>(),
+    [busy, setBusy] = useState(false),
+    [note, setNote] = useState(""),
+    [format, setFormat] = useState("xml"),
+    [page, setPage] = useState(0);
+  const activeReport = data?.id === id ? data : undefined;
+  useEffect(() => {
+    let live = true;
+    if (backend)
+      void backend
+        .RecentScans()
+        .then((rows) => {
+          if (live) setHistory(rows);
+        })
+        .catch((e) => {
+          if (live) setNote(String(e));
+        });
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  useEffect(() => {
+    let live = true;
+    setPage(0);
+    if (id && backend && id !== data?.id)
+      void backend
+        .LoadScan(id)
+        .then((v) => {
+          if (live) setData(v);
+        })
+        .catch((e) => {
+          if (live) setNote(String(e));
+        });
+    return () => {
+      live = false;
+    };
+  }, [id, data?.id]);
+  useEffect(() => {
+    if (tab === "live") return;
+    let v = "netpulse-cli scan ";
+    if (tab === "service")
+      v +=
+        "-preset " +
+        ep.protocol +
+        " -targets " +
+        quote(ep.target) +
+        " -ports " +
+        ep.port +
+        " -timeout " +
+        ep.timeoutMs;
+    else {
+      v +=
+        "-preset " + preset + " -import " + quote(file?.name || "report.xml");
+      for (const [key, param] of [
+        ["targets", "targets"],
+        ["ports", "ports"],
+        ["exclude", "exclude"],
+        ["excludePorts", "exclude-ports"],
+      ] as const) {
+        if (filter[key]) v += " -" + param + " " + quote(filter[key]);
+      }
+    }
+    command(v);
+  }, [tab, ep, preset, file, filter, command]);
+  const groupedView =
+    tab === "live" ||
+    activeReport?.source === "实时网段与端口扫描" ||
+    !!activeReport?.hosts.some((h) => h.groups?.length);
+  const rows = useMemo(
+    () =>
+      groupedView
+        ? []
+        : activeReport?.hosts.flatMap((h) =>
+            h.services.length
+              ? h.services.map((s) => ({ h, s: s as Service | undefined }))
+              : [{ h, s: undefined }],
+          ) || [],
+    [activeReport, groupedView],
+  );
+  async function act(fn: () => Promise<void>) {
+    if (!backend || busy) return;
+    setBusy(true);
+    setNote("");
+    try {
+      await fn();
+    } catch (e) {
+      setNote(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function saveResult(r: Report) {
+    setData(r);
+    setID(r.id);
+    setPage(0);
+    setHistory(await backend!.RecentScans());
+    setNote("结果已保存到本机历史");
+  }
+  const input = (k: keyof Filter, title: string, help: string) => (
+    <label className="alpha-block">
+      {title} <Help text={help} field={title} />
+      <input
+        value={filter[k]}
+        onChange={(e) => setFilter({ ...filter, [k]: e.target.value })}
+      />
+    </label>
+  );
+  return (
+    <div className="alpha-stack">
+      <section key={tab} className="panel alpha-panel">
+        <div className="alpha-controls">
+          <button
+            className={tab === "live" ? "alpha-selected" : ""}
+            onClick={() => setTab("live")}
+          >
+            实时网段/端口扫描
+          </button>
+          <button
+            className={tab === "service" ? "alpha-selected" : ""}
+            onClick={() => setTab("service")}
+          >
+            已知服务核验
+          </button>
+          <button
+            className={tab === "import" ? "alpha-selected" : ""}
+            onClick={() => setTab("import")}
+          >
+            导入 Nmap XML
+          </button>
+        </div>
+        {tab === "live" ? (
+          <LiveScan command={command} select={setID} />
+        ) : tab === "service" ? (
+          <>
+            <div className="alpha-controls">
+              <label>
+                服务地址
+                <input
+                  value={ep.target}
+                  onChange={(e) => setEP({ ...ep, target: e.target.value })}
+                  placeholder="IP 或主机名"
+                />
+              </label>
+              <label>
+                协议
+                <select
+                  value={ep.protocol}
+                  onChange={(e) =>
+                    setEP({
+                      ...ep,
+                      protocol: e.target.value,
+                      port: (
+                        { tcp: 443, http: 80, https: 443, dns: 53 } as Record<
+                          string,
+                          number
+                        >
+                      )[e.target.value],
+                    })
+                  }
+                >
+                  {["tcp", "http", "https", "dns"].map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                端口
+                <input
+                  type="number"
+                  min="1"
+                  max="65535"
+                  value={ep.port}
+                  onChange={(e) => setEP({ ...ep, port: +e.target.value })}
+                />
+              </label>
+            </div>
+            <details>
+              <summary>高级参数</summary>
+              <label>
+                单次超时 / ms{" "}
+                <Help
+                  field="超时"
+                  text="整个核验允许的等待时间。连接超时也可能是链路丢包。"
+                />
+                <input
+                  type="number"
+                  min="100"
+                  max="5000"
+                  value={ep.timeoutMs}
+                  onChange={(e) => setEP({ ...ep, timeoutMs: +e.target.value })}
+                />
+              </label>
+            </details>
+            <div className="alpha-controls">
+              <button
+                className="alpha-primary"
+                disabled={!backend || busy || !ep.target.trim()}
+                onClick={() =>
+                  void act(async () =>
+                    saveResult(await backend!.CheckService(ep)),
+                  )
+                }
+              >
+                核验服务
+              </button>
+              {busy && (
+                <button
+                  onClick={() =>
+                    void backend
+                      ?.CancelServiceCheck()
+                      .catch((e) => setNote(String(e)))
+                  }
+                >
+                  取消核验
+                </button>
+              )}
+              <button
+                disabled={
+                  !backend || busy || !ep.target.trim() || ep.protocol !== "tcp"
+                }
+                onClick={() =>
+                  void act(async () => {
+                    await backend!.SetServicePermit(ep);
+                    setNote(
+                      "已选定 " +
+                        ep.target +
+                        " 端口 " +
+                        ep.port +
+                        "，助手申请复核时仍会逐次确认",
+                    );
+                  })
+                }
+              >
+                选定此服务供 AI 复核
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="alpha-controls">
+              <label>
+                报告文件
+                <input
+                  type="file"
+                  accept=".xml"
+                  onChange={(e) => setFile(e.target.files?.[0])}
+                />
+              </label>
+              <label>
+                导入视图
+                <select
+                  value={preset}
+                  onChange={(e) => setPreset(e.target.value)}
+                >
+                  <option value="inventory">全部资产与端口</option>
+                  <option value="camera">安防运维端口</option>
+                  <option value="hosts">仅主机清单</option>
+                </select>
+              </label>
+            </div>
+            <details>
+              <summary>高级筛选</summary>
+              <div className="asset-filters">
+                {input(
+                  "targets",
+                  "包括地址",
+                  "可组合已有报告中的 IP、域名、CIDR 或地址范围，用空格或逗号分隔。",
+                )}
+                {input(
+                  "exclude",
+                  "排除地址",
+                  "排除条件优先，域名只在本地记录中匹配。",
+                )}
+                {input(
+                  "ports",
+                  "包括端口",
+                  "支持逗号分隔或区间，如 80,443,8000-8005。",
+                )}
+                {input(
+                  "excludePorts",
+                  "排除端口",
+                  "隐藏匹配端口，不改变原始报告。",
+                )}
+              </div>
+            </details>
+            <div className="alpha-controls">
+              <button
+                className="alpha-primary"
+                disabled={!backend || busy || !file}
+                onClick={() =>
+                  void act(async () => {
+                    if (!file || file.size > 6 * 1024 * 1024)
+                      throw Error("请选择 6 MiB 以内的 XML 报告");
+                    await saveResult(
+                      await backend!.ImportScanXML(
+                        await file.text(),
+                        preset,
+                        filter,
+                      ),
+                    );
+                  })
+                }
+              >
+                导入并保存
+              </button>
+            </div>
+          </>
+        )}
+        {busy && <p role="status">正在处理…</p>}
+        {note && (
+          <p role="status" className="asset-note">
+            {note}
+          </p>
+        )}
+      </section>
+      <section className="panel alpha-panel">
+        <div className="alpha-controls">
+          <h2 className="panel-title">资产记录</h2>
+          <label>
+            历史
+            <select value={id} onChange={(e) => setID(e.target.value)}>
+              <option value="">选择本地记录</option>
+              {history.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {new Date(h.time).toLocaleString()} · {h.source} · {h.hosts}{" "}
+                  台
+                </option>
+              ))}
+            </select>
+          </label>
+          <select
+            aria-label="资产导出格式"
+            value={format}
+            onChange={(e) => setFormat(e.target.value)}
+          >
+            {["xml", "csv", "json", "html"].map((k) => (
+              <option key={k} value={k}>
+                {k.toUpperCase()}
+              </option>
+            ))}
+          </select>
+          <button
+            disabled={!activeReport || busy}
+            onClick={() =>
+              void act(async () => {
+                const p = await backend!.ExportScan(id, format);
+                if (p) setNote("报告已保存到 " + p);
+              })
+            }
+          >
+            导出报告
+          </button>
+        </div>
+        {activeReport ? (
+          <>
+            <p className="subtle">
+              {activeReport.source} · {activeReport.hosts.length} 台主机 ·{" "}
+              {activeReport.hosts.reduce(
+                (n, h) =>
+                  n +
+                  h.services.length +
+                  (h.groups || []).reduce((m, g) => m + g.count, 0),
+                0,
+              )}{" "}
+              条服务记录
+            </p>
+            {groupedView ? (
+              <HostList hosts={activeReport.hosts} />
+            ) : (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>地址 / 资产</th>
+                      <th>端口 / 状态</th>
+                      <th>观测证据</th>
+                      <th>运维说明</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows
+                      .slice(page * 50, page * 50 + 50)
+                      .map(({ h, s }, i) => (
+                        <tr key={i}>
+                          <td>
+                            <strong>{h.address}</strong>
+                            <div>
+                              {h.name !== h.address ? h.name : ""} {h.vendor}
+                            </div>
+                            <small>
+                              {h.kind} {h.mac}
+                            </small>
+                          </td>
+                          <td>
+                            {s ? (
+                              <>
+                                {s.port}/{s.protocol}
+                                <div>{labels[s.state] || s.state}</div>
+                              </>
+                            ) : (
+                              h.state
+                            )}
+                          </td>
+                          <td>
+                            {s && (
+                              <>
+                                {[s.name, s.product, s.title]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                                <div>{s.reason}</div>
+                                {s.issuer && (
+                                  <small>
+                                    {s.issuer} · 剩余 {s.certDays} 天
+                                  </small>
+                                )}
+                              </>
+                            )}
+                          </td>
+                          <td>
+                            {s?.note}
+                            <div>{s?.risk}</div>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {rows.length > 50 && (
+              <div className="alpha-controls">
+                <button disabled={page === 0} onClick={() => setPage(page - 1)}>
+                  上一页
+                </button>
+                <span>
+                  {page + 1} / {Math.ceil(rows.length / 50)}
+                </span>
+                <button
+                  disabled={(page + 1) * 50 >= rows.length}
+                  onClick={() => setPage(page + 1)}
+                >
+                  下一页
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="subtle">
+            完成一次服务核验、导入 XML 或选择历史记录后，这里会显示资产和证据。
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function HostList({ hosts }: { hosts: Host[] }) {
+  const [page, setPage] = useState(0),
+    [expanded, setExpanded] = useState("");
+  useEffect(() => {
+    setPage(0);
+    setExpanded("");
+  }, [hosts]);
+  return (
+    <div className="live-hosts">
+      {hosts.slice(page * 40, page * 40 + 40).map((h) => (
+        <details
+          key={h.address}
+          open={expanded === h.address}
+          onToggle={(e) => {
+            if (e.currentTarget.open) setExpanded(h.address);
+            else setExpanded((old) => (old === h.address ? "" : old));
+          }}
+        >
+          <summary>
+            <strong>{h.address}</strong> {h.name !== h.address ? h.name : ""} ·{" "}
+            {h.state === "up"
+              ? "有可达证据"
+              : h.state === "down"
+                ? "离线"
+                : "待核实"}{" "}
+            · {h.vendor} {h.kind} ·{" "}
+            {h.services.filter((s) => s.state === "open").length} 个开放端口
+          </summary>
+          {expanded === h.address && (
+            <>
+              <p className="subtle">
+                {h.discovery} {h.mac}
+              </p>
+              <HostPorts host={h} />
+            </>
+          )}
+        </details>
+      ))}
+      {hosts.length > 40 && (
+        <Pager page={page} count={hosts.length} size={40} setPage={setPage} />
+      )}
+    </div>
+  );
+}
+function Pager({
+  page,
+  count,
+  size,
+  setPage,
+}: {
+  page: number;
+  count: number;
+  size: number;
+  setPage: (v: number) => void;
+}) {
+  return (
+    <div className="alpha-controls">
+      <button disabled={page === 0} onClick={() => setPage(page - 1)}>
+        上一页
+      </button>
+      <span>
+        {page + 1} / {Math.ceil(count / size)}
+      </span>
+      <button
+        disabled={(page + 1) * size >= count}
+        onClick={() => setPage(page + 1)}
+      >
+        下一页
+      </button>
+    </div>
+  );
+}
+function HostPorts({ host: h }: { host: Host }) {
+  const [page, setPage] = useState(0);
+  if (!h.services.length && !h.groups?.length)
+    return <p className="subtle">无服务端口记录</p>;
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>端口</th>
+            <th>状态</th>
+            <th>观测依据</th>
+            <th>用途与风险</th>
+          </tr>
+        </thead>
+        <tbody>
+          {h.services.slice(page * 100, page * 100 + 100).map((s) => (
+            <tr key={s.port + "/" + s.protocol}>
+              <td>
+                {s.port}/{s.protocol}
+              </td>
+              <td>{labels[s.state] || s.state}</td>
+              <td>
+                {[
+                  s.reason,
+                  s.product,
+                  s.title,
+                  s.issuer,
+                  s.certDays != null ? "证书剩余 " + s.certDays + " 天" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </td>
+              <td>
+                {s.note} {s.risk}
+              </td>
+            </tr>
+          ))}
+          {h.groups?.map((g) => (
+            <tr key={g.protocol + g.state + g.reason}>
+              <td>
+                {g.ports}/{g.protocol}
+              </td>
+              <td>{labels[g.state] || g.state}</td>
+              <td>{g.reason}</td>
+              <td>{g.count} 个端口</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {h.services.length > 100 && (
+        <Pager
+          page={page}
+          count={h.services.length}
+          size={100}
+          setPage={setPage}
+        />
+      )}
+    </div>
+  );
+}

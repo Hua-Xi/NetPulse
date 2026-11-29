@@ -10,29 +10,9 @@ import (
 
 // RoutePreference follows Windows' sum of interface metric and route metric.
 func Office(inv netcard.Inventory, destination, publicDNS string) (Workspace, error) {
-	choices := append([]netcard.Route(nil), inv.Routes...)
-	sort.SliceStable(choices, func(i, j int) bool {
-		return choices[i].Metric+choices[i].InterfaceMetric < choices[j].Metric+choices[j].InterfaceMetric
-	})
-	var nic netcard.Adapter
-	var gateway string
-	for _, r := range choices {
-		if r.Destination != "0.0.0.0/0" || net.ParseIP(r.NextHop).To4() == nil || r.NextHop == "0.0.0.0" {
-			continue
-		}
-		for _, a := range inv.Adapters {
-			if a.Index == r.Index && a.Status == "Up" {
-				nic = a
-				gateway = r.NextHop
-				break
-			}
-		}
-		if gateway != "" {
-			break
-		}
-	}
-	if gateway == "" {
-		return Workspace{}, errors.New("未找到启用的 IPv4 默认网关")
+	gateway, nic, err := DefaultGateway(inv)
+	if err != nil {
+		return Workspace{}, err
 	}
 	var dns string
 	for _, server := range nic.DNS {
@@ -68,4 +48,32 @@ func Camera(ip string, port int) (Workspace, error) {
 	}
 	w := Workspace{Name: "监控摄像头 / 视频流卡顿专查", Payload: 1400, Burst: 4, Camera: true, Targets: []Target{{IP: ip, Name: "摄像头", Group: "视频链路", Protocol: "tcp", Port: port}}}
 	return w.Normalize()
+}
+
+func DefaultGateway(inv netcard.Inventory) (string, netcard.Adapter, error) {
+	choices := append([]netcard.Route(nil), inv.Routes...)
+	sort.SliceStable(choices, func(i, j int) bool {
+		return choices[i].Metric+choices[i].InterfaceMetric < choices[j].Metric+choices[j].InterfaceMetric
+	})
+	var nic netcard.Adapter
+	var gateway string
+	for _, r := range choices {
+		if r.Destination != "0.0.0.0/0" || net.ParseIP(r.NextHop).To4() == nil || r.NextHop == "0.0.0.0" {
+			continue
+		}
+		for _, a := range inv.Adapters {
+			if a.Index == r.Index && a.Status == "Up" {
+				nic = a
+				gateway = r.NextHop
+				break
+			}
+		}
+		if gateway != "" {
+			break
+		}
+	}
+	if gateway == "" {
+		return "", nic, errors.New("未找到启用的 IPv4 默认网关")
+	}
+	return gateway, nic, nil
 }

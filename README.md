@@ -1,8 +1,23 @@
 # NetPulse（网脉）
 
-**V0.1.0 正式版** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
+**0.2.0-alpha.1** — 面向 Windows 10/11、Windows Server 运维现场的网络诊断桌面软件。
 
 Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 Go SQLite。静态资源、白话词典和 OUI 示例库随软件携带；运行时不加载 CDN、远程字体或外部脚本。探测只访问用户指定的目标与其 DNS；反向 DNS、自动 TCP 甄别均可关闭。
+
+## 0.2.0-alpha.1 使用入口
+
+- 单目标延迟图和多目标时间轴支持全宽及全屏显示。烟雾图在低频采样时按 5–10 个连续包分组，在高频时按秒分组。带宽表示响应时延的分位区间。防毛刺开关只调整纵轴，实际峰值仍保留在图表提示和明细中。
+- 在 AI 配置中心保存「大肥鱼口语搭子」或「极简专业报告」，可另填自定义系统提示词。历史预设自动使用口语话风。助手支持离线 Markdown 与代码复制。服务端错误仅取 JSON 的短消息，凭据与内部地址在显示前处理。
+- 「Nmap 扫描中心」默认显示实时扫描。输入 IP、域名、CIDR 或多行地址范围，选择主机发现、Top 100/1000、安防端口或跳过存活检测。高级参数可排除地址和端口，调整探针间隔、超时及并发，或启用 UDP。每个主机可以展开查看端口与识别依据。
+- 单服务核验、Nmap XML 离线导入、SQLite 历史和四种报告格式继续可用。实时命令栏提供 Nmap 对照命令；软件本身使用 Go 套接字和 Windows 的普通用户 ICMP/邻居表接口。
+- 批量 AI 复核须先在资产页选定至多 16 台主机及常用 TCP 端口，每次点击工具确认卡后使用一次。已选范围中的域名在选定时固定为 IP。
+
+
+```powershell
+netpulse-cli scan -targets 127.0.0.1 -preset camera -export camera.xml
+netpulse-cli scan -preset http -targets 127.0.0.1 -ports 8080
+netpulse-cli scan -preset inventory -import site.xml -exclude 192.168.1.1 -exclude-ports 22 -export assets.csv
+```
 
 ## 已实现
 
@@ -24,7 +39,7 @@ Go 1.22+、Wails v2、Windows WebView2、React + TypeScript + Vite、本地纯 G
 - 「本轮全部同意只读工具」只对本轮有效。已选地址可自动进行有限次测量，新增目标或服务端口仍显示确认卡。批量 IP（最多 64 个地址、4 并发）、包长递增与四包 1400B 突发均逐次确认。网卡写入沿用网卡管家的备份、管理员权限和二次确认。
 - 遇到模型明确拒绝原生工具时自动改用 JSON 工具协议。模型写出的工具名、参数与预算都在后端复核。诊断层识别本机 TUN 与首跳回包吻合的情况，并提示使用物理网卡源 IP 复测。
 - 开启内网 IP 脱敏后，问题、实测数据、工具结果与追问中的私有地址以稳定别名发送，显示和本地执行时还原。服务商仍会收到用户选择发送的文字、主机名及测量值。密钥、预设配置和对话不属于诊断包内容。
-- 对话保存在当前进程内，跨页保留。可选的监控告警自动分析在监控页接收新事件，默认冷却 300 秒。使用 `netpulse-cli ai-tools` 离线查看全部 14 项工具、参数与风险级别。
+- 对话保存在当前进程内，跨页保留。可选的监控告警自动分析在监控页接收新事件，默认冷却 300 秒。使用 `netpulse-cli ai-tools` 离线查看全部 16 项工具、参数与风险级别。
 
 ## 监控与网卡管家
 
@@ -128,5 +143,5 @@ frontend/                  前端源码、锁文件、离线 dist
 scripts/ / docs/ / .github/workflows/
 ```
 
-详见 [版本日志](docs/UPDATE_V0.1.0.md)、[架构说明](docs/ARCHITECTURE.md)、[第三方来源](docs/THIRD_PARTY.md)。
+详见 [本版更新](docs/UPDATE_V0.2.0.md)、[V0.1.0 版本日志](docs/UPDATE_V0.1.0.md)、[架构说明](docs/ARCHITECTURE.md)、[第三方来源](docs/THIRD_PARTY.md)。
 

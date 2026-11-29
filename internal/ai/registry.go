@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"netpulse/internal/probeops"
+	"netpulse/internal/scanner"
 	"sort"
 	"strconv"
 	"strings"
@@ -85,6 +86,8 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		{"get_env_and_nics", "读取本机环境、接口和网关", "environment", ReadOnly},
 		{"get_routes_and_metrics", "读取本机路由与接口 Metric", "netcard", ReadOnly},
 		{"get_monitor_state_and_events", "读取监控状态、近期事件和打点", "monitor", ReadOnly},
+		{"get_recent_scans", "读取最近的本地资产核验及导入记录", "scanner", ReadOnly},
+		{"run_port_scan", "核验资产页选定的 TCP 服务。批量参数 target 和 ports 原样引用选定范围，最多 16 台；单个服务可使用 port。每次须人工确认", "scanner", HighLoad},
 		{"get_recent_history", "查看最近的探测会话与摘要", "history", ReadOnly},
 		{"run_ping", "四次 ICMP 往返测量", "ping", ReadOnly}, {"run_tcping", "测量指定服务端口的 TCP 握手", "ping", ReadOnly},
 		{"run_http_ping", "对指定 HTTP(S) URL 取一次响应计时", "ping", ReadOnly},
@@ -110,8 +113,11 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 			field("plan", str("网卡、现状、拟设 IP 或 Metric、理由与还原步骤"), true)
 		case strings.HasPrefix(name, "run_"):
 			field("target", str("用户指定的完整目标或其脱敏别名"), true)
-			if name == "run_tcping" || name == "run_udp_dns_ping" {
+			if name == "run_port_scan" || name == "run_tcping" || name == "run_udp_dns_ping" {
 				field("port", Object{"type": "integer", "minimum": 1, "maximum": 65535}, name == "run_tcping")
+			}
+			if name == "run_port_scan" {
+				field("ports", str("资产页固定的常用 TCP 端口列表，批量时使用"), false)
 			}
 			if name == "run_udp_dns_ping" {
 				field("protocol", Object{"type": "string", "enum": []string{"udp", "dns"}}, false)
@@ -183,6 +189,20 @@ func (r *ToolRegistry) check(name string, raw string) (Tool, Object, error) {
 			}
 		default:
 			return t, nil, errors.New("不支持的参数类型")
+		}
+	}
+	if name == "run_port_scan" {
+		if (a["ports"] == nil) == (a["port"] == nil) {
+			return t, nil, errors.New("请选择单一端口或已选定批量端口列表")
+		}
+		if ps, ok := a["ports"].(string); ok {
+			hosts, e := probeops.ParseTargets(a["target"].(string))
+			if e != nil || len(hosts) > 16 {
+				return t, nil, errors.New("批量复核最多 16 个明确地址")
+			}
+			if !scanner.CommonAIPorts(ps) {
+				return t, nil, errors.New("不是受支持的常用端口列表")
+			}
 		}
 	}
 	if name == "run_ip_sweep" {

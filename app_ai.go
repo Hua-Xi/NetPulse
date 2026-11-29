@@ -55,6 +55,8 @@ func (d diagnostics) Read(ctx context.Context, name string) (any, error) {
 	case "get_monitor_state_and_events":
 		v := a.monitor.View(time.Now().Unix() - 4)
 		return ai.Object{"workspace": v.Workspace, "running": v.Running, "recentFrames": v.Frames, "events": lastN(v.Events, 16), "marks": lastN(v.Marks, 16)}, nil
+	case "get_recent_scans":
+		return a.store.RecentScans(ctx, 12)
 	case "get_recent_history":
 		rows, e := a.manager.ListHistory()
 		if e != nil {
@@ -144,6 +146,15 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 			return ai.Result{}, errors.New("每次最多 64 个地址")
 		}
 		id, err = m.StartSweep(probeops.SweepConfig{Targets: target, Concurrency: 4, TimeoutMS: 600})
+	case "run_port_scan":
+		if ports, ok := args["ports"].(string); ok {
+			return d.a.checkBatchPermit(ctx, target, ports)
+		}
+		port, ok := args["port"].(float64)
+		if !ok {
+			return ai.Result{}, errors.New("缺少端口")
+		}
+		return d.a.checkScanPermit(ctx, target, int(port))
 	case "run_burst_ping":
 		id, err = m.StartBurst(target)
 	default:
@@ -222,6 +233,11 @@ func (a *App) AIStart(t ai.Turn) error {
 			gateways = append(gateways, nic.Gateways...)
 		}
 	}
+	a.scanMu.Lock()
+	if p := a.batchPermit; p != nil && !t.Automatic {
+		t.Evidence += "\n资产页已选定一次批量复核范围。target=" + p.Targets + " ports=" + p.Ports
+	}
+	a.scanMu.Unlock()
 	return a.presets.Start(a.ctx, a.agent, t, gateways)
 }
 
@@ -232,6 +248,12 @@ func (a *App) AIPacket(page, id string, round int) (string, error) {
 	var e error
 	provider := diagnostics{a}
 	switch page {
+	case "scanner":
+		if id == "" {
+			v, e = a.store.RecentScans(a.ctx, 12)
+		} else {
+			v, e = a.store.Scan(a.ctx, id)
+		}
 	case "environment", "netcard", "monitor", "history":
 		source := map[string]string{"environment": "get_env_and_nics", "netcard": "get_routes_and_metrics", "monitor": "get_monitor_state_and_events", "history": "get_recent_history"}
 		v, e = provider.Read(a.ctx, source[page])

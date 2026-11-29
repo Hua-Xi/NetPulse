@@ -46,8 +46,16 @@ export function AIView() {
   return window['go']['main']['App']['AIView']();
 }
 
+export function CancelServiceCheck() {
+  return window['go']['main']['App']['CancelServiceCheck']();
+}
+
 export function CheckEnvironment() {
   return window['go']['main']['App']['CheckEnvironment']();
+}
+
+export function CheckService(arg1) {
+  return window['go']['main']['App']['CheckService'](arg1);
 }
 
 export function Explain(arg1, arg2) {
@@ -56,6 +64,10 @@ export function Explain(arg1, arg2) {
 
 export function ExportMonitorPNG(arg1) {
   return window['go']['main']['App']['ExportMonitorPNG'](arg1);
+}
+
+export function ExportScan(arg1, arg2) {
+  return window['go']['main']['App']['ExportScan'](arg1, arg2);
 }
 
 export function ExportSession(arg1, arg2) {
@@ -82,8 +94,20 @@ export function ImportMonitor(arg1) {
   return window['go']['main']['App']['ImportMonitor'](arg1);
 }
 
+export function ImportScanXML(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ImportScanXML'](arg1, arg2, arg3);
+}
+
 export function ListHistory() {
   return window['go']['main']['App']['ListHistory']();
+}
+
+export function LiveScanStatus() {
+  return window['go']['main']['App']['LiveScanStatus']();
+}
+
+export function LoadScan(arg1) {
+  return window['go']['main']['App']['LoadScan'](arg1);
 }
 
 export function LoadWorkspace(arg1) {
@@ -92,6 +116,10 @@ export function LoadWorkspace(arg1) {
 
 export function MonitorCompare(arg1, arg2) {
   return window['go']['main']['App']['MonitorCompare'](arg1, arg2);
+}
+
+export function MonitorGatewayExample() {
+  return window['go']['main']['App']['MonitorGatewayExample']();
 }
 
 export function MonitorMark(arg1) {
@@ -130,6 +158,14 @@ export function NetcardSaveProfile(arg1) {
   return window['go']['main']['App']['NetcardSaveProfile'](arg1);
 }
 
+export function RecentScans() {
+  return window['go']['main']['App']['RecentScans']();
+}
+
+export function RunLiveScan(arg1) {
+  return window['go']['main']['App']['RunLiveScan'](arg1);
+}
+
 export function SaveWorkspace(arg1) {
   return window['go']['main']['App']['SaveWorkspace'](arg1);
 }
@@ -138,8 +174,16 @@ export function SentinelStatus() {
   return window['go']['main']['App']['SentinelStatus']();
 }
 
+export function SetBatchPermit(arg1) {
+  return window['go']['main']['App']['SetBatchPermit'](arg1);
+}
+
 export function SetSentinel(arg1) {
   return window['go']['main']['App']['SetSentinel'](arg1);
+}
+
+export function SetServicePermit(arg1) {
+  return window['go']['main']['App']['SetServicePermit'](arg1);
 }
 
 export function StartMTR(arg1) {

@@ -84,3 +84,12 @@ func (a *App) SentinelStatus() netcard.SentinelView { return a.sentinel.View() }
 func (a *App) TestNotification(sound bool) error {
 	return netcard.Notify(a.ctx, "NetPulse 本地告警测试", true, sound)
 }
+
+func (a *App) MonitorGatewayExample() (string, error) {
+	inv, err := a.netcard.Inspect(a.ctx)
+	if err != nil {
+		return "", err
+	}
+	gw, _, err := monitor.DefaultGateway(inv)
+	return gw, err
+}

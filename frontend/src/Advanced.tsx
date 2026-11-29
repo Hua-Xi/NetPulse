@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import {ChartFrame} from "./ChartFrame";
 import type { DesktopAPI } from "./types";
 
 type Target = {ip:string; name:string; group:string; protocol:string; port:number; role:string};
@@ -21,6 +22,7 @@ type Change = {index:number; id:string; mode:string; profile?:Profile; metric?:M
 type SentinelView = {running:boolean; results:{time:string; name:string; level:string; message:string; smallRtt:number; largeRtt:number}[]};
 export type AdvancedAPI = DesktopAPI & {
   ImportMonitor(text:string):Promise<Target[]>;
+  MonitorGatewayExample():Promise<string>;
   WorkspaceNames():Promise<string[]>;
   SaveWorkspace(w:Workspace):Promise<void>;
   LoadWorkspace(name:string):Promise<Workspace>;
@@ -56,6 +58,7 @@ function Toggle({label,value,change,disabled}:{label:string;value:boolean;change
 export function MonitorPage(){
  const api=advancedAPI;
  const [draft,setDraft]=useState<Workspace>(empty);
+ const draftTouched=useRef(false);
  const lastAlert=useRef(Math.floor(Date.now()/1000));
  const [view,setView]=useState<MonitorView>();
  const [names,setNames]=useState<string[]>([]);
@@ -77,11 +80,15 @@ export function MonitorPage(){
  const generation=useRef(0);
  const running=!!view?.running;
  const set=<K extends keyof Workspace>(key:K,value:Workspace[K])=>setDraft(v=>({...v,[key]:value}));
- async function act(fn:()=>Promise<void>){setBusy(true);setError("");setOK("");try{await fn()}catch(e){setError(String(e))}finally{setBusy(false)}}
+ async function act(fn:()=>Promise<void>){draftTouched.current=true;setBusy(true);setError("");setOK("");try{await fn()}catch(e){setError(String(e))}finally{setBusy(false)}}
  useEffect(()=>{
   if(!api)return;
   let active=true, timer:number;
-  void api.WorkspaceNames().then(v=>{if(active)setNames(v||[])}).catch(()=>{});
+  void api.WorkspaceNames().then(async v=>{
+    if(!active)return;setNames(v||[]);if(v?.length||draftTouched.current)return;
+    const ip=await api.MonitorGatewayExample();if(!active||!ip||draftTouched.current)return;
+    setDraft(d=>d.targets.length?d:{...d,targets:[{ip,name:"默认网关",group:"本机出口",protocol:"icmp",port:0,role:"gateway"}]})
+   }).catch(()=>{});
   const poll=async()=>{
    try{
     const requested=generation.current;
@@ -129,7 +136,7 @@ export function MonitorPage(){
      await api.StartMonitor(draft);
      cursor.current=0;generation.current++;
      setView({workspace:draft,running:true,frames:[],events:[],marks:[]});setPin(undefined);setCompareAt(undefined);setComp([]);
-    })}>{running?"停止监控":"开始监控"}</button>
+    })}>{running?"停止监控":"开始监控"}</button>{!running&&!draft.targets.length&&<span role="status" className="text-amber">请先导入目标或选择已有工作区，再开始监控。</span>}
     <Toggle label="隐私打码" value={draft.privacy} change={v=>{
       set("privacy",v);
       if(running)void api.MonitorPrivacy(v).then(()=>setView(old=>old&&({...old,workspace:{...old.workspace,privacy:v}}))).catch(e=>setError(String(e)));
@@ -137,7 +144,7 @@ export function MonitorPage(){
    </div>
    <details open={!running} className="alpha-workspace-options">
     <summary>目标、阈值与告警设置</summary>
-   <details open={!draft.targets.length}>
+   <details open={!running}>
     <summary>导入 CSV 或表格文本</summary>
     <label className="alpha-block">IP、名称、所属区域 / 光口、协议、端口
     <textarea rows={4} disabled={locked} value={paste} onChange={e=>setPaste(e.target.value)} placeholder={"IP,名称,分组,协议,端口\n192.168.1.20,摄像头1,北区光口,icmp,\n192.168.1.1,核心管理,核心,tcp,443"}/></label>
@@ -149,6 +156,7 @@ export function MonitorPage(){
     <button disabled={locked||!paste.trim()} onClick={()=>void act(async()=>{set("targets",await api.ImportMonitor(paste));set("camera",false);setOK("目标已导入")})}>导入到当前工作区</button>
     <p className="subtle">最多 24 个单播 IP。ICMP、TCP、DNS 可混合使用。汇聚 / 核心管理目标的分组名请包含「汇聚」或「核心」。</p>
    </details>
+   {!!draft.targets.length&&<button disabled={locked} onClick={()=>{draftTouched.current=true;set("targets",[])}}>清空草稿目标</button>}
    {!!draft.targets.length&&<div className="table-scroll alpha-targets"><table><thead><tr><th>目标</th><th>分组</th><th>协议 / 端口</th></tr></thead><tbody>
     {draft.targets.map((t,i)=><tr key={i}><td>{draft.privacy?"目标 "+(i+1):t.name+" · "+t.ip}</td><td>{draft.privacy?"分组已隐藏":t.group}</td><td>{t.protocol.toUpperCase()} {t.port||""}</td></tr>)}
    </tbody></table></div>}
@@ -179,7 +187,7 @@ export function MonitorPage(){
    <p className="subtle">办公室专查会探测所填公网 DNS。摄像头专查并行发送 DF 大包、64B 小包和所选 TCP 握手。</p>
   </Panel>}
   <Fault error={error}/>{ok&&<p role="status" className="text-green">{ok}</p>}
-  <Panel title="对齐时间轴">
+  <ChartFrame title="对齐时间轴"><div className="alpha-panel">
    <div className="alpha-controls">
     <label>范围 <select value={span} onChange={e=>setSpan(+e.target.value)}>{[60,120,300,900,3600].map(n=><option key={n} value={n}>{n/60} 分钟</option>)}</select></label>
     {pin!==undefined&&<button onClick={()=>setPin(undefined)}>返回实时</button>}
@@ -199,7 +207,7 @@ export function MonitorPage(){
    </div>)}
    {!last&&<p className="subtle">开始监控后，各目标在同一秒对齐显示。红色竖线表示丢包，黄色竖线表示操作标记。</p>}
    {(focusFrame?.findings||[]).map((f,i)=><div className="banner alpha-danger" key={i}>{active.privacy&&f.includes(" 同秒")?f.slice(f.indexOf(" 同秒")+1):f}</div>)}
-  </Panel>
+  </div></ChartFrame>
   <Panel title="操作标记 A/B 对比">
    <div className="alpha-controls">
     <label>标记 <select value={compareAt??""} onChange={e=>setCompareAt(e.target.value?+e.target.value:undefined)}>
@@ -224,9 +232,9 @@ export function MonitorPage(){
 function metricsLine(m:Metrics){return m.sent?fmt(m.loss)+"% / "+fmt(m.jitter)+"ms / "+fmt(m.p95)+"ms / "+fmt(m.mos)+"（"+m.sent+" 包）":"等待采样"}
 function MonitorChart({frames,from,to,target,marks}:{frames:Frame[];from:number;to:number;target:number;marks:Mark[]}){
  const points=frames.filter(f=>f.time>=from&&f.time<=to);
- const width=1000, height=112, x=(t:number)=>width*(t-from)/Math.max(1,to-from);
+ const width=1000, height=340, x=(t:number)=>width*(t-from)/Math.max(1,to-from);
  const maxValue=Math.max(1,...points.map(f=>Math.max(0,...f.readings.filter(r=>r.target===target).map(r=>r.metrics.max))));
- const y=(ms:number)=>82-75*ms/maxValue;
+ const y=(ms:number)=>278-256*ms/maxValue;
  const keys=["主探测","64B","TCP","1400B 高频"];
  const colors=["#52dab2","#8e9fee","#efbd6f","#e982cd"];
  let jitterPath="",previous=-2;
@@ -236,8 +244,8 @@ function MonitorChart({frames,from,to,target,marks}:{frames:Frame[];from:number;
   jitterPath+=(f.time===previous+1?"L":"M")+x(f.time)+" "+y(r.metrics.jitter)+" ";
   previous=f.time;
  }
- return <svg className="alpha-chart" viewBox={"0 0 "+width+" "+height} role="img" aria-label="同秒对齐的目标延迟和丢包">
-   {[7,32,57,82,104].map(n=><line key={n} x1={0} x2={width} y1={n} y2={n} stroke="#2a3b47"/>)}
+ return <svg preserveAspectRatio="none" className="alpha-chart" viewBox={"0 0 "+width+" "+height} role="img" aria-label="同秒对齐的目标延迟和丢包">
+   {[22,108,193,278,317].map(n=><line key={n} x1={0} x2={width} y1={n} y2={n} stroke="#2a3b47"/>)}
    {keys.map((key,k)=>{
     let path="",prev=-2;
     for(const f of points){const r=f.readings.find(v=>v.target===target&&v.label===key);if(!r?.metrics.received){prev=-2;continue}
@@ -246,8 +254,8 @@ function MonitorChart({frames,from,to,target,marks}:{frames:Frame[];from:number;
     return <path key={key} d={path} fill="none" stroke={colors[k]} strokeWidth="2" vectorEffect="non-scaling-stroke"/>;
    })}
    <path d={jitterPath} fill="none" stroke="#59bce8" strokeWidth="1.6" strokeDasharray="4 3" vectorEffect="non-scaling-stroke"/>
-   {points.map(f=>{const r=f.readings.find(v=>v.target===target&&v.label==="主探测");return !!r?.metrics.loss&&<line key={f.time} x1={x(f.time)} x2={x(f.time)} y1={104} y2={104-20*r.metrics.loss/100} stroke="#fa7887" strokeWidth="3"><title>{date(f.time)} · 丢包 {r.metrics.loss}%</title></line>})}
-   {marks.filter(m=>m.time>=from&&m.time<=to).map((m,i)=><line key={i} x1={x(m.time)} x2={x(m.time)} y1={0} y2={107} stroke="#e9bc71" strokeDasharray="4 3"><title>{m.note}</title></line>)}
+   {points.map(f=>{const r=f.readings.find(v=>v.target===target&&v.label==="主探测");return !!r?.metrics.loss&&<line key={f.time} x1={x(f.time)} x2={x(f.time)} y1={317} y2={317-28*r.metrics.loss/100} stroke="#fa7887" strokeWidth="3"><title>{date(f.time)} · 丢包 {r.metrics.loss}%</title></line>})}
+   {marks.filter(m=>m.time>=from&&m.time<=to).map((m,i)=><line key={i} x1={x(m.time)} x2={x(m.time)} y1={0} y2={318} stroke="#e9bc71" strokeDasharray="4 3"><title>{m.note}</title></line>)}
    <text x="8" y="13" fill="#a1b9c2" fontSize="12">{fmt(maxValue)} ms</text>
  </svg>;
 }

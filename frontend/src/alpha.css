@@ -41,3 +41,15 @@ button.alpha-selected,.alpha-switch[aria-pressed=true]{color:#78dfbf;border-colo
 .alpha-mos{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 10px;color:#a7c2cb}
 .alpha-mos b{color:#6edcbd}
 @media(max-width:1170px){.alpha-grid{grid-template-columns:1fr}.alpha-sentinel{font-size:11px}}
+
+.diagnostic-charts{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:16px}
+.chart-frame{width:100%;min-width:0;padding:16px;border:1px solid #31434c;background:#111c24;border-radius:8px;box-sizing:border-box;color:#dbe7e9}
+.chart-frame header,.chart-frame header>div{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.chart-frame header{justify-content:space-between;margin-bottom:12px}.chart-frame label{color:#abc2cb;font-size:13px}
+.chart-frame .chart-wrap,.chart-frame .alpha-chart,.chart-frame .alpha-smoke,.chart-standby{height:clamp(320px,36vh,490px);min-height:320px}
+.chart-frame .alpha-smoke text{font-size:11px}.chart-standby{display:grid;place-items:center;color:#9eb5bf}.chart-frame:fullscreen,.chart-maximized{overflow:auto;background:#0e1920;padding:24px}
+.chart-maximized{position:fixed;inset:0;z-index:80;border-radius:0}.chart-frame:fullscreen .chart-wrap,.chart-frame:fullscreen .alpha-smoke,.chart-maximized .chart-wrap,.chart-maximized .alpha-smoke{height:calc(100vh - 195px)}
+
+.asset-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.asset-filters input{width:100%}.asset-note{color:#9bdcc7}.chart-frame .insights{width:100%}
+.chart-frame:fullscreen .alpha-series .alpha-chart,.chart-maximized .alpha-series .alpha-chart{height:clamp(320px,56vh,760px)}
+
+.live-scan fieldset{border:0;min-width:0;padding:0;margin:0}.live-scan .alpha-block,.live-scan details,.live-hosts details{margin:12px 0}.live-scan textarea{width:100%;min-height:56px}.scan-progress{display:grid;gap:6px;margin-top:12px}.scan-progress progress{width:100%;accent-color:#65dabf}.live-hosts summary{cursor:pointer;padding:10px 0}.live-hosts tbody td{overflow-wrap:anywhere}.live-scan input[type=checkbox]{width:auto}

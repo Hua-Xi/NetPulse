@@ -19,14 +19,22 @@ import (
 	"netpulse/internal/netcard"
 	"netpulse/internal/ping"
 	"netpulse/internal/probeops"
+	"netpulse/internal/scanner"
 	"netpulse/internal/session"
 	"netpulse/internal/storage"
 )
 
-//go:embed VERSION data/*
+//go:embed VERSION data/*.json data/*.csv
 var knowledge embed.FS
 
 type App struct {
+	scanMu         sync.Mutex
+	scanClosing    bool
+	scanCancel     context.CancelFunc
+	scanWG         sync.WaitGroup
+	scanPermit     *scanner.Endpoint
+	batchPermit    *scanner.BatchConfig
+	scanStatus     LiveStatus
 	agent          *ai.Engine
 	presets        *ai.Presets
 	monitor        *monitor.Runner
@@ -72,6 +80,13 @@ func (a *App) startup(ctx context.Context) {
 	a.sentinel = netcard.NewSentinel(ctx, a.netcard.Exec, func(ctx context.Context, message string, sound bool) { _ = netcard.Notify(ctx, message, true, sound) })
 }
 func (a *App) shutdown(context.Context) {
+	a.scanMu.Lock()
+	a.scanClosing = true
+	if a.scanCancel != nil {
+		a.scanCancel()
+	}
+	a.scanMu.Unlock()
+	a.scanWG.Wait()
 	if a.agent != nil {
 		a.agent.Close()
 	}

@@ -43,6 +43,8 @@ export namespace ai {
 	    }
 	}
 	export class Preset {
+	    voice: string;
+	    systemPrompt: string;
 	    name: string;
 	    protocol: string;
 	    baseUrl: string;
@@ -59,6 +61,8 @@ export namespace ai {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.voice = source["voice"];
+	        this.systemPrompt = source["systemPrompt"];
 	        this.name = source["name"];
 	        this.protocol = source["protocol"];
 	        this.baseUrl = source["baseUrl"];
@@ -286,6 +290,47 @@ export namespace envcheck {
 	        this.checks = this.convertValues(source["checks"], CheckResult);
 	        this.capabilities = this.convertValues(source["capabilities"], Capabilities);
 	        this.dataDir = source["dataDir"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace main {
+	
+	export class LiveStatus {
+	    progress: scanner.Progress;
+	    running: boolean;
+	    id: string;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LiveStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.progress = this.convertValues(source["progress"], scanner.Progress);
+	        this.running = source["running"];
+	        this.id = source["id"];
+	        this.error = source["error"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1337,6 +1382,240 @@ export namespace probeops {
 
 }
 
+export namespace scanner {
+	
+	export class BatchConfig {
+	    targets: string;
+	    exclude: string;
+	    ports: string;
+	    excludePorts: string;
+	    preset: string;
+	    speed: number;
+	    concurrency: number;
+	    timeoutMs: number;
+	    intervalMs: number;
+	    udp: boolean;
+	    noPing: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BatchConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.targets = source["targets"];
+	        this.exclude = source["exclude"];
+	        this.ports = source["ports"];
+	        this.excludePorts = source["excludePorts"];
+	        this.preset = source["preset"];
+	        this.speed = source["speed"];
+	        this.concurrency = source["concurrency"];
+	        this.timeoutMs = source["timeoutMs"];
+	        this.intervalMs = source["intervalMs"];
+	        this.udp = source["udp"];
+	        this.noPing = source["noPing"];
+	    }
+	}
+	export class Endpoint {
+	    target: string;
+	    port: number;
+	    protocol: string;
+	    timeoutMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Endpoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.target = source["target"];
+	        this.port = source["port"];
+	        this.protocol = source["protocol"];
+	        this.timeoutMs = source["timeoutMs"];
+	    }
+	}
+	export class Filter {
+	    targets: string;
+	    exclude: string;
+	    ports: string;
+	    excludePorts: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Filter(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.targets = source["targets"];
+	        this.exclude = source["exclude"];
+	        this.ports = source["ports"];
+	        this.excludePorts = source["excludePorts"];
+	    }
+	}
+	export class Service {
+	    port: number;
+	    protocol: string;
+	    state: string;
+	    reason: string;
+	    name: string;
+	    product?: string;
+	    title?: string;
+	    issuer?: string;
+	    certDays?: number;
+	    note: string;
+	    risk?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Service(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.port = source["port"];
+	        this.protocol = source["protocol"];
+	        this.state = source["state"];
+	        this.reason = source["reason"];
+	        this.name = source["name"];
+	        this.product = source["product"];
+	        this.title = source["title"];
+	        this.issuer = source["issuer"];
+	        this.certDays = source["certDays"];
+	        this.note = source["note"];
+	        this.risk = source["risk"];
+	    }
+	}
+	export class PortGroup {
+	    state: string;
+	    reason: string;
+	    protocol: string;
+	    ports: string;
+	    count: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PortGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.reason = source["reason"];
+	        this.protocol = source["protocol"];
+	        this.ports = source["ports"];
+	        this.count = source["count"];
+	    }
+	}
+	export class Host {
+	    groups?: PortGroup[];
+	    discovery?: string;
+	    address: string;
+	    name?: string;
+	    mac?: string;
+	    vendor?: string;
+	    os?: string;
+	    kind: string;
+	    state: string;
+	    services: Service[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Host(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.groups = this.convertValues(source["groups"], PortGroup);
+	        this.discovery = source["discovery"];
+	        this.address = source["address"];
+	        this.name = source["name"];
+	        this.mac = source["mac"];
+	        this.vendor = source["vendor"];
+	        this.os = source["os"];
+	        this.kind = source["kind"];
+	        this.state = source["state"];
+	        this.services = this.convertValues(source["services"], Service);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Progress {
+	    stage: string;
+	    done: number;
+	    total: number;
+	    hosts: number;
+	    online: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Progress(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.stage = source["stage"];
+	        this.done = source["done"];
+	        this.total = source["total"];
+	        this.hosts = source["hosts"];
+	        this.online = source["online"];
+	    }
+	}
+	export class Report {
+	    elapsedSeconds: number;
+	    observedAt?: string;
+	    id: string;
+	    time: string;
+	    source: string;
+	    hosts: Host[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Report(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.elapsedSeconds = source["elapsedSeconds"];
+	        this.observedAt = source["observedAt"];
+	        this.id = source["id"];
+	        this.time = source["time"];
+	        this.source = source["source"];
+	        this.hosts = this.convertValues(source["hosts"], Host);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace session {
 	
 	export class MTRFrame {
@@ -1474,6 +1753,26 @@ export namespace storage {
 	        this.startedAt = source["startedAt"];
 	        this.finishedAt = source["finishedAt"];
 	        this.payload = source["payload"];
+	    }
+	}
+	export class ScanRecord {
+	    id: string;
+	    time: string;
+	    source: string;
+	    hosts: number;
+	    services: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScanRecord(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.time = source["time"];
+	        this.source = source["source"];
+	        this.hosts = source["hosts"];
+	        this.services = source["services"];
 	    }
 	}
 

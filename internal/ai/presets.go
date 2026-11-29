@@ -12,15 +12,17 @@ import (
 )
 
 type Preset struct {
-	Name     string `json:"name"`
-	Protocol string `json:"protocol"`
-	BaseURL  string `json:"baseUrl"`
-	Model    string `json:"model"`
-	Timeout  int    `json:"timeout"`
-	MaxSteps int    `json:"maxSteps"`
-	Cooldown int    `json:"cooldown"`
-	Mask     bool   `json:"mask"`
-	HasKey   bool   `json:"hasKey"`
+	Voice        string `json:"voice"`
+	SystemPrompt string `json:"systemPrompt"`
+	Name         string `json:"name"`
+	Protocol     string `json:"protocol"`
+	BaseURL      string `json:"baseUrl"`
+	Model        string `json:"model"`
+	Timeout      int    `json:"timeout"`
+	MaxSteps     int    `json:"maxSteps"`
+	Cooldown     int    `json:"cooldown"`
+	Mask         bool   `json:"mask"`
+	HasKey       bool   `json:"hasKey"`
 }
 
 type savedPreset struct {
@@ -39,6 +41,15 @@ type Settings struct {
 var modelName = regexp.MustCompile(`^[a-zA-Z0-9_.:/-]{1,160}$`)
 
 func (p *Preset) validate() error {
+	if p.Voice == "" {
+		p.Voice = "buddy"
+	}
+	if p.Voice != "buddy" && p.Voice != "report" {
+		return errors.New("请选择已支持的话风")
+	}
+	if len(p.SystemPrompt) > 8192 {
+		return errors.New("自定义提示词最多 8192 字节")
+	}
 	p.Name = strings.TrimSpace(p.Name)
 	p.BaseURL = strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
 	if p.Name == "" || len(p.Name) > 128 || !modelName.MatchString(p.Model) || strings.Contains(p.Model, "..") {
@@ -71,7 +82,7 @@ func (p *Preset) validate() error {
 	}
 	return nil
 }
-func (s *Presets) Save(ctx context.Context, p Preset, key string, clear bool) error {
+func (s *Presets) Save(ctx context.Context, p Preset, key string, clearExisting bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := p.validate(); err != nil {
@@ -80,14 +91,25 @@ func (s *Presets) Save(ctx context.Context, p Preset, key string, clear bool) er
 	if len(key) > 4096 || strings.ContainsAny(key, "\r\n\x00") {
 		return errors.New("Key 格式无效")
 	}
-	if key != "" && (strings.Contains(p.BaseURL, key) || strings.Contains(p.Name, key) || strings.Contains(p.Model, key)) {
+	if key != "" && (strings.Contains(p.BaseURL, key) || strings.Contains(p.Name, key) || strings.Contains(p.Model, key) || strings.Contains(p.SystemPrompt, key)) {
 		return errors.New("请仅在密钥栏输入 Key")
 	}
 	var rec savedPreset
 	if err := s.Store.Document(ctx, "ai-preset", p.Name, &rec); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if clear {
+	if len(rec.Cipher) > 0 && p.SystemPrompt != "" {
+		old, err := unprotect(rec.Cipher)
+		if err != nil {
+			return errors.New("无法核对已有密钥，请重新输入 Key")
+		}
+		matches := strings.Contains(p.SystemPrompt, string(old))
+		clear(old)
+		if matches {
+			return errors.New("请仅在密钥栏输入 Key")
+		}
+	}
+	if clearExisting {
 		rec.Cipher = nil
 	}
 	if key != "" {
@@ -133,6 +155,9 @@ func (s *Presets) Settings(ctx context.Context) (Settings, error) {
 		var rec savedPreset
 		if err = s.Store.Document(ctx, "ai-preset", name, &rec); err != nil {
 			return out, err
+		}
+		if rec.Config.Voice == "" {
+			rec.Config.Voice = "buddy"
 		}
 		out.Presets = append(out.Presets, rec.Config)
 		if selected == name {

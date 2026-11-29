@@ -19,9 +19,12 @@ import type {
 import "./style.css";
 import "./alpha.css";
 import {Assistant,assistant} from "./Assistant";
+import {AssetPage} from "./AssetPage";
 import { MonitorPage } from "./Advanced";
 import { NetcardPage, SentinelToggle } from "./Netcard";
-import { Playback, SmokeChart } from "./Playback";
+import { ChartFrame } from "./ChartFrame";
+import {SmokeChart,chartCeiling} from "./Smoke";
+import { Playback } from "./Playback";
 import { Operations } from "./Operations";
 import { GlossaryContext, Help } from "./glossary";
 
@@ -73,6 +76,7 @@ const statusNames: Record<string, string> = {
   cancelled: "已取消",
 };
 const titles: Record<Mode, string> = {
+  scanner: "Nmap 扫描中心",
   ping: "单目标深度 Ping",
   mtr: "可视化 MTR",
   environment: "环境体检",
@@ -84,6 +88,7 @@ const titles: Record<Mode, string> = {
   size: "Size Sweep 扫描",
 };
 const descriptions: Record<Mode, string> = {
+  scanner: "实时扫描指定网段与端口，核验已知服务或查看已有 Nmap 报告。",
   ping: "从一个响应开始，了解网络的每一次波动。",
   mtr: "逐跳观察延迟与响应，找到值得继续排查的链路。",
   environment: "检查本机探测能力、网卡和可选工具。",
@@ -205,7 +210,7 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
 
 function App() {
   const [mode, setMode] = useState<Mode>("ping");
-  const [version, setVersion] = useState("0.1.0");
+  const [version, setVersion] = useState("0.2.0-alpha.1");
   const [config, setConfig] = useState<ProbeConfig>(initial);
   const [assistantOpen,setAssistantOpen]=useState(false),[aiTrigger,setAITrigger]=useState(0);
   const [prefill,setPrefill]=useState<{page:Mode;target:string}>();
@@ -223,6 +228,7 @@ function App() {
   const [exportFormat, setExportFormat] = useState<"csv" | "json" | "html">(
     "csv",
   );
+  const [scanID,setScanID]=useState("");
   const [operationCommand, setOperationCommand] = useState("");
   const [glossary, setGlossary] = useState<
     Record<string, { title: string; description: string }>
@@ -230,7 +236,7 @@ function App() {
   const running = session?.state === "running";
   const viewed = selected || session;
   const matching = viewed && viewed.kind === mode ? viewed : undefined;
-  const [smoke,setSmoke]=useState(false);
+  const [smoke,setSmoke]=useState(false),[robust,setRobust]=useState(true);
   const [playedRound,setPlayedRound]=useState<number>();
   const [changedHops,setChangedHops]=useState<number[]>([]);
   useEffect(()=>{setPlayedRound(undefined);setChangedHops([])},[matching?.id,mode]);
@@ -406,6 +412,7 @@ function App() {
     const quote = (s: string) => "'" + s.replace(/'/g, "''") + "'";
     if (mode === "mtr")
       return `netpulse-cli mtr --target ${quote(config.target)} --count ${config.count} --interval ${config.intervalMs} --timeout ${config.timeoutMs} --max-hops ${maxHops} --size ${config.size}${config.source ? ` --source ${quote(config.source)}` : ""}`;
+    if (mode==="scanner") return operationCommand;
     if (mode === "environment") return "netpulse-cli env";
     if (mode === "netcard") return "netpulse-cli netcard";
     if (mode === "monitor") return "netpulse-cli monitor --target 127.0.0.1 --seconds 5";
@@ -439,6 +446,7 @@ function App() {
           <nav aria-label="主导航">
             {(
               [
+                {id:"scanner",icon:"network",label:"Nmap 扫描中心",sub:"网段扫描 · 服务核验"},
                 {id:"monitor",icon:"network",label:"多目标同屏监控",sub:"同秒对齐 · 操作打点"},
                 {id:"netcard",icon:"shield",label:"工程宝网卡管家",sub:"物理链路 · 路由 Metric"},
                 {
@@ -507,7 +515,7 @@ function App() {
               <small>数据保存在此电脑</small>
             </div>
             <div className="version">
-              RELEASE <span>v{version}</span>
+              ALPHA 1 <span>v{version}</span>
             </div>
           </div>
         </aside>
@@ -519,7 +527,7 @@ function App() {
             <div className="topbar-right">
               <div className="ai-entry">
                 <button onClick={()=>{setAssistantOpen(true);setAITrigger(n=>n+1)}}>让 AI 分析当前结果</button>
-                <button title="复制标准诊断包（Markdown）" onClick={async()=>{try{if(!assistant)throw Error("桌面后端未连接");const packet=await assistant.AIPacket(mode,matching?.id||"",playedRound||0);await navigator.clipboard.writeText(packet);notify("已复制本页标准诊断包（Markdown）。",false)}catch(e){notify(String(e))}}}>复制诊断包</button>
+                <button title="复制标准诊断包（Markdown）" onClick={async()=>{try{if(!assistant)throw Error("桌面后端未连接");const packet=await assistant.AIPacket(mode,mode==="scanner"?scanID:matching?.id||"",playedRound||0);await navigator.clipboard.writeText(packet);notify("已复制本页标准诊断包（Markdown）。",false)}catch(e){notify(String(e))}}}>复制诊断包</button>
               </div>
               <SentinelToggle/>
               <span className="offline-pill">
@@ -534,7 +542,7 @@ function App() {
             <div className="page-heading">
               <div>
                 <div className="eyebrow">
-                  NETWORK DIAGNOSTICS <span>/ V0.1.0</span>
+                  NETWORK DIAGNOSTICS <span>/ V0.2.0-alpha.1</span>
                 </div>
                 <h1>
                   {titles[mode]}{" "}
@@ -552,7 +560,7 @@ function App() {
                 </h1>
                 <p>{descriptions[mode]}</p>
               </div>
-              {mode!=="monitor"&&mode!=="netcard"&&<div className="heading-action">
+              {mode!=="monitor"&&mode!=="netcard"&&mode!=="scanner"&&<div className="heading-action">
                 {mode !== "environment" && mode !== "history" ? (
                   <div className="export-controls">
                     <select
@@ -1114,12 +1122,11 @@ function App() {
                         note="最近 4096 个成功样本"
                       />
                     </div>
-                    <div className="chart-row">
-                      <div className="alpha-mos">
-                        <span>MOS 体验估算 <b>{matching?.mos?.toFixed(2)||"—"} / 5.00</b> {matching?.grade}</span>
-                        <button className="alpha-switch" aria-pressed={smoke} onClick={()=>setSmoke(v=>!v)}>{smoke?"切换普通折线":"切换烟雾图"}</button>
-                      </div>
-                      {smoke?<SmokeChart samples={matching?.samples || []}/>:<LatencyChart samples={matching?.samples || []} />}
+                    <div className="diagnostic-charts">
+                      <ChartFrame title="往返延迟" controls={<><label><input type="checkbox" checked={robust} onChange={e=>setRobust(e.target.checked)}/> Y 轴防毛刺压扁</label><button className="alpha-switch" aria-pressed={smoke} onClick={()=>setSmoke(v=>!v)}>{smoke?"切换普通折线":"切换烟雾图"}</button></>}>
+                      <div className="alpha-mos"><span>MOS 体验估算 <b>{matching?.mos?.toFixed(2)||"—"} / 5.00</b> {matching?.grade}</span></div>
+                      {smoke?<SmokeChart samples={matching?.samples || []} interval={savedInterval(matching,config.intervalMs)} robust={robust}/>:<LatencyChart samples={matching?.samples || []} robust={robust}/>}
+                      </ChartFrame>
                       <section className="panel insights">
                         <div className="panel-title">
                           <Icon name="bolt" size={17} /> 读懂本次探测
@@ -1357,6 +1364,7 @@ function App() {
             {mode === "environment" && (
               <EnvironmentView environment={environment} loading={envBusy} />
             )}
+            {mode==="scanner"&&<AssetPage id={scanID} setID={setScanID} command={setOperationCommand}/>}
             {mode==="monitor"&&<MonitorPage/>}
             {mode==="netcard"&&<NetcardPage/>}
             {(mode === "sweep" || mode === "mtu" || mode === "size") && (
@@ -1455,7 +1463,7 @@ function App() {
               </section>
             )}
             <div className="scope-note">
-              <span>NETPULSE · 0.1.0</span>
+              <span>NETPULSE · 0.2.0-alpha.1</span>
               包含多目标诊断与网卡管家。探测历史与配置备份保存在本机。
             </div>
           </div>
@@ -1483,8 +1491,8 @@ function App() {
             </span>
           </footer>
         </main>
-        <Assistant open={assistantOpen} setOpen={setAssistantOpen} trigger={aiTrigger} page={mode} id={matching?.id||""} round={playedRound||0} target={matching?.target||(mode==="ping"||mode==="mtr"?config.target:"")}
-          jump={(page,id)=>{if(id&&api)void api.GetSession(id).then(s=>{setSelected(s);setMode(page)}).catch(e=>notify(String(e)));else setMode(page)}}
+        <Assistant open={assistantOpen} setOpen={setAssistantOpen} trigger={aiTrigger} page={mode} id={mode==="scanner"?scanID:matching?.id||""} round={playedRound||0} target={matching?.target||(mode==="ping"||mode==="mtr"?config.target:"")}
+          jump={(page,id)=>{if(page==="scanner"){if(id)setScanID(id);setMode(page);return}if(id&&api)void api.GetSession(id).then(s=>{setSelected(s);setMode(page)}).catch(e=>notify(String(e)));else setMode(page)}}
           fill={(page,target,protocol,port)=>{setSelected(undefined);setMode(page);setPrefill({page,target});if(page==="ping"||page==="mtr")setConfig({...initial,target,protocol,port:port||(protocol==="dns"?53:protocol==="udp"?7:80)})}}/>
       </div>
     </GlossaryContext.Provider>
@@ -1703,12 +1711,13 @@ function Empty({
     </div>
   );
 }
-function LatencyChart({ samples }: { samples: Sample[] }) {
+function savedInterval(s: Session|undefined,fallback:number){try{return Number(JSON.parse(s?.config||"{}").intervalMs)||fallback}catch{return fallback}}
+function LatencyChart({ samples,robust }: { samples: Sample[];robust:boolean }) {
   const visible = samples.slice(-90),
     valid = visible.filter(successful),
-    max = Math.max(1, ...valid.map((s) => s.rttMs)) * 1.18;
+    max = chartCeiling(valid.map(s=>s.rttMs),robust);
   const width = 800,
-    height = 190,
+    height = 340,
     left = 42,
     right = 14,
     top = 16,
@@ -1716,7 +1725,7 @@ function LatencyChart({ samples }: { samples: Sample[] }) {
   const x = (i: number) =>
     left + (i / Math.max(1, visible.length - 1)) * (width - left - right);
   const y = (n: number) =>
-    height - bottom - (n / max) * (height - top - bottom);
+    height - bottom - (Math.min(n,max) / max) * (height - top - bottom);
   const segments: string[] = [];
   let current = "";
   visible.forEach((s, i) => {
@@ -1813,7 +1822,7 @@ function LatencyChart({ samples }: { samples: Sample[] }) {
                 cx={x(i)}
                 cy={y(s.rttMs)}
                 r={visible.length < 35 ? 2.5 : 1.5}
-                fill="#53e1bc"
+                fill={s.rttMs>max?"#efbc77":"#53e1bc"}
               >
                 <title>
                   #{s.seq} · {number(s.rttMs)} ms · {time(s.time)}
@@ -1862,7 +1871,7 @@ function LatencyChart({ samples }: { samples: Sample[] }) {
         <span>
           RTT <b>ms</b>
         </span>
-        <span>未响应请求在底部单独标记</span>
+        <span>底部标出未响应请求，橙点标出超量程峰值。悬停可看实际时延。</span>
       </div>
     </section>
   );

@@ -11,6 +11,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '桌面构建失败' }
     & go build -trimpath -o build/bin/netpulse-cli.exe ./cmd/netpulse-cli
     if ($LASTEXITCODE -ne 0) { throw 'CLI 构建失败' }
-    Copy-Item -LiteralPath data -Destination build/bin -Recurse -Force
+    $dataOutput=Join-Path $projectRoot 'build/bin/data'
+    New-Item -ItemType Directory -Force -Path $dataOutput | Out-Null
+    Get-ChildItem -LiteralPath data | Where-Object { $_.Extension -ne '.go' } | Copy-Item -Destination $dataOutput -Recurse -Force
     Copy-Item -LiteralPath VERSION,README.md -Destination build/bin -Force
 } finally { $env:CGO_ENABLED=$oldCGO; Pop-Location }

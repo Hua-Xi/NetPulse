@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Hop, Sample, Session } from "./types";
+import type { Hop, Session } from "./types";
 export type MTRFrame = {round:number; time:string; hops:Hop[]};
 type RouteChange = {round:number;ttl:number;from:string;to:string;time:string};
 const time=(s:string)=>new Date(s).toLocaleTimeString("zh-CN");
@@ -77,39 +77,3 @@ export function Playback({session,round,changed,onRound,onChanged}:{session?:Ses
  </div>;
 }
 
-export function SmokeChart({samples}:{samples:Sample[]}){
- const groups=new Map<number,Sample[]>();
- for(const p of samples.slice(-4500)){
-  const t=Math.floor(Date.parse(p.time)/1000);
-  if(!Number.isFinite(t)||p.status==="cancelled")continue;
-  const series=groups.get(t)||[];series.push(p);groups.set(t,series);
- }
- const bins=[...groups.entries()].sort(([a],[b])=>a-b).slice(-90).map(([t,g])=>{
-  const received=g.filter(p=>p.status==="success").map(p=>p.rttMs).sort((a,b)=>a-b);
-  const loss=(g.length-received.length)/g.length;
-  const m=received.length?(received[Math.floor(received.length/2)]+received[Math.floor((received.length-1)/2)])/2:0;
-  return {t,received,loss,m};
- });
- if(!bins.length)return <p className="subtle alpha-empty">等待探测数据。以 1 秒为一轮，建议设置更短的发包间隔以显示轮内离散度。</p>;
- const width=1000,height=220,padding=48;
- const last=bins[bins.length-1].t,first=Math.max(bins[0].t,last-89);
- const vmax=Math.max(1,...bins.flatMap(b=>b.received));
- const x=(t:number)=>padding+(width-2*padding)*(t-first)/Math.max(1,last-first);
- const y=(v:number)=>height-34-v/vmax*(height-54);
- const color=(loss:number)=>loss===0?"#61d9b4":loss<0.4?"#e6b664":"#ee7683";
- return <div><svg viewBox={"0 0 "+width+" "+height} role="img" className="alpha-smoke" aria-label="烟雾抖动图，中位数折线与每秒的响应分布">
-  {[0,.25,.5,.75,1].map(n=><g key={n}><line x1={padding} x2={width-padding} y1={y(vmax*n)} y2={y(vmax*n)} stroke="#2a3b47"/><text x="0" y={y(vmax*n)+4} fill="#a1b9c2" fontSize="13">{(vmax*n).toFixed(1)}</text></g>)}
-  {bins.filter(b=>b.t>=first).map((b,i,a)=>{
-   const px=x(b.t),prev=a[i-1],r=b.received;
-   return <g key={b.t}>
-    {r.length>0&&<><rect x={px-3} y={y(r[r.length-1])-1} width="6" height={Math.max(3,y(r[0])-y(r[r.length-1])+2)} fill={color(b.loss)} opacity=".32"/>
-    {r.map((d,j)=><circle key={j} cx={px} cy={y(d)} r="2.7" fill={color(b.loss)} opacity=".24"/>)}
-    {prev?.received.length&&b.t===prev.t+1?<line x1={x(prev.t)} y1={y(prev.m)} x2={px} y2={y(b.m)} stroke={color(b.loss)} strokeWidth="2.4"/>:null}
-    <circle cx={px} cy={y(b.m)} r="2.8" fill={color(b.loss)}/></>}
-    {b.loss>0&&<rect x={px-2} y={height-26} height={4+7*b.loss} width="5" fill={color(b.loss)}/>}
-    <title>{new Date(b.t*1000).toLocaleTimeString()} · 中位 {b.m.toFixed(2)}ms · 丢包 {(b.loss*100).toFixed(1)}%</title>
-   </g>;
-  })}
- </svg><div className="alpha-axis"><span>{new Date(first*1000).toLocaleTimeString()}</span><span>{new Date(last*1000).toLocaleTimeString()}</span></div>
- <p className="subtle">主线是每秒中位数，阴影表示同秒响应分布。绿色无丢包，橙色丢包不足 40%，红色丢包达到 40%。</p></div>;
-}

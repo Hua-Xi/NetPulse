@@ -26,7 +26,7 @@ import (
 	"netpulse/internal/storage"
 )
 
-const version = "0.1.0"
+const version = "0.2.0-alpha.1"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
@@ -35,8 +35,8 @@ func main() {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, `NetPulse 0.1.0 — Windows 网络诊断
-用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|version> [参数]
+	fmt.Fprintln(w, `NetPulse 0.2.0-alpha.1 — Windows 网络诊断
+用法: netpulse-cli <env|ping|tcping|http|udp|dns|mtu|size|sweep|mtr|monitor|netcard|ai-tools|scan|version> [参数]
   各子命令 -h 查看完整参数。参数必须写在位置目标之前，推荐使用 -target。
 示例:
   netpulse-cli ping -target 127.0.0.1 -count 5 -interval 50
@@ -72,6 +72,9 @@ func run(args []string, out, errout io.Writer) error {
 	if command == "-h" || command == "--help" || command == "help" {
 		usage(out)
 		return nil
+	}
+	if command == "scan" {
+		return scanCLI(args[1:], out, errout)
 	}
 	if command == "ai-tools" {
 		return json.NewEncoder(out).Encode(ai.NewRegistry(nil, nil).List())

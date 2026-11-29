@@ -311,7 +311,7 @@ func (e *Engine) loop(ctx context.Context, p Preset, key string, t Turn, gateway
 	t.Scope = append(append([]string{}, t.Scope...), explicitTargets(t.Prompt)...)
 	scope, _ := json.Marshal(t.Scope)
 	msgs = append(msgs, message{Role: "user", Text: mask(t.Prompt + "\n用户选定目标：" + string(scope) + "\n页面实测资料：\n" + t.Evidence)})
-	system := instructions
+	system := instructions + "\n" + voicePrompt(p.Voice) + "\n用户写作偏好：" + mask(p.SystemPrompt)
 	limit := p.MaxSteps
 	if t.Mode == "teach" {
 		limit = 1

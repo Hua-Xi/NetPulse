@@ -1,5 +1,5 @@
 {
-  "version":"0.1.0",
+  "version":"0.2.0-alpha.1",
   "note":"以下为惯常用途，不表示扫描结论；实际服务可以使用任意端口。",
   "ports":[
     {"port":20,"protocol":"tcp","name":"FTP 数据","risk":"明文传输可能泄露内容"},
@@ -19,6 +19,8 @@
     {"port":389,"protocol":"tcp/udp","name":"LDAP 目录服务","risk":"检查认证与加密策略"},
     {"port":443,"protocol":"tcp","name":"HTTPS 加密网页","risk":"检查证书与认证"},
     {"port":445,"protocol":"tcp","name":"SMB 文件共享","risk":"限制管理网与必要主机"},
+    {"port":500,"protocol":"udp","name":"IKE 密钥协商","risk":"核对 VPN 对端与加密策略"},
+    {"port":34567,"protocol":"tcp","name":"部分录像设备服务","risk":"核对业务用途，限制管理来源"},
     {"port":514,"protocol":"udp","name":"Syslog 日志","risk":"传统 UDP 日志可能明文且无认证"},
     {"port":554,"protocol":"tcp/udp","name":"RTSP 监控视频","risk":"检查账号权限与视频网络隔离"},
     {"port":1900,"protocol":"udp","name":"SSDP / UPnP 设备发现","risk":"仅在需要的局域网启用"},

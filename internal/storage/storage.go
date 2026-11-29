@@ -102,6 +102,15 @@ func (s *Store) initialize() error {
 	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS documents (kind TEXT NOT NULL, name TEXT NOT NULL, body BLOB NOT NULL, PRIMARY KEY (kind,name))"); err != nil {
 		return err
 	}
+	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS scan_reports(id TEXT PRIMARY KEY,observed TEXT NOT NULL,source TEXT NOT NULL,hosts INTEGER NOT NULL,services INTEGER NOT NULL,body BLOB NOT NULL)"); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS scan_hosts(report TEXT NOT NULL, seq INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY(report,seq))"); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS scan_reports_time ON scan_reports(observed DESC,id DESC)"); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=1"); err != nil {
 		return err
 	}

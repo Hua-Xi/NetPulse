@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Mode, ProbeConfig } from "./types";
 import "./assistant.css";
+import { Markdown } from "./Markdown";
 
 type Preset = {
   name: string;
@@ -12,6 +13,8 @@ type Preset = {
   cooldown: number;
   mask: boolean;
   hasKey: boolean;
+  voice: string;
+  systemPrompt: string;
 };
 type Settings = { active: string; presets: Preset[] };
 type Card = {
@@ -68,6 +71,8 @@ const blank: Preset = {
   cooldown: 300,
   mask: true,
   hasKey: false,
+  voice: "buddy",
+  systemPrompt: "",
 };
 const empty: Settings = { active: "", presets: [] };
 const stateLabel: Record<string, string> = {
@@ -200,6 +205,8 @@ function PresetEditor({
           保存时清除原 Key
         </label>
       )}
+      <label>回复话风<select value={p.voice||"buddy"} onChange={e=>field("voice",e.target.value)}><option value="buddy">大肥鱼口语搭子</option><option value="report">极简专业报告</option></select></label>
+      <label>自定义系统提示词<textarea rows={3} maxLength={2500} value={p.systemPrompt||""} onChange={e=>field("systemPrompt",e.target.value)} placeholder="例如：先给结论，再列两条实测依据"/></label>
       <div className="ai-fields">
         {(
           [
@@ -539,7 +546,7 @@ export function Assistant({
         {view?.previous?.map((h, i) => (
           <details key={i}>
             <summary>{h.prompt}</summary>
-            <pre>{h.answer}</pre>
+            <Markdown text={h.answer}/>
           </details>
         ))}
         {view?.turnId ? (
@@ -626,7 +633,7 @@ export function Assistant({
                 </article>
               );
             })}
-            {view.text && <pre className="ai-answer">{view.text}</pre>}
+            {view.text && <Markdown text={view.text}/>}
             {view.error && (
               <p role="alert" className="ai-note">
                 {view.error}
