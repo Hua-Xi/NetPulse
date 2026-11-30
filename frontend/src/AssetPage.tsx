@@ -1,5 +1,6 @@
 import { RoleBadge } from "./CanvasTools";
 import { useEffect, useMemo, useState } from "react";
+import { useDevicePicker } from "./DeviceSelection";
 import {
   DiscoveryPage,
   NativePanel,
@@ -689,7 +690,10 @@ export function HostList({ hosts }: { hosts: Host[] }) {
   }, [hosts]);
   const [filter, choose] = useState("仅在线");
 
-  const visibleHosts = hosts.filter((h) => matchesHostFilter(h, filter));
+  const filtered = hosts.filter((h) => matchesHostFilter(h, filter));
+  const picker = useDevicePicker(filtered.map(h => ({ip:h.address,mac:h.mac,vendor:h.vendor,name:h.name,hints:[h.kind,...(h.services || []).filter(s => s.state === "open").map(s => s.port === 554 ? "RTSP" : "")].join(" ")})));
+  const visibleHosts = picker.cameraOnly ? filtered.filter(h => picker.allowed.has(h.address)) : filtered;
+  useEffect(() => setPage(0),[picker.cameraOnly]);
   return (
     <div className="live-hosts">
       {["仅在线", "有开放端口", "无响应", "全部"].map((k) => (
@@ -704,6 +708,7 @@ export function HostList({ hosts }: { hosts: Host[] }) {
           {k}（{hosts.filter((h) => matchesHostFilter(h, k)).length}）
         </button>
       ))}
+      {picker.controls}
       {visibleHosts.slice(page * 40, page * 40 + 40).map((h) => (
         <details
           key={h.address}
@@ -714,7 +719,7 @@ export function HostList({ hosts }: { hosts: Host[] }) {
           }}
         >
           <summary>
-            <strong>{h.address}</strong> ·{" "}
+            {picker.checkbox(h.address)} <strong>{h.address}</strong> ·{" "}
             {h.state === "up" ? "在线" : "无响应"} ·{" "}
             {h.kind && (
               <RoleBadge value={[h.kind, h.name, h.vendor].join(" ")} />

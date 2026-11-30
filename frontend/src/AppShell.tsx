@@ -141,6 +141,15 @@ function Shell() {
     setCompact(false);
     setSearch(false);
   }
+  useEffect(() => {
+    function receive(e: Event) {
+      const dest = (e as CustomEvent<string>).detail;
+      if (dest === "camera") go("cctv", "batch");
+      if (dest === "monitor") go("monitor");
+    }
+    window.addEventListener("netpulse-device-transfer", receive);
+    return () => window.removeEventListener("netpulse-device-transfer", receive);
+  });
   function analyze() {
     m.setAssistantOpen(true);
     m.setAITrigger((n) => n + 1);

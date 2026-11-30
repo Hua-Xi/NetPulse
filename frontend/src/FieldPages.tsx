@@ -1,3 +1,4 @@
+import { useDevicePicker } from "./DeviceSelection";
 import { usePageEvidence } from "./evidence";
 import { estimateScan } from "./estimate";
 import { RoleBadge } from "./CanvasTools";
@@ -330,6 +331,7 @@ export function DiscoveryPage({
     [seconds, time] = useState(3),
     [rounds, roundCount] = useState(3),
     [msg, say] = useState("");
+  const picker = useDevicePicker((r?.devices || []).map(d => ({ip:d.ip,mac:d.mac,vendor:d.vendor,name:d.model,hints:(d.protocols || []).join(" ")})));
   usePageEvidence("discovery", index);
   useEffect(() => {
     if (o?.adapters.length && !index) choose(o.adapters[0].index);
@@ -503,11 +505,12 @@ export function DiscoveryPage({
           {r.networks?.length > 0 && (
             <p>非本机网段的观测地址（按 /24 汇总） · {r.networks.join("、")}</p>
           )}
+          {picker.controls}
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>地址与网段</th>
+                  <th>选择</th><th>地址与网段</th>
                   <th>厂商 / 型号</th>
                   <th>命中稳定度</th>
                   <th>发现依据</th>
@@ -515,8 +518,8 @@ export function DiscoveryPage({
                 </tr>
               </thead>
               <tbody>
-                {(r.devices || []).map((d, i) => (
-                  <tr key={i}>
+                {(r.devices || []).filter(d => !picker.cameraOnly || picker.allowed.has(d.ip)).map((d, i) => (
+                  <tr key={i}><td>{picker.checkbox(d.ip)}</td>
                     <td>
                       {d.ip || "未公布管理 IP"} {d.mask}
                       <div>{d.mac}</div>

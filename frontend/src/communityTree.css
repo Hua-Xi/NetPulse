@@ -1,0 +1,15 @@
+.community-tree{padding-block:12px 20px;margin-bottom:20px;border-bottom:1px solid var(--line)}
+.community-tree h3{margin-top:0}
+.community-tree .tree-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px}
+.tree-map{max-width:100%;max-height:26rem;overflow:auto;margin-block:16px;overscroll-behavior:contain}
+.tree-board{position:relative}
+.tree-board svg{position:absolute;inset:0;pointer-events:none}
+.tree-board path{fill:none;stroke:var(--line);stroke-width:2}
+.tree-board path[data-active=true]{stroke:var(--accent);stroke-width:3}
+.tree-board button,.tree-board button:disabled{position:absolute;display:grid;gap:3px;align-content:center;text-align:start;white-space:normal;line-height:1.25;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:5px 9px}
+.tree-board button:disabled{opacity:0.82}
+.tree-board button[data-visited=true]{border-color:var(--accent);opacity:1}
+.tree-board button[aria-current=step]{box-shadow:inset 3px 0 var(--accent)}
+.tree-board small{font-size:11px}
+.tree-board span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.tree-evidence{padding-left:24px}.tree-evidence li{margin:8px 0;overflow-wrap:anywhere}

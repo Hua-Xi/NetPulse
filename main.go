@@ -39,7 +39,7 @@ func main() {
 	var windowCtx context.Context
 	uiReady := make(chan struct{})
 	err := wails.Run(&options.App{
-		Title: "NetPulse 网脉 · 1.0.1", Width: 1440, Height: 940, MinWidth: 720, MinHeight: 720,
+		Title: "NetPulse 网脉 · 1.0.2", Width: 1440, Height: 940, MinWidth: 720, MinHeight: 720,
 		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: instanceID, OnSecondInstanceLaunch: func(options.SecondInstanceData) { <-uiReady; runtime.WindowShow(windowCtx) }},
 		OnBeforeClose:      a.beforeClose,
 		OnDomReady: func(ctx context.Context) {

@@ -180,11 +180,19 @@ func converse(ctx context.Context, p Preset, key, system string, history []messa
 			req.Header.Set("Authorization", "Bearer "+key)
 		}
 	}
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	transport, e := routedTransport(req, p.EgressInterface)
+	if e != nil {
+		return result, e
+	}
+	defer transport.CloseIdleConnections()
+	client := http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, e := client.Do(req)
 	if e != nil {
 		if ctx.Err() != nil {
 			return result, ctx.Err()
+		}
+		if p.EgressInterface != "" {
+			return result, errors.New("所选网卡连不上这个 AI 接口，请核对网卡、代理和证书，或切回自动出口")
 		}
 		return result, errors.New("无法连接配置的 API，请检查地址、网络和证书")
 	}

@@ -48,6 +48,10 @@ try {
     ["::1", "本机回环"],
   ])
     assert.equal(ipLabel(ip)?.label, expected, ip);
+  const {mergeDevices,isCamera} = await server.ssrLoadModule("/src/DeviceSelection.tsx");
+  assert.deepEqual(mergeDevices([{ip:""},{ip:"10.0.0.1",name:"old"},{ip:"10.0.0.1",name:"new"}]),[{ip:"10.0.0.1",name:"new"}]);
+  assert.equal(isCamera({ip:"10.0.0.2",hints:"RTSP"}),true);
+  assert.equal(isCamera({ip:"10.0.0.3",name:"办公电脑"}),false);
   const { IPBadge, DomesticAdvice } = await server.ssrLoadModule(
     "/src/TargetControls.tsx",
   );

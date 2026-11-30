@@ -3,6 +3,7 @@ import * as api from "../wailsjs/go/main/App";
 import {main as desktop,cameradesk, cctvprov } from "../wailsjs/go/models";
 import { useDecision } from "./Dialog";
 import {CameraAssist, CloneFields, defaultEncoder, EncoderFields, noteCameraEndpoint} from "./CameraCare";
+import { forgetCamera, readBatch } from "./DeviceSelection";
 import { CameraWall } from "./CameraWall";
 import { CameraRecovery } from "./CameraRecovery";
 import "./v050.css";
@@ -42,7 +43,9 @@ function selectVendor(v: string) {
 }
 export function CameraConsole({ wall = false }: { wall?: boolean }) {
   const [oldIP,pickOld]=useState(""),[copyIP,setCopyIP]=useState(false),[link,setLink]=useState<desktop.CameraLink>();
-  const [devices, setDevices] = useState<Device[]>([]);
+  const [devices, setDevices] = useState<Device[]>(() => readBatch("camera").map(d => new cctvprov.Device({...d,vendor:selectVendor(d.vendor || "")})));
+  const [excluded,setExcluded] = useState(new Set<string>());
+  const chosen = devices.filter(d => !excluded.has(d.ip));
   const [ip, setIP] = useState(""),
     [name, setName] = useState(""),
     [vendor, setVendor] = useState("onvif");
@@ -72,7 +75,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
   useEffect(() => {
     setPreview(undefined);
     setResults([]);
-  }, [devices, change,oldIP,copyIP,link]);
+  }, [devices, excluded, change,oldIP,copyIP,link]);
   useEffect(
     () => () => {
       void api.StopFieldAudit("camera-config");
@@ -224,9 +227,10 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
           </button>
         </div>
         {devices.length > 0 && (
-          <ol className="camera-roster">
+          <><div className="rel-toolbar" hidden={wall}><button onClick={()=>setExcluded(new Set())}>全选</button><button onClick={()=>setExcluded(new Set(chosen.map(d=>d.ip)))}>反选</button><span>本次下发 {chosen.length} / {devices.length} 台</span></div><ol className="camera-roster">
             {devices.map((d) => (
               <li key={d.ip}>
+                {!wall && <input type="checkbox" aria-label={"本次下发 " + d.ip} checked={!excluded.has(d.ip)} onChange={()=>setExcluded(prev=>{const next=new Set(prev);if(!next.delete(d.ip))next.add(d.ip);return next})}/>} 
                 <span>
                   {d.name || "未命名"} · {d.ip}
                 </span>
@@ -235,13 +239,17 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                 </small>
                 <button
                   aria-label={"移除 " + d.ip}
-                  onClick={() => setDevices(devices.filter((row) => row !== d))}
+                  onClick={() => {
+                    forgetCamera(d.ip);
+                    setDevices(devices.filter(row => row.ip !== d.ip));
+                    setExcluded(prev => { const next = new Set(prev); next.delete(d.ip); return next; });
+                  }}
                 >
                   移除
                 </button>
               </li>
             ))}
-          </ol>
+          </ol></>
         )}
         <div className="onsite-fields">
           <label>
@@ -303,7 +311,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
             </label>
             {advice[operation]&&<p>{advice[operation]}</p>}
             {operation==="encoder"&&<EncoderFields value={change.encoder||defaultEncoder()} change={v=>field("encoder",v)}/>}
-            {operation==="clone"?<CloneFields dev={devices.length===1?devices[0]:undefined} login={login} old={oldIP} pick={pickOld} copyIP={copyIP} network={setCopyIP} revision={0}/>:<CameraAssist dev={devices.length===1?devices[0]:undefined} value={link} set={setLink}/>}
+            {operation==="clone"?<CloneFields dev={chosen.length===1?chosen[0]:undefined} login={login} old={oldIP} pick={pickOld} copyIP={copyIP} network={setCopyIP} revision={0}/>:<CameraAssist dev={chosen.length===1?chosen[0]:undefined} value={link} set={setLink}/>}
             {operation === "labels" && (
               <>
                 <label>
@@ -418,14 +426,14 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
             )}
             <button
               className="primary"
-              disabled={!devices.length || (operation === "password" && !next)}
+              disabled={!chosen.length || (operation === "password" && !next)}
               onClick={() =>
                 void action(async () => {
                   setPreview(undefined);
                   setResults([]);
-                  if(operation==="clone"){if(devices.length!==1||!oldIP)throw Error("请选择一台旧机和一台替换机");setPreview(await api.PreviewCameraReplacement(oldIP,devices[0],login,copyIP))}
-                  else if(link){if(await decide("预览前会临时给所选有线网口增加一个 IP。读取配置后立即撤销，继续？"))setPreview(await api.PreviewCameraWithLink(devices[0],change,login,new desktop.CameraLink({...link,confirmed:true})))}
-                  else setPreview(await api.PreviewCameraBatch(devices, change,login));
+                  if(operation==="clone"){if(chosen.length!==1||!oldIP)throw Error("请选择一台旧机和一台替换机");setPreview(await api.PreviewCameraReplacement(oldIP,chosen[0],login,copyIP))}
+                  else if(link && chosen.length===1){if(await decide("预览前会临时给所选有线网口增加一个 IP。读取配置后立即撤销，继续？"))setPreview(await api.PreviewCameraWithLink(chosen[0],change,login,new desktop.CameraLink({...link,confirmed:true})))}
+                  else setPreview(await api.PreviewCameraBatch(chosen, change,login));
                 })
               }
             >
@@ -468,14 +476,14 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                       !(await decide(
                         "确认按上表修改这 " +
                           preview.rows.length +
-                          " 台设备？改 IP 或编码可能短暂中断监看。"+(link&&operation!=="clone"?" 本次会临时挂辅助 IP，结束自动撤销。":""),
+                          " 台设备？改 IP 或编码可能短暂中断监看。"+(link&&chosen.length===1&&operation!=="clone"?" 本次会临时挂辅助 IP，结束自动撤销。":""),
                       ))
                     )
                       return;
                     const ticket = preview.ticket;
                     setPreview(undefined);
                     try {
-                      setResults(link&&operation!=="clone"?await api.ApplyCameraWithLink(ticket,login,new desktop.CameraLink({...link,confirmed:true})):await api.ApplyCameraBatch(ticket, login));
+                      setResults(link&&chosen.length===1&&operation!=="clone"?await api.ApplyCameraWithLink(ticket,login,new desktop.CameraLink({...link,confirmed:true})):await api.ApplyCameraBatch(ticket, login));
                     } finally {
                       setPassword("");
                       setNext("");

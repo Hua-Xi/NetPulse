@@ -1,3 +1,4 @@
+import { CommunityTree } from "./CommunityTree";
 import { useEffect, useMemo, useState } from "react";
 import qrCode from "qrcode-generator";
 import * as api from "../wailsjs/go/main/App";
@@ -399,6 +400,7 @@ export function FieldKit({ mode, masked, openSelfcheck }: { mode: Tool; masked: 
           )}
         </>
       )}
+      {mode === "playbook" && <CommunityTree target={target} index={idx} />}
       {mode === "playbook" && (
         <>
           <label>

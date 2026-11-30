@@ -17,17 +17,18 @@ import (
 )
 
 type Node struct {
-	Uplink   bool   `json:"uplink,omitempty"`
-	External bool   `json:"external,omitempty"`
-	Peer     string `json:"peer,omitempty"`
-	ID       string `json:"id"`
-	Label    string `json:"label"`
-	IP       string `json:"ip"`
-	MAC      string `json:"mac"`
-	Parent   string `json:"parent"`
-	Evidence string `json:"evidence"`
-	Fog      bool   `json:"fog"`
-	Manual   bool   `json:"manual"`
+	AutoParent string `json:"autoParent,omitempty"`
+	Uplink     bool   `json:"uplink,omitempty"`
+	External   bool   `json:"external,omitempty"`
+	Peer       string `json:"peer,omitempty"`
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	IP         string `json:"ip"`
+	MAC        string `json:"mac"`
+	Parent     string `json:"parent"`
+	Evidence   string `json:"evidence"`
+	Fog        bool   `json:"fog"`
+	Manual     bool   `json:"manual"`
 }
 type Graph struct {
 	HintIDs []string        `json:"hintIDs,omitempty"`
@@ -57,10 +58,15 @@ func (g *Graph) Add(n Node) {
 		return
 	}
 	if ok {
-		if strings.HasPrefix(old.Parent, "port/") && !strings.HasPrefix(n.Parent, "port/") {
-			n.Parent = old.Parent
+		lastAutomatic := old.Parent
+		if old.Manual {
+			lastAutomatic = old.AutoParent
+		}
+		if strings.HasPrefix(lastAutomatic, "port/") && !strings.HasPrefix(n.Parent, "port/") {
+			n.Parent = lastAutomatic
 		}
 		if old.Manual {
+			n.AutoParent = n.Parent
 			n.Manual = true
 			n.Parent = old.Parent
 		}
@@ -100,9 +106,43 @@ func (g *Graph) Mount(child, parent string) error {
 	if !ok || child == localRoot || (parent != localRoot && g.Nodes[parent].ID == "") || g.cycle(child, parent) {
 		return errors.New("请选择两个已有节点，挂载不能形成环")
 	}
+	if !n.Manual {
+		n.AutoParent = n.Parent
+	}
 	n.Manual = true
 	n.Parent = parent
 	g.Nodes[child] = n
+	return nil
+}
+
+// ResetMounts restores the last observed parent. Older graphs without this
+// observation fall back to the local root until the next observation arrives.
+func (g *Graph) ResetMounts(child string, all bool) error {
+	if !all && !g.Nodes[child].Manual {
+		return errors.New("请选择已人工挂载的节点")
+	}
+	restored := []string{}
+	for id, n := range g.Nodes {
+		if !n.Manual || (!all && child != id) {
+			continue
+		}
+		n.Manual = false
+		n.Parent = n.AutoParent
+		n.AutoParent = ""
+		if _, ok := g.Nodes[n.Parent]; !ok {
+			n.Parent = ""
+		}
+		g.Nodes[id] = n
+		restored = append(restored, id)
+	}
+	sort.Strings(restored)
+	for _, id := range restored {
+		n := g.Nodes[id]
+		if g.cycle(id, n.Parent) {
+			n.Parent = ""
+			g.Nodes[id] = n
+		}
+	}
 	return nil
 }
 func (g *Graph) Observe(scope, gateway, gwMAC, ip, mac, label, source string, unknown bool, linkPort ...string) {

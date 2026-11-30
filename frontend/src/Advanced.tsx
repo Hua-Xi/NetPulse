@@ -1,3 +1,4 @@
+import { readBatch } from "./DeviceSelection";
 import { ScopeCursor, latencyTone } from "./ScopeCursor";
 import { useEffect, useRef, useState } from "react";
 import { ChartFrame } from "./ChartFrame";
@@ -48,6 +49,7 @@ type Alert = {
 };
 type MonitorView = {
   workspace: Workspace;
+  totals?: { sent:number; lost:number; currentMs:number; averageMs:number; lossPercent:number; lastDown:number; recentLoss:boolean }[];
   running: boolean;
   frames: Frame[];
   events: Alert[];
@@ -116,6 +118,7 @@ type SentinelView = {
   }[];
 };
 export type AdvancedAPI = DesktopAPI & {
+  ImportMonitorIPs(text: string): Promise<Target[]>;
   ImportMonitor(text: string): Promise<Target[]>;
   MonitorGatewayExample(): Promise<string>;
   WorkspaceNames(): Promise<string[]>;
@@ -222,6 +225,9 @@ export function MonitorPage({
   const [view, setView] = useState<MonitorView>();
   const [names, setNames] = useState<string[]>([]);
   const [paste, setPaste] = useState("");
+  const [plainIPs, setPlainIPs] = useState(() => readBatch("monitor").map(d=>d.ip).join("\n"));
+  const [statusSort,setStatusSort] = useState(true);
+  const [hideBatchIPs,setHideBatchIPs] = useState(false);
   const [ip, setIP] = useState("");
   const [publicDNS, setPublicDNS] = useState("1.1.1.1");
   const [port, setPort] = useState(554);
@@ -447,6 +453,29 @@ export function MonitorPage({
       <div className="monitor-mode">
         <button onClick={() => changeCompact(true)}>精简挂机视图 ↗</button>
       </div>
+      <Panel title="批量长 Ping">
+        <label>目标 IP（最多 24 台）
+          <textarea rows={3} value={plainIPs} disabled={locked} onChange={e=>setPlainIPs(e.target.value)} placeholder="每行一个 IP，也可用空格、逗号或 192.168.2.10-30"/>
+        </label>
+        <div className="alpha-controls"><button className="primary" disabled={locked || !plainIPs.trim()} onClick={()=>void act(async()=>{
+          const targets=await api.ImportMonitorIPs(plainIPs);
+          const workspace={...draft,name:"批量长 Ping",targets,payload:32,burst:1,camera:false,privacy:hideBatchIPs};
+          await api.StartMonitor(workspace);
+          cursor.current=0;generation.current++;setDraft(workspace);
+          setView({workspace,running:true,frames:[],events:[],marks:[]});
+          setPin(undefined);setCompareAt(undefined);setComp([]);
+        })}>开始批量长 Ping</button>
+        <label><input type="checkbox" disabled={locked} checked={hideBatchIPs} onChange={e=>setHideBatchIPs(e.target.checked)}/>本次隐藏目标地址</label></div>
+        {!!view?.totals?.length && <>
+          <label><input type="checkbox" checked={statusSort} onChange={e=>setStatusSort(e.target.checked)}/>按状态排序，丢包置顶</label>
+          <div className="table-scroll"><table><thead><tr>{["目标","状态","当前延迟","平均延迟","累计丢包","丢包率","最近断线"].map(s=><th key={s}>{s}</th>)}</tr></thead><tbody>
+          {view.totals.map((stats,i)=>({stats,i})).sort((a,b)=>statusSort ? Number(b.stats.recentLoss)-Number(a.stats.recentLoss) || b.stats.lossPercent-a.stats.lossPercent || a.i-b.i : a.i-b.i).map(({stats:s,i})=><tr key={i} style={s.recentLoss?{color:"var(--danger)"}:undefined}>
+            <td>{hidden(active.targets[i],i)}</td><td>{!s.sent?"等待回包":s.currentMs<0?"无响应":s.recentLoss?"本轮丢包":"在线"}</td>
+            <td>{s.sent && s.currentMs>=0 ? fmt(s.currentMs)+" ms":"—"}</td><td>{s.sent>s.lost?fmt(s.averageMs)+" ms":"—"}</td>
+            <td>{s.lost} / {s.sent}</td><td>{fmt(s.lossPercent)}%</td><td>{s.lastDown?date(s.lastDown):"—"}</td>
+          </tr>)}</tbody></table></div>
+        </>}
+      </Panel>
       <Panel title="工作区">
         <div className="alpha-controls">
           <label>

@@ -48,11 +48,12 @@ type Comparison struct {
 	After  Metrics `json:"after"`
 }
 type View struct {
-	Workspace Workspace  `json:"workspace"`
-	Running   bool       `json:"running"`
-	Frames    []Frame    `json:"frames"`
-	Events    []Event    `json:"events"`
-	Marks     []Bookmark `json:"marks"`
+	Totals    []TargetTotals `json:"totals"`
+	Workspace Workspace      `json:"workspace"`
+	Running   bool           `json:"running"`
+	Frames    []Frame        `json:"frames"`
+	Events    []Event        `json:"events"`
+	Marks     []Bookmark     `json:"marks"`
 }
 type Tracker struct {
 	status map[int]string
@@ -258,7 +259,7 @@ func (r *Runner) Start(w Workspace) error {
 	ctx, cancel := context.WithCancel(r.ctx)
 	r.cancel = cancel
 	r.done = make(chan struct{})
-	r.view = View{Workspace: w, Running: true, Frames: []Frame{}, Events: []Event{}, Marks: []Bookmark{}}
+	r.view = View{Totals: make([]TargetTotals, len(w.Targets)), Workspace: w, Running: true, Frames: []Frame{}, Events: []Event{}, Marks: []Bookmark{}}
 	go r.run(ctx, w, r.done)
 	return nil
 }
@@ -279,6 +280,7 @@ func (r *Runner) View(since int64) View {
 	defer r.mu.Unlock()
 	v := r.view
 	i := sort.Search(len(v.Frames), func(i int) bool { return v.Frames[i].Time > since })
+	v.Totals = append([]TargetTotals(nil), v.Totals...)
 	v.Frames = append([]Frame{}, v.Frames[i:]...)
 	v.Events = append([]Event{}, v.Events...)
 	v.Marks = append([]Bookmark{}, v.Marks...)
@@ -451,6 +453,7 @@ func (r *Runner) run(ctx context.Context, w Workspace, done chan struct{}) {
 			neighbors, _ = r.arp(ctx)
 		}
 		r.mu.Lock()
+		accumulate(r.view.Totals, f)
 		r.view.Frames = append(r.view.Frames, f)
 		f.Findings = Findings(r.view.Frames, w)
 		r.view.Frames[len(r.view.Frames)-1] = f

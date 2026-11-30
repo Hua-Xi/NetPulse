@@ -16,6 +16,7 @@ for (const file of await readdir(source)) {
   );
 }
 const server = await createServer({
+  optimizeDeps: { include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"] },
   server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
   logLevel: "error",
 });
@@ -352,7 +353,7 @@ try {
           interface: "以太网",
         },
         MACVendor: "TP-Link",
-        Topology: { nodes: { "up":{id:"up",label:"192.168.1.1",ip:"192.168.1.1",parent:"fog",uplink:true}, "fog":{id:"fog",label:"未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）",ip:"",mac:"",evidence:"当前网口",fog:true,parent:""}, "peer":{id:"peer",label:"192.168.0.100",ip:"192.168.0.100",mac:"",evidence:"ARP",parent:"fog"} } },
+        Topology: { nodes: { "up":{id:"up",label:"192.168.1.1",ip:"192.168.1.1",parent:"fog",uplink:true}, "fog":{id:"fog",label:"未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）",ip:"",mac:"",evidence:"当前网口",fog:true,parent:""}, "gw":{id:"gw",label:"测试网关",ip:"192.0.2.1",parent:""}, "peer":{id:"peer",label:"192.168.0.100",ip:"192.168.0.100",mac:"",evidence:"ARP",parent:"gw"} } },
         PhotoMap: {
           photo: map.toDataURL(),
           pins: [{ ip: "192.0.2.9", label: "摄像头", x: 0.25, y: 0.4 }],
@@ -389,7 +390,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "1.0.1",
+        GetVersion: "1.0.2",
         SocketSummary:{total:10,tcp:8,udp:2,states:{ESTABLISHED:4,LISTEN:3,TIME_WAIT:1},processes:[{name:"浏览器示例",count:4}],services:[{name:"TCP/443",count:4}],warnings:[]},
         TraceMAC:{conclusion:"落点为三楼 17 口",hops:[{switch:"192.0.2.10",port:"GE1/0/17",role:"接入口",count:1}],notes:[]},
         CompareDNS:[{source:"测试 DoH",ms:12,ips:["192.0.2.21"],note:"返回地址有差异"}],
@@ -419,6 +420,7 @@ try {
         UIActivity: [],
         SentinelStatus: { running: false },
         AISettings: { active: "", presets: [] },
+        AIInterfaces: ["现场有线", "手机热点"],
         AIView: {
           turnId: 1,
           state: "done",
@@ -427,6 +429,13 @@ try {
           cards: [],
           question: "看一下线路",
         },
+        BranchTrees:[{name:"链路检查",start:"probe",nodes:[
+          {id:"probe",type:"probe",title:"自动测网关",routes:[{next:"lamp"}]},
+          {id:"lamp",type:"choice",title:"网口灯亮吗？",choices:[{label:"亮了",next:"yes"},{label:"没亮",next:"no"}]},
+          {id:"yes",type:"ending",title:"链路灯已亮",steps:["保存记录"]},
+          {id:"no",type:"ending",title:"看看跳线",steps:["检查跳线两头"]}
+        ]}],
+        RunBranchProbe:{next:"lamp",status:"yellow",evidence:"网关暂未应答"},
         ListPlaybooks:[{name:"测试验收",steps:["health"]}],
         RecipeRecording:{active:false,steps:[]},RemoteState:{url:"",pin:"",paired:false},
         ImportSelfcheck:{schema:"netpulse.selfcheck/1",checkedAt:"2026-11-29T00:00:00Z",adapters:1,wifiSignal:82,proxy:"off",routes:4,defaultRoutes:1,gateway:{state:"ok",ms:3},dns:{state:"fail",ms:-1},internet:{state:"unknown",ms:-1}},
@@ -441,6 +450,10 @@ try {
         },
         ScannerOptions: { adapters: [] },
         DiscoveryLast: {},
+        DiscoveryFor: {at:"2026-11-29T12:00:00Z", index:7, rounds:1, warnings:[], networks:[],devices:[
+          {ip:"192.0.2.52",model:"南门摄像头",mac:"",vendor:"海康",protocols:["ONVIF"],sameSubnet:true},
+          {ip:"192.0.2.53",model:"办公电脑",mac:"",vendor:"",protocols:["ARP"],sameSubnet:true}
+        ]},
         LiveScanStatus: { running: false, progress: { done: 0, total: 0 } },
         MonitorGatewayExample: "192.0.2.1",
         WorkspaceNames: [],
@@ -491,6 +504,10 @@ try {
                   if(key==="StopRoaming"){fixture.RoamingView.running=false;return}
                   if(key==="SwitchPoECycle"){window.poeCalls=(window.poeCalls||0)+1;return "已重新供电"}
                   if(key==="CameraLens"){window.lensAction=args[2];return}
+                  if(key==="DiscoveryFor")return window.discoveryStarted ? fixture.DiscoveryFor : {};
+                  if(key==="Discover"){window.discoveryStarted=true;return fixture.DiscoveryFor}
+                  if(key==="ImportMonitorIPs")return args[0].split(/\s+/).map(ip=>({ip,name:ip,protocol:"icmp",group:"未分组",port:0,role:""}));
+                  if(key==="StartMonitor"){window.lastMonitorWorkspace=args[0];return}
                   if(key==="ApplyCameraBatch")window.cameraApplies=(window.cameraApplies||0)+1;
                   if(key==="CameraSnapshots" || key==="CameraExportFrames"){
                     const c=document.createElement("canvas");c.width=16;c.height=9;
@@ -529,6 +546,18 @@ try {
                     );
                     if (star) fixture.TargetBookmarks.push({ target, note });
                     return;
+                  }
+                  if (key === "MountNode") {
+                    const node=fixture.Topology.nodes[args[0]];
+                    node.autoParent=node.parent;
+                    node.parent=args[1]; node.manual=true;
+                  }
+                  if (key === "ResetTopologyMount") {
+                    for(const node of Object.values(fixture.Topology.nodes)) {
+                      if(node.manual && (args[1] || node.id===args[0])) {
+                        node.parent=node.autoParent; node.manual=false;
+                      }
+                    }
                   }
                   if (key === "SavePhotoMap") fixture.PhotoMap = args[0];
                   return fixture[key] ?? [];
@@ -599,6 +628,11 @@ try {
     await page.getByLabel("设备 IP",{exact:true}).fill("192.0.2.50");
     await page.getByLabel("点位名",{exact:true}).fill("南门");
     await page.getByRole("button",{name:"加入列表"}).click();
+    const selectedCamera = page.getByRole("checkbox",{name:"本次下发 192.0.2.50"});
+    await selectedCamera.uncheck();
+    assert.equal(await page.getByRole("button",{name:"预览本批变更"}).isDisabled(), true);
+    await page.getByRole("button",{name:"反选",exact:true}).click();
+    assert.equal(await selectedCamera.isChecked(), true);
     await page.getByLabel("统一点位名").fill("东门");
     await page.getByRole("button",{name:"预览本批变更"}).click();
     const apply=page.getByRole("button",{name:"确认并下发"});
@@ -633,6 +667,18 @@ try {
     await page.getByText("display vlan",{exact:true}).waitFor();
     await checkBox("工程宝发现",/同时读取本机 ARP/);
     assert.ok(await page.getByRole("button",{name:"在本网卡发现设备"}).evaluate(e=>e.classList.contains("primary")));
+    await page.getByRole("button",{name:"在本网卡发现设备"}).click();
+    await page.getByRole("button",{name:"继续补扫（累加合并）"}).waitFor();
+    await page.getByRole("checkbox",{name:"仅筛选摄像头"}).check();
+    assert.equal(await page.getByRole("checkbox",{name:"选择设备 192.0.2.53"}).count(),0);
+    await page.getByRole("checkbox",{name:"全选筛选结果"}).check();
+    await page.getByRole("button",{name:"加入摄像头批量"}).click();
+    await page.getByRole("checkbox",{name:"本次下发 192.0.2.52"}).waitFor();
+    await jump("工程宝发现");
+    await page.getByRole("checkbox",{name:"全选筛选结果"}).check();
+    await page.getByRole("button",{name:"加入批量长 Ping"}).click();
+    await page.getByRole("button",{name:"开始批量长 Ping"}).click();
+    assert.deepEqual(await page.evaluate(()=>window.lastMonitorWorkspace.targets.map(t=>t.ip)),["192.0.2.52","192.0.2.53"]);
     await checkBox("现场网络拓扑",/展开外网路由路径/);
     await page.locator(".rel-canvas").getByText("未知连接设备",{exact:true}).waitFor();
     const node=page.locator(".rel-canvas text").filter({hasText:"可能接在傻瓜交换机 / Wi-Fi"});
@@ -652,6 +698,14 @@ try {
     await page.getByRole("button",{name:"导入远端自检 JSON"}).click();
     await page.getByText("DNS 服务器 · 无响应").waitFor();
     await jump("排障剧本");
+    await page.getByRole("button",{name:"开始自动排查"}).click();
+    await page.getByRole("button",{name:"没亮",exact:true}).click();
+    await page.locator(".tree-evidence").getByText("检查跳线两头").waitFor();
+    assert.equal(await page.locator(".tree-map [data-visited=true]").count(),3);
+    await page.locator(".tree-map").getByRole("button",{name:"网口灯亮吗？"}).click();
+    await page.getByRole("button",{name:"亮了",exact:true}).click();
+    await page.locator(".tree-evidence").getByText("保存记录").waitFor();
+    assert.equal(await page.locator(".tree-evidence").getByText("检查跳线两头").count(),0);
     await page.getByRole("button",{name:"一键执行剧本"}).click();
     await page.getByRole("button",{name:"复制验收简报"}).waitFor();
     await jump("手机扫码遥控");
@@ -930,6 +984,26 @@ try {
     await page.getByLabel("Walls", { exact: true }).uncheck();
     await page.getByRole("button", { name: "放大", exact: true }).click();
     await page.getByText("150%", { exact: true }).waitFor();
+    await page.getByRole("button", {name:"缩小",exact:true}).click();
+    for (const [addr, x] of [["192.0.2.1",25],["192.168.0.100",230]]) {
+      await page.getByLabel("从设备列表选点位").selectOption(addr);
+      assert.equal(await page.getByLabel("绑定 IP",{exact:true}).inputValue(),addr);
+      await page.locator(".rel-photo").click({position:{x,y:24}});
+      await page.getByRole("button",{name:"调整标点 "+addr}).waitFor();
+    }
+    await page.getByLabel("在平面图叠加拓扑连线").check();
+    assert.equal(await page.locator(".floor-edges line").count(),1);
+    await page.getByRole("button",{name:"调整标点 192.168.0.100"}).click();
+    await page.locator(".focused-device").filter({hasText:"192.168.0.100"}).waitFor();
+
+    await page.getByLabel("上联父节点").selectOption("fog");
+    await page.getByRole("button",{name:"确认现场挂载"}).click();
+    await page.getByRole("button",{name:"取消人工挂载"}).click();
+    await page.waitForFunction(()=>document.querySelector(".focused-device")?.textContent.includes("192.168.0.100"));
+    await page.getByRole("button",{name:"确认现场挂载"}).click();
+    await page.getByRole("button",{name:"清空全部人工挂载"}).click();
+    await page.getByRole("dialog").getByRole("button",{name:"确认执行"}).click();
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="清空全部人工挂载"&&b.disabled));
     await jump("临时现场服务");
     await page.getByRole("button", { name: "启动 SYSLOG" }).waitFor();
     await page.getByRole("button", { name: "TFTP", exact: true }).click();
@@ -1056,9 +1130,15 @@ try {
 
     assert.equal(await page.evaluate(()=>window.sentHome?.length||0),0);
     await setup.getByRole("button",{name:"智谱 GLM",exact:true}).click();
+    await setup.getByText("高级接口参数", {exact:true}).click();
+    const egress = setup.getByRole("combobox",{name:"AI 出口网卡", exact:true});
+    assert.equal(await egress.inputValue(),"");
+    await egress.selectOption("手机热点");
+    await setup.getByText("高级接口参数", {exact:true}).click();
     await setup.getByLabel("API Key",{exact:true}).fill("local-test-placeholder");
     await setup.getByRole("button",{name:"保存并启用"}).click();
     await page.waitForFunction(()=>window.sentHome?.length===1);
+    assert.equal(await page.evaluate(()=>window.savedPreset.egressInterface),"手机热点");
     const first=await page.evaluate(()=>window.sentHome[0]);
     assert.equal(first.mode,"agent");assert.equal(first.evidence,"本轮环境快照");assert.equal(first.prompt,"打开网页慢");
     await jump("首页总览");

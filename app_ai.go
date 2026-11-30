@@ -322,6 +322,7 @@ func (a *App) AITunnelHint(id string, round int) string {
 	return hintFor(s, round)
 }
 func (a *App) AISettings() (ai.Settings, error) { return a.presets.Settings(a.ctx) }
+func (a *App) AIInterfaces() ([]string, error)  { return ai.InterfaceNames() }
 func (a *App) AISavePreset(p ai.Preset, key string, clear bool) error {
 	return a.presets.Save(a.ctx, p, key, clear)
 }

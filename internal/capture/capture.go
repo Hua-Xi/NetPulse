@@ -26,7 +26,7 @@ type Config struct {
 	Port      int    `json:"port"`
 }
 type Packet struct {
-	Time        time.Time `json:"time"`
+	Time        time.Time `json:"time" ts_type:"string"`
 	Source      string    `json:"source"`
 	Destination string    `json:"destination"`
 	Protocol    string    `json:"protocol"`

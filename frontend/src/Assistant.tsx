@@ -10,6 +10,7 @@ import "./assistant.css";
 import { Markdown } from "./Markdown";
 
 type Preset = {
+  egressInterface?: string;
   name: string;
   protocol: string;
   baseUrl: string;
@@ -45,6 +46,7 @@ type View = {
   question: string;
 };
 type AIBackend = {
+  AIInterfaces(): Promise<string[]>;
   AISettings(): Promise<Settings>;
   AISavePreset(p: Preset, key: string, clear: boolean): Promise<void>;
   AISelectPreset(name: string): Promise<void>;
@@ -124,6 +126,12 @@ function PresetEditor({
     [clear, setClear] = useState(false),
     [busy, setBusy] = useState(false),
     [deleting, setDeleting] = useState(false);
+  const [interfaces, setInterfaces] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    assistant?.AIInterfaces?.().then(names => { if (active && Array.isArray(names)) setInterfaces(names); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const edit = (v: Preset) => {
     set(v);
     setKey("");
@@ -168,6 +176,14 @@ function PresetEditor({
         />
       </label>
       <details className="api-advanced"><summary>高级接口参数</summary>
+      <label>AI 出口网卡
+        <select aria-label="AI 出口网卡" value={p.egressInterface || ""} onChange={e => field("egressInterface", e.target.value)}>
+          <option value="">自动选择能连上此接口的网卡</option>
+          {p.egressInterface && !interfaces.includes(p.egressInterface) && <option value={p.egressInterface}>{p.egressInterface}（当前未连接）</option>}
+          {interfaces.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <small>网线查内网、热点上外网时，可以给 AI 指定热点网卡。</small>
+      </label>
       <label>
         已有预设
         <select

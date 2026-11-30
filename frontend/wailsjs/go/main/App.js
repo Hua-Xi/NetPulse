@@ -14,6 +14,10 @@ export function AIDeletePreset(arg1) {
   return window['go']['main']['App']['AIDeletePreset'](arg1);
 }
 
+export function AIInterfaces() {
+  return window['go']['main']['App']['AIInterfaces']();
+}
+
 export function AIPacket(arg1, arg2, arg3) {
   return window['go']['main']['App']['AIPacket'](arg1, arg2, arg3);
 }
@@ -96,6 +100,10 @@ export function BlackboxNight(arg1) {
 
 export function BlackboxStatus() {
   return window['go']['main']['App']['BlackboxStatus']();
+}
+
+export function BranchTrees() {
+  return window['go']['main']['App']['BranchTrees']();
 }
 
 export function Broadband(arg1) {
@@ -238,6 +246,14 @@ export function ExportBlackbox(arg1) {
   return window['go']['main']['App']['ExportBlackbox'](arg1);
 }
 
+export function ExportBranchEvidence(arg1) {
+  return window['go']['main']['App']['ExportBranchEvidence'](arg1);
+}
+
+export function ExportBranchTree(arg1) {
+  return window['go']['main']['App']['ExportBranchTree'](arg1);
+}
+
 export function ExportGhost(arg1, arg2) {
   return window['go']['main']['App']['ExportGhost'](arg1, arg2);
 }
@@ -350,8 +366,16 @@ export function HealthSaved() {
   return window['go']['main']['App']['HealthSaved']();
 }
 
+export function ImportBranchTree() {
+  return window['go']['main']['App']['ImportBranchTree']();
+}
+
 export function ImportMonitor(arg1) {
   return window['go']['main']['App']['ImportMonitor'](arg1);
+}
+
+export function ImportMonitorIPs(arg1) {
+  return window['go']['main']['App']['ImportMonitorIPs'](arg1);
 }
 
 export function ImportProject() {
@@ -594,6 +618,10 @@ export function RenameProject(arg1, arg2) {
   return window['go']['main']['App']['RenameProject'](arg1, arg2);
 }
 
+export function ResetTopologyMount(arg1, arg2) {
+  return window['go']['main']['App']['ResetTopologyMount'](arg1, arg2);
+}
+
 export function RestartAsAdmin() {
   return window['go']['main']['App']['RestartAsAdmin']();
 }
@@ -604,6 +632,10 @@ export function RoamingView() {
 
 export function RunBlame(arg1) {
   return window['go']['main']['App']['RunBlame'](arg1);
+}
+
+export function RunBranchProbe(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['RunBranchProbe'](arg1, arg2, arg3, arg4);
 }
 
 export function RunLiveScan(arg1) {

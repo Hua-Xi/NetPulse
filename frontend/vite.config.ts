@@ -2,6 +2,9 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   base: "./",
+  // The CAD decoder runs in a Web Worker; exclude its Node-only loader.
+  define: { "process.versions.node": "undefined" },
+  worker: { rollupOptions: { external: ["module"] } },
   server: {
     fs: { allow: [".", "../LICENSE"] },
     host: "127.0.0.1",

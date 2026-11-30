@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/1",
+  "name": "办公室网页打不开",
+  "start": "health",
+  "nodes": [
+    {
+      "id": "health",
+      "title": "先查本机和网络出口",
+      "type": "probe",
+      "action": "health",
+      "routes": [
+        {
+          "status": "red",
+          "next": "link"
+        },
+        {
+          "next": "dns"
+        }
+      ]
+    },
+    {
+      "id": "link",
+      "title": "有线网口的灯亮吗？",
+      "type": "choice",
+      "choices": [
+        {
+          "label": "不亮",
+          "next": "cable"
+        },
+        {
+          "label": "亮着或用的是 Wi-Fi",
+          "next": "dns"
+        }
+      ]
+    },
+    {
+      "id": "cable",
+      "title": "物理链路还没起来",
+      "type": "ending",
+      "steps": [
+        "重新插紧网线，换一根已知能用的线，再点第一步复测。"
+      ]
+    },
+    {
+      "id": "dns",
+      "title": "比较几家 DNS 的实测结果",
+      "type": "probe",
+      "action": "dns_race",
+      "routes": [
+        {
+          "status": "red",
+          "next": "resolver"
+        },
+        {
+          "next": "site"
+        }
+      ]
+    },
+    {
+      "id": "resolver",
+      "title": "几个地址解析服务都没有返回结果",
+      "type": "ending",
+      "steps": [
+        "先检查网关和 DNS 设置，保留本次记录交给网管。"
+      ]
+    },
+    {
+      "id": "site",
+      "title": "下一步查打不开的具体网站",
+      "type": "ending",
+      "steps": [
+        "把打不开的网址带到网页探测里，核对证书与首字节时间。"
+      ]
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import {inventory} from '../models';
 import {cctv} from '../models';
 import {switchcli} from '../models';
 import {blackbox} from '../models';
+import {playbook} from '../models';
 import {speedtest} from '../models';
 import {toolbox} from '../models';
 import {handover} from '../models';
@@ -24,7 +25,6 @@ import {firewall} from '../models';
 import {session} from '../models';
 import {monitor} from '../models';
 import {selfcheck} from '../models';
-import {playbook} from '../models';
 import {netcard} from '../models';
 import {mystery} from '../models';
 import {capture} from '../models';
@@ -54,6 +54,8 @@ export function AIApprove(arg1:number,arg2:number,arg3:boolean):Promise<void>;
 export function AIControl(arg1:number,arg2:string,arg3:string):Promise<void>;
 
 export function AIDeletePreset(arg1:string):Promise<void>;
+
+export function AIInterfaces():Promise<Array<string>>;
 
 export function AIPacket(arg1:string,arg2:string,arg3:number):Promise<string>;
 
@@ -96,6 +98,8 @@ export function BlackboxEvents(arg1:number):Promise<Array<blackbox.Event>>;
 export function BlackboxNight(arg1:number):Promise<blackbox.NightReport>;
 
 export function BlackboxStatus():Promise<blackbox.Status>;
+
+export function BranchTrees():Promise<Array<playbook.Tree>>;
 
 export function Broadband(arg1:speedtest.Config):Promise<speedtest.Result>;
 
@@ -167,6 +171,10 @@ export function ExportAttendance(arg1:Array<string>,arg2:string):Promise<string>
 
 export function ExportBlackbox(arg1:number):Promise<string>;
 
+export function ExportBranchEvidence(arg1:string):Promise<void>;
+
+export function ExportBranchTree(arg1:string):Promise<void>;
+
 export function ExportGhost(arg1:number,arg2:boolean):Promise<string>;
 
 export function ExportHandover(arg1:string):Promise<string>;
@@ -223,7 +231,11 @@ export function HealUndoProxy(arg1:string,arg2:boolean):Promise<void>;
 
 export function HealthSaved():Promise<baseline.Snapshot>;
 
+export function ImportBranchTree():Promise<string>;
+
 export function ImportMonitor(arg1:string):Promise<Array<monitor.Target>>;
+
+export function ImportMonitorIPs(arg1:string):Promise<Array<monitor.Target>>;
 
 export function ImportProject():Promise<string>;
 
@@ -345,11 +357,15 @@ export function RemoteState():Promise<remote.Status>;
 
 export function RenameProject(arg1:string,arg2:string):Promise<void>;
 
+export function ResetTopologyMount(arg1:string,arg2:boolean):Promise<void>;
+
 export function RestartAsAdmin():Promise<void>;
 
 export function RoamingView():Promise<main.RoamView>;
 
 export function RunBlame(arg1:string):Promise<blamesplit.Report>;
+
+export function RunBranchProbe(arg1:string,arg2:string,arg3:string,arg4:number):Promise<playbook.Observation>;
 
 export function RunLiveScan(arg1:scanner.BatchConfig):Promise<string>;
 

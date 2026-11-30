@@ -100,13 +100,19 @@ func (a *App) getGraph(ctx context.Context) (topology.Graph, error) {
 	return g, e
 }
 func (a *App) MountNode(child, parent string) error {
+	return a.editMounts(func(g *topology.Graph) error { return g.Mount(child, parent) })
+}
+func (a *App) ResetTopologyMount(child string, all bool) error {
+	return a.editMounts(func(g *topology.Graph) error { return g.ResetMounts(child, all) })
+}
+func (a *App) editMounts(edit func(*topology.Graph) error) error {
 	a.topoMu.Lock()
 	defer a.topoMu.Unlock()
 	g, e := a.getGraph(a.ctx)
 	if e != nil {
 		return e
 	}
-	if e = g.Mount(child, parent); e != nil {
+	if e = edit(&g); e != nil {
 		return e
 	}
 	view := a.siteTopology(a.ctx, g)

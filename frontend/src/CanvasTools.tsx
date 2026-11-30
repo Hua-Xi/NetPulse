@@ -123,15 +123,15 @@ export function PhotoPin({
   pin,
   status,
   move,
-  disabled,
+  disabled, locate,
 }: {
   pin: Pin;
   status?: Reading;
   move: (x: number, y: number) => void;
-  disabled: boolean;
+  disabled: boolean; locate?:()=>void;
 }) {
   const [temp, set] = useState<{ x: number; y: number }>();
-  const dragging = useRef(false);
+  const dragging = useRef(false), moved=useRef(false), start=useRef({x:0,y:0});
   function coords(el: HTMLElement, x: number, y: number) {
     const r = el.parentElement!.getBoundingClientRect();
     return {
@@ -153,15 +153,15 @@ export function PhotoPin({
             ? "var(--accent)"
             : "var(--danger)",
       }}
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {e.stopPropagation(); if(!moved.current || e.detail===0)locate?.(); moved.current=false}}
       onPointerDown={(e) => {
         e.stopPropagation();
-        dragging.current = true;
+        dragging.current = true; moved.current=false; start.current={x:e.clientX,y:e.clientY};
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
-        if (dragging.current)
-          set(coords(e.currentTarget, e.clientX, e.clientY));
+        if(dragging.current && (moved.current || Math.hypot(e.clientX-start.current.x,e.clientY-start.current.y)>3)){
+          moved.current=true; set(coords(e.currentTarget, e.clientX, e.clientY));}
       }}
       onPointerUp={(e) => {
         if (!dragging.current) return;

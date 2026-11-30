@@ -582,6 +582,8 @@ export function ToolboxPage({
 
 export function TopologyPage() {
   const ask = useDecision();
+  const [assets,setAssets]=useState<Async<typeof api.InventoryList>>([]);
+  const [overlay,setOverlay]=useState(false);
   const [tab, show] = useState("拓扑"),
     [graph, g] = useState<Async<typeof api.Topology>>(),
     [map, m] = useState<topology.Map>(),
@@ -598,6 +600,7 @@ export function TopologyPage() {
     void run(async () => {
       g(await api.Topology());
       m(await api.PhotoMap());
+      setAssets((await api.InventoryList()) || []);
     });
   }, [run]);
   useEffect(() => {
@@ -675,6 +678,42 @@ export function TopologyPage() {
   );
   const w = Math.max(680, ...Array.from(pos.values(), (z) => z.x + 210)),
     height = Math.max(280, ...Array.from(pos.values(), (z) => z.y + 65));
+  const devices = new Map<string,string>();
+  const graphByIP = new Map<string,topology.Node>();
+  for (const n of Object.values(graph?.nodes || {})) {
+    if (!n.ip || !/[.:]/.test(n.ip)) continue;
+    graphByIP.set(n.ip,n);
+    devices.set(n.ip,n.label||n.ip);
+  }
+  for (const asset of assets) {
+    if (asset.last.address) devices.set(asset.last.address,asset.name || devices.get(asset.last.address) || asset.last.address);
+  }
+  const pinsByIP=new Map((map?.pins||[]).map(pin=>[pin.ip,pin]));
+  const edges:{from:topology.Pin;to:topology.Pin}[]=[];
+  if(overlay && graph) for (const from of pinsByIP.values()){
+    let parent=graphByIP.get(from.ip)?.parent;
+    const seen=new Set<string>();
+    while(parent && !seen.has(parent)){
+      seen.add(parent);
+      const n:topology.Node|undefined=graph.nodes[parent];
+      if(!n)break;
+      const to=pinsByIP.get(n.ip);
+      if(to){if(to!==from)edges.push({from,to});break}
+      parent=n.parent;
+    }
+  }
+  function locatePin(address:string){
+    const n=graphByIP.get(address);
+    if(!n){say("当前拓扑还没有这个 IP，请先刷新拓扑。");return}
+    const includeOutside=outside||!!n.external;
+    const ids=Object.values(graph!.nodes).filter(item=>includeOutside||!item.external).sort((a,b)=>a.id.localeCompare(b.id));
+    setOutside(includeOutside);query("");pg(Math.floor(ids.findIndex(item=>item.id===n.id)/36));
+    c(n.id);show("拓扑");setFocus(f=>({id:n.id,seq:f.seq+1}));
+  }
+  async function resetMount(all:boolean) {
+    if(all && !await ask("清空当前现场的全部人工挂载，并恢复自动连接关系？")) return;
+    await run(async()=>{await api.ResetTopologyMount(all?"":child,all);g(await api.Topology())});
+  }
   const drawing = map?.cad as Drawing | undefined;
   const image = useDrawingImage(drawing) || map?.photo || "";
   const save = async (
@@ -904,6 +943,8 @@ export function TopologyPage() {
             >
               确认现场挂载
             </button>
+            <button disabled={busy||!graph?.nodes[child]?.manual} onClick={()=>void resetMount(false)}>取消人工挂载</button>
+            <button disabled={busy||!Object.values(graph?.nodes||{}).some(n=>n.manual)} onClick={()=>void resetMount(true)}>清空全部人工挂载</button>
           </div>
         </>
       ) : (
@@ -960,6 +1001,12 @@ export function TopologyPage() {
                 </details>
               )}
               <div className="rel-toolbar">
+                <label>从设备列表选点位
+                  <select value={devices.has(ip)?ip:""} onChange={e=>{bind(e.target.value);l(devices.get(e.target.value)||"")}}>
+                    <option value="">请选择，或手填 IP</option>
+                    {Array.from(devices).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([address,name])=><option key={address} value={address}>{address} {name===address?"":name}</option>)}
+                  </select>
+                </label>
                 <label>
                   绑定 IP
                   <input value={ip} onChange={(e) => bind(e.target.value)} />
@@ -988,6 +1035,8 @@ export function TopologyPage() {
               >
                 导出巡检平面图 PNG
               </button>
+              <label><input type="checkbox" checked={overlay} onChange={e=>setOverlay(e.target.checked)}/>在平面图叠加拓扑连线</label>
+              {overlay&&<small>连线连接最近的已标点上级。点击标点可到拓扑中定位，拖动可调整位置。</small>}
               <FloorView enabled={!!drawing}>
                 <div
                   className="rel-photo"
@@ -1011,10 +1060,14 @@ export function TopologyPage() {
                   }}
                 >
                   <img src={image} alt="现场设备底图" />
+                  {overlay && <svg className="floor-edges" aria-label="标点之间的拓扑路径">
+                    {edges.map(({from,to})=><line key={from.ip} x1={from.x*100+"%"} y1={from.y*100+"%"} x2={to.x*100+"%"} y2={to.y*100+"%"}/>)}
+                  </svg>}
                   {map.pins?.map((p) => (
                     <PhotoPin
                       key={p.ip}
                       pin={p}
+                      locate={()=>locatePin(p.ip)}
                       status={status.find((v) => v.ip === p.ip)}
                       disabled={busy}
                       move={(x, y) =>

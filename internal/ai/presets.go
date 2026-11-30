@@ -13,17 +13,18 @@ import (
 )
 
 type Preset struct {
-	Voice        string `json:"voice"`
-	SystemPrompt string `json:"systemPrompt"`
-	Name         string `json:"name"`
-	Protocol     string `json:"protocol"`
-	BaseURL      string `json:"baseUrl"`
-	Model        string `json:"model"`
-	Timeout      int    `json:"timeout"`
-	MaxSteps     int    `json:"maxSteps"`
-	Cooldown     int    `json:"cooldown"`
-	Mask         bool   `json:"mask"`
-	HasKey       bool   `json:"hasKey"`
+	EgressInterface string `json:"egressInterface,omitempty"`
+	Voice           string `json:"voice"`
+	SystemPrompt    string `json:"systemPrompt"`
+	Name            string `json:"name"`
+	Protocol        string `json:"protocol"`
+	BaseURL         string `json:"baseUrl"`
+	Model           string `json:"model"`
+	Timeout         int    `json:"timeout"`
+	MaxSteps        int    `json:"maxSteps"`
+	Cooldown        int    `json:"cooldown"`
+	Mask            bool   `json:"mask"`
+	HasKey          bool   `json:"hasKey"`
 }
 
 type savedPreset struct {
@@ -42,6 +43,10 @@ type Settings struct {
 var modelName = regexp.MustCompile(`^[a-zA-Z0-9_.:/-]{1,160}$`)
 
 func (p *Preset) validate() error {
+	p.EgressInterface = strings.TrimSpace(p.EgressInterface)
+	if len(p.EgressInterface) > 256 || strings.ContainsAny(p.EgressInterface, "\r\n\x00") {
+		return errors.New("AI 出口网卡名称无效")
+	}
 	if p.Voice == "" {
 		p.Voice = "buddy"
 	}
@@ -92,7 +97,7 @@ func (s *Presets) Save(ctx context.Context, p Preset, key string, clearExisting 
 	if len(key) > 4096 || strings.ContainsAny(key, "\r\n\x00") {
 		return errors.New("Key 格式无效")
 	}
-	if key != "" && (strings.Contains(p.BaseURL, key) || strings.Contains(p.Name, key) || strings.Contains(p.Model, key) || strings.Contains(p.SystemPrompt, key)) {
+	if key != "" && (strings.Contains(p.BaseURL, key) || strings.Contains(p.Name, key) || strings.Contains(p.Model, key) || strings.Contains(p.SystemPrompt, key) || strings.Contains(p.EgressInterface, key)) {
 		return errors.New("请仅在密钥栏输入 Key")
 	}
 	var rec savedPreset
