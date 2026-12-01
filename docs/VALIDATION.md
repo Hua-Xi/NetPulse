@@ -1,6 +1,10 @@
 # NetPulse 交付验证
 
 
+## V1.0.3 · 排障卡、现场服务与受控配置
+
+在 Windows PowerShell 5.1 运行 scripts/check.ps1。TypeScript、前端及 Edge 回归、Vite 构建、go vet 与 go test -race -count=2 ./... 通过。最终合并网段授权流程后再跑 typecheck 和前端全套回归。模拟终端验证整批命令先行校验、厂商不符拦截及逐行等待回显；AI 审批测试验证未批准时零调用、过期审批拒绝及单次批准仅执行一次。摄像头用模拟服务验证鉴权与重启，NTP、Syslog 和文件分享使用本机回环验证。真实厂商设备和私有组播写入不在本次通过的验证范围内。
+
 ## V1.0.2 · 社区剧本与现场联动升级
 
 Windows PowerShell 5.1 实测，完整运行 `scripts/check.ps1`。前端类型检查、Vite 生产构建、Edge 交互、Go vet 和全仓 `go test -race -count=2 ./...` 均通过，共 55 个有测试的包。本次使用 `GOFLAGS=-p=2`，同时运行最多两个包，保留包内竞态检测与原断言。

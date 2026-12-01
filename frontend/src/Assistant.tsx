@@ -683,7 +683,7 @@ export function Assistant({
             <small>{view.paused ? "已暂停" : stateLabel[view.state]}</small>
             <h3>{view.question}</h3>
             {view.cards.map((c) => {
-              let args: { target?: string; protocol?: string; port?: number } =
+              let args: {device?:string; commands?:string; vendor?:string; target?: string; protocol?: string; port?: number } =
                 {};
               try {
                 args = JSON.parse(c.args);
@@ -700,14 +700,14 @@ export function Assistant({
                       : "icmp";
               return (
                 <article className={"ai-card risk-" + c.risk} key={c.id}>
-                  <b>{c.name}</b>
+                  <b>{c.name==="run_switch_command"?"交换机配置下发":c.name}</b>
                   <small>
-                    {c.risk} · {stateLabel[c.status]}
+                    {c.name==="run_switch_command"?(c.status==="pending"?"等待批准":stateLabel[c.status]):c.risk+" · "+stateLabel[c.status]}
                     {c.status === "completed"
                       ? " · " + c.durationMs + " ms"
                       : ""}
                   </small>
-                  <pre>{c.args}</pre>
+                  {c.name==="run_switch_command"?<><strong>向 {args.device} 下发配置 · {args.vendor}</strong><ol className="switch-command-lines">{String(args.commands||"").split("\n").map((line,i)=><li key={i}><code>{line}</code></li>)}</ol></>:<pre>{c.args}</pre>}
                   {c.summary && (
                     <details open={c.status === "proposal"}>
                       <summary>结果摘要</summary>

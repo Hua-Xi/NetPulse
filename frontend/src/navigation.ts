@@ -330,7 +330,7 @@ const shortcuts: (SearchDestination & {aliases:string[]})[] = [
  {page:"monitor",tab:"ghost",title:"4 点同轴幽灵丢包取证",aliases:["幽灵","4点","四点","4 点"]},
  {page:"perf",tab:"broadband",title:"外网宽带测速",aliases:["外网测速","宽带","双端带宽测速"]},
  {page:"handover",title:"现场交付",aliases:["xlsx","excel","验收单"]},
- {page:"cctv",tab:"wall",title:"摄像头 · 多宫格看图",aliases:["监控","摄像头","多宫格"]},
+ {page:"cctv",tab:"wall",title:"摄像头 · 多宫格看图",aliases:["监控","摄像头","多宫格","摄像头没画面","打不开监控画面","看图","监控黑屏"]},
  {page:"cctv",tab:"nvr",title:"录像机 · NVR 体检",aliases:["nvr","录像机"]},
  {page:"office",title:"办公网排障",aliases:["玄学"]},
  {page:"ipam",title:"IPAM 地址矩阵",aliases:["254"]},

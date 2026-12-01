@@ -5,13 +5,19 @@ import license from "../../LICENSE?raw";
 import * as api from "../wailsjs/go/main/App";
 import { presentedText } from "./sharePrivacy";
 type State = Awaited<ReturnType<typeof api.FieldServiceState>>;
-const defaults = { syslog: 514, tftp: 69, http: 8080 };
+const defaults = { syslog: 514, tftp: 69, http: 8080, ntp:123, arp:0 };
 export function FieldServices() {
   const [kind, choose] = useState<keyof typeof defaults>("syslog"),
     [port, p] = useState(514),
     [host, h] = useState("127.0.0.1"),
     [ips, setIPs] = useState<string[]>([]),
     [root, setRoot] = useState(""),
+    [code,setCode]=useState(""),
+    [singleClient,setSingleClient]=useState(false),
+    [portConflict,setPortConflict]=useState(false),
+    [nic,setNic]=useState(0),
+    [adapters,setAdapters]=useState<{index:number;name:string}[]>([]),
+    [dns,setDNS]=useState(false),
     [level, l] = useState(""),
     [key, k] = useState(""),
     [state, set] = useState<State>(),
@@ -20,15 +26,16 @@ export function FieldServices() {
   useEffect(() => {
     void api
       .FieldOptions()
-      .then((o) =>
+      .then((o) => {
+        const list=o.adapters || [];setAdapters(list);setNic(list[0]?.index||0);
         setIPs([
           ...new Set(
             (o.adapters || [])
               .flatMap((a) => (a.prefixes || []).map((x) => x.split("/")[0]))
               .filter((x) => x.includes(".") && x !== "127.0.0.1"),
           ),
-        ]),
-      )
+        ]);
+      })
       .catch((e) => m(String(e)));
   }, []);
   useEffect(() => {
@@ -56,14 +63,14 @@ export function FieldServices() {
     );
   async function change(start: boolean) {
     b(true);
-    m("");
+    m("");setPortConflict(false);
     try {
       if (start)
         set(
           await api.StartFieldService({
             kind,
             listen: host + ":" + port,
-            root,
+            root, singleClient:kind==="http" && singleClient, code:kind==="http"?code:"", interface:nic, compareDNS:dns,
           }),
         );
       else {
@@ -71,7 +78,9 @@ export function FieldServices() {
         set(await api.FieldServiceState(kind));
       }
     } catch (e) {
-      m(String(e));
+      const conflict=kind==="ntp" && port===123 && /forbidden|address already in use|only one usage|10013|10048|占用或缺少权限/i.test(String(e));
+      setPortConflict(conflict);
+      m(conflict ? "123 端口已被 Windows 系统时间服务占用或缺少权限，可右键以管理员身份运行，或改用 1123 端口测试" : String(e));
     } finally {
       b(false);
     }
@@ -85,30 +94,34 @@ export function FieldServices() {
             disabled={busy}
             aria-pressed={x === kind}
             onClick={() => {
-              choose(x);
+              choose(x);setPortConflict(false);
               p(defaults[x]);
               set(undefined);
               l("");
               m("");
             }}
           >
-            {x.toUpperCase()}
+            {x==="arp"?"网关 ARP 哨兵":x==="ntp"?"NTP 校时":x.toUpperCase()}
           </button>
         ))}
       </div>
       <p className="overview-bar">
         {active ? "运行中 · " + state!.address : "已关闭"} ·{" "}
-        {kind === "syslog"
+        {kind === "ntp" ? "最近 500 条校时记录" : kind==="arp"?"持续查看网关地址变化，可导出日志":kind === "syslog"
           ? "最多保留最近 500 条日志"
           : "已完成下载 " + (state?.downloads || 0) + " 次"}
       </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void change(true);
+          void change(!active);
         }}
       >
         <fieldset className="onsite-fields" disabled={busy || active}>
+          {kind==="arp"?<>
+            <label>盯哪张网卡<select value={nic} onChange={e=>setNic(+e.target.value)}>{adapters.map(a=><option key={a.index} value={a.index}>{a.name}</option>)}</select></label>
+            <label><input type="checkbox" checked={dns} onChange={e=>setDNS(e.target.checked)}/>网关 MAC 变化时对比本机 DNS、公共 DNS 和 DoH</label>
+          </>:<>
           <label>
             监听范围
             <select value={host} onChange={(e) => h(e.target.value)}>
@@ -126,10 +139,14 @@ export function FieldServices() {
               max={65535}
               required
               value={port}
-              onChange={(e) => p(+e.target.value)}
+              onChange={(e) => {p(+e.target.value); setPortConflict(false);m("")}}
             />
           </label>
-          {kind !== "syslog" && (
+          </>}
+          {kind==="ntp"&&<p>把摄像头的校时服务器填成所选网卡 IP。先确认这台电脑的时间准确。</p>}
+          {kind==="http"&&<label>短路径<input placeholder="留空随机生成四位短码" maxLength={17} pattern="/?[a-zA-Z0-9_\-]{1,16}" value={code} onChange={e=>setCode(e.target.value)}/></label>}
+          {kind==="http" && <label><input type="checkbox" checked={singleClient} onChange={e=>setSingleClient(e.target.checked)}/>仅首次访问有效（单次锁权）</label>}
+          {(kind === "tftp" || kind==="http") && (
             <>
               <button
                 type="button"
@@ -148,33 +165,29 @@ export function FieldServices() {
               <p>
                 {kind === "tftp"
                   ? "该接口可达的客户端都可以下载目录内的文件。"
-                  : "首位打开链接的浏览器获得本次访问权；停服后失效。"}
+                  : singleClient ? "仅首位打开链接的浏览器可以下载，停服后失效。" : "停服前，多台设备可以重复打开链接下载。"}
               </p>
             </>
           )}
-          <button className="primary" disabled={kind !== "syslog" && !root}>
-            启动 {kind.toUpperCase()}
-          </button>
         </fieldset>
-      </form>
-      {active && (
-        <button disabled={busy} onClick={() => void change(false)}>
-          立即停服
+        <button className={active ? "" : "primary"} disabled={busy || (!active && (((kind === "tftp"||kind==="http") && !root) || (kind==="arp"&&!nic)))}>
+          {active ? "停止服务" : "启动 " + (kind==="arp"?"网关哨兵":kind.toUpperCase())}
         </button>
-      )}{" "}
+        {portConflict && <div role="status" className="ntp-bind-hint">{msg} <button type="button" onClick={()=>{p(1123);m("");setPortConflict(false)}}>改用 1123 端口</button></div>}
+      </form>
       {state?.url && (
         <button
           onClick={() =>
             void navigator.clipboard
               .writeText(state.url)
-              .then(() => m("已复制一次性访问链接"))
+              .then(() => m("已复制访问链接"))
               .catch((e) => m(String(e)))
           }
         >
-          复制一次性访问链接
+          复制访问链接
         </button>
       )}
-      <div className="rel-toolbar">
+      <div className="rel-toolbar field-log-filters">
         <label>
           级别
           <select value={level} onChange={(e) => l(e.target.value)}>
@@ -242,7 +255,7 @@ export function FieldServices() {
       ) : (
         <p>暂无匹配日志</p>
       )}
-      <p role="status">{msg}</p>
+      {!portConflict && <p role="status">{msg}</p>}
     </section>
   );
 }
@@ -513,7 +526,7 @@ export function About() {
         启用后，关闭窗口仍会继续记录。右键托盘图标可以暂停、恢复黑匣子或彻底退出。
       </p>
       <p role="status">{msg}</p>
-      <h3>关于 NetPulse 网脉 · V1.0.2</h3>
+      <h3>关于 NetPulse 网脉 · V1.0.3</h3>
       <p>
         NetPulse 是免费开源软件，按 GNU 通用公共许可证第 3
         版（GPL-3.0）发布。你可以依照许可证使用、研究、修改和再分发本软件。软件按现状提供。

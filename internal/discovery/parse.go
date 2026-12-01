@@ -3,8 +3,6 @@ package discovery
 
 import (
 	"bytes"
-	"encoding/binary"
-	"encoding/json"
 	"encoding/xml"
 	"golang.org/x/net/dns/dnsmessage"
 	"net"
@@ -15,19 +13,27 @@ import (
 )
 
 type Device struct {
-	Gateway    bool     `json:"gateway,omitempty"`
-	Hits       int      `json:"hits"`
-	IP         string   `json:"ip"`
-	MAC        string   `json:"mac"`
-	Vendor     string   `json:"vendor"`
-	Model      string   `json:"model"`
-	Mask       string   `json:"mask"`
-	Activation string   `json:"activation"`
-	URLs       []string `json:"urls"`
-	Protocols  []string `json:"protocols"`
-	SameSubnet bool     `json:"sameSubnet"`
-	Interface  int      `json:"interface"`
-	Port       string   `json:"port"`
+	Serial         string   `json:"serial,omitempty"`
+	Firmware       string   `json:"firmware,omitempty"`
+	HTTPPort       string   `json:"httpPort,omitempty"`
+	SDKPort        string   `json:"sdkPort,omitempty"`
+	DefaultGateway string   `json:"defaultGateway,omitempty"`
+	DHCP           string   `json:"dhcp,omitempty"`
+	BootTime       string   `json:"bootTime,omitempty"`
+	ResetAbility   string   `json:"resetAbility,omitempty"`
+	Gateway        bool     `json:"gateway,omitempty"`
+	Hits           int      `json:"hits"`
+	IP             string   `json:"ip"`
+	MAC            string   `json:"mac"`
+	Vendor         string   `json:"vendor"`
+	Model          string   `json:"model"`
+	Mask           string   `json:"mask"`
+	Activation     string   `json:"activation"`
+	URLs           []string `json:"urls"`
+	Protocols      []string `json:"protocols"`
+	SameSubnet     bool     `json:"sameSubnet"`
+	Interface      int      `json:"interface"`
+	Port           string   `json:"port"`
 }
 
 func textField(s string) string {
@@ -110,73 +116,14 @@ func Parse(protocol string, raw []byte, source string) []Device {
 			}
 		}
 		return out
-	case "SADP":
-		var m struct {
-			XMLName                           xml.Name `xml:"ProbeMatch"`
-			IP                                string   `xml:"IPv4Address"`
-			Mask                              string   `xml:"IPv4SubnetMask"`
-			DeviceDescription, MAC, Activated string
-		}
-		if xml.Unmarshal(raw, &m) != nil || address(m.IP) == "" {
+	case "SADP", "DHIP":
+		adapter, _ := CameraProtocol(protocol)
+		device, err := adapter.DecodeReply("discovery", "", source, raw)
+		if err != nil {
 			return nil
 		}
-		d.IP = address(m.IP)
-		d.Mask = validMask(m.Mask)
-		d.MAC = mac(m.MAC)
-		d.Model = textField(m.DeviceDescription)
-		d.Vendor = "海康威视"
-		d.Activation = textField(m.Activated)
-	case "DHIP":
-		if len(raw) >= 32 && string(raw[4:8]) == "DHIP" {
-			n := int(binary.LittleEndian.Uint32(raw[24:28]))
-			if n < 1 || n > len(raw)-32 {
-				return nil
-			}
-			raw = raw[32 : 32+n]
-		}
-		type info struct {
-			DeviceType, Mac, IPAddress, SubnetMask string
-			IPv4Address                            json.RawMessage
-		}
-		var outer struct{ Params json.RawMessage }
-		if json.Unmarshal(bytes.TrimRight(raw, "\x00\r\n"), &outer) != nil {
-			return nil
-		}
-		var params struct{ DeviceInfo json.RawMessage }
-		if json.Unmarshal(outer.Params, &params) != nil {
-			return nil
-		}
-		obj := params.DeviceInfo
-		if len(obj) == 0 {
-			obj = outer.Params
-		}
-		var v info
-		if json.Unmarshal(obj, &v) != nil {
-			return nil
-		}
-		var ipv4 struct{ IPAddress, SubnetMask string }
-		if len(v.IPv4Address) > 0 {
-			if json.Unmarshal(v.IPv4Address, &ipv4) != nil {
-				_ = json.Unmarshal(v.IPv4Address, &ipv4.IPAddress)
-			}
-		}
-		if v.DeviceType == "" && mac(v.Mac) == "" && address(ipv4.IPAddress) == "" && address(v.IPAddress) == "" {
-			return nil
-		}
-		ip, mask := ipv4.IPAddress, ipv4.SubnetMask
-		if ip == "" {
-			ip = v.IPAddress
-		}
-		if mask == "" {
-			mask = v.SubnetMask
-		}
-		if address(ip) != "" {
-			d.IP = address(ip)
-		}
-		d.Mask = validMask(mask)
-		d.MAC = mac(v.Mac)
-		d.Model = textField(v.DeviceType)
-		d.Vendor = "大华"
+		device.Protocols = d.Protocols
+		return []Device{device}
 	case "SSDP":
 		lines := strings.Split(string(raw), "\n")
 		if !strings.HasPrefix(strings.TrimSpace(lines[0]), "HTTP/1.1 200 ") {

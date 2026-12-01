@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
-import {main as desktop,cameradesk, cctvprov } from "../wailsjs/go/models";
+import {main as desktop,cameradesk, cctvprov, discovery } from "../wailsjs/go/models";
 import { useDecision } from "./Dialog";
 import {CameraAssist, CloneFields, defaultEncoder, EncoderFields, noteCameraEndpoint} from "./CameraCare";
 import { forgetCamera, readBatch } from "./DeviceSelection";
@@ -33,6 +33,8 @@ const advice: Record<string, string> = {
   network:
     "按下方列表的顺序，从起始 IP 逐个分配。执行前会再查一次这个现场的 IPAM。",
   labels: "可统一填写点位名，也可导入每台一个名称的 CSV。时间水印可单独开关。",
+  dhcp:"通过已登录的 ONVIF 网口改为自动获取地址。改完要重新发现；跨网段时可先使用临时辅助 IP。",
+  reboot:"重启会暂时中断监看和录像。请勾选点位，核对清单后再确认。",
   password: "请填入已有管理员账号和原密码。新密码只在确认后下发。",
   ntp: "填写现场可用的 NTP 服务器 IPv4 地址。",
 };
@@ -46,6 +48,15 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
   const [devices, setDevices] = useState<Device[]>(() => readBatch("camera").map(d => new cctvprov.Device({...d,vendor:selectVendor(d.vendor || "")})));
   const [excluded,setExcluded] = useState(new Set<string>());
   const chosen = devices.filter(d => !excluded.has(d.ip));
+  const [adapters,setAdapters]=useState<discovery.Adapter[]>([]);
+  const [qrNIC,setQrNIC]=useState(0);
+  const [adapterError,setAdapterError]=useState("");
+  useEffect(()=>{
+    let active=true;
+    api.FieldOptions().then(v=>{if(active){setAdapters(v.adapters||[]);if(v.adapters?.length===1)setQrNIC(v.adapters[0].index)}})
+      .catch(()=>{if(active)setAdapterError("读取网卡失败，请检查网线后重新打开本页。")});
+    return ()=>{active=false};
+  },[]);
   const [ip, setIP] = useState(""),
     [name, setName] = useState(""),
     [vendor, setVendor] = useState("onvif");
@@ -298,18 +309,24 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                   setChange(
                     new cctvprov.Change({
                       ...initialChange(),
-                      rotatePassword: op === "password",encoder:op==="encoder"?defaultEncoder():undefined,
+                      useDHCP:op==="dhcp",reboot: op === "reboot",rotatePassword: op === "password",encoder:op==="encoder"?defaultEncoder():undefined,
                     }),
                   );
                 }}
               >
                 <option value="labels">点位名和时间水印</option>
-                <option value="network">网络地址</option>
-                <option value="password">登录密码</option>
+                <option value="network">网络地址（固定 IP）</option><option value="dhcp">自动获取地址（DHCP）</option>
+                <option value="password">登录密码</option><option value="reboot">软重启所选设备</option>
                 <option value="ntp">NTP 校时</option><option value="encoder">视频编码与码率</option><option value="clone">旧机配置复刻</option>
               </select>
             </label>
             {advice[operation]&&<p>{advice[operation]}</p>}
+            {(operation==="network"||operation==="dhcp")&&<label>改参方式
+              <select value={change.dahuaNIC||0} onChange={e=>field("dahuaNIC",Number(e.target.value))}>
+                <option value={0}>标准 ONVIF</option>
+                {adapters.map(n=><option key={n.index} value={n.index}>大华 · {n.name}（DHIP 发现，CGI 写入）</option>)}
+              </select>{adapterError}
+            </label>}
             {operation==="encoder"&&<EncoderFields value={change.encoder||defaultEncoder()} change={v=>field("encoder",v)}/>}
             {operation==="clone"?<CloneFields dev={chosen.length===1?chosen[0]:undefined} login={login} old={oldIP} pick={pickOld} copyIP={copyIP} network={setCopyIP} revision={0}/>:<CameraAssist dev={chosen.length===1?chosen[0]:undefined} value={link} set={setLink}/>}
             {operation === "labels" && (
@@ -474,16 +491,17 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                   void action(async () => {
                     if (
                       !(await decide(
-                        "确认按上表修改这 " +
+                        (operation==="reboot" ? "确认重启下列设备？录像和实时画面将中断，共 " : "确认按上表修改这 ") +
                           preview.rows.length +
                           " 台设备？改 IP 或编码可能短暂中断监看。"+(link&&chosen.length===1&&operation!=="clone"?" 本次会临时挂辅助 IP，结束自动撤销。":""),
                       ))
                     )
                       return;
+                    const approvedLogin=new cameradesk.Login({...login,confirmReboot:operation==="reboot"});
                     const ticket = preview.ticket;
                     setPreview(undefined);
                     try {
-                      setResults(link&&chosen.length===1&&operation!=="clone"?await api.ApplyCameraWithLink(ticket,login,new desktop.CameraLink({...link,confirmed:true})):await api.ApplyCameraBatch(ticket, login));
+                      setResults(link&&chosen.length===1&&operation!=="clone"?await api.ApplyCameraWithLink(ticket,approvedLogin,new desktop.CameraLink({...link,confirmed:true})):await api.ApplyCameraBatch(ticket, approvedLogin));
                     } finally {
                       setPassword("");
                       setNext("");
@@ -509,7 +527,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
               ))}
             </ul>
           )}
-          <button
+          <button style={{marginBlock:"10px"}}
             onClick={() =>
               void action(async () =>
                 setReceipts((await api.CameraReceipts()) || []),
@@ -530,7 +548,8 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
             ) : (
               <p>这个现场还没有下发记录。</p>
             ))}
-          <CameraRecovery />
+          <CameraRecovery key={chosen.length===1?chosen[0].ip+"|"+chosen[0].mac:"none"} device={chosen.length===1?chosen[0]:undefined} login={login}
+            adapters={adapters} nic={qrNIC} chooseNIC={setQrNIC} adapterError={adapterError}/>
         </>
       )}
       {msg && <p role="status">{msg}</p>}

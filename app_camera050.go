@@ -39,6 +39,10 @@ type CameraFrame struct {
 	Message  string `json:"message"`
 }
 
+func (a *App) SaveCameraRecoveryQR(encoded string) (string, error) {
+	return a.savePNG(encoded, "摄像头官方找回二维码", 1600, 1600)
+}
+
 func (a *App) CameraSnapshots(devices []cctvprov.Device, login cameradesk.Login) ([]CameraFrame, error) {
 	if len(devices) == 0 || len(devices) > 16 {
 		return nil, errors.New("每页可以抓取 1–16 路画面")

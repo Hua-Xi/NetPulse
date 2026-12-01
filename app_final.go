@@ -7,6 +7,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"netpulse/internal/blackbox"
 	"netpulse/internal/fieldserv"
+	"netpulse/internal/netcard"
 	"netpulse/internal/tray"
 	"os"
 	"strings"
@@ -148,7 +149,12 @@ func (a *App) StartFieldService(c fieldserv.Config) (fieldserv.State, error) {
 	if a.site.closed || a.site.services[c.Kind] != nil {
 		return fieldserv.State{}, errors.New("该服务正在运行或应用正在退出")
 	}
-	s, e := fieldserv.Start(a.ctx, c)
+	store := a.store
+	s, e := fieldserv.StartWithAlerts(a.ctx, c, func(ctx context.Context, summary string) error {
+		recordErr := store.LogInspection(ctx, "网关 ARP 哨兵", "", summary)
+		notifyErr := netcard.Notify(ctx, summary, true, false)
+		return errors.Join(recordErr, notifyErr)
+	})
 	if e != nil {
 		return fieldserv.State{}, e
 	}

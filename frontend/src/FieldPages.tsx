@@ -1,10 +1,11 @@
 import { useDevicePicker } from "./DeviceSelection";
+import {cameraColumns,useCameraFilter,type CameraDetails} from "./CameraFields";
 import { usePageEvidence } from "./evidence";
 import { estimateScan } from "./estimate";
 import { RoleBadge } from "./CanvasTools";
 import { useEffect, useState } from "react";
 export type Prefill = { ip: string; index: number; prefix: number };
-type Device = {
+type Device = CameraDetails & {
   gateway?: boolean;
   hits?: number;
   ip: string;
@@ -316,9 +317,10 @@ function prefix(mask: string) {
   return /^1+0*$/.test(bits) ? bits.replace(/0/g, "").length : 0;
 }
 export function DiscoveryPage({
-  jump,
+  openCamera, jump,
   command,
 }: {
+  openCamera?:()=>void;
   jump?: (v: Prefill) => void;
   command: (s: string) => void;
 }) {
@@ -331,7 +333,9 @@ export function DiscoveryPage({
     [seconds, time] = useState(3),
     [rounds, roundCount] = useState(3),
     [msg, say] = useState("");
-  const picker = useDevicePicker((r?.devices || []).map(d => ({ip:d.ip,mac:d.mac,vendor:d.vendor,name:d.model,hints:(d.protocols || []).join(" ")})));
+  const filter=useCameraFilter(r?.devices||[]);
+  const visible=(r?.devices||[]).filter(filter.matches);
+  const picker = useDevicePicker(visible.map(d => ({ip:d.ip,mac:d.mac,vendor:d.vendor,name:d.model,details:d,hints:(d.protocols || []).join(" ")})));
   usePageEvidence("discovery", index);
   useEffect(() => {
     if (o?.adapters.length && !index) choose(o.adapters[0].index);
@@ -457,6 +461,7 @@ export function DiscoveryPage({
         >
           {r?.rounds ? "继续补扫（累加合并）" : "在本网卡发现设备"}
         </button>
+        <button className="camera-shortcut" onClick={openCamera}>打不开监控画面？去摄像头体检 / 看图</button>
         {busy && (
           <button
             data-probe-stop
@@ -505,20 +510,21 @@ export function DiscoveryPage({
           {r.networks?.length > 0 && (
             <p>非本机网段的观测地址（按 /24 汇总） · {r.networks.join("、")}</p>
           )}
-          {picker.controls}
-          <div className="table-scroll">
+          {filter.controls}{picker.controls}
+          <div className="table-scroll device-columns">
             <table>
               <thead>
                 <tr>
                   <th>选择</th><th>地址与网段</th>
                   <th>厂商 / 型号</th>
+                  {cameraColumns({ip:""}).filter(([k])=>!["IP","MAC","型号","子网掩码"].includes(k!)).map(([k])=><th key={k}>{k}</th>)}
                   <th>命中稳定度</th>
                   <th>发现依据</th>
                   <th>操作</th>
                 </tr>
               </thead>
               <tbody>
-                {(r.devices || []).filter(d => !picker.cameraOnly || picker.allowed.has(d.ip)).map((d, i) => (
+                {visible.filter(d => !picker.cameraOnly || picker.allowed.has(d.ip)).map((d, i) => (
                   <tr key={i}><td>{picker.checkbox(d.ip)}</td>
                     <td>
                       {d.ip || "未公布管理 IP"} {d.mask}
@@ -536,8 +542,8 @@ export function DiscoveryPage({
                         ].join(" ")}
                       />{" "}
                       {d.vendor} {d.model}
-                      <div>{d.activation && "激活状态 " + d.activation}</div>
                     </td>
+                    {cameraColumns(d).filter(([k])=>!["IP","MAC","型号","子网掩码"].includes(k!)).map(([k,v])=><td key={k} className={k==="序列号"?"camera-serial":undefined}>{v||"—"}</td>)}
                     <td>
                       {d.hits || 1}/{r.rounds || 1}{" "}
                       {(d.hits || 1) === (r.rounds || 1)

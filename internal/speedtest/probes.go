@@ -95,6 +95,24 @@ func httpsDNS(addr string) dnsLookup {
 func DNS(ctx context.Context, host string) ([]DNSResult, error) {
 	return compareDNS(ctx, host, []dnsLookup{resolver(""), resolver("223.5.5.5:53"), resolver("119.29.29.29:53"), httpsDNS("https://dns.google/resolve")})
 }
+
+// DNSWithServer adds an operator-selected DNS IP or HTTPS JSON DoH endpoint.
+func DNSWithServer(ctx context.Context, host, server string) ([]DNSResult, error) {
+	if server == "" {
+		return DNS(ctx, host)
+	}
+	var lookup dnsLookup
+	if ip := net.ParseIP(server); ip != nil {
+		lookup = resolver(net.JoinHostPort(ip.String(), "53"))
+	} else {
+		u, e := url.Parse(server)
+		if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return nil, errors.New("自定义 DNS 地址无效")
+		}
+		lookup = httpsDNS(server)
+	}
+	return compareDNS(ctx, host, []dnsLookup{resolver(""), resolver("223.5.5.5:53"), resolver("119.29.29.29:53"), httpsDNS("https://dns.google/resolve"), lookup})
+}
 func compareDNS(ctx context.Context, host string, lookups []dnsLookup) ([]DNSResult, error) {
 	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
 	if !domainName(host) || net.ParseIP(host) != nil {
@@ -104,7 +122,7 @@ func compareDNS(ctx context.Context, host string, lookups []dnsLookup) ([]DNSRes
 	defer stop()
 	var wg sync.WaitGroup
 	r := make([]DNSResult, len(lookups))
-	names := []string{"本机 DNS", "阿里 DNS", "腾讯 DNS", "Google DoH"}
+	names := []string{"本机 DNS", "阿里 DNS", "腾讯 DNS", "Google DoH", "自选 DNS / DoH"}
 	for i, f := range lookups {
 		wg.Add(1)
 		go func(i int, f dnsLookup) {

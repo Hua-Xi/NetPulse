@@ -119,6 +119,12 @@ export function CameraLoginDetails(arg1:cctvprov.Device):Promise<cctvprov.LoginR
 
 export function CameraReceipts():Promise<Array<cameradesk.Receipt>>;
 
+export function CameraRecoveryCandidates():Promise<Array<main.RecoveryCandidate>>;
+
+export function CameraRecoveryQR(arg1:number,arg2:cctvprov.Device,arg3:cameradesk.Login):Promise<string>;
+
+export function CameraRecoverySupport(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function CameraResumeLogin(arg1:string,arg2:boolean):Promise<void>;
 
 export function CameraRules():Promise<Array<cctv.Rule>>;
@@ -244,6 +250,8 @@ export function ImportScanXML(arg1:string,arg2:string,arg3:scanner.Filter):Promi
 export function ImportSelfcheck():Promise<selfcheck.Report>;
 
 export function ImportSwitchBackup(arg1:string):Promise<boolean>;
+
+export function InspectCameraSADP(arg1:number,arg2:string,arg3:string):Promise<cctvprov.SADPObservation>;
 
 export function InspectionLogs():Promise<Array<storage.InspectionLog>>;
 
@@ -381,11 +389,17 @@ export function RunRadar(arg1:number,arg2:number,arg3:boolean):Promise<l2radar.R
 
 export function RunSNMP(arg1:string,arg2:string):Promise<snmpaudit.Report>;
 
+export function RunScopedBranchProbe(arg1:string,arg2:string,arg3:string,arg4:number,arg5:boolean):Promise<playbook.Observation>;
+
 export function SaveAcceptanceHTML(arg1:main.Acceptance):Promise<string>;
+
+export function SaveBranchDraft(arg1:string):Promise<string>;
 
 export function SaveCableNote(arg1:string,arg2:string):Promise<void>;
 
 export function SaveCameraMosaic(arg1:string):Promise<string>;
+
+export function SaveCameraRecoveryQR(arg1:string):Promise<string>;
 
 export function SaveCameraTemplate(arg1:cctvprov.Device,arg2:cameradesk.Login):Promise<cameradesk.Template>;
 
@@ -401,6 +415,8 @@ export function SaveInspectionPNG(arg1:string):Promise<string>;
 
 export function SaveOffice(arg1:number,arg2:string):Promise<void>;
 
+export function SaveOriginalRecoveryXML(arg1:main.CameraRecoveryFile):Promise<string>;
+
 export function SavePhotoMap(arg1:topology.Map):Promise<void>;
 
 export function SavePlaybook(arg1:playbook.Book):Promise<void>;
@@ -414,6 +430,8 @@ export function SaveSelfcheck():Promise<string>;
 export function SaveWorkspace(arg1:monitor.Workspace):Promise<void>;
 
 export function ScanHistoryPage(arg1:number):Promise<Array<storage.ScanRecord>>;
+
+export function ScanRecoveryCameras(arg1:number):Promise<Array<main.RecoveryCandidate>>;
 
 export function SecurityBudget(arg1:handover.Input):Promise<handover.Estimate>;
 
@@ -526,6 +544,8 @@ export function TraceMAC(arg1:string):Promise<mactrace.Report>;
 export function TranslateSwitchLines(arg1:Array<string>):Promise<Array<switchcli.LogTranslation>>;
 
 export function TrayEnabled():Promise<boolean>;
+
+export function TryBranchCard(arg1:string,arg2:string,arg3:number,arg4:boolean):Promise<playbook.Observation>;
 
 export function UDPDiscover(arg1:number):Promise<l2radar.Report>;
 

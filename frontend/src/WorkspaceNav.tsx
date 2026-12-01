@@ -212,7 +212,7 @@ const symptoms: {page: Mode; title: string; detail: string; icon: string}[] = [
   {page:"blame",title:"网很卡 / 偶发掉线",detail:"先查哪段慢，也能同时盯住四个位置",icon:"pulse"},
   {page:"printer",title:"打印机脱机 / 共享报错",detail:"看队列堵在哪，按报错找处理办法",icon:"printer"},
   {page:"office",title:"共享无权限 / 办公网玄学",detail:"查共享、网页转圈、锁屏掉线和小黄叹号",icon:"shield"},
-  {page:"discovery",title:"找设备 / 查监控 / 谁在蹭网",detail:"找出接入设备，再查端口、对照台账",icon:"radar"},
+  {page:"discovery",title:"找设备 / 摄像头没画面",detail:"查谁连着网，或打开摄像头体检和看图",icon:"radar"},
   {page:"playbook",title:"一键排障剧本 / 交差导出",detail:"按步骤检查，整理现场交付材料",icon:"history"},
 ];
 export function Home({

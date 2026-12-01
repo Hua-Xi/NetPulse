@@ -279,7 +279,7 @@ func converse(ctx context.Context, p Preset, key, system string, history []messa
 					c.ID += f.ID
 					c.Name += f.Function.Name
 					c.Args += f.Function.Arguments
-					if len(c.Args) > 4096 || len(c.ID) > 256 || len(c.Name) > 128 {
+					if len(c.Args) > argumentLimit(c.Name) || len(c.ID) > 256 || len(c.Name) > 128 {
 						return errWire
 					}
 					calls[idx] = c

@@ -711,6 +711,7 @@ export namespace blamesplit {
 export namespace cameradesk {
 	
 	export class Login {
+	    confirmReboot?: boolean;
 	    user: string;
 	    password: string;
 	    newPassword: string;
@@ -722,6 +723,7 @@ export namespace cameradesk {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.confirmReboot = source["confirmReboot"];
 	        this.user = source["user"];
 	        this.password = source["password"];
 	        this.newPassword = source["newPassword"];
@@ -1091,6 +1093,9 @@ export namespace cctvprov {
 	    }
 	}
 	export class Change {
+	    dahuaNIC?: number;
+	    useDHCP?: boolean;
+	    reboot?: boolean;
 	    encoder?: EncoderSettings;
 	    hostname?: string;
 	    startIP: string;
@@ -1109,6 +1114,9 @@ export namespace cctvprov {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dahuaNIC = source["dahuaNIC"];
+	        this.useDHCP = source["useDHCP"];
+	        this.reboot = source["reboot"];
 	        this.encoder = this.convertValues(source["encoder"], EncoderSettings);
 	        this.hostname = source["hostname"];
 	        this.startIP = source["startIP"];
@@ -1263,6 +1271,24 @@ export namespace cctvprov {
 		    return a;
 		}
 	}
+	export class SADPObservation {
+	    message: string;
+	    fields: string[];
+	    serial?: string;
+	    firmware?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SADPObservation(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.message = source["message"];
+	        this.fields = source["fields"];
+	        this.serial = source["serial"];
+	        this.firmware = source["firmware"];
+	    }
+	}
 
 }
 
@@ -1326,6 +1352,14 @@ export namespace discovery {
 	    }
 	}
 	export class Device {
+	    serial?: string;
+	    firmware?: string;
+	    httpPort?: string;
+	    sdkPort?: string;
+	    defaultGateway?: string;
+	    dhcp?: string;
+	    bootTime?: string;
+	    resetAbility?: string;
 	    gateway?: boolean;
 	    hits: number;
 	    ip: string;
@@ -1346,6 +1380,14 @@ export namespace discovery {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.serial = source["serial"];
+	        this.firmware = source["firmware"];
+	        this.httpPort = source["httpPort"];
+	        this.sdkPort = source["sdkPort"];
+	        this.defaultGateway = source["defaultGateway"];
+	        this.dhcp = source["dhcp"];
+	        this.bootTime = source["bootTime"];
+	        this.resetAbility = source["resetAbility"];
 	        this.gateway = source["gateway"];
 	        this.hits = source["hits"];
 	        this.ip = source["ip"];
@@ -1779,6 +1821,10 @@ export namespace fiber {
 export namespace fieldserv {
 	
 	export class Config {
+	    singleClient?: boolean;
+	    code?: string;
+	    interface?: number;
+	    compareDNS?: boolean;
 	    kind: string;
 	    listen: string;
 	    root: string;
@@ -1789,6 +1835,10 @@ export namespace fieldserv {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.singleClient = source["singleClient"];
+	        this.code = source["code"];
+	        this.interface = source["interface"];
+	        this.compareDNS = source["compareDNS"];
 	        this.kind = source["kind"];
 	        this.listen = source["listen"];
 	        this.root = source["root"];
@@ -3187,6 +3237,50 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class RecoveryCandidate {
+	    details: discovery.Device;
+	    model: string;
+	    protocol: string;
+	    ip: string;
+	    mac: string;
+	    serial: string;
+	    firmware: string;
+	    index: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RecoveryCandidate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.details = this.convertValues(source["details"], discovery.Device);
+	        this.model = source["model"];
+	        this.protocol = source["protocol"];
+	        this.ip = source["ip"];
+	        this.mac = source["mac"];
+	        this.serial = source["serial"];
+	        this.firmware = source["firmware"];
+	        this.index = source["index"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class RoamView {
 	    running: boolean;
 	    events: wifi.RoamEvent[];
@@ -4513,7 +4607,38 @@ export namespace playbook {
 	        this.next = source["next"];
 	    }
 	}
+	export class Params {
+	    target?: string;
+	    port?: number;
+	    url?: string;
+	    dns?: string;
+	    match?: string;
+	    expectStatus?: number;
+	    size?: number;
+	    timeoutSec?: number;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Params(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.target = source["target"];
+	        this.port = source["port"];
+	        this.url = source["url"];
+	        this.dns = source["dns"];
+	        this.match = source["match"];
+	        this.expectStatus = source["expectStatus"];
+	        this.size = source["size"];
+	        this.timeoutSec = source["timeoutSec"];
+	        this.note = source["note"];
+	    }
+	}
 	export class Node {
+	    params?: Params;
+	    instructions?: string;
+	    ai_handoff?: boolean;
 	    id: string;
 	    type: string;
 	    title: string;
@@ -4528,6 +4653,9 @@ export namespace playbook {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.params = this.convertValues(source["params"], Params);
+	        this.instructions = source["instructions"];
+	        this.ai_handoff = source["ai_handoff"];
 	        this.id = source["id"];
 	        this.type = source["type"];
 	        this.title = source["title"];
@@ -4571,6 +4699,7 @@ export namespace playbook {
 	        this.evidence = source["evidence"];
 	    }
 	}
+	
 	export class Recording {
 	    active: boolean;
 	    steps: string[];
@@ -5247,6 +5376,7 @@ export namespace scanner {
 	    }
 	}
 	export class Host {
+	    camera?: discovery.Device;
 	    evidence?: Evidence[];
 	    route?: Hop[];
 	    groups?: PortGroup[];
@@ -5266,6 +5396,7 @@ export namespace scanner {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.camera = this.convertValues(source["camera"], discovery.Device);
 	        this.evidence = this.convertValues(source["evidence"], Evidence);
 	        this.route = this.convertValues(source["route"], Hop);
 	        this.groups = this.convertValues(source["groups"], PortGroup);

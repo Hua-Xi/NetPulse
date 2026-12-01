@@ -114,3 +114,22 @@ func TestIPAMCheckedAgainAtExecution(t *testing.T) {
 		t.Fatalf("new reservation ignored: %v", err)
 	}
 }
+
+func TestRebootNeedsSeparateConfirmation(t *testing.T) {
+	db, err := storage.Open(filepath.Join(t.TempDir(), "db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var desk Desk
+	p, err := desk.Prepare(context.Background(), db, []cctvprov.Device{{IP: "192.0.2.17", Vendor: "onvif"}}, cctvprov.Change{Reboot: true}, Login{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = desk.Apply(context.Background(), db, p.Ticket, Login{}); err == nil {
+		t.Fatal("reboot without explicit confirmation")
+	}
+	if desk.current == nil || desk.applying {
+		t.Fatal("unconfirmed plan consumed")
+	}
+}

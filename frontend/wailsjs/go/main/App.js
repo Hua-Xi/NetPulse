@@ -142,6 +142,18 @@ export function CameraReceipts() {
   return window['go']['main']['App']['CameraReceipts']();
 }
 
+export function CameraRecoveryCandidates() {
+  return window['go']['main']['App']['CameraRecoveryCandidates']();
+}
+
+export function CameraRecoveryQR(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CameraRecoveryQR'](arg1, arg2, arg3);
+}
+
+export function CameraRecoverySupport(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CameraRecoverySupport'](arg1, arg2, arg3);
+}
+
 export function CameraResumeLogin(arg1, arg2) {
   return window['go']['main']['App']['CameraResumeLogin'](arg1, arg2);
 }
@@ -392,6 +404,10 @@ export function ImportSelfcheck() {
 
 export function ImportSwitchBackup(arg1) {
   return window['go']['main']['App']['ImportSwitchBackup'](arg1);
+}
+
+export function InspectCameraSADP(arg1, arg2, arg3) {
+  return window['go']['main']['App']['InspectCameraSADP'](arg1, arg2, arg3);
 }
 
 export function InspectionLogs() {
@@ -666,8 +682,16 @@ export function RunSNMP(arg1, arg2) {
   return window['go']['main']['App']['RunSNMP'](arg1, arg2);
 }
 
+export function RunScopedBranchProbe(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['RunScopedBranchProbe'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function SaveAcceptanceHTML(arg1) {
   return window['go']['main']['App']['SaveAcceptanceHTML'](arg1);
+}
+
+export function SaveBranchDraft(arg1) {
+  return window['go']['main']['App']['SaveBranchDraft'](arg1);
 }
 
 export function SaveCableNote(arg1, arg2) {
@@ -676,6 +700,10 @@ export function SaveCableNote(arg1, arg2) {
 
 export function SaveCameraMosaic(arg1) {
   return window['go']['main']['App']['SaveCameraMosaic'](arg1);
+}
+
+export function SaveCameraRecoveryQR(arg1) {
+  return window['go']['main']['App']['SaveCameraRecoveryQR'](arg1);
 }
 
 export function SaveCameraTemplate(arg1, arg2) {
@@ -706,6 +734,10 @@ export function SaveOffice(arg1, arg2) {
   return window['go']['main']['App']['SaveOffice'](arg1, arg2);
 }
 
+export function SaveOriginalRecoveryXML(arg1) {
+  return window['go']['main']['App']['SaveOriginalRecoveryXML'](arg1);
+}
+
 export function SavePhotoMap(arg1) {
   return window['go']['main']['App']['SavePhotoMap'](arg1);
 }
@@ -732,6 +764,10 @@ export function SaveWorkspace(arg1) {
 
 export function ScanHistoryPage(arg1) {
   return window['go']['main']['App']['ScanHistoryPage'](arg1);
+}
+
+export function ScanRecoveryCameras(arg1) {
+  return window['go']['main']['App']['ScanRecoveryCameras'](arg1);
 }
 
 export function SecurityBudget(arg1) {
@@ -956,6 +992,10 @@ export function TranslateSwitchLines(arg1) {
 
 export function TrayEnabled() {
   return window['go']['main']['App']['TrayEnabled']();
+}
+
+export function TryBranchCard(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['TryBranchCard'](arg1, arg2, arg3, arg4);
 }
 
 export function UDPDiscover(arg1) {

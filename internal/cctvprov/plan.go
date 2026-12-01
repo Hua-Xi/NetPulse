@@ -32,6 +32,9 @@ var (
 )
 
 type Change struct {
+	DahuaNIC       int              `json:"dahuaNIC,omitempty"`
+	UseDHCP        bool             `json:"useDHCP,omitempty"`
+	Reboot         bool             `json:"reboot,omitempty"`
 	Encoder        *EncoderSettings `json:"encoder,omitempty"`
 	Hostname       string           `json:"hostname,omitempty"`
 	StartIP        string           `json:"startIP"`
@@ -154,12 +157,29 @@ func names(s string) (map[string]string, error) {
 }
 func Preview(devices []Device, c Change, occupied map[string]bool) (Plan, error) {
 	var p Plan
+	if c.DahuaNIC != 0 {
+		if c.DahuaNIC < 0 || (!c.UseDHCP && c.StartIP == "") || c.Reboot || c.RotatePassword || c.Encoder != nil || c.Hostname != "" || c.Name != "" || c.CSV != "" || c.NTP != "" || c.TimeOSD != nil {
+			return p, errors.New("大华网口改参仅支持单独设置静态地址或 DHCP")
+		}
+		for _, d := range devices {
+			m, e := net.ParseMAC(d.MAC)
+			if !strings.EqualFold(d.Vendor, "dahua") || e != nil || len(m) != 6 || m[0]&1 != 0 {
+				return p, errors.New("请仅勾选发现列表中带 MAC 的大华设备")
+			}
+		}
+	}
 	if len(devices) < 1 || len(devices) > 256 {
 		return p, errors.New("每批可选 1–256 台摄像头")
 	}
 	labels, e := names(c.CSV)
 	if e != nil {
 		return p, e
+	}
+	if c.UseDHCP && (c.StartIP != "" || c.Mask != "" || c.Gateway != "" || c.DNS != "") {
+		return p, errors.New("自动获取地址时请清空静态地址、掩码、网关和 DNS")
+	}
+	if c.Reboot && (c.UseDHCP || c.Encoder != nil || c.Hostname != "" || c.StartIP != "" || c.Mask != "" || c.Gateway != "" || c.DNS != "" || c.Name != "" || c.CSV != "" || c.NTP != "" || c.TimeOSD != nil || c.RotatePassword) {
+		return p, errors.New("重启请单独预览，下发配置后再安排重启")
 	}
 	if c.Hostname != "" && !validHostname(c.Hostname) {
 		return p, errors.New("设备主机名限 1–63 位字母、数字和中划线，首尾不能是中划线")
@@ -241,6 +261,15 @@ func Preview(devices []Device, c Change, occupied map[string]bool) (Plan, error)
 		}
 		if v.Encoder != nil {
 			add("视频编码", "", v.Encoder.String()+"（如切换编码，设备可能软重启失联 20–30 秒）", false)
+		}
+		if c.UseDHCP {
+			add("地址分配", "", "自动获取，改完请重新发现设备", false)
+		}
+		if c.DahuaNIC > 0 {
+			add("写入接口", "", "DHIP 核对网口 → 大华 CGI 认证改参，收到回执后请重新发现", false)
+		}
+		if c.Reboot {
+			add("软重启", "", "重启设备，录像和实时画面将短暂中断", false)
 		}
 		add("设备主机名", "", v.Hostname, false)
 		add("设备 IP", d.IP, v.StartIP, true)

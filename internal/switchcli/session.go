@@ -4,6 +4,7 @@ package switchcli
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -152,15 +153,17 @@ func dial(ctx context.Context, c Config, password string, db *storage.Store) (io
 const journalLimit = 512 << 10
 
 type Session struct {
-	identity Identity
-	wire     io.ReadWriteCloser
-	mu       sync.Mutex
-	command  sync.Mutex
-	log      []byte
-	offset   int64
-	done     chan struct{}
-	closed   bool
-	once     sync.Once
+	ConnectionID string
+	Protocol     string
+	identity     Identity
+	wire         io.ReadWriteCloser
+	mu           sync.Mutex
+	command      sync.Mutex
+	log          []byte
+	offset       int64
+	done         chan struct{}
+	closed       bool
+	once         sync.Once
 }
 
 func Connect(ctx context.Context, c Config, password string, db *storage.Store) (*Session, error) {
@@ -168,7 +171,12 @@ func Connect(ctx context.Context, c Config, password string, db *storage.Store) 
 	if e != nil {
 		return nil, e
 	}
-	s := &Session{wire: wire, done: make(chan struct{})}
+	var token [16]byte
+	if _, e = rand.Read(token[:]); e != nil {
+		wire.Close()
+		return nil, e
+	}
+	s := &Session{ConnectionID: hex.EncodeToString(token[:]), Protocol: c.Protocol, wire: wire, done: make(chan struct{})}
 	go s.pump()
 	return s, nil
 }

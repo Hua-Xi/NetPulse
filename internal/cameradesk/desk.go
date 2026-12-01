@@ -22,10 +22,11 @@ import (
 )
 
 type Login struct {
-	User        string `json:"user"`
-	Password    string `json:"password"`
-	NewPassword string `json:"newPassword"`
-	Remember    bool   `json:"remember"`
+	ConfirmReboot bool   `json:"confirmReboot,omitempty"`
+	User          string `json:"user"`
+	Password      string `json:"password"`
+	NewPassword   string `json:"newPassword"`
+	Remember      bool   `json:"remember"`
 }
 type Preview struct {
 	Ticket string         `json:"ticket"`
@@ -200,6 +201,10 @@ func (d *Desk) Apply(ctx context.Context, db *storage.Store, ticket string, logi
 	if p == nil || p.id != ticket || !time.Now().Before(p.expires) || d.applying {
 		d.mu.Unlock()
 		return nil, errors.New("预览已过期或已执行，请重新核对变更")
+	}
+	if p.change.Reboot && !login.ConfirmReboot {
+		d.mu.Unlock()
+		return nil, errors.New("请先确认本批设备的录像和监看可以短暂中断")
 	}
 	d.current = nil
 	d.applying = true

@@ -394,7 +394,7 @@ export function MonitorPage({
       ? "目标 " + (index + 1)
       : active.privacy
         ? "目标 " + (index + 1)
-        : t.name + " · " + t.ip;
+        : (t.name && t.name !== t.ip ? t.name + " · " + t.ip : t.ip);
   const toggle = (
     key: "privacy" | "evidence" | "toast" | "sound",
     label: string,
@@ -465,6 +465,7 @@ export function MonitorPage({
           setView({workspace,running:true,frames:[],events:[],marks:[]});
           setPin(undefined);setCompareAt(undefined);setComp([]);
         })}>开始批量长 Ping</button>
+        <button disabled={!running || busy} onClick={()=>void act(async()=>{await api.StopMonitor();setView(v=>v && {...v,running:false})})}>停止批量长 Ping</button>
         <label><input type="checkbox" disabled={locked} checked={hideBatchIPs} onChange={e=>setHideBatchIPs(e.target.checked)}/>本次隐藏目标地址</label></div>
         {!!view?.totals?.length && <>
           <label><input type="checkbox" checked={statusSort} onChange={e=>setStatusSort(e.target.checked)}/>按状态排序，丢包置顶</label>
@@ -649,7 +650,7 @@ export function MonitorPage({
                       <td>
                         {draft.privacy
                           ? "目标 " + (i + 1)
-                          : t.name + " · " + t.ip}
+                          : (t.name && t.name !== t.ip ? t.name + " · " + t.ip : t.ip)}
                       </td>
                       <td>{draft.privacy ? "分组已隐藏" : t.group}</td>
                       <td>

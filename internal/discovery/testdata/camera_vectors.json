@@ -1,0 +1,41 @@
+[
+  {
+    "protocol": "SADP",
+    "firmware": "synthetic",
+    "operation": "discovery",
+    "source": "192.0.2.10",
+    "reply": "<ProbeMatch><IPv4Address>192.0.2.10</IPv4Address></ProbeMatch>",
+    "wantIP": "192.0.2.10"
+  },
+  {
+    "protocol": "DHIP",
+    "firmware": "synthetic",
+    "operation": "discovery",
+    "source": "192.0.2.20",
+    "reply": "{\"params\":{\"deviceInfo\":{\"DeviceType\":\"IPC-Test\",\"IPAddress\":\"192.0.2.20\"}}}",
+    "wantIP": "192.0.2.20"
+  },
+  {
+    "protocol": "SADP",
+    "operation": "discovery",
+    "reply": "<ProbeMatch/>",
+    "reject": true
+  },
+  {
+    "protocol": "SADP",
+    "operation": "reset",
+    "firmware": "unknown",
+    "reject": true
+  },
+  {
+    "protocol": "DHIP",
+    "operation": "network",
+    "firmware": "unknown",
+    "reject": true
+  },
+  {
+    "protocol": "DHIP",
+    "operation": "activate",
+    "reject": true
+  }
+]

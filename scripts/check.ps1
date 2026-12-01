@@ -6,6 +6,8 @@ try {
     Push-Location frontend
     try {
         if (-not $SkipInstall) { & npm.cmd ci --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw '前端依赖还原失败' } }
+        & npm.cmd run typecheck
+        if ($LASTEXITCODE -ne 0) { throw 'TypeScript 类型检查失败' }
         & npm.cmd test
         if ($LASTEXITCODE -ne 0) { throw '前端图表或 Markdown 回归测试失败' }
         & npm.cmd run build

@@ -888,7 +888,7 @@ export function TopologyPage() {
                       />
                     </g>
                     <svg x="28" y="0" width="157" height="23" overflow="hidden">
-                      <text x="0" y="17">{n.label?.startsWith("未知连接设备")?"未知连接设备":n.label || n.ip || n.mac}</text>
+                      <text x="0" y="17" textLength={n.label?.startsWith("同一路由器") ? 153 : undefined} lengthAdjust="spacingAndGlyphs">{n.label?.startsWith("未知连接设备")?"未知连接设备":n.label || n.ip || n.mac}</text>
                     </svg>
                     <svg x="9" y="23" width="176" height="18" overflow="hidden">
                       <text className="rel-svg-sub" x="0" y="11">{n.uplink?"↑ 上行 / 宽带出口":n.label?.startsWith("同一路由器")?n.evidence:n.label?.startsWith("未知连接设备")?"可能接在傻瓜交换机 / Wi-Fi":n.manual?"人工挂载":n.ip || n.evidence}</text>
@@ -959,7 +959,7 @@ export function TopologyPage() {
             选择或拖入底图（JPEG / PNG / DXF / DWG，最多 4 MiB）
             <input
               type="file"
-              accept="image/png,image/jpeg,.dxf,.dwg"
+              className="floor-file" accept="image/png,image/jpeg,.dxf,.dwg"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";

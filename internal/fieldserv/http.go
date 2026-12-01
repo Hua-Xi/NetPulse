@@ -1,17 +1,37 @@
 package fieldserv
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"html"
 	"io"
+	"math/big"
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 )
 
+var shareCode = regexp.MustCompile(`^[A-Za-z0-9_-]{1,16}$`)
+
+func shortCode(value string) (string, error) {
+	if value != "" {
+		value = strings.TrimPrefix(value, "/")
+		if !shareCode.MatchString(value) || value == "files" {
+			return "", errors.New("短路径请用 1–16 位字母、数字、短横线或下划线，files 为保留路径")
+		}
+		return value, nil
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(10000))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%04d", n), nil
+}
 func (s *Service) http(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
@@ -21,10 +41,10 @@ func (s *Service) http(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(405)
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/invite/") {
+	if !strings.HasPrefix(r.URL.Path, "/files/") {
 		s.mu.Lock()
-		use := r.Method == "GET" && !s.claimed && subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.URL.Path, "/invite/")), []byte(s.token)) == 1
-		if use {
+		use := r.Method == "GET" && (!s.singleClient || !s.claimed) && subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(r.URL.EscapedPath(), "/")), []byte(s.token)) == 1
+		if use && s.singleClient {
 			s.claimed = true
 			s.state.URL = ""
 		}

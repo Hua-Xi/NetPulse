@@ -17,17 +17,21 @@ import (
 
 func onsiteCLI(name string, args []string, out, errout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("请选择 serve syslog|tftp|http 或 blackbox status|events")
+		return errors.New("请选择 serve syslog|tftp|http|ntp|arp 或 blackbox status|events")
 	}
 	action := args[0]
 	f := flag.NewFlagSet(name+" "+action, flag.ContinueOnError)
 	f.SetOutput(errout)
 	enc := json.NewEncoder(out)
 	if name == "serve" {
-		if action != "syslog" && action != "tftp" && action != "http" {
-			return errors.New("请选择 syslog、tftp 或 http")
+		if action != "syslog" && action != "tftp" && action != "http" && action != "ntp" && action != "arp" {
+			return errors.New("请选择 syslog、tftp、http、ntp 或 arp")
 		}
 		addr := f.String("listen", "", "默认回环；局域网共享时指定本机网卡 IP:端口")
+		code := f.String("code", "", "HTTP 自定义短路径，留空随机生成四位短码")
+		single := f.Bool("single-client", false, "HTTP 链接只允许首位浏览器领取")
+		idx := f.Int("interface", 0, "网关哨兵监听网卡编号")
+		compare := f.Bool("dns", false, "网关异常时附加 DNS 对照")
 		dir := f.String("root", "", "TFTP/HTTP 必填，只读共享目录")
 		if e := f.Parse(args[1:]); e != nil {
 			return e
@@ -37,7 +41,7 @@ func onsiteCLI(name string, args []string, out, errout io.Writer) error {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		s, e := fieldserv.Start(ctx, fieldserv.Config{Kind: action, Listen: *addr, Root: *dir})
+		s, e := fieldserv.Start(ctx, fieldserv.Config{Kind: action, Listen: *addr, Root: *dir, SingleClient: *single, Code: *code, Interface: *idx, CompareDNS: *compare})
 		if e != nil {
 			return e
 		}

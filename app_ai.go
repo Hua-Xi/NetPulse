@@ -44,6 +44,19 @@ func firstN[T any](v []T, n int) []T {
 func (d diagnostics) Read(ctx context.Context, name string) (any, error) {
 	a := d.a
 	switch name {
+	case "get_switch_context":
+		s, e := a.currentSwitch()
+		if e != nil {
+			return nil, e
+		}
+		if s.Protocol != "ssh" && s.Protocol != "serial" {
+			return nil, errors.New("请选择 SSH 或串口连接")
+		}
+		vendor, e := s.Identify(ctx)
+		if e != nil {
+			return nil, e
+		}
+		return ai.Object{"session": s.ConnectionID, "device": a.switchPeer(s), "vendor": vendor.Vendor, "model": vendor.Model}, nil
 	case "get_heal_plans":
 		return a.checkHeal(ctx, 0, "AI 只读检查")
 	case "get_switch_tdr":
@@ -180,6 +193,17 @@ func (d diagnostics) Measure(ctx context.Context, name string, args ai.Object) (
 		mode, _ := args["mode"].(string)
 		v, e := d.a.officeCheck(ctx, mystery.Request{Mode: mode, Target: target})
 		return ai.Result{Page: "office", Data: ai.Object{"findings": v.Findings}}, e
+	case "run_switch_command":
+		s, e := d.a.currentSwitch()
+		if e != nil {
+			return ai.Result{}, e
+		}
+		if s.ConnectionID != args["session"] || d.a.switchPeer(s) != args["device"] {
+			return ai.Result{}, errors.New("连接已变化，请重新读取设备并确认")
+		}
+		out, e := s.ApprovedConfig(ctx, args["vendor"].(string), args["commands"].(string))
+		e = d.a.auditAction(ctx, "switch", e)
+		return ai.Result{Data: out, Page: "switchcli"}, e
 	case "run_switch_inspect":
 		v, err := d.a.switchInspection(ctx, args["vendor"].(string), args["task"].(string))
 		return ai.Result{Data: v, Page: "switchcli"}, err

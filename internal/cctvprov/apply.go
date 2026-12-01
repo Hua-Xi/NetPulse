@@ -8,12 +8,22 @@ import (
 
 	"net"
 	"net/url"
+	"netpulse/internal/discovery"
 	"strconv"
 	"strings"
 )
 
 func applyOne(ctx context.Context, o operation, cr Credentials) error {
 	d, c := o.device, o.change
+	if c.DahuaNIC > 0 {
+		if e := discovery.ConfirmCamera(ctx, c.DahuaNIC, "DHIP", d.IP, d.MAC); e != nil {
+			return e
+		}
+		return dahuaSetNetwork(ctx, d, cr, c)
+	}
+	if c.Reboot {
+		return rebootDevice(ctx, d, cr)
+	}
 	if c.RotatePassword && (len(cr.NewPassword) < 8 || len(cr.NewPassword) > 128 || cr.NewPassword == cr.Password) {
 		return errors.New("新密码请填 8–128 位，且要和旧密码不同")
 	}
@@ -45,7 +55,7 @@ func applyOne(ctx context.Context, o operation, cr Credentials) error {
 			return errors.New("没查到原账号权限，已跳过改密")
 		}
 	}
-	if c.StartIP != "" {
+	if c.StartIP != "" || c.UseDHCP {
 		token = d.Interface
 		if token == "" {
 			b, e := soap(ctx, d, cr, "/onvif/device_service", devNS, "GetNetworkInterfaces", "")
@@ -129,6 +139,9 @@ func applyOne(ctx context.Context, o operation, cr Credentials) error {
 			return e
 		}
 		cr.Password = cr.NewPassword
+	}
+	if c.UseDHCP {
+		return do("SetNetworkInterfaces", "<InterfaceToken>"+esc(token)+"</InterfaceToken><NetworkInterface><tt:IPv4><tt:Enabled>true</tt:Enabled><tt:DHCP>true</tt:DHCP></tt:IPv4></NetworkInterface>")
 	}
 	if c.StartIP != "" {
 		bits, _ := net.IPMask(net.ParseIP(c.Mask).To4()).Size()

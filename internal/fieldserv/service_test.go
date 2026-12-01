@@ -73,11 +73,18 @@ func TestHTTPInvite(t *testing.T) {
 	if list := get(v.URL, 200); !strings.Contains(list, "tool.bin") {
 		t.Fatal("missing listing", list)
 	}
-	get(v.URL, 404)
 	if b := get(base+"/files/tool.bin", 200); len(b) != 512 {
 		t.Fatal(len(b))
 	}
-	if s.State().Downloads != 1 || s.State().URL != "" {
+	// A second browser can claim the same link and download independently.
+	jar, _ = cookiejar.New(nil)
+	client.Jar = jar
+	get(base+"/files/tool.bin", 404)
+	get(v.URL, 200)
+	if b := get(base+"/files/tool.bin", 200); len(b) != 512 {
+		t.Fatal(len(b))
+	}
+	if s.State().Downloads != 2 || s.State().URL != v.URL {
 		t.Fatal(s.State())
 	}
 	get(base+"/files/%2e%2e/secret", 404)

@@ -152,7 +152,12 @@ $powerDevices=@(try{Get-CimInstance -Namespace root/wmi -ClassName MSPower_Devic
  foreach($key in @('AllowComputerToTurnOffDevice','SelectiveSuspend','DeviceSleepOnDisconnect')){
 if($null -ne $p.$key){$display=switch($key){'AllowComputerToTurnOffDevice'{'允许电脑关闭网卡'} 'SelectiveSuspend'{'选择性挂起'} 'DeviceSleepOnDisconnect'{'断线时网卡休眠'}};row ('power|'+$n.Name+' · '+$display) ($p.$key.ToString())}
  }}catch{}
-try{foreach($v in @(Get-NetAdapterAdvancedProperty -Name $n.Name -ErrorAction Stop | Where-Object { $_.RegistryKeyword -match '^\*?EEE|EnergyEfficient|GreenEthernet|PowerSav' } | Select-Object -First 8)){row ('power|'+$n.Name+' · '+$v.DisplayName) $v.DisplayValue}}catch{}
+try{foreach($v in @(Get-NetAdapterAdvancedProperty -Name $n.Name -ErrorAction Stop | Where-Object { $_.RegistryKeyword -match '^\*?EEE|EnergyEfficient|GreenEthernet|PowerSav|SMPS|MIMO' } | Select-Object -First 8)){$display=switch -Regex ($v.RegistryKeyword+' '+$v.DisplayName){
+ 'SMPS|MIMO' {'多天线省电模式';break}
+ 'EnergyEfficient|EEE|Energy.Efficient' {'节能以太网';break}
+ 'GreenEthernet|Green Ethernet' {'绿色以太网节能';break}
+ default {if($v.DisplayName -match '[一-龥]'){$v.DisplayName}else{'网卡驱动节能选项'}}
+ };row ('power|'+$n.Name+' · '+$display) $v.DisplayValue}}catch{}
  }
  `)
 	}
@@ -251,6 +256,14 @@ func local(ctx context.Context, q Request) Report {
 				v = "已启用"
 			case "disabled", "false":
 				v = "已关闭"
+			case "auto smps":
+				v = "自动节能，若锁屏断网可关闭后复测"
+			case "static smps":
+				v = "固定使用单路天线以省电"
+			case "dynamic smps":
+				v = "按流量切换天线以省电"
+			case "no smps":
+				v = "已关闭多天线省电"
 			case "unsupported":
 				v = "驱动未提供"
 			}

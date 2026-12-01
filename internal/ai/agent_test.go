@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 const testKey = "PRIVATE_TEST_SECRET_aZ912345"
@@ -71,6 +72,9 @@ func open(w http.ResponseWriter, delta Object, finish string) {
 func textAnswer(w http.ResponseWriter, s string) { open(w, Object{"content": s}, "stop") }
 func toolAnswer(w http.ResponseWriter, n, args string) {
 	mid := len(args) / 2
+	for mid > 0 && !utf8.RuneStart(args[mid]) {
+		mid--
+	}
 	open(w, Object{"tool_calls": []Object{{"index": 0, "id": "call_1", "function": Object{"name": n, "arguments": args[:mid]}}}}, "")
 	open(w, Object{"tool_calls": []Object{{"index": 0, "function": Object{"arguments": args[mid:]}}}}, "tool_calls")
 }
@@ -131,11 +135,21 @@ func TestStreamingNativeMultiStep(t *testing.T) {
 	}
 }
 func TestHighLoadCannotInheritConsentAndMutationsNeverExecute(t *testing.T) {
-	for _, tool := range []string{"run_burst_ping", "run_ip_sweep", "run_size_sweep", "propose_nic_ip_or_metric_change", "arbitrary_shell", "run_tcping"} {
+	for _, tool := range []string{"run_burst_ping", "run_ip_sweep", "run_size_sweep", "propose_nic_ip_or_metric_change", "arbitrary_shell", "run_tcping", "run_switch_command"} {
 		t.Run(tool, func(t *testing.T) {
 			args := `{"target":"GATEWAY"}`
 			if strings.HasPrefix(tool, "propose") {
 				args = `{"plan":"调整指定网卡 Metric"}`
+			}
+			if tool == "run_switch_command" {
+				// A 30-line proposal with multibyte descriptions exceeds the old
+				// 4 KiB card limit. The approver must see the last line too.
+				commands := "configure terminal\ninterface GigabitEthernet1/0/1\n" + strings.Repeat("description "+strings.Repeat("甲", 55)+"\n", 27) + "end"
+				payload, err := json.Marshal(Object{"session": "fixture", "device": "COM3", "vendor": "cisco", "commands": commands})
+				if err != nil {
+					t.Fatal(err)
+				}
+				args = string(payload)
 			}
 			if tool == "run_tcping" {
 				args = `{"target":"GATEWAY","port":3812}`
@@ -153,6 +167,9 @@ func TestHighLoadCannotInheritConsentAndMutationsNeverExecute(t *testing.T) {
 			launch(t, e, preset(srv, "openai"))
 			if strings.HasPrefix(tool, "run_") {
 				v := until(t, e, func(v View) bool { return v.State == "approval" })
+				if tool == "run_switch_command" && (len(v.Cards) != 1 || v.Cards[0].Args != args) {
+					t.Fatal("incomplete configuration preview")
+				}
 				if spy.probes.Load() != 0 {
 					t.Fatal("executed before approval")
 				}
@@ -325,7 +342,7 @@ func TestRegistryValidationAndScope(t *testing.T) {
 	if tdef, _, err := r.check("run_packet_capture", `{"interface":1}`); err != nil || tdef.Risk != ReadOnly {
 		t.Fatal("capture registration", err)
 	}
-	if len(r.List()) != 42 {
+	if len(r.List()) != 44 {
 		t.Fatal(len(r.List()))
 	}
 	for _, tc := range [][2]string{{"run_ip_sweep", `{"target":"10.0.0.0/8"}`}, {"run_tcping", `{"target":"x","port":65536}`}, {"run_ping", `{"target":"x","count":999999}`}, {"run_mtr", `null`}, {"run_ping", `{}`}, {"unknown", `{}`}} {

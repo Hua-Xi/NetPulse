@@ -92,7 +92,7 @@ export function DriverLinks({scanner = false}: {scanner?: boolean}) {
     </aside>
   );
 }
-export function FieldKit({ mode, masked, openSelfcheck }: { mode: Tool; masked: boolean; openSelfcheck?:()=>void }) {
+export function FieldKit({ mode, masked, openSelfcheck, openHandover }: { mode: Tool; masked: boolean; openSelfcheck?:()=>void; openHandover?:()=>void }) {
   const [options, opts] = useState<Options>(),
     [idx, ix] = useState(0),
     [source, src] = useState(""),
@@ -402,9 +402,9 @@ export function FieldKit({ mode, masked, openSelfcheck }: { mode: Tool; masked: 
       )}
       {mode === "playbook" && <CommunityTree target={target} index={idx} />}
       {mode === "playbook" && (
-        <>
+        <details className="linear-playbooks"><summary>按固定顺序检查 · 现场剧本与交付</summary>
           <label>
-            排障剧本
+            选择现场剧本
             <select
               disabled={busy}
               value={book}
@@ -518,7 +518,8 @@ export function FieldKit({ mode, masked, openSelfcheck }: { mode: Tool; masked: 
               保存剧本
             </button>
           </details>
-        </>
+          <button onClick={openHandover}>整理现场交付包</button>
+        </details>
       )}
       {msg && <p role="status">{msg}</p>}
     </section>

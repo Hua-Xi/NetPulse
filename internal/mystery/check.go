@@ -72,7 +72,7 @@ func Check(ctx context.Context, q Request) (Report, error) {
 	}
 	if q.Mode == "smb" || q.Mode == "all" {
 		jobs = append(jobs, func(ctx context.Context) Report {
-			f := Finding{"smb", "共享端口", "info", "填写共享主机名或 IP 后可检查 445 端口"}
+			f := Finding{"smb", "共享端口", "unmeasured", "填写共享主机名或 IP 后可检查 445 端口"}
 			if q.Target != "" {
 				if _, err := dialTimed(ctx, "tcp", net.JoinHostPort(q.Target, "445")); err != nil {
 					f.Level = "warn"

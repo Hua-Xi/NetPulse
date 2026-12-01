@@ -24,14 +24,28 @@ type Tree struct {
 	Start  string `json:"start"`
 	Nodes  []Node `json:"nodes"`
 }
+type Params struct {
+	Target       string `json:"target,omitempty"`
+	Port         int    `json:"port,omitempty"`
+	URL          string `json:"url,omitempty"`
+	DNS          string `json:"dns,omitempty"`
+	Match        string `json:"match,omitempty"`
+	ExpectStatus int    `json:"expectStatus,omitempty"`
+	Size         int    `json:"size,omitempty"`
+	TimeoutSec   int    `json:"timeoutSec,omitempty"`
+	Note         string `json:"note,omitempty"`
+}
 type Node struct {
-	ID      string   `json:"id"`
-	Type    string   `json:"type"`
-	Title   string   `json:"title"`
-	Action  string   `json:"action,omitempty"`
-	Routes  []Route  `json:"routes,omitempty"`
-	Choices []Choice `json:"choices,omitempty"`
-	Steps   []string `json:"steps,omitempty"`
+	Params       *Params  `json:"params,omitempty"`
+	Instructions string   `json:"instructions,omitempty"`
+	AIHandoff    bool     `json:"ai_handoff,omitempty"`
+	ID           string   `json:"id"`
+	Type         string   `json:"type"`
+	Title        string   `json:"title"`
+	Action       string   `json:"action,omitempty"`
+	Routes       []Route  `json:"routes,omitempty"`
+	Choices      []Choice `json:"choices,omitempty"`
+	Steps        []string `json:"steps,omitempty"`
 }
 type Route struct {
 	Status string `json:"status,omitempty"`
@@ -48,7 +62,7 @@ type Observation struct {
 	Evidence string `json:"evidence"`
 }
 
-var allowedActions = map[string]bool{"health": true, "dhcp_rogue": true, "cloud_check": true, "dns_race": true, "discover": true, "scan": true, "radar": true, "snmp": true, "port_check": true, "ssl_check": true}
+var allowedActions = map[string]bool{"health": true, "dhcp_rogue": true, "cloud_check": true, "dns_race": true, "discover": true, "scan": true, "radar": true, "snmp": true, "port_check": true, "ssl_check": true, "ping_check": true, "http_check": true, "arp_guard": true, "ghost_sample": true, "mtr": true, "snmp_ddm": true, "mactrace": true, "cctv_check": true, "nvr_check": true, "printer_check": true, "office_check": true, "wifi_check": true}
 var identifier = regexp.MustCompile("^[a-zA-Z][a-zA-Z0-9_-]{0,47}$")
 
 func clean(s string, maxRunes int) bool {
@@ -70,7 +84,7 @@ func ParseTree(raw []byte) (Tree, error) {
 	return t, t.Validate()
 }
 func (t Tree) Validate() error {
-	if t.Schema != TreeSchema || !clean(t.Name, 64) || len(t.Name) > 128 || len(t.Nodes) < 1 || len(t.Nodes) > 48 {
+	if (t.Schema != TreeSchema && t.Schema != "netpulse.playbook/2") || !clean(t.Name, 64) || len(t.Name) > 128 || len(t.Nodes) < 1 || len(t.Nodes) > 48 {
 		return errors.New("请使用 netpulse.playbook/1 格式，包含 1–48 个节点")
 	}
 	edges := map[string][]string{}
@@ -82,6 +96,9 @@ func (t Tree) Validate() error {
 			return errors.New("节点编号重复、格式错误或缺少标题")
 		}
 		edges[n.ID] = nil
+		if err := n.ValidateCard(); err != nil {
+			return err
+		}
 		switch n.Type {
 		case "probe":
 			if !allowedActions[n.Action] || len(n.Routes) < 1 || len(n.Routes) > 8 || len(n.Choices)+len(n.Steps) != 0 {
@@ -103,8 +120,8 @@ func (t Tree) Validate() error {
 				edges[n.ID] = append(edges[n.ID], r.Next)
 			}
 		case "choice":
-			if n.Action != "" || len(n.Steps)+len(n.Routes) != 0 || len(n.Choices) < 2 || len(n.Choices) > 3 {
-				return errors.New("现场观察节点需要 2–3 个选项")
+			if n.Action != "" || len(n.Steps)+len(n.Routes) != 0 || len(n.Choices) < 2 || len(n.Choices) > 6 {
+				return errors.New("现场观察节点需要 2–6 个选项")
 			}
 			for _, c := range n.Choices {
 				if !clean(c.Label, 100) {
@@ -219,6 +236,12 @@ func Trees(ctx context.Context, db *storage.Store) ([]Tree, error) {
 	return all, nil
 }
 func SaveTree(ctx context.Context, db *storage.Store, raw []byte) (Tree, error) {
+	return storeTree(ctx, db, raw, false)
+}
+func UpdateTree(ctx context.Context, db *storage.Store, raw []byte) (Tree, error) {
+	return storeTree(ctx, db, raw, true)
+}
+func storeTree(ctx context.Context, db *storage.Store, raw []byte, replace bool) (Tree, error) {
 	t, e := ParseTree(raw)
 	if e != nil {
 		return t, e
@@ -229,8 +252,11 @@ func SaveTree(ctx context.Context, db *storage.Store, raw []byte) (Tree, error) 
 	if e != nil {
 		return t, e
 	}
-	for _, v := range all {
+	for i, v := range all {
 		if v.Name == t.Name {
+			if replace && i >= 3 && db != nil {
+				return t, db.PutDocument(ctx, treeKind, t.Name, t)
+			}
 			return t, errors.New("已有同名剧本，请换个名字再导入")
 		}
 	}

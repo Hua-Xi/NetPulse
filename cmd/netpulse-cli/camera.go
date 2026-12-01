@@ -80,7 +80,7 @@ func cameraCLI(args []string, input io.Reader, out, errout io.Writer) error {
 	if strings.TrimSpace(answer) != "执行" {
 		return errors.New("已取消")
 	}
-	result, err := desk.Apply(ctx, db, p.Ticket, cameradesk.Login{})
+	result, err := desk.Apply(ctx, db, p.Ticket, cameradesk.Login{ConfirmReboot: req.Change.Reboot})
 	if len(result) > 0 {
 		if e := enc.Encode(result); e != nil {
 			return e

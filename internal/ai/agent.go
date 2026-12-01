@@ -425,7 +425,7 @@ func (e *Engine) loop(ctx context.Context, p Preset, key string, t Turn, gateway
 func (e *Engine) process(ctx context.Context, rev int, t Turn, id int, c Call, show, mask func(string) string, key string) string {
 	raw := redact(show(c.Args), key, false)
 	tool, args, err := e.registry.check(c.Name, raw)
-	card := Card{ID: id, Name: redact(c.Name, key, false), Risk: tool.Risk, Args: short(raw, 4096), Page: tool.Page, Status: "running"}
+	card := Card{ID: id, Name: redact(c.Name, key, false), Risk: tool.Risk, Args: short(raw, argumentLimit(c.Name)), Page: tool.Page, Status: "running"}
 	e.mu.Lock()
 	i := len(e.view.Cards)
 	e.view.Cards = append(e.view.Cards, card)

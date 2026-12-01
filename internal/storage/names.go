@@ -18,13 +18,22 @@ func (s *Store) MergeNames(ctx context.Context, r *scanner.Report) error {
 	}
 	byIP := map[string]found{}
 	byMAC := map[string]found{}
+	ipMAC := map[string]string{}
+	conflict := map[string]bool{}
 	for _, k := range keys {
 		var d discovery.Result
 		if e = s.Document(ctx, "discovery_totals", k, &d); e != nil {
 			return e
 		}
 		for _, v := range d.Devices {
-			if v.Model == "" {
+			if v.IP != "" && v.MAC != "" {
+				m := strings.ToLower(v.MAC)
+				if prior := ipMAC[v.IP]; prior != "" && prior != m {
+					conflict[v.IP] = true
+				}
+				ipMAC[v.IP] = m
+			}
+			if v.Model == "" && v.Serial == "" && v.HTTPPort == "" {
 				continue
 			}
 			x := found{v, d.At}
@@ -39,11 +48,26 @@ func (s *Store) MergeNames(ctx context.Context, r *scanner.Report) error {
 	}
 	for i := range r.Hosts {
 		h := &r.Hosts[i]
-		x := byMAC[strings.ToLower(h.MAC)].device
-		if x.Model == "" {
+		if h.Camera != nil {
+			continue
+		}
+		if h.MAC == "" && conflict[h.Address] {
+			continue
+		}
+		foundMAC, matched := byMAC[strings.ToLower(h.MAC)]
+		x := foundMAC.device
+		if !matched {
 			x = byIP[h.Address].device
 			if h.MAC != "" && x.MAC != "" && !strings.EqualFold(x.MAC, h.MAC) {
 				continue
+			}
+		}
+		for _, protocol := range x.Protocols {
+			if protocol == "SADP" || protocol == "DHIP" {
+				if x.IP == h.Address {
+					h.Camera = &x
+				}
+				break
 			}
 		}
 		if x.Model != "" {

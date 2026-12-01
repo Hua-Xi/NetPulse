@@ -27,6 +27,6 @@ export function officeTone(f:{level:string;detail:string}):Tone {
   if(f.level==="fail" || (f.level==="warn" && /超时|拒绝连接|未能连|连接失败|没连上/.test(f.detail)))return "fail";
   return f.level==="warn"?"warn":f.level==="ok"?"ok":"idle";
 }
-export const toneLabels={ok:"正常",warn:"需留意",fail:"异常",idle:"待核对"};
-export function officeText(text:string){return text.replace(/Auto SMPS/gi,"自动节能，若锁屏断网可关闭")}
+export const toneLabels={ok:"正常",warn:"需留意",fail:"异常",idle:"提示"};
+export function officeText(text:string){return text.replace(/MIMO Power Save Mode/gi,"多天线省电模式").replace(/WLAN · /g,"无线网卡 · ").replace(/Auto SMPS/gi,"自动节能，若锁屏断网可关闭")}
 

@@ -84,21 +84,7 @@ func (a *App) RunBranchProbe(name, id, target string, index int) (playbook.Obser
 		if n.ID != id || n.Type != "probe" {
 			continue
 		}
-		job, done, e := a.fieldJobs.begin(a.ctx, "branch-playbook")
-		if e != nil {
-			return playbook.Observation{}, e
-		}
-		defer done()
-		ctx, cancel := context.WithTimeout(job, 25*time.Second)
-		defer cancel()
-		level, detail := a.branchMeasure(ctx, n.Action, target, index)
-		if job.Err() != nil {
-			return playbook.Observation{}, job.Err()
-		}
-		if ctx.Err() != nil {
-			level, detail = "yellow", "这步超时了，可以点它再测一次"
-		}
-		return n.Follow(level, detail)
+		return a.executeCard(n, target, index, false)
 	}
 	return playbook.Observation{}, errors.New("这不是可自动执行的检查节点")
 }

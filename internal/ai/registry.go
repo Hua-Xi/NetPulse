@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"netpulse/internal/probeops"
 	"netpulse/internal/scanner"
+	"netpulse/internal/switchcli"
 	"netpulse/internal/toolbox"
 	"sort"
 	"strconv"
@@ -66,8 +67,8 @@ func (r *ToolRegistry) Register(t Tool, exec Executor) error {
 	if err := validateSchema(t.Schema); err != nil {
 		return err
 	}
-	needsExecutor := t.Risk != Mutating || t.Name == "send_wol" || isHealTool(t.Name)
-	if (t.Name == "send_wol" || isHealTool(t.Name)) && t.Risk != Mutating {
+	needsExecutor := t.Risk != Mutating || t.Name == "send_wol" || t.Name == "run_switch_command" || isHealTool(t.Name)
+	if (t.Name == "send_wol" || t.Name == "run_switch_command" || isHealTool(t.Name)) && t.Risk != Mutating {
 		return errors.New("此工具必须逐次批准")
 	}
 	if t.Name == "" || t.Schema == nil || r.tools[t.Name].Name != "" || (needsExecutor && exec == nil) || (t.Risk != ReadOnly && t.Risk != HighLoad && t.Risk != Mutating) {
@@ -98,6 +99,8 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		{"compare_scan_matrix", "对比操作员已勾选的 2–8 条快照", "matrix", ReadOnly}, {"get_topology_state", "读取本机已保存的拓扑证据与待核对区域", "topology", ReadOnly}, {"compare_health_baseline", "对照已保存的健康基线", "baseline", ReadOnly}, {"get_local_ports", "读取本机端口与进程名", "toolbox", ReadOnly}, {"send_wol", "向指定 MAC 发送一次本地唤醒报文，必须人工批准", "toolbox", Mutating},
 		{"run_printer_audit", "只读检查本机打印与共享情况", "printer", ReadOnly},
 		{"run_office_mystery", "只读检查共享策略、网络节能、双栈与联网状态", "office", ReadOnly},
+		{"get_switch_context", "查看当前 SSH/串口连接的设备、厂商和会话编号，配置前先调用", "switchcli", ReadOnly},
+		{"run_switch_command", "当前交换机的常规配置，最多 30 行。逐行展示，等用户批准后下发。路由及 OSPF 调整后先验证通断，不自动保存。", "switchcli", Mutating},
 		{"get_heal_plans", "查看本机离线修复建议和对应的 planId", "home", ReadOnly},
 		{"heal_flush_dns", "清除本机 DNS 缓存", "home", Mutating},
 		{"heal_renew_dhcp", "在指定网卡上重新申请 DHCP 租约", "home", Mutating},
@@ -143,6 +146,11 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		case isHealTool(name):
 			field("interface", Object{"type": "integer", "minimum": 1, "maximum": 2147483647}, true)
 			field("planId", str("本机当前修复建议中的精确 ID"), true)
+		case name == "run_switch_command":
+			field("session", str("get_switch_context 返回的会话编号"), true)
+			field("device", str("当前设备地址或串口名"), true)
+			field("vendor", Object{"type": "string", "enum": []string{"huawei", "h3c", "ruijie", "cisco"}}, true)
+			field("commands", str("以换行分隔的一组命令，最多 30 行，支持 VLAN、Trunk、PoE、静态路由、OSPF、VLANIF、LACP、ACL、NTP 和日志。切换配置上下文前先退回上一级，最后回初始视图，不执行 save"), true)
 		case name == "run_switch_inspect":
 			field("vendor", Object{"type": "string", "enum": []string{"huawei", "h3c", "ruijie", "cisco"}}, true)
 			field("task", Object{"type": "string", "enum": []string{"interfaces", "optics", "mac", "arp", "logs"}}, true)
@@ -200,7 +208,7 @@ func (r *ToolRegistry) check(name string, raw string) (Tool, Object, error) {
 		return t, nil, errors.New("请求的工具未注册")
 	}
 	var a Object
-	if len(raw) > 4096 || json.Unmarshal([]byte(raw), &a) != nil || a == nil {
+	if len(raw) > argumentLimit(name) || json.Unmarshal([]byte(raw), &a) != nil || a == nil {
 		return t, nil, errors.New("工具参数不是有效 JSON 对象")
 	}
 	props := t.Schema["properties"].(Object)
@@ -217,7 +225,12 @@ func (r *ToolRegistry) check(name string, raw string) (Tool, Object, error) {
 		switch rule["type"] {
 		case "string":
 			val, ok := v.(string)
-			if !ok || strings.TrimSpace(val) == "" || len(val) > 2048 || strings.ContainsAny(val, "\x00\r\n") && k != "plan" {
+			isCommand := name == "run_switch_command" && k == "commands"
+			limit := 2048
+			if isCommand {
+				limit = 6000
+			}
+			if !ok || strings.TrimSpace(val) == "" || len(val) > limit || strings.ContainsAny(val, "\x00\r\n") && k != "plan" && !isCommand {
 				return t, nil, errors.New("工具字符串参数无效")
 			}
 			if name == "run_cctv_audit" && (!strings.HasPrefix(val, "rtsp://") || strings.ContainsAny(val, "@?#")) {
@@ -241,6 +254,11 @@ func (r *ToolRegistry) check(name string, raw string) (Tool, Object, error) {
 			}
 		default:
 			return t, nil, errors.New("不支持的参数类型")
+		}
+	}
+	if name == "run_switch_command" {
+		if _, err := switchcli.ConfigLines(a["vendor"].(string), a["commands"].(string)); err != nil {
+			return t, nil, err
 		}
 	}
 	if name == "run_port_scan" {
@@ -305,4 +323,11 @@ func inScope(name string, a Object, scope []string) bool {
 		}
 	}
 	return false
+}
+
+func argumentLimit(name string) int {
+	if name == "run_switch_command" {
+		return 8192
+	}
+	return 4096
 }

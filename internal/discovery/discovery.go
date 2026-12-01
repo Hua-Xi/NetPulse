@@ -127,6 +127,10 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 	if _, e = c.WriteToUDP(p.data, dst); e != nil {
 		return e
 	}
+	return collectReplies(ctx, c, p.name, record)
+}
+
+func collectReplies(ctx context.Context, c *net.UDPConn, protocol string, record func(Device)) error {
 	end, _ := ctx.Deadline()
 	c.SetReadDeadline(end)
 	done := make(chan struct{})
@@ -145,7 +149,7 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 			}
 			return e
 		}
-		for _, v := range Parse(p.name, buf[:cnt], a.IP.String()) {
+		for _, v := range Parse(protocol, buf[:cnt], a.IP.String()) {
 			record(v)
 		}
 	}
@@ -247,6 +251,7 @@ func singleRound(ctx context.Context, c Config) (Result, error) {
 		if d.Model == "" {
 			d.Model = old.Model
 		}
+		retainCameraFields(&d, old)
 		if d.Port == "" {
 			d.Port = old.Port
 		}
@@ -339,4 +344,13 @@ func unique(a, b []string) []string {
 		}
 	}
 	return a
+}
+
+// ObserveARP passively watches ARP sender addresses on a selected interface.
+func ObserveARP(ctx context.Context, index int, record func(ip, mac string)) error {
+	return listenFrames(ctx, index, func(d Device) {
+		if len(d.Protocols) == 1 && d.Protocols[0] == "ARP" {
+			record(d.IP, d.MAC)
+		}
+	})
 }

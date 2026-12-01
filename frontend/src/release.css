@@ -166,3 +166,14 @@
 .quick-health .hosts-shortcut {grid-column: 1 / -1; justify-self: start;}
 
 .rel-photo > .floor-edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; stroke:var(--accent); stroke-width:2; }
+
+.table-scroll.device-columns { overflow-x: scroll; scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); }
+.device-columns :is(th, td) { white-space: nowrap; }
+.device-columns :is(th,td):nth-child(2), .device-columns :is(th,td):nth-child(3) { min-width: 10rem; }
+.camera-shortcut { border-color: var(--accent); }
+.camera-recovery, .camera-recovery details[open] > :not(summary), .linear-playbooks[open] > :not(summary) { margin-block-start: 10px; }
+.floor-file::file-selector-button { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; margin-inline-end: 10px; cursor: pointer; }
+.switch-command-lines { background: var(--field); padding: 10px 14px 10px 3em; border-radius: 6px; font-family: monospace; white-space: pre-wrap; }
+
+.rel .field-log-filters { align-items: flex-end; }
+.ntp-bind-hint { margin-block: 10px; color: var(--warning); }

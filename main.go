@@ -3,7 +3,6 @@
 package main
 
 import (
-	"embed"
 	"log"
 	"netpulse/internal/datadir"
 	"os"
@@ -17,9 +16,6 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"sync"
 )
-
-//go:embed all:frontend/dist
-var assets embed.FS
 
 func main() {
 	if err := waitForHandoff(os.Args[1:]); err != nil {
@@ -39,7 +35,7 @@ func main() {
 	var windowCtx context.Context
 	uiReady := make(chan struct{})
 	err := wails.Run(&options.App{
-		Title: "NetPulse 网脉 · 1.0.2", Width: 1440, Height: 940, MinWidth: 720, MinHeight: 720,
+		Title: "NetPulse 网脉 · 1.0.3", Width: 1440, Height: 940, MinWidth: 720, MinHeight: 720,
 		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: instanceID, OnSecondInstanceLaunch: func(options.SecondInstanceData) { <-uiReady; runtime.WindowShow(windowCtx) }},
 		OnBeforeClose:      a.beforeClose,
 		OnDomReady: func(ctx context.Context) {

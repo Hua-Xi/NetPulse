@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"netpulse/data"
 	"netpulse/internal/diag"
+	"netpulse/internal/discovery"
 	"strconv"
 	"strings"
 	"time"
@@ -58,18 +59,19 @@ type PortGroup struct {
 	Count    int    `json:"count"`
 }
 type Host struct {
-	Evidence  []Evidence  `json:"evidence,omitempty"`
-	Route     []Hop       `json:"route,omitempty"`
-	Groups    []PortGroup `json:"groups,omitempty"`
-	Discovery string      `json:"discovery,omitempty"`
-	Address   string      `json:"address"`
-	Name      string      `json:"name,omitempty"`
-	MAC       string      `json:"mac,omitempty"`
-	Vendor    string      `json:"vendor,omitempty"`
-	OS        string      `json:"os,omitempty"`
-	Kind      string      `json:"kind"`
-	State     string      `json:"state"`
-	Services  []Service   `json:"services"`
+	Camera    *discovery.Device `json:"camera,omitempty"`
+	Evidence  []Evidence        `json:"evidence,omitempty"`
+	Route     []Hop             `json:"route,omitempty"`
+	Groups    []PortGroup       `json:"groups,omitempty"`
+	Discovery string            `json:"discovery,omitempty"`
+	Address   string            `json:"address"`
+	Name      string            `json:"name,omitempty"`
+	MAC       string            `json:"mac,omitempty"`
+	Vendor    string            `json:"vendor,omitempty"`
+	OS        string            `json:"os,omitempty"`
+	Kind      string            `json:"kind"`
+	State     string            `json:"state"`
+	Services  []Service         `json:"services"`
 }
 type Report struct {
 	Scope          string  `json:"scope,omitempty"`

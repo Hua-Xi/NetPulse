@@ -145,10 +145,13 @@ function Shell() {
     function receive(e: Event) {
       const dest = (e as CustomEvent<string>).detail;
       if (dest === "camera") go("cctv", "batch");
+      if (dest === "recovery") go("cctv","batch");
       if (dest === "monitor") go("monitor");
     }
+    function handoff(e:Event){const text=(e as CustomEvent<string>).detail;if(typeof text==="string"){setDraft({text,seq:Date.now()});go("ai")}}
+    window.addEventListener("netpulse-tree-handoff",handoff);
     window.addEventListener("netpulse-device-transfer", receive);
-    return () => window.removeEventListener("netpulse-device-transfer", receive);
+    return () => {window.removeEventListener("netpulse-device-transfer", receive);window.removeEventListener("netpulse-tree-handoff",handoff)};
   });
   function analyze() {
     m.setAssistantOpen(true);
@@ -448,13 +451,12 @@ function Shell() {
               {(mode==="inventory" || mode==="matrix") && <TimelinePanel/>}
               {mode==="radar" && <DHCPPanel/>}
               {mode==="blame" && <button onClick={()=>go("monitor","ghost")}>偶发掉线？打开四点丢包取证</button>}
-              {mode==="playbook" && <button onClick={()=>go("handover")}>整理现场交付包</button>}
               {mode === "ai" && <div ref={setHost} id="ai-host" />}
               {["ping", "mtr"].includes(mode) && <ProbePage model={m} />}
               {["mtu", "size", "sweep"].includes(mode) && (
                 <ProbeOperations model={m} />
               )}
-              {(mode==="monitor"&&!compact||mode==="blackbox")&&<GhostPanel key={mode==="monitor"?destination.seq:"blackbox"} expanded={mode==="monitor"} masked={shareMask} gateway={m.environment?.interfaces.find(i=>i.up&&i.gateways?.length)?.gateways?.[0]||""}/>}
+              {(mode==="monitor"&&!compact||mode==="blackbox")&&<GhostPanel key={mode==="monitor"?destination.seq:"blackbox"} expanded={mode==="monitor"&&destination.tab==="ghost"} masked={shareMask} gateway={m.environment?.interfaces.find(i=>i.up&&i.gateways?.length)?.gateways?.[0]||""}/>}
               {mode === "monitor" && (
                 <MonitorPage
                   command={m.setOperationCommand}
@@ -468,6 +470,7 @@ function Shell() {
                 mode === "inventory") && (
                 <AssetPage
                   section={mode}
+                  openCamera={()=>go("cctv","wall")}
                   id={m.scanID}
                   setID={m.setScanID}
                   command={m.setOperationCommand}
@@ -482,7 +485,7 @@ function Shell() {
                 mode === "morse" ||
                 mode === "selfcheck" ||
                 mode === "playbook") && (
-                <FieldKit key={mode} mode={mode} masked={shareMask} openSelfcheck={()=>go("selfcheck")} />
+                <FieldKit key={mode} mode={mode} masked={shareMask} openSelfcheck={()=>go("selfcheck")} openHandover={()=>go("handover")} />
               )}
               {mode === "matrix" && <MatrixPage analyze={analyze} />}
               {mode === "baseline" && <BaselinePage />}

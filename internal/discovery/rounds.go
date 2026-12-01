@@ -42,6 +42,7 @@ func Merge(base, next Result) Result {
 			out.Devices = append(out.Devices, d)
 		} else {
 			old := out.Devices[i]
+			retainCameraFields(&d, old)
 			if seen[i] {
 				d.Hits = old.Hits
 			} else {

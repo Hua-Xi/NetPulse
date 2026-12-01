@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"net/netip"
 	"netpulse/internal/ai"
 	"netpulse/internal/discovery"
 	"netpulse/internal/scanner"
 	"netpulse/internal/storage"
 	"os"
+	"strings"
 )
 
 type LiveStatus struct {
@@ -72,8 +74,64 @@ func (a *App) live(ctx context.Context, c scanner.BatchConfig) (scanner.Report, 
 	})
 }
 func (a *App) RunLiveScan(c scanner.BatchConfig) (string, error) {
-	r, e := a.live(a.ctx, c)
+	r, e := a.runScan(a.ctx, true, func(ctx context.Context) (scanner.Report, error) {
+		r, e := scanner.RunBatch(ctx, c, func(p scanner.Progress) { a.scanMu.Lock(); a.scanStatus.Progress = p; a.scanMu.Unlock() })
+		if e != nil {
+			return r, e
+		}
+		ads, _ := discovery.Adapters()
+		for _, ad := range ads {
+			matches := false
+			for _, s := range ad.Prefixes {
+				p, e := netip.ParsePrefix(s)
+				if e != nil || p.Addr().IsLoopback() {
+					continue
+				}
+				for _, h := range r.Hosts {
+					ip, e := netip.ParseAddr(h.Address)
+					if e == nil && p.Contains(ip) {
+						matches = true
+						break
+					}
+				}
+				if matches {
+					break
+				}
+			}
+			if matches {
+				rows, _ := discovery.ScanCameras(ctx, ad.Index)
+				mergeLiveCameras(&r, rows)
+			}
+			if ctx.Err() != nil {
+				return r, ctx.Err()
+			}
+		}
+		return r, nil
+	})
 	return r.ID, e
+}
+func mergeLiveCameras(r *scanner.Report, rows []discovery.Device) {
+	byIP := map[string][]discovery.Device{}
+	for _, d := range rows {
+		byIP[d.IP] = append(byIP[d.IP], d)
+	}
+	for i := range r.Hosts {
+		h := &r.Hosts[i]
+		matches := byIP[h.Address]
+		for _, d := range matches {
+			if h.MAC != "" && !strings.EqualFold(h.MAC, d.MAC) || h.MAC == "" && len(matches) != 1 {
+				continue
+			}
+			current := d
+			h.Camera = &current
+			h.MAC = d.MAC
+			h.Vendor = d.Vendor
+			if d.Model != "" {
+				h.Name = d.Model
+			}
+			break
+		}
+	}
 }
 func (a *App) SetBatchPermit(c scanner.BatchConfig) (scanner.BatchConfig, error) {
 	pinned, e := scanner.AISelection(a.ctx, c)

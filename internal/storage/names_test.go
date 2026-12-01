@@ -24,3 +24,23 @@ func TestNamesFollowCurrentSiteAndMAC(t *testing.T) {
 		t.Fatal(e, r.Hosts)
 	}
 }
+
+func TestMergeCameraMetadataWithoutCrossingAddresses(t *testing.T) {
+	s, e := Open(filepath.Join(t.TempDir(), "history.db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	d := discovery.Device{IP: "192.0.2.8", MAC: "02:11:22:33:44:55", Model: "Camera", HTTPPort: "8080", Serial: "SIMULATED", Protocols: []string{"SADP"}}
+	if e = s.PutDocument(ctx, "discovery_totals", "example", discovery.Result{At: "2026", Devices: []discovery.Device{d}}); e != nil {
+		t.Fatal(e)
+	}
+	r := scanner.Report{Hosts: []scanner.Host{{Address: d.IP, MAC: d.MAC}, {Address: d.IP, MAC: "02:11:22:33:44:88"}, {Address: "192.0.2.17", MAC: d.MAC}}}
+	if e = s.MergeNames(ctx, &r); e != nil {
+		t.Fatal(e)
+	}
+	if r.Hosts[0].Camera == nil || r.Hosts[0].Camera.Serial != d.Serial || r.Hosts[1].Camera != nil || r.Hosts[2].Camera != nil {
+		t.Fatal("wrong identity association")
+	}
+}

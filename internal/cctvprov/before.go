@@ -30,6 +30,9 @@ func ReadBefore(ctx context.Context, p Plan, load func(Device) (Credentials, err
 			defer wg.Done()
 			for j := range jobs {
 				d := p.ops[j].device
+				if p.ops[j].change.DahuaNIC > 0 {
+					continue
+				} // CGI-only devices may not expose ONVIF.
 				cred, e := load(d)
 				if e != nil || cred.User == "" || cred.Password == "" {
 					continue

@@ -551,9 +551,10 @@ export function OfficePage() {
   const v:Verdict={tone:!r?"idle":counts.fail?"fail":counts.warn?"warn":"ok",
     title:r?countsText:"共享打不开、锁屏就断网？先查这台电脑",
     reason:!r?"选择你碰到的现象，也可以四项一起查。":counts.fail?"先处理红色的项目，再复测。":counts.warn?"黄色项目需要结合现场核对，先看对应提示。":counts.idle?"部分设置只能提供线索，可展开查看原始结果。":"已完成的检查均通过。",
-    checks:r?("正常 "+counts.ok+" · 留意 "+counts.warn+" · 异常 "+counts.fail+" · 待核对 "+counts.idle):"办公网各项均未测",action:r?"查看本次检查明细":"开始办公网检查"};
+    checks:r?("正常 "+counts.ok+" · 留意 "+counts.warn+" · 异常 "+counts.fail+" · 提示 "+counts.idle):"办公网各项均未测",action:r?"查看本次检查明细":"开始办公网检查"};
   return (
     <section className="panel rel office-release">
+      {!r && <p role="status">未检查 · 选好要查的问题，再点「开始办公网检查」读取这台电脑的实际设置。</p>}
       <SymptomVerdict page="办公网排障" v={v} code={lastCode} disabled={job.busy} act={()=>{if(!r)void read();else{const el=document.getElementById("office-details") as HTMLDetailsElement;if(el){el.open=true;el.scrollIntoView({block:"start"})}}}}/>
       <form
         onSubmit={(e) => {
@@ -601,7 +602,7 @@ export function OfficePage() {
       </form>
       {r && (
         <>
-          <div className="office-cards">{findings.map((f,i)=><article key={i}><span className="tone-chip" data-tone={officeTone(f)}>{toneLabels[officeTone(f)]}</span><strong>{officeText(f.title)}</strong>{/Auto SMPS/i.test(f.detail)&&<small>自动节能，若锁屏断网可关闭</small>}</article>)}</div>
+          <div className="office-cards">{findings.map((f,i)=><article key={i}><span className="tone-chip" data-tone={officeTone(f)}>{f.level==="unmeasured"?"未测":toneLabels[officeTone(f)]}</span><strong>{officeText(f.title)}</strong><small>{officeText(f.detail) || "这项设置没有返回数值。"}</small></article>)}</div>
           <details id="office-details"><summary>展开专业详情（给网管看）</summary>
           <p>本轮用时 {r.elapsedMs} 毫秒</p>
           {findings.map((f,i)=><p key={i}><b>{officeText(f.title)}</b> · {officeText(f.detail)}</p>)}

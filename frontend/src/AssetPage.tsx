@@ -1,3 +1,4 @@
+import {CameraTable,useCameraFilter,type CameraDetails} from "./CameraFields";
 import { RoleBadge } from "./CanvasTools";
 import { useEffect, useMemo, useState } from "react";
 import { useDevicePicker } from "./DeviceSelection";
@@ -27,6 +28,7 @@ type Service = {
   risk?: string;
 };
 type Host = {
+  camera?:CameraDetails;
   os?: string;
   evidence?: { id: string; output: string }[];
   route?: { ttl: number; ip: string; rtt: string }[];
@@ -86,12 +88,13 @@ const labels: Record<string, string> = {
   unfiltered: "可达，开放性未定",
 };
 export function AssetPage({
-  section,
+  section, openCamera,
   id,
   setID,
   command,
   jump,
 }: {
+  openCamera?:()=>void;
   section?: "scanner" | "discovery" | "inventory";
   jump?: (v: Prefill) => void;
   id: string;
@@ -289,7 +292,7 @@ export function AssetPage({
           </div>
         )}
         {tab === "field" ? (
-          <DiscoveryPage jump={jump} command={command} />
+          <DiscoveryPage openCamera={openCamera} jump={jump} command={command} />
         ) : tab === "inventory" ? (
           <InventoryPage history={history} current={id} command={command} />
         ) : tab === "live" ? (
@@ -690,10 +693,12 @@ export function HostList({ hosts }: { hosts: Host[] }) {
   }, [hosts]);
   const [filter, choose] = useState("仅在线");
 
-  const filtered = hosts.filter((h) => matchesHostFilter(h, filter));
-  const picker = useDevicePicker(filtered.map(h => ({ip:h.address,mac:h.mac,vendor:h.vendor,name:h.name,hints:[h.kind,...(h.services || []).filter(s => s.state === "open").map(s => s.port === 554 ? "RTSP" : "")].join(" ")})));
+  const metadata=(h:Host)=>h.camera||{ip:h.address,vendor:h.vendor};
+  const cameraFilter=useCameraFilter(hosts.map(metadata));
+  const filtered = hosts.filter((h) => matchesHostFilter(h, filter)&&cameraFilter.matches(metadata(h)));
+  const picker = useDevicePicker(filtered.map(h => ({ip:h.address,mac:h.mac||h.camera?.mac,vendor:h.vendor,name:h.name,details:h.camera,hints:[h.kind,...(h.camera?.protocols||[]),...(h.services || []).filter(s => s.state === "open").map(s => s.port === 554 ? "RTSP" : "")].join(" ")})));
   const visibleHosts = picker.cameraOnly ? filtered.filter(h => picker.allowed.has(h.address)) : filtered;
-  useEffect(() => setPage(0),[picker.cameraOnly]);
+  useEffect(() => setPage(0),[picker.cameraOnly,cameraFilter.vendor,cameraFilter.state]);
   return (
     <div className="live-hosts">
       {["仅在线", "有开放端口", "无响应", "全部"].map((k) => (
@@ -708,7 +713,8 @@ export function HostList({ hosts }: { hosts: Host[] }) {
           {k}（{hosts.filter((h) => matchesHostFilter(h, k)).length}）
         </button>
       ))}
-      {picker.controls}
+      {cameraFilter.controls}{picker.controls}
+      <CameraTable devices={visibleHosts.slice(page*40,page*40+40).flatMap(h=>h.camera?[h.camera]:[])}/>
       {visibleHosts.slice(page * 40, page * 40 + 40).map((h) => (
         <details
           key={h.address}
