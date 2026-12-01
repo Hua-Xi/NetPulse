@@ -1,0 +1,429 @@
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"netpulse.mobile/internal/cctv"
+	"netpulse.mobile/internal/cctvrtsp"
+	"netpulse.mobile/internal/discovery"
+	estimate "netpulse.mobile/internal/estimate"
+	"netpulse.mobile/internal/fiber"
+	"netpulse.mobile/internal/fieldserv"
+	"netpulse.mobile/internal/ghostloss"
+	"netpulse.mobile/internal/knowledge"
+	"netpulse.mobile/internal/network"
+	"netpulse.mobile/internal/remote"
+	"netpulse.mobile/internal/rootprobe"
+	"netpulse.mobile/internal/site"
+	"netpulse.mobile/internal/switchcli"
+	"netpulse.mobile/internal/toolbox"
+	"netpulse.mobile/internal/topology"
+	"strings"
+	"time"
+)
+
+type Server struct {
+	peer        mobilePeer
+	root        rootprobe.Supervisor
+	fabric      fabricSessions
+	batchPing   ghostloss.Batch
+	measure     *measureService
+	share       fieldserv.Service
+	lamp        toolbox.Lamp
+	host, token string
+	store       *site.Store
+	net         network.Network
+	jobs        chan struct{}
+	scans       chan struct{}
+	switches    *switchcli.Manager
+	cameras     *cctv.Service
+}
+
+func New(host, token string, s *site.Store) *Server {
+	server := &Server{
+		host: host, token: token, store: s,
+		switches: switchcli.New(s.Directory()), cameras: cctv.New(),
+		jobs: make(chan struct{}, 8), scans: make(chan struct{}, 1),
+	}
+	server.measure = newMeasureService(s, &server.net)
+	server.switches.SetResolver(server.net.Resolve)
+	return server
+}
+func (s *Server) Close() {
+	s.peer.clear()
+	s.root.Close()
+	s.share.Close()
+	s.lamp.Close()
+	s.measure.Close()
+	s.batchPing.Close()
+}
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func fail(w http.ResponseWriter, status int, message string) {
+	reply(w, status, map[string]string{"error": message})
+}
+func (s *Server) local(r *http.Request) bool {
+	if r.Host != s.host {
+		return false
+	}
+	origin := r.Header.Values("Origin")
+	local := "http://" + s.host
+	if len(origin) > 0 {
+		return len(origin) == 1 && origin[0] == local
+	}
+	if ref := r.Referer(); ref != "" {
+		u, e := url.Parse(ref)
+		return e == nil && u.User == nil && u.Scheme == "http" && u.Host == s.host
+	}
+	// Native direct reads carry a token and exact Host; cross-site JS cannot set that header without CORS.
+	return r.Method == http.MethodGet
+}
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if (r.URL.Path == "/health" || r.URL.Path == "/api/health") && r.Method == "GET" {
+		reply(w, 200, map[string]bool{"ok": true})
+		return
+	}
+	if !s.local(r) || subtle.ConstantTimeCompare([]byte(s.token), []byte(r.Header.Get("X-NetPulse-Token"))) != 1 {
+		fail(w, 403, "本地连接校验失败")
+		return
+	}
+	select {
+	case s.jobs <- struct{}{}:
+		defer func() { <-s.jobs }()
+	default:
+		fail(w, 429, "工作台正忙，请稍后再试")
+		return
+	}
+	path := strings.TrimPrefix(r.URL.Path, "/api/")
+	if path == r.URL.Path {
+		fail(w, 404, "没有该接口")
+		return
+	}
+	method := "POST"
+	switch path {
+	case "batch-ping/status", "activities", "assist/catalog", "trees", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
+		method = "GET"
+	case "project", "map":
+		if r.Method == "GET" {
+			method = "GET"
+		}
+	}
+	if method != r.Method {
+		w.Header().Set("Allow", method)
+		fail(w, 405, "请求方法无效")
+		return
+	}
+	if path == "scan" || path == "discover" {
+		select {
+		case s.scans <- struct{}{}:
+			defer func() { <-s.scans }()
+		default:
+			fail(w, 429, "已有设备扫描进行中")
+			return
+		}
+	}
+	limit := int64(128 << 10)
+	if path == "import" || path == "sor" || path == "map" {
+		limit = site.Limit
+	}
+	if path == "fieldtools/share/file" || path == "link" || path == "root/run" {
+		limit = 32 << 20
+	}
+	if r.ContentLength > limit {
+		fail(w, 413, "请求超过大小上限")
+		return
+	}
+	// Allow a bounded sequence of device reads to finish before the WebView times out.
+	var budget time.Duration
+	switch path {
+	case "scan":
+		// Give the 55-second scan time to return its results and update the site ledger.
+		budget = 60 * time.Second
+	case "cctv/preview", "cctv/apply", "cctv/reboot", "root/run":
+		budget = 3 * time.Minute
+	case "fabric/audit", "fabric/trace":
+		budget = 95 * time.Second
+	}
+	if budget > 0 {
+		ctx, cancel := context.WithTimeout(r.Context(), budget)
+		defer cancel()
+		r = r.WithContext(ctx)
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(budget + 5*time.Second))
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	v, e := s.handle(r, path)
+	if e != nil {
+		var size *http.MaxBytesError
+		if errors.Is(e, site.ErrMapConflict) {
+			fail(w, http.StatusConflict, e.Error())
+		} else if errors.Is(e, context.DeadlineExceeded) {
+			fail(w, http.StatusGatewayTimeout, "等待设备响应超时，请核对网络与目标状态")
+		} else if errors.Is(e, context.Canceled) {
+			fail(w, http.StatusRequestTimeout, "请求已取消")
+		} else if errors.As(e, &size) {
+			fail(w, 413, "请求超过大小上限")
+		} else {
+			fail(w, 400, e.Error())
+		}
+		return
+	}
+	if v == nil {
+		fail(w, 404, "没有该接口")
+		return
+	}
+	if raw, ok := v.(json.RawMessage); ok {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(raw)
+		return
+	}
+	reply(w, 200, v)
+}
+func parse(r *http.Request, v any) error {
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if e := d.Decode(v); e != nil {
+		var size *http.MaxBytesError
+		if errors.As(e, &size) {
+			return e
+		}
+		return errors.New("请求数据格式有误，请核对选项后重试")
+	}
+	if e := d.Decode(new(any)); e != io.EOF {
+		return errors.New("请求中含多余数据")
+	}
+	return nil
+}
+func (s *Server) handle(r *http.Request, path string) (any, error) {
+	ok := map[string]bool{"ok": true}
+	q := r.URL.Query()
+	ctx := r.Context()
+	if strings.HasPrefix(path, "root/") {
+		return s.handleRoot(r, path)
+	}
+	if path == "trees" || strings.HasPrefix(path, "trees/") {
+		return s.handleTrees(r, path)
+	}
+	if sub, ok := strings.CutPrefix(path, "link/recovery/"); ok {
+		return s.recovery(r, sub)
+	}
+	if sub, ok := strings.CutPrefix(path, "fabric/"); ok {
+		return s.handleFabric(r, sub)
+	}
+	if sub, ok := strings.CutPrefix(path, "assist/"); ok {
+		return s.handleAssist(r, sub)
+	}
+	if sub, ok := strings.CutPrefix(path, "measure/"); ok {
+		return s.measure.handle(r, sub)
+	}
+	if sub, ok := strings.CutPrefix(path, "fieldtools/"); ok {
+		return s.fieldToolsRequest(r, sub)
+	}
+	if strings.HasPrefix(path, "switch/") {
+		return s.switches.Handle(r, path)
+	}
+	if sub, found := strings.CutPrefix(path, "remote/"); found {
+		return remote.Handle(r, sub)
+	}
+	if sub, found := strings.CutPrefix(path, "cctv/"); found {
+		if sub == "rtsp" || sub == "rtsp-tips" {
+			return cctvrtsp.Handle(r, sub)
+		}
+		return s.cameras.Handle(r, sub)
+	}
+	switch path {
+	case "link":
+		return s.link(r)
+	case "activities":
+		field := s.fieldStatus()
+		s.measure.mu.Lock()
+		active := map[string]bool{
+			"share": field.Share.Running, "morse": field.Morse,
+			"lan": s.measure.lan.Running || s.measure.speed.Running, "ghost": s.measure.ghost.Running, "batch": s.batchPing.Status().Running,
+		}
+		s.measure.mu.Unlock()
+		return active, nil
+	case "map", "map/status", "map/probe":
+		return s.mapRequest(r, path)
+	case "native-network":
+		var v network.Links
+		if e := parse(r, &v); e != nil {
+			return nil, e
+		}
+		return ok, s.net.SetNative(v)
+	case "batch-ping/start":
+		var input struct{ IPs string }
+		if err := parse(r, &input); err != nil {
+			return nil, err
+		}
+		return ok, s.batchPing.Start(input.IPs)
+	case "batch-ping/status":
+		return s.batchPing.Status(), nil
+	case "batch-ping/stop":
+		s.batchPing.Stop()
+		return ok, nil
+	case "interfaces":
+		return s.net.Links(), nil
+	case "probe":
+		var v struct {
+			Host string
+			Port int
+		}
+		if e := parse(r, &v); e != nil {
+			return nil, e
+		}
+		return s.net.Probe(ctx, v.Host, v.Port)
+	case "diagnose":
+		var v struct {
+			URL, Gateway, DNS string
+			DNSServers        []string
+		}
+		if e := parse(r, &v); e != nil {
+			return nil, e
+		}
+		if q.Get("selectedLink") == "1" {
+			return s.net.DiagnoseOnLink(ctx, v.URL, v.Gateway, v.DNS, v.DNSServers)
+		}
+		return s.net.Diagnose(ctx, v.URL, v.Gateway, v.DNS)
+	case "discover", "scan":
+		project, gen := s.store.Snapshot()
+		networkKey := topology.NetworkKey(s.net.Links())
+		var report network.Report
+		var scope string
+		var e error
+		if path == "scan" {
+			var v struct{ CIDR string }
+			if e = parse(r, &v); e == nil {
+				scope = v.CIDR
+				report, e = network.ScanWithKnown(ctx, v.CIDR, knownScanIPs(project))
+			}
+		} else {
+			var v struct{ IP string }
+			if e = parse(r, &v); e == nil {
+				if v.IP == "" {
+					for _, a := range s.net.Links().Interfaces {
+						if !strings.Contains(a.IP, ":") {
+							v.IP = a.IP
+							break
+						}
+					}
+				}
+				scope = v.IP
+				report, e = discovery.Run(ctx, v.IP)
+			}
+		}
+		if e != nil {
+			return nil, e
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		var ds []site.Device
+		for _, d := range report.Devices {
+			if d.State == "online" || d.State == "neighbor" {
+				state := d.State
+				if state == "online" {
+					state = "up"
+				}
+				ds = append(ds, site.Device{IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Name: d.Name, State: state})
+			}
+		}
+		if topology.NetworkKey(s.net.Links()) != networkKey {
+			return nil, errors.New("扫描期间网络已切换，请在当前网络重新扫描")
+		}
+		return report, s.observeFabricSurvey(gen, ds, path, scope, report, networkKey)
+	case "project":
+		if r.Method == "GET" {
+			p, _ := s.store.Snapshot()
+			return p.Project, nil
+		}
+		var v struct{ Name, SiteNote string }
+		if e := parse(r, &v); e != nil {
+			return nil, e
+		}
+		return s.store.Update(func(p *site.Package) error {
+			p.Project.Name = strings.TrimSpace(v.Name)
+			p.Project.SiteNote = v.SiteNote
+			return nil
+		})
+	case "export":
+		return s.store.Export(), nil
+	case "import":
+		p, e := site.Decode(r.Body)
+		if e != nil {
+			return nil, e
+		}
+		if e = s.store.Import(p); e != nil {
+			return nil, e
+		}
+		s.batchPing.Stop()
+		return p.Project, nil
+	case "reservation":
+		var v site.Reservation
+		if e := parse(r, &v); e != nil {
+			return nil, e
+		}
+		return ok, s.store.Reserve(v)
+	case "ipam":
+		p, _ := s.store.Snapshot()
+		return p.IPAM(q.Get("cidr"))
+	case "manual":
+		return knowledge.SearchManual(q.Get("vendor"), q.Get("q")), nil
+	case "translate":
+		var v struct{ Text string }
+		if e := parse(r, &v); e != nil {
+			return nil, e
+		}
+		type row struct {
+			Line string `json:"line"`
+			knowledge.LogTranslation
+		}
+		rows := []row{}
+		if len(v.Text) > 65536 {
+			return nil, errors.New("日志最多 64 KiB")
+		}
+		for _, line := range strings.Split(v.Text, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			if len(rows) >= 256 {
+				return nil, errors.New("单次最多翻译 256 行")
+			}
+			t := knowledge.TranslateLog(line)
+			if !t.Matched {
+				t.Title = "词典未收录"
+				t.Action = "请核对设备型号、告警编号和上下文"
+			}
+			rows = append(rows, row{line, t})
+		}
+		return rows, nil
+	case "specs":
+		return fiber.Specs(), nil
+	case "power":
+		var v fiber.PowerInput
+		if e := parse(r, &v); e != nil {
+			return nil, e
+		}
+		return fiber.Calculate(v)
+	case "sor":
+		return fiber.ParseSOR(r.Body)
+	case "estimate":
+		var v estimate.Installation
+		if e := parse(r, &v); e != nil {
+			return nil, e
+		}
+		return estimate.Size(v)
+	}
+	return nil, nil
+}

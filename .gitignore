@@ -1,0 +1,12 @@
+node_modules/
+.gradle/
+.kotlin/
+build/
+dist/
+local.properties
+*.db
+*.db-*
+*.apk
+*.jks
+*.keystore
+.DS_Store

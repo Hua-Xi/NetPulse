@@ -1,0 +1,111 @@
+{
+  "schema": "netpulse.site/1",
+  "project": {
+    "name": "现场一楼"
+  },
+  "map": {
+    "photo": "",
+    "cad": {
+      "shapes": [
+        {
+          "kind": "poly",
+          "layer": "Walls",
+          "points": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 120,
+              "y": 0
+            },
+            {
+              "x": 120,
+              "y": 60
+            },
+            {
+              "x": 0,
+              "y": 60
+            }
+          ],
+          "closed": true
+        },
+        {
+          "kind": "poly",
+          "layer": "Walls",
+          "points": [
+            {
+              "x": 15,
+              "y": 0,
+              "bulge": 0.41421356237309503
+            },
+            {
+              "x": 9.18485099360515e-16,
+              "y": 15
+            }
+          ]
+        },
+        {
+          "kind": "line",
+          "layer": "Walls",
+          "points": [
+            {
+              "x": 8,
+              "y": 10
+            },
+            {
+              "x": 25,
+              "y": 10
+            }
+          ],
+          "closed": false
+        },
+        {
+          "kind": "text",
+          "layer": "Labels",
+          "points": [
+            {
+              "x": 8,
+              "y": 15
+            }
+          ],
+          "height": 3,
+          "text": "MDF 01"
+        },
+        {
+          "kind": "circle",
+          "layer": "Devices",
+          "points": [
+            {
+              "x": 32,
+              "y": 25
+            }
+          ],
+          "radius": 4
+        },
+        {
+          "kind": "circle",
+          "layer": "Unused",
+          "points": [
+            {
+              "x": 8,
+              "y": 30
+            }
+          ],
+          "radius": 1.25
+        }
+      ],
+      "hidden": [
+        "Unused"
+      ]
+    },
+    "pins": [
+      {
+        "ip": "192.0.2.18",
+        "label": "入口摄像机",
+        "x": 0.31,
+        "y": 0.72
+      }
+    ]
+  }
+}

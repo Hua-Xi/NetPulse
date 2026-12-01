@@ -1,0 +1,346 @@
+package org.netpulse.mobile
+
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.view.Gravity
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONObject
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    private val qrMedia by lazy { QrMedia(this, ::event) }
+    private val qrPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { qrMedia.read(it) }
+    private val pairingCamera = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null && !closed) qrMedia.readCamera(bitmap)
+    }
+    private var web: WebView? = null
+    private lateinit var network: FieldNetwork
+    private lateinit var core: CoreSession
+    private lateinit var fieldMedia: FieldMedia
+    private lateinit var documents: DocumentTransfer
+    private lateinit var serial: SerialConsole
+    private lateinit var vault: CredentialVault
+    private var speech: TextToSpeech? = null
+    private var runningJobs = ""
+    private var speechReady = false
+    @Volatile private var closed = false
+    private val prefs by lazy { getSharedPreferences("display", MODE_PRIVATE) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        core = CoreSession(applicationContext)
+        serial = SerialConsole(applicationContext)
+        vault = CredentialVault(applicationContext)
+        network = FieldNetwork(this, { event("netpulse-wifi") }) { snapshot ->
+            core.publishNetwork(snapshot) { event("netpulse-network") }
+        }
+        documents = DocumentTransfer(this, { core.connection }, ::script, { event("netpulse-error", it) }, ::event)
+        fieldMedia = FieldMedia(this, savedInstanceState, ::script, ::event)
+        val page = SystemWebView.create(this) ?: run {
+            showStatus(SystemWebView.guidance, true, "重试")
+            return
+        }
+        web = page
+        page.setBackgroundColor(Color.rgb(16, 26, 34))
+        with(page.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+        }
+        page.webViewClient = LocalPages()
+        showStatus("正在启动本机诊断核心…", false)
+        core.start({
+            val live = core.connection ?: return@start
+            page.addJavascriptInterface(Bridge(), "NetPulseNative")
+            setContentView(page)
+            core.publishNetwork(network.links()) { page.loadUrl(live.origin + "/app/index.html") }
+        }, { showStatus("本机核心未能运行\n" + it, true) })
+    }
+
+    private fun showStatus(text: String, retry: Boolean, retryLabel: String = "重新启动") {
+        if (closed) return
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+        }
+        panel.addView(TextView(this).apply { this.text = text; gravity = Gravity.CENTER })
+        if (retry) panel.addView(Button(this).apply { this.text = retryLabel; setOnClickListener { recreate() } })
+        setContentView(panel)
+    }
+
+    private fun script(js: String) = runOnUiThread { if (!closed && core.connection != null) web?.evaluateJavascript(js, null) }
+    private fun event(name: String, value: String = "") {
+        val arg = JSONObject.quote(value).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+        script("window.dispatchEvent(new CustomEvent('$name',{detail:$arg}))")
+    }
+
+    private fun say(text: String) {
+        if (speech == null) {
+            speech = TextToSpeech(this) { status ->
+                if (!closed && status == TextToSpeech.SUCCESS) {
+                    val lang = speech?.setLanguage(Locale.SIMPLIFIED_CHINESE) ?: TextToSpeech.LANG_MISSING_DATA
+                    speechReady = lang >= 0
+                    if (speechReady) say(text) else event("netpulse-error", "设备缺少中文语音包，蜂鸣寻线仍可使用")
+                } else if (!closed) event("netpulse-error", "设备没有可用的语音引擎")
+            }
+        } else if (speechReady) speech?.speak(text.take(160), TextToSpeech.QUEUE_FLUSH, null, "netpulse-line")
+    }
+
+    private inner class Bridge {
+        private fun native(token: String, action: () -> JSONObject): String {
+            val c = core.connection
+            if (closed || c == null || token != c.token)
+                return JSONObject().put("error", "本机会话已过期，请重新打开应用").toString()
+            return try { action().toString() }
+            catch (e: IllegalArgumentException) { JSONObject().put("error", e.message ?: "参数无效").toString() }
+            catch (e: IllegalStateException) { JSONObject().put("error", e.message ?: "操作失败").toString() }
+            catch (_: Exception) { JSONObject().put("error", "本机设备或安全存储不可用").toString() }
+        }
+        private fun ok() = JSONObject().put("ok", true)
+
+        @JavascriptInterface fun serialList(token: String) = native(token) { serial.list() }
+        @JavascriptInterface fun serialOpen(token: String, id: String, baud: Int) = native(token) { serial.open(id, baud); ok() }
+        @JavascriptInterface fun serialPoll(token: String) = native(token) { serial.poll() }
+        @JavascriptInterface fun serialWrite(token: String, line: String, ticket: String) =
+            native(token) { serial.write(checkNotNull(core.connection), line, ticket) }
+        @JavascriptInterface fun serialClose(token: String) = native(token) { serial.disconnect(); ok() }
+        @JavascriptInterface fun credentialSave(token: String, key: String, password: String) =
+            native(token) { vault.save(key, password); ok() }
+        @JavascriptInterface fun credentialLoad(token: String, key: String) =
+            native(token) { JSONObject().put("value", vault.load(key)) }
+        @JavascriptInterface fun credentialDelete(token: String, key: String) = native(token) { vault.delete(key); ok() }
+        @JavascriptInterface fun readManagedSecret(kind: String, scope: String): String =
+            if (closed || core.connection == null) "" else runCatching { vault.load(vault.managedId(kind, scope)) }.getOrDefault("")
+
+        @JavascriptInterface fun writeManagedSecret(kind: String, scope: String, value: String): Boolean =
+            !closed && core.connection != null && runCatching {
+                val id = vault.managedId(kind, scope)
+                if (value.isEmpty()) vault.delete(id) else vault.save(id, value)
+            }.isSuccess
+
+        @JavascriptInterface fun saveFieldDocument(kind: String, data: String, share: Boolean) {
+            if (!closed && core.connection != null) documents.fieldReport(kind, data, share)
+        }
+
+        @JavascriptInterface fun setRunningJobs(jobs: String) = runOnUiThread {
+            if (!closed) {
+                val names = mapOf("share" to "文件共享", "morse" to "闪灯寻线", "lan" to "测速", "ghost" to "断网记录", "batch" to "批量长 Ping")
+                runningJobs = jobs.split(",").mapNotNull(names::get).distinct().joinToString("、")
+                title = if (runningJobs.isEmpty()) "NetPulse Mobile" else "NetPulse · " + runningJobs
+            }
+        }
+
+        @JavascriptInterface fun pickShareFile() = runOnUiThread {
+            if (!closed && core.connection != null) documents.pick(DocumentTransfer.SHARE_FILE)
+        }
+
+        @JavascriptInterface fun exportPng(base64: String, filename: String): String {
+            if (closed || core.connection == null) return JSONObject().put("error", "本机会话已过期").toString()
+            return try { documents.exportPng(base64, filename); ok().toString() }
+            catch (_: IllegalArgumentException) { JSONObject().put("error", "PNG 无效或超过 16 MiB").toString() }
+        }
+
+        @JavascriptInterface fun openRemote(url: String, pin: String) = runOnUiThread {
+            val live = core.connection ?: return@runOnUiThread
+            if (!closed) RemoteActivity.launch(this@MainActivity, live.origin, live.token, url, pin)
+        }
+        @JavascriptInterface fun capturePhoto() = runOnUiThread { if (!closed) fieldMedia.pick("camera") }
+        @JavascriptInterface fun pickPhoto() = runOnUiThread { if (!closed) fieldMedia.pick("photo") }
+        @JavascriptInterface fun scanPairQr() = runOnUiThread {
+            if (!closed) runCatching { pairingCamera.launch(null) }.onFailure {
+                event("netpulse-qr-image", JSONObject().put("error", "系统相机不可用，请从图片识别或手动配对").toString())
+            }
+        }
+        @JavascriptInterface fun pickQrImage() = runOnUiThread {
+            if (!closed) runCatching { qrPicker.launch("image/*") }.onFailure {
+                event("netpulse-qr-image", JSONObject().put("error", "系统文件选择器不可用").toString())
+            }
+        }
+        @JavascriptInterface fun saveQrImage(png: String) = runOnUiThread { if (!closed) qrMedia.save(png) }
+        @JavascriptInterface fun openCameraHelp(vendor: String) = runOnUiThread {
+            val url = when(vendor) {
+                "hikvision" -> "https://www.hikvision.com/cn/password-reset/"
+                "dahua" -> "https://dahuawiki.com/FAQ/Password_Reset_IPC_ConfigTool"
+                "tplink" -> "https://security.tp-link.com.cn/service/detail_article_3936.html"
+                "vigi" -> "https://www.tp-link.com/ca/support/faq/2870/"
+                "tapo" -> "https://www.tp-link.com/uk/support/faq/2790/"
+                "mercury" -> "https://service.mercurycom.com.cn/article-1578.html"
+                "uniview" -> "https://www.uniview.com/res/202504/30/20250430_1958213_How%20to%20Retrieve%20a%20Uniview%20Camera%27s%20Password_974041_168459_0.pdf"
+                "xiongmai" -> "https://www.xiongmaitech.com/about/contact/3"
+                else -> return@runOnUiThread
+            }
+            if (!closed) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                .onFailure { event("netpulse-error", "设备上没有可用的网页浏览器") }
+        }
+        @JavascriptInterface fun pickDxf() = runOnUiThread { if (!closed) fieldMedia.pick("dxf") }
+        @JavascriptInterface fun resumeFieldPick() = runOnUiThread { if (!closed) fieldMedia.listen(true) }
+        @JavascriptInterface fun pauseFieldPick() = runOnUiThread { if (!closed) fieldMedia.listen(false) }
+        @JavascriptInterface fun finishFieldPick(id: String, epoch: Int, ok: Boolean) =
+            runOnUiThread { if (!closed) fieldMedia.finish(id, epoch, ok) }
+        @JavascriptInterface fun getConnection() = core.connection?.json() ?: "{}"
+        @JavascriptInterface fun getWifi() = network.snapshot()
+        @JavascriptInterface fun getNetwork() = network.links()
+        @JavascriptInterface fun requestWifiPermission() = runOnUiThread { if (!closed) network.requestPermission() }
+        @JavascriptInterface fun scanWifi() = runOnUiThread { if (!closed) network.scan() }
+        @JavascriptInterface fun enableDiscovery() = runOnUiThread { if (!closed) network.enableDiscovery() }
+        @JavascriptInterface fun openWifiSettings() = runOnUiThread {
+            if (!closed) runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+                .onFailure { event("netpulse-error", "请从系统设置打开 Wi-Fi") }
+        }
+        @JavascriptInterface fun openLocationSettings() = runOnUiThread {
+            if (!closed) runCatching { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                .onFailure { event("netpulse-error", "请从系统设置开启定位") }
+        }
+        @JavascriptInterface fun copyText(value: String) = runOnUiThread {
+            if (!closed) getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("现场简报", value.take(32768)))
+        }
+        @JavascriptInterface fun pickRecoveryXml() = runOnUiThread { if (!closed && core.connection != null) documents.pick(DocumentTransfer.RECOVERY_XML) }
+        @JavascriptInterface fun saveRecoveryFile(kind: String, encoded: String, name: String) {
+            if (!closed && core.connection != null && kind in setOf("recovery-xml", "recovery-png", "recovery-jpeg")) {
+                documents.fieldReport(kind, encoded, false, name)
+            }
+        }
+        @JavascriptInterface fun pickLinkDocument() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.LINK_PICK) }
+        @JavascriptInterface fun importPlaybook() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.PLAYBOOK_IMPORT) }
+        @JavascriptInterface fun exportPlaybook(json: String) = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.PLAYBOOK_EXPORT, json) }
+        @JavascriptInterface fun sharePlaybook(json: String) {
+            if (!closed && json.length <= 128 * 1024)
+                documents.fieldReport("playbook", android.util.Base64.encodeToString(json.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP), true)
+        }
+        @JavascriptInterface fun importSite() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.IMPORT) }
+        @JavascriptInterface fun exportCurrentSite() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.EXPORT) }
+        @JavascriptInterface fun exportSite(json: String) = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.EXPORT, json) }
+        @JavascriptInterface fun openSor() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.SOR) }
+        @JavascriptInterface fun speak(text: String) = runOnUiThread { if (!closed) say(text) }
+        @JavascriptInterface fun stopSpeech() = runOnUiThread { speech?.stop() }
+        @JavascriptInterface fun getPreference(key: String): String =
+            if (key == "ai-service") runCatching { vault.load("settings/ai-service") }.getOrDefault("")
+            else if (key == "theme" || key == "mask" || diagnosticKey(key) || WallPreferences.isKey(key)) prefs.getString(key, "") ?: "" else ""
+        private fun diagnosticKey(key: String) = key.startsWith("diag.") && key.length in 6..512
+        @JavascriptInterface fun setPreference(key: String, value: String): Boolean {
+            if (key == "ai-service") return runCatching {
+                val json = JSONObject(value)
+                require(json.length() == 2 && json.getString("model").length in 1..160)
+                require(json.getString("baseUrl").length in 1..1024)
+                vault.save("settings/ai-service", value)
+            }.isSuccess
+            if (key == "theme" || key == "mask") {
+                prefs.edit().putString(key, value.take(16)).apply()
+                return true
+            }
+            if (diagnosticKey(key)) {
+                if (value.length > 48000) return false
+                prefs.edit().putString(key, value).apply()
+                return true
+            }
+            if (!WallPreferences.isKey(key) || !WallPreferences.valid(value)) return false
+            return prefs.edit().putString(key, value).commit()
+        }
+    }
+
+    private inner class LocalPages : WebViewClient() {
+        private fun local(uri: Uri): Boolean {
+            val c = core.connection ?: return false
+            return uri.scheme == "http" && uri.encodedAuthority == "127.0.0.1:${c.port}"
+        }
+        private fun deny() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden",
+            mapOf("Cache-Control" to "no-store"), ByteArray(0).inputStream())
+
+        // The bridge is visible to all frames, so allow only our packaged top-level document.
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+        @Deprecated("For older WebView providers")
+        override fun shouldOverrideUrlLoading(view: WebView, url: String) = true
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            val u = request.url
+            if (!local(u)) return deny()
+            val path = u.path ?: return deny()
+            if (request.isForMainFrame && path != "/app/index.html") return deny()
+            if (path.startsWith("/api/") && !request.isForMainFrame) return null
+            if (request.method != "GET") return deny()
+            if (path.startsWith("/_field/")) return fieldMedia.serve(path) ?: deny()
+            if (path.startsWith("/_picked/")) return documents.consume(path) ?: deny()
+            if (!path.startsWith("/app/")) return deny()
+            val resource = path.removePrefix("/app/")
+            if (!Regex("[A-Za-z0-9_./-]+").matches(resource) ||
+                resource.split('/').any { it.isBlank() || it == "." || it == ".." }) return deny()
+            val mime = when (resource.substringAfterLast('.')) {
+                "html" -> if (request.isForMainFrame && resource == "index.html") "text/html" else return deny()
+                "css" -> "text/css"
+                "js" -> "application/javascript"
+                "svg" -> "image/svg+xml"
+                "png" -> "image/png"
+                "woff2" -> "font/woff2"
+                else -> "application/octet-stream"
+            }
+            val csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+                "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; " +
+                "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            return try {
+                WebResourceResponse(mime, "utf-8", 200, "OK", mapOf("Content-Security-Policy" to csp,
+                    "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store"),
+                    assets.open("www/$resource"))
+            } catch (_: java.io.IOException) { deny() }
+        }
+    }
+
+    override fun onResume() { super.onResume(); web?.let { it.onResume(); network.resume() } }
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (runningJobs.isNotEmpty()) android.widget.Toast.makeText(this,
+            runningJobs + "运行中。关闭工作台或系统回收应用后会停止。", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    override fun onPause() { network.pause(); speech?.stop(); web?.onPause(); super.onPause() }
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 42) event("netpulse-wifi")
+        if (code == QrMedia.PermissionCode) qrMedia.permission(results.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+    @Deprecated("System document picker")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        super.onActivityResult(code, result, data)
+        documents.result(code, if (result == RESULT_OK) data?.data else null)
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        fieldMedia.save(outState)
+    }
+    override fun onDestroy() {
+        closed = true
+        core.close()
+        network.pause()
+        documents.close()
+        fieldMedia.close(!isFinishing)
+        qrMedia.close()
+        serial.destroy()
+        speech?.stop()
+        speech?.shutdown()
+        web?.let { page ->
+            page.removeJavascriptInterface("NetPulseNative")
+            (page.parent as? android.view.ViewGroup)?.removeView(page)
+            page.destroy()
+        }
+        web = null
+        super.onDestroy()
+    }
+}

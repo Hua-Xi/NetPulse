@@ -1,0 +1,4 @@
+usb-serial-for-android v3.9.0
+https://github.com/mik3y/usb-serial-for-android/tree/v3.9.0
+Java sources and AndroidManifest.xml copied from usbSerialForAndroid/src/main.
+Copyright and MIT license are reproduced in src/main/assets/licenses/usb-serial-for-android.txt (also packaged in the APK).
