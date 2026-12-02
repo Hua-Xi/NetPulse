@@ -3,16 +3,17 @@ import * as api from "../wailsjs/go/main/App";
 import {main as desktop,cameradesk, cctvprov, discovery } from "../wailsjs/go/models";
 import { useDecision } from "./Dialog";
 import {CameraAssist, CloneFields, defaultEncoder, EncoderFields, noteCameraEndpoint} from "./CameraCare";
-import { forgetCamera, readBatch } from "./DeviceSelection";
+import { forgetCamera, lastBatchCameras, readBatch } from "./DeviceSelection";
 import { CameraWall } from "./CameraWall";
 import { CameraRecovery } from "./CameraRecovery";
+import { VendorRecoveryDesk } from "./VendorRecoveryDesk";
 import "./v050.css";
 
 export type Device = cctvprov.Device;
 export type Login = cameradesk.Login;
 type Change = cctvprov.Change;
 export const cameraVendors = [
-  ["onvif", "标准 ONVIF（宇视、TP-Link 等）"],
+  ["onvif", "标准 ONVIF"],
   ["hikvision", "海康 ISAPI"],
   ["dahua", "大华 CGI"],
 ];
@@ -39,13 +40,9 @@ const advice: Record<string, string> = {
   ntp: "填写现场可用的 NTP 服务器 IPv4 地址。",
 };
 
-function selectVendor(v: string) {
-  if (/海康|hikvision/i.test(v)) return "hikvision";
-  return /大华|dahua/i.test(v) ? "dahua" : "onvif";
-}
 export function CameraConsole({ wall = false }: { wall?: boolean }) {
   const [oldIP,pickOld]=useState(""),[copyIP,setCopyIP]=useState(false),[link,setLink]=useState<desktop.CameraLink>();
-  const [devices, setDevices] = useState<Device[]>(() => readBatch("camera").map(d => new cctvprov.Device({...d,vendor:selectVendor(d.vendor || "")})));
+  const [devices, setDevices] = useState<Device[]>(() => readBatch("camera").map(d => new cctvprov.Device(d)));
   const [excluded,setExcluded] = useState(new Set<string>());
   const chosen = devices.filter(d => !excluded.has(d.ip));
   const [adapters,setAdapters]=useState<discovery.Adapter[]>([]);
@@ -211,26 +208,12 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
             onClick={() =>
               void action(async () => {
                 const last = await api.DiscoveryLast();
-                const rows = (last?.devices || []).filter((d) =>
-                  /onvif|sadp|dahua|大华|海康/i.test(
-                    [d.vendor, ...(d.protocols || [])].join(" "),
-                  ),
-                );
+                const rows = lastBatchCameras(last?.devices || []);
                 if (!rows.length) {
-                  setMsg("这次工程宝发现里没有摄像头，可以手动添加。");
+                  setMsg("没有可带入的摄像头。请检查发现结果，并核对是否存在 IP 冲突。");
                   return;
                 }
-                add(
-                  rows.map(
-                    (d) =>
-                      new cctvprov.Device({
-                        ip: d.ip,
-                        name: d.model,
-                        mac: d.mac,
-                        vendor: selectVendor(d.vendor),
-                      }),
-                  ),
-                );
+                add(rows.map(d => new cctvprov.Device(d)));
               })
             }
           >
@@ -238,7 +221,8 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
           </button>
         </div>
         {devices.length > 0 && (
-          <><div className="rel-toolbar" hidden={wall}><button onClick={()=>setExcluded(new Set())}>全选</button><button onClick={()=>setExcluded(new Set(chosen.map(d=>d.ip)))}>反选</button><span>本次下发 {chosen.length} / {devices.length} 台</span></div><ol className="camera-roster">
+          <>{devices.some(d => d.vendor === "onvif") && <p className="subtle">TDP、宇视和雄迈发现用于识别设备。批量配置和软重启需要该型号启用相应 ONVIF 服务、管理端口和账号权限。可在下方核对管理地址。</p>}
+          <div className="rel-toolbar" hidden={wall}><button onClick={()=>setExcluded(new Set())}>全选</button><button onClick={()=>setExcluded(new Set(chosen.map(d=>d.ip)))}>反选</button><span>本次下发 {chosen.length} / {devices.length} 台</span></div><ol className="camera-roster">
             {devices.map((d) => (
               <li key={d.ip}>
                 {!wall && <input type="checkbox" aria-label={"本次下发 " + d.ip} checked={!excluded.has(d.ip)} onChange={()=>setExcluded(prev=>{const next=new Set(prev);if(!next.delete(d.ip))next.add(d.ip);return next})}/>} 
@@ -248,6 +232,11 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
                 <small>
                   {cameraVendors.find((v) => v[0] === d.vendor)?.[1]}
                 </small>
+                {!wall && <label>管理地址 <input
+                  aria-label={"管理地址 " + d.ip} placeholder={"http://" + d.ip}
+                  value={d.baseURL || ""} onChange={e => { const address = e.currentTarget.value.trim(); setDevices(list => list.map(item => item.ip === d.ip
+                    ? new cctvprov.Device({...item,baseURL:address}) : item)); }}
+                /></label>}
                 <button
                   aria-label={"移除 " + d.ip}
                   onClick={() => {
@@ -550,6 +539,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
             ))}
           <CameraRecovery key={chosen.length===1?chosen[0].ip+"|"+chosen[0].mac:"none"} device={chosen.length===1?chosen[0]:undefined} login={login}
             adapters={adapters} nic={qrNIC} chooseNIC={setQrNIC} adapterError={adapterError}/>
+          <VendorRecoveryDesk/>
         </>
       )}
       {msg && <p role="status">{msg}</p>}

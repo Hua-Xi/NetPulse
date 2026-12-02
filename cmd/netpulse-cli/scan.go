@@ -59,16 +59,17 @@ func scanCLI(args []string, out, errout io.Writer) error {
 			r, e = scanner.ImportFilter(*preset, scanner.Filter{Targets: *targets, Ports: *ports, Exclude: *exclude, ExcludePorts: *skip}, r)
 		}
 	} else if *preset == "hosts" || *preset == "top100" || *preset == "top1000" || *preset == "camera" || *preset == "no_ping" {
-		r, e = scanner.RunBatch(ctx, scanner.BatchConfig{Targets: *targets, Ports: *ports, Exclude: *exclude, ExcludePorts: *skip, Preset: *preset, Speed: *speed, Concurrency: *concurrency, IntervalMS: *interval, TimeoutMS: *timeout, UDP: *udp, NoPing: *noPing}, nil)
+		st, err := storage.Open(filepath.Join(homeDir(), "history.db"))
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		r, e = scanner.RunBatchWithHistory(ctx, scanner.BatchConfig{Targets: *targets, Ports: *ports, Exclude: *exclude, ExcludePorts: *skip, Preset: *preset, Speed: *speed, Concurrency: *concurrency, IntervalMS: *interval, TimeoutMS: *timeout, UDP: *udp, NoPing: *noPing}, nil, st.KnownOnline)
 		if e == nil {
-			var st *storage.Store
-			st, e = storage.Open(filepath.Join(homeDir(), "history.db"))
-			if e == nil {
-				defer st.Close()
-				if e = st.MergeNames(ctx, &r); e == nil {
-					e = st.SaveScan(ctx, r)
-				}
-			}
+			e = st.MergeNames(ctx, &r)
+		}
+		if e == nil {
+			e = st.SaveScan(ctx, r)
 		}
 	} else {
 		if *exclude != "" || *skip != "" {

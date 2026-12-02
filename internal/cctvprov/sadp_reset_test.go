@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package cctvprov
+
+import (
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/xml"
+	"errors"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/net/ipv4"
+)
+
+const (
+	resetTestSerial  = "TEST-CAMERA-123456789"
+	resetTestCode    = "00123456"
+	resetTestSession = "102030405060708090A0B0C0D0E0F000"
+)
+
+type resetTestPacket struct {
+	XMLName                          xml.Name `xml:"Probe"`
+	Uuid, MAC, Types, Code, Password string
+}
+
+type resetTestCamera struct {
+	wireTestPair
+	done   <-chan error
+	cancel context.CancelFunc
+	ids    map[string]bool
+}
+
+func startResetTest(t *testing.T, password string, timeout time.Duration) *resetTestCamera {
+	t.Helper()
+	pair := newWireTestPair(t)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	t.Cleanup(cancel)
+	done := make(chan error, 1)
+	go func() {
+		loop := net.IPv4(127, 0, 0, 1)
+		done <- exchangeSADPReset(ctx, pair.radio, pair.nic.Index, loop, pair.group, wireTestMAC, loop, resetTestSerial, resetTestCode, password)
+	}()
+	return &resetTestCamera{pair, done, cancel, make(map[string]bool)}
+}
+
+func (c *resetTestCamera) next(t *testing.T, typ string) (resetTestPacket, *net.UDPAddr) {
+	t.Helper()
+	buf := make([]byte, 4096)
+	n, from, err := c.camera.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p resetTestPacket
+	if err = xml.Unmarshal(buf[:n], &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Types != typ || p.Uuid == "" || c.ids[p.Uuid] || !from.IP.IsLoopback() {
+		t.Fatalf("expected fresh %s request on loopback; received %s", typ, p.Types)
+	}
+	if (typ != "inquiry" || p.MAC != "") && p.MAC != wireTestMAC {
+		t.Fatal("request did not select the expected camera")
+	}
+	c.ids[p.Uuid] = true
+	return p, from
+}
+
+func (c *resetTestCamera) send(t *testing.T, id, mac, fields string, dst *net.UDPAddr) {
+	t.Helper()
+	packet := ipv4.NewPacketConn(c.camera)
+	control := &ipv4.ControlMessage{Src: net.IPv4(127, 0, 0, 1), IfIndex: c.nic.Index}
+	if _, err := packet.WriteTo(wireTestReply(id, mac, fields), control, dst); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (c *resetTestCamera) identify(t *testing.T, serial string) {
+	t.Helper()
+	q, dst := c.next(t, "inquiry")
+	c.send(t, q.Uuid, wireTestMAC, "<IPv4Address>127.0.0.1</IPv4Address><DeviceSN>"+serial+"</DeviceSN>", dst)
+}
+
+func resetTestPublicKey(t *testing.T, q resetTestPacket) *rsa.PublicKey {
+	t.Helper()
+	pubDER, err := base64.StdEncoding.DecodeString(q.Code)
+	if err != nil {
+		t.Fatal("invalid public key encoding")
+	}
+	pub, err := x509.ParsePKCS1PublicKey(pubDER)
+	if err != nil || pub.N.BitLen() != 1024 || q.Password != "" {
+		t.Fatal("expected a PKCS#1 1024-bit public key and no password at exchange")
+	}
+	return pub
+}
+
+// The simulated camera encrypts the session text with the public key from this
+// request. Decryption of the password below is independent of the client code.
+func resetTestExchangeReply(t *testing.T, pub *rsa.PublicKey, session string) string {
+	t.Helper()
+	enc, err := rsa.EncryptPKCS1v15(rand.Reader, pub, []byte(session))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "<Result>success</Result><Code>" + base64.StdEncoding.EncodeToString(enc) + "</Code>"
+}
+
+func (c *resetTestCamera) keyExchange(t *testing.T, session string) (resetTestPacket, *net.UDPAddr) {
+	t.Helper()
+	q, dst := c.next(t, "exchangecode")
+	pub := resetTestPublicKey(t, q)
+	c.send(t, q.Uuid, wireTestMAC, resetTestExchangeReply(t, pub, session), dst)
+	return q, dst
+}
+
+func (c *resetTestCamera) assertQuiet(t *testing.T) {
+	t.Helper()
+	if err := c.camera.SetReadDeadline(time.Now().Add(30 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	var body [4096]byte
+	_, _, err := c.camera.ReadFromUDP(body[:])
+	var ne net.Error
+	if !errors.As(err, &ne) || !ne.Timeout() {
+		t.Fatalf("unexpected extra request or socket error: %v", err)
+	}
+}
+
+func TestSADPResetOfficialCodeAndPasswordEncoding(t *testing.T) {
+	seenKeys := map[string]bool{}
+	for i, pw := range []string{"Ab1!2345", "1234567890Ab!xyz", "Ab1!你好"} {
+		c := startResetTest(t, pw, 3*time.Second)
+		c.identify(t, resetTestSerial)
+		exchange, dst := c.keyExchange(t, resetTestSession)
+		if seenKeys[exchange.Code] {
+			t.Fatal("operation reused another operation's public key")
+		}
+		seenKeys[exchange.Code] = true
+		// Delayed copies from the previous exchange and acknowledgments from
+		// another device cannot confirm the password write.
+		q, from := c.next(t, "reset")
+		c.send(t, exchange.Uuid, wireTestMAC, "<Result>failed</Result>", dst)
+		c.send(t, q.Uuid, "aa-bb-cc-dd-ee-02", "<Result>failed</Result>", from)
+		if q.Code != resetTestCode {
+			t.Fatal("leading zero or official per-device code was lost")
+		}
+		ciphertext, err := base64.StdEncoding.DecodeString(q.Password)
+		if err != nil || len(ciphertext) != 32 {
+			t.Fatal("password encoding did not contain two AES blocks")
+		}
+		key := []byte(resetTestSession[:16])
+		cipher, err := aes.NewCipher(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, 32)
+		cipher.Decrypt(got[:16], ciphertext[:16])
+		cipher.Decrypt(got[16:], ciphertext[16:])
+		want := make([]byte, 32)
+		copy(want, key)
+		copy(want[16:], pw)
+		if !bytes.Equal(got, want) {
+			t.Fatal("decrypted blocks differ from the session prefix and zero-padded password")
+		}
+		ackDestination := from
+		if i == 1 {
+			ackDestination = &net.UDPAddr{IP: c.group.IP, Port: from.Port}
+		}
+		c.send(t, strings.ToLower(q.Uuid), "AA:BB:CC:DD:EE:FF", "<Result>success</Result>", ackDestination)
+		if err = <-c.done; err != nil {
+			t.Fatal(err)
+		}
+		c.assertQuiet(t)
+	}
+}
+
+func TestSADPResetRejectsUnusableExchange(t *testing.T) {
+	for _, scenario := range []string{"serial-mismatch", "refusal", "invalid-base64", "short-session", "non-ascii-session"} {
+		t.Run(scenario, func(t *testing.T) {
+			c := startResetTest(t, "GoodPass9", 2*time.Second)
+			if scenario == "serial-mismatch" {
+				c.identify(t, "OTHER-DEVICE")
+			} else {
+				c.identify(t, resetTestSerial)
+				q, dst := c.next(t, "exchangecode")
+				pub := resetTestPublicKey(t, q)
+				var body string
+				switch scenario {
+				case "refusal":
+					body = "<Result>failed</Result>"
+				case "invalid-base64":
+					body = "<Result>success</Result><Code>?</Code>"
+				case "short-session":
+					body = resetTestExchangeReply(t, pub, resetTestSession[:31])
+				case "non-ascii-session":
+					body = resetTestExchangeReply(t, pub, resetTestSession[:30]+"é")
+				}
+				c.send(t, q.Uuid, wireTestMAC, body, dst)
+			}
+			err := <-c.done
+			if err == nil || errors.Is(err, ErrSADPResetUnconfirmed) {
+				t.Fatal("failure before write did not abort cleanly", err)
+			}
+			c.assertQuiet(t)
+		})
+	}
+}
+
+func TestSADPResetCompletionStates(t *testing.T) {
+	const password = "ResetTest$1"
+	for _, scenario := range []string{"wrong-code", "lost-ack", "unrelated-ack", "cancel-after-send", "missing-result"} {
+		t.Run(scenario, func(t *testing.T) {
+			deadline := 2 * time.Second
+			if scenario == "lost-ack" || scenario == "unrelated-ack" || scenario == "missing-result" {
+				deadline = 650 * time.Millisecond
+			}
+			c := startResetTest(t, password, deadline)
+			c.identify(t, resetTestSerial)
+			c.keyExchange(t, resetTestSession)
+			q, dst := c.next(t, "reset")
+			switch scenario {
+			case "wrong-code":
+				c.send(t, q.Uuid, wireTestMAC, "<Result>failed</Result>", dst)
+			case "missing-result":
+				c.send(t, q.Uuid, wireTestMAC, "<Other>unknown</Other>", dst)
+			case "cancel-after-send":
+				c.cancel()
+			case "unrelated-ack":
+				c.send(t, "different-request", wireTestMAC, "<Result>success</Result>", dst)
+				c.send(t, q.Uuid, "aa-bb-cc-dd-ee-04", "<Result>success</Result>", dst)
+				other, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 2)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer other.Close()
+				if _, err = other.WriteToUDP(wireTestReply(q.Uuid, wireTestMAC, "<Result>success</Result>"), dst); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := <-c.done
+			if err == nil || errors.Is(err, ErrSADPResetUnconfirmed) != (scenario != "wrong-code") {
+				t.Fatal("incorrect device outcome", err)
+			}
+			for _, secret := range []string{password, resetTestCode, resetTestSession, q.Password} {
+				if strings.Contains(err.Error(), secret) {
+					t.Fatal("error exposed private input or exchange data")
+				}
+			}
+			c.assertQuiet(t)
+		})
+	}
+}
+
+func TestSADPResetInputChecks(t *testing.T) {
+	type selection struct {
+		index                           int
+		mac, ip, serial, code, password string
+	}
+	base := selection{7, "AA:BB:CC:DD:EE:FF", "192.0.2.20", resetTestSerial, resetTestCode, "Go-Test1"}
+	for _, tc := range []struct {
+		name string
+		edit func(*selection)
+		ok   bool
+	}{
+		{"valid 8-byte", func(s *selection) {}, true},
+		{"valid 16-byte", func(s *selection) { s.password = "1234abcD1234abcD" }, true},
+		{"no interface", func(s *selection) { s.index = 0 }, false},
+		{"bad MAC", func(s *selection) { s.mac = "ff:ff:ff:ff:ff:ff" }, false},
+		{"multicast IP", func(s *selection) { s.ip = "239.0.0.1" }, false},
+		{"missing serial", func(s *selection) { s.serial = "" }, false},
+		{"seven digits", func(s *selection) { s.code = "1234567" }, false},
+		{"nine digits", func(s *selection) { s.code = "123456789" }, false},
+		{"non-digit code", func(s *selection) { s.code = "AB345678" }, false},
+		{"short password", func(s *selection) { s.password = "1234Ab!" }, false},
+		{"long password", func(s *selection) { s.password = "1234567890Ab!xyzw" }, false},
+		{"multibyte over limit", func(s *selection) { s.password = "中文密码一二" }, false},
+		{"NUL in password", func(s *selection) { s.password = "Pass\x00word" }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := base
+			tc.edit(&s)
+			err := validateResetSelection(s.index, s.mac, s.ip, s.serial, s.code, s.password)
+			if (err == nil) != tc.ok {
+				t.Fatalf("validation mismatch: %v", err)
+			}
+		})
+	}
+}

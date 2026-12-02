@@ -50,6 +50,10 @@ export function AIView() {
   return window['go']['main']['App']['AIView']();
 }
 
+export function AcceptLANLink(arg1) {
+  return window['go']['main']['App']['AcceptLANLink'](arg1);
+}
+
 export function AcceptanceFingerprint(arg1) {
   return window['go']['main']['App']['AcceptanceFingerprint'](arg1);
 }
@@ -162,6 +166,18 @@ export function CameraRules() {
   return window['go']['main']['App']['CameraRules']();
 }
 
+export function CameraSADPRequest(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['CameraSADPRequest'](arg1, arg2, arg3, arg4);
+}
+
+export function CameraSADPReset(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['CameraSADPReset'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function CameraSADPSDKRequest(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['CameraSADPSDKRequest'](arg1, arg2, arg3, arg4);
+}
+
 export function CameraSiteInfo(arg1) {
   return window['go']['main']['App']['CameraSiteInfo'](arg1);
 }
@@ -178,6 +194,10 @@ export function CancelServiceCheck() {
   return window['go']['main']['App']['CancelServiceCheck']();
 }
 
+export function CheckCameraRecoveryPNG(arg1) {
+  return window['go']['main']['App']['CheckCameraRecoveryPNG'](arg1);
+}
+
 export function CheckCertificate(arg1) {
   return window['go']['main']['App']['CheckCertificate'](arg1);
 }
@@ -186,8 +206,16 @@ export function CheckEnvironment() {
   return window['go']['main']['App']['CheckEnvironment']();
 }
 
+export function CheckRecoveryXML(arg1) {
+  return window['go']['main']['App']['CheckRecoveryXML'](arg1);
+}
+
 export function CheckService(arg1) {
   return window['go']['main']['App']['CheckService'](arg1);
+}
+
+export function CloseSessionBench(arg1) {
+  return window['go']['main']['App']['CloseSessionBench'](arg1);
 }
 
 export function CompareConfigs(arg1, arg2) {
@@ -378,6 +406,10 @@ export function HealthSaved() {
   return window['go']['main']['App']['HealthSaved']();
 }
 
+export function ImportBranchFiles() {
+  return window['go']['main']['App']['ImportBranchFiles']();
+}
+
 export function ImportBranchTree() {
   return window['go']['main']['App']['ImportBranchTree']();
 }
@@ -406,6 +438,10 @@ export function ImportSwitchBackup(arg1) {
   return window['go']['main']['App']['ImportSwitchBackup'](arg1);
 }
 
+export function ImportVendorRecoveryMaterial(arg1, arg2) {
+  return window['go']['main']['App']['ImportVendorRecoveryMaterial'](arg1, arg2);
+}
+
 export function InspectCameraSADP(arg1, arg2, arg3) {
   return window['go']['main']['App']['InspectCameraSADP'](arg1, arg2, arg3);
 }
@@ -432,6 +468,10 @@ export function InventoryEdit(arg1) {
 
 export function InventoryList() {
   return window['go']['main']['App']['InventoryList']();
+}
+
+export function LANLinkStatus() {
+  return window['go']['main']['App']['LANLinkStatus']();
 }
 
 export function LaunchNpcap(arg1) {
@@ -518,12 +558,24 @@ export function NetcardGuardStatus() {
   return window['go']['main']['App']['NetcardGuardStatus']();
 }
 
+export function NetcardHosts() {
+  return window['go']['main']['App']['NetcardHosts']();
+}
+
 export function NetcardInventory() {
   return window['go']['main']['App']['NetcardInventory']();
 }
 
 export function NetcardProfiles() {
   return window['go']['main']['App']['NetcardProfiles']();
+}
+
+export function NetcardRescue(arg1, arg2) {
+  return window['go']['main']['App']['NetcardRescue'](arg1, arg2);
+}
+
+export function NetcardRescueState(arg1, arg2) {
+  return window['go']['main']['App']['NetcardRescueState'](arg1, arg2);
 }
 
 export function NetcardSaveProfile(arg1) {
@@ -540,6 +592,14 @@ export function OpenCameraStream(arg1, arg2, arg3, arg4) {
 
 export function OpenDriverSite(arg1) {
   return window['go']['main']['App']['OpenDriverSite'](arg1);
+}
+
+export function OpenHikvisionRecoveryTool() {
+  return window['go']['main']['App']['OpenHikvisionRecoveryTool']();
+}
+
+export function OpenSessionBench() {
+  return window['go']['main']['App']['OpenSessionBench']();
 }
 
 export function OpenSwitchManual(arg1, arg2) {
@@ -598,6 +658,10 @@ export function Projects() {
   return window['go']['main']['App']['Projects']();
 }
 
+export function PublishLANLink(arg1, arg2) {
+  return window['go']['main']['App']['PublishLANLink'](arg1, arg2);
+}
+
 export function QuickHealthProgress() {
   return window['go']['main']['App']['QuickHealthProgress']();
 }
@@ -606,8 +670,16 @@ export function ReadIPAM(arg1) {
   return window['go']['main']['App']['ReadIPAM'](arg1);
 }
 
+export function ReadLANLinkFloor() {
+  return window['go']['main']['App']['ReadLANLinkFloor']();
+}
+
 export function ReadNVR(arg1, arg2) {
   return window['go']['main']['App']['ReadNVR'](arg1, arg2);
+}
+
+export function ReadSADPExportFolder(arg1, arg2) {
+  return window['go']['main']['App']['ReadSADPExportFolder'](arg1, arg2);
 }
 
 export function ReadTraffic(arg1, arg2) {
@@ -640,6 +712,10 @@ export function ResetTopologyMount(arg1, arg2) {
 
 export function RestartAsAdmin() {
   return window['go']['main']['App']['RestartAsAdmin']();
+}
+
+export function RevokeRecoveryLANLink() {
+  return window['go']['main']['App']['RevokeRecoveryLANLink']();
 }
 
 export function RoamingView() {
@@ -702,6 +778,10 @@ export function SaveCameraMosaic(arg1) {
   return window['go']['main']['App']['SaveCameraMosaic'](arg1);
 }
 
+export function SaveCameraRecoveryPNG(arg1, arg2) {
+  return window['go']['main']['App']['SaveCameraRecoveryPNG'](arg1, arg2);
+}
+
 export function SaveCameraRecoveryQR(arg1) {
   return window['go']['main']['App']['SaveCameraRecoveryQR'](arg1);
 }
@@ -716,6 +796,10 @@ export function SaveCapture() {
 
 export function SaveHealth(arg1) {
   return window['go']['main']['App']['SaveHealth'](arg1);
+}
+
+export function SaveHik400Requests(arg1, arg2) {
+  return window['go']['main']['App']['SaveHik400Requests'](arg1, arg2);
 }
 
 export function SaveIPAM(arg1) {
@@ -758,6 +842,14 @@ export function SaveSelfcheck() {
   return window['go']['main']['App']['SaveSelfcheck']();
 }
 
+export function SaveSessionBaseline(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveSessionBaseline'](arg1, arg2, arg3);
+}
+
+export function SaveVendorRecoveryMaterial(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveVendorRecoveryMaterial'](arg1, arg2, arg3);
+}
+
 export function SaveWorkspace(arg1) {
   return window['go']['main']['App']['SaveWorkspace'](arg1);
 }
@@ -786,6 +878,26 @@ export function SentinelStatus() {
   return window['go']['main']['App']['SentinelStatus']();
 }
 
+export function SessionBaseline(arg1) {
+  return window['go']['main']['App']['SessionBaseline'](arg1);
+}
+
+export function SessionBaselineScenes() {
+  return window['go']['main']['App']['SessionBaselineScenes']();
+}
+
+export function SessionBenchStatus(arg1) {
+  return window['go']['main']['App']['SessionBenchStatus'](arg1);
+}
+
+export function SessionCapacity(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SessionCapacity'](arg1, arg2, arg3);
+}
+
+export function SessionSimulation(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SessionSimulation'](arg1, arg2, arg3);
+}
+
 export function SetBatchPermit(arg1) {
   return window['go']['main']['App']['SetBatchPermit'](arg1);
 }
@@ -806,6 +918,10 @@ export function SetTrayEnabled(arg1) {
   return window['go']['main']['App']['SetTrayEnabled'](arg1);
 }
 
+export function ShareRecoveryLANLink(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['ShareRecoveryLANLink'](arg1, arg2, arg3, arg4);
+}
+
 export function SocketSummary() {
   return window['go']['main']['App']['SocketSummary']();
 }
@@ -820,6 +936,10 @@ export function StartFieldService(arg1) {
 
 export function StartGhost(arg1) {
   return window['go']['main']['App']['StartGhost'](arg1);
+}
+
+export function StartLANLink(arg1, arg2, arg3) {
+  return window['go']['main']['App']['StartLANLink'](arg1, arg2, arg3);
 }
 
 export function StartMTR(arg1) {
@@ -854,6 +974,14 @@ export function StartRoaming(arg1) {
   return window['go']['main']['App']['StartRoaming'](arg1);
 }
 
+export function StartSessionProbe(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
+  return window['go']['main']['App']['StartSessionProbe'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
+}
+
+export function StartSessionSink(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['StartSessionSink'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function StartSizeSweep(arg1) {
   return window['go']['main']['App']['StartSizeSweep'](arg1);
 }
@@ -886,6 +1014,10 @@ export function StopFieldService(arg1) {
   return window['go']['main']['App']['StopFieldService'](arg1);
 }
 
+export function StopLANLink() {
+  return window['go']['main']['App']['StopLANLink']();
+}
+
 export function StopMonitor() {
   return window['go']['main']['App']['StopMonitor']();
 }
@@ -904,6 +1036,14 @@ export function StopRoaming() {
 
 export function StopSession(arg1) {
   return window['go']['main']['App']['StopSession'](arg1);
+}
+
+export function StopSessionProbe(arg1) {
+  return window['go']['main']['App']['StopSessionProbe'](arg1);
+}
+
+export function StopSessionSink(arg1) {
+  return window['go']['main']['App']['StopSessionSink'](arg1);
 }
 
 export function SupportSystem() {

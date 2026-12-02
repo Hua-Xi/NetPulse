@@ -21,6 +21,9 @@ func (s *Store) DiscoveryFor(ctx context.Context, index int) (discovery.Result, 
 	if errors.Is(e, sql.ErrNoRows) {
 		e = nil
 	}
+	if e == nil {
+		r = discovery.Merge(discovery.Result{}, r)
+	}
 	return r, e
 }
 func (s *Store) SaveDiscovery(ctx context.Context, r discovery.Result) (discovery.Result, error) {

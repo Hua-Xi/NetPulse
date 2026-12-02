@@ -100,7 +100,7 @@ func (a *App) cardMeasure(ctx context.Context, action, target string, index int,
 		if e != nil || !sub.Addr().Is4() || !sub.Addr().IsPrivate() || sub.Bits() < 24 {
 			return "yellow", "网段限内网 /24 至 /32"
 		}
-		r, e := scanner.RunBatch(ctx, scanner.BatchConfig{Targets: sub.Masked().String(), Preset: "hosts", Concurrency: 8, TimeoutMS: 500}, nil)
+		r, e := scanner.RunBatchWithHistory(ctx, scanner.BatchConfig{Targets: sub.Masked().String(), Preset: "hosts", Concurrency: 8, TimeoutMS: 500}, nil, a.store.KnownOnline)
 		if e != nil {
 			return fail(e)
 		}

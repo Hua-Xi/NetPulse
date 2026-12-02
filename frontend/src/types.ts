@@ -2,6 +2,7 @@ export type Mode =
   | "printer"
   | "office"
   | "fiber"
+  | "lanlink"
   | "remote"
   | "morse"
   | "selfcheck"

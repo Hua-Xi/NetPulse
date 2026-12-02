@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package cctvprov
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/net/ipv4"
+)
+
+// ErrSADPResetUnconfirmed means the write was sent but its outcome is unknown.
+// Sending a second write automatically could consume an already used recovery code.
+var ErrSADPResetUnconfirmed = errors.New("重置请求已发出，尚未确认是否生效。请先用新密码核对登录结果，避免重复提交")
+
+func validateResetSelection(index int, mac, ip, serial, securityCode, password string) error {
+	addr, err := netip.ParseAddr(ip)
+	if index <= 0 || wireMAC(mac) == "" || err != nil || !addr.Is4() || !(addr.IsGlobalUnicast() || addr.IsLinkLocalUnicast()) {
+		return errors.New("请选择有 IPv4 和 MAC 的海康设备及其网卡")
+	}
+	if strings.TrimSpace(serial) == "" || checkRequestSerial(serial, serial) != nil {
+		return errors.New("请重新发现并选择有完整序列号的设备")
+	}
+	if len(securityCode) != 8 || strings.IndexFunc(securityCode, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+		return errors.New("请输入这台设备的 8 位数字官方安全码")
+	}
+	if len(password) < 8 || len(password) > 16 || !utf8.ValidString(password) || strings.IndexFunc(password, unicode.IsControl) >= 0 {
+		return errors.New("新密码须为 8–16 字节，且不得包含控制字符")
+	}
+	return nil
+}
+
+// ResetSADPPassword submits a single device-issued recovery code to the selected
+// camera. The device verifies the code. No challenge is renewed during reset.
+func ResetSADPPassword(ctx context.Context, index int, mac, ip, serial, securityCode, password string) error {
+	if err := validateResetSelection(index, mac, ip, serial, securityCode, password); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	nic, err := net.InterfaceByIndex(index)
+	if err != nil || nic.Flags&net.FlagUp == 0 || nic.Flags&net.FlagMulticast == 0 {
+		return errors.New("所选网卡无法进行组播，请重新选择设备所在网卡")
+	}
+	source, err := wireSource(nic, nil)
+	if err != nil {
+		return err
+	}
+	group := &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250), Port: 37020}
+	socket, err := openWireSocket(nic, group)
+	if err != nil {
+		return fmt.Errorf("所选网卡无法监听 SADP 组播端口 37020：%w", err)
+	}
+	defer socket.Close()
+	return exchangeSADPReset(ctx, socket, index, source, group, wireMAC(mac), net.ParseIP(ip), serial, securityCode, password)
+}
+
+type sadpResetProbe struct {
+	XMLName  xml.Name `xml:"Probe"`
+	UUID     string   `xml:"Uuid"`
+	MAC      string   `xml:"MAC,omitempty"`
+	Command  string   `xml:"Types"`
+	Password string   `xml:"Password,omitempty"`
+	Code     string   `xml:"Code,omitempty"`
+}
+
+type resetPeer struct {
+	conn  *wireSocket
+	index int
+	src   net.IP
+	group *net.UDPAddr
+	mac   string
+	ip    net.IP
+}
+
+// roundTrip sends once and skips other requests' unicast/multicast replies.
+// sent tracks whether the packet was accepted by the socket, independently of
+// receiving a result.
+func (p resetPeer) roundTrip(ctx context.Context, q sadpResetProbe) (wireReply, bool, error) {
+	var reply wireReply
+	id, err := newWireUUID()
+	if err != nil {
+		return reply, false, err
+	}
+	q.UUID = id
+	body, err := xml.Marshal(q)
+	if err != nil {
+		return reply, false, err
+	}
+	defer clear(body)
+	packet := append([]byte(`<?xml version="1.0" encoding="utf-8"?>`), body...)
+	defer clear(packet)
+	deadline := time.Now().Add(5 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	if err := p.conn.SetDeadline(deadline); err != nil {
+		return reply, false, err
+	}
+	stop := context.AfterFunc(ctx, func() { p.conn.SetDeadline(time.Now()) })
+	defer stop()
+	if err := ctx.Err(); err != nil {
+		return reply, false, err
+	}
+	if _, err = p.conn.WriteTo(packet, &ipv4.ControlMessage{Src: p.src, IfIndex: p.index}, p.group); err != nil {
+		return reply, false, errors.New("无法通过所选网卡发送 SADP 请求")
+	}
+	buf := make([]byte, wirePacketMax+1)
+	defer clear(buf)
+	for {
+		if err := ctx.Err(); err != nil {
+			return reply, true, err
+		}
+		n, index, peer, err := p.conn.readWire(buf)
+		if err != nil {
+			if ctx.Err() != nil {
+				return reply, true, ctx.Err()
+			}
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				return reply, true, fmt.Errorf("等待设备回执超时：%w", context.DeadlineExceeded)
+			}
+			return reply, true, errors.New("接收设备回执时网卡连接中断")
+		}
+		if index != p.index || !p.ip.Equal(peer) {
+			continue
+		}
+		r, ok := decodeWireReply(buf[:n])
+		if ok && strings.EqualFold(r.UUID, id) && wireMAC(r.MAC) == p.mac && (r.IP == "" || p.ip.Equal(net.ParseIP(r.IP))) {
+			return r, true, nil
+		}
+	}
+}
+
+func exchangeSADPReset(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string, peer net.IP, serial, securityCode, password string) error {
+	device := resetPeer{conn: conn, index: index, src: source, group: group, mac: mac, ip: peer}
+	inquiry, _, err := device.roundTrip(ctx, sadpResetProbe{Command: "inquiry"})
+	if err != nil {
+		return err
+	}
+	if inquiry.Result != "" && !strings.EqualFold(strings.TrimSpace(inquiry.Result), "success") {
+		return errors.New("设备未确认发现请求，请重新发现并核对所选设备")
+	}
+	if err := checkRequestSerial(inquiry.Serial, serial); err != nil {
+		return err
+	}
+
+	privateKey, err := rsa.GenerateKey(rand.Reader, 1024) // The device's exchange format requires RSA-1024.
+	if err != nil {
+		return errors.New("设备密钥交换所需的临时 RSA 密钥生成失败")
+	}
+	publicCode := base64.StdEncoding.EncodeToString(x509.MarshalPKCS1PublicKey(&privateKey.PublicKey))
+	exchange, _, err := device.roundTrip(ctx, sadpResetProbe{MAC: mac, Command: "exchangecode", Code: publicCode})
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(strings.TrimSpace(exchange.Result), "success") {
+		return errors.New("设备未确认密钥交换，新密码尚未提交")
+	}
+	encryptedPassword, err := sadpEncryptedPassword(privateKey, exchange.Code, password)
+	if err != nil {
+		return err
+	}
+
+	response, sent, err := device.roundTrip(ctx, sadpResetProbe{MAC: mac, Command: "reset", Password: encryptedPassword, Code: securityCode})
+	if err != nil {
+		if sent {
+			return fmt.Errorf("%w（%w）", ErrSADPResetUnconfirmed, err)
+		}
+		return err
+	}
+	switch strings.ToLower(strings.TrimSpace(response.Result)) {
+	case "success":
+		return nil
+	case "failed", "failure", "denied", "refused", "forbidden":
+		return errors.New("设备拒绝了重置，请核对这台设备的安全码有效期及新密码复杂度")
+	default:
+		return ErrSADPResetUnconfirmed
+	}
+}
+
+// sadpEncryptedPassword is specific to the camera recovery wire format.
+func sadpEncryptedPassword(priv *rsa.PrivateKey, encoded, password string) (string, error) {
+	badExchange := errors.New("设备返回的密钥交换材料无效，新密码尚未提交")
+	if len(encoded) != base64.StdEncoding.EncodedLen(priv.Size()) {
+		return "", badExchange
+	}
+	wrapped, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	if err != nil || len(wrapped) != priv.Size() {
+		return "", badExchange
+	}
+	secret, err := rsa.DecryptPKCS1v15(rand.Reader, priv, wrapped)
+	defer clear(secret)
+	if err != nil || len(secret) != 32 {
+		return "", badExchange
+	}
+	for _, c := range secret {
+		if c < 0x20 || c > 0x7e {
+			return "", badExchange
+		}
+	}
+	key := secret[:aes.BlockSize]
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", badExchange
+	}
+	var data [2 * aes.BlockSize]byte
+	defer clear(data[:])
+	copy(data[:aes.BlockSize], key)
+	copy(data[aes.BlockSize:], password)
+	block.Encrypt(data[:aes.BlockSize], data[:aes.BlockSize])
+	block.Encrypt(data[aes.BlockSize:], data[aes.BlockSize:])
+	return base64.StdEncoding.EncodeToString(data[:]), nil
+}

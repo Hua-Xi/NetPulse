@@ -1,6 +1,14 @@
 # NetPulse 交付验证
 
 
+## V1.0.4 · 桌面、手机协议与工程宝
+
+- Linux x64 构建机使用 Go 1.23.12、Wails 2.10.2。执行全仓 `go vet ./...`、`go test -race -count=2 ./...`、Windows x64 目标 `go vet`，并交叉编译 Windows 测试程序。产品 EXE 为 `CGO_ENABLED=0` 的 GUI PE32+。竞态测试使用 CGO。原有 `switchcli.ConfigLines` 状态机保持原样，原测试照常执行。
+- 桌面执行 `npm run typecheck`、`npm test` 与 `npm run build`，浏览器交互回归使用 Chromium。Vite 离线打包并嵌入 EXE；Wails 编译与 Vite 生产构建均无警告。
+- Wine 10 中执行七项 Win64 用例各两轮，包括临时目录真实调用 `ReplaceFileW` 轮换 hosts 备份、参数与路由保护、海康 SDK 缺失提示。网卡管理用隔离的 PowerShell 命令测试验证。云机没有现场 Windows 网卡或摄像机。
+- 用手机 1.2.1 原版 Go 客户端对桌面端实际收发现场包、排障树和 DXF，六次传输均按字节核对。另用 1.2.2 客户端联调配对、DHCP/雷达回传和排障树判定。浏览器扫码页从模拟的两个 DHCP Offer 生成设备关系，并进入排障树的多 DHCP 分支。
+- 多品牌发现用本机 UDP 回环及模拟应答验收。海康验证 SDK 生命周期、序列号比对、找回邮箱接口模拟应答、XML 原字节处理和本地二维码解码。真实相机的厂商回件、固件兼容性、ONVIF 软重启及真实 Android 相机扫码仍需现场验收。
+
 ## V1.0.3 · 排障卡、现场服务与受控配置
 
 在 Windows PowerShell 5.1 运行 scripts/check.ps1。TypeScript、前端及 Edge 回归、Vite 构建、go vet 与 go test -race -count=2 ./... 通过。最终合并网段授权流程后再跑 typecheck 和前端全套回归。模拟终端验证整批命令先行校验、厂商不符拦截及逐行等待回显；AI 审批测试验证未批准时零调用、过期审批拒绝及单次批准仅执行一次。摄像头用模拟服务验证鉴权与重启，NTP、Syslog 和文件分享使用本机回环验证。真实厂商设备和私有组播写入不在本次通过的验证范围内。

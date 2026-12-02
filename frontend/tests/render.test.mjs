@@ -9,6 +9,16 @@ const server = await createServer({
   logLevel: "error",
 });
 try {
+  const { knownRecoveryVendor, supportsVendorDesk, localRecoveryURL } = await server.ssrLoadModule("/src/vendorRecovery.ts");
+  assert.equal(knownRecoveryVendor({ protocols:["Uniview"] }), "uniview");
+  assert.equal(knownRecoveryVendor({ model:"MIPC123", protocols:["TDP"] }), "mercury");
+  assert.equal(knownRecoveryVendor({ model:"TL-IPC123", protocols:["TDP"] }), "tplinkcn");
+  assert.equal(knownRecoveryVendor({ model:"VIGI C340" }), "vigi");
+  assert.equal(knownRecoveryVendor({ model:"C100", protocols:["TDP"] }), undefined);
+  assert.equal(supportsVendorDesk({ model:"C100", protocols:["TDP"] }), true);
+  assert.equal(localRecoveryURL("192.168.1.2","8443",true),"https://192.168.1.2:8443/");
+  for (const invalid of ["192.168.1.2/","127.0.0.1","0.0.0.0","239.1.2.3","0x7f.1","admin@192.168.1.1"])
+    assert.equal(localRecoveryURL(invalid,"",false),"");
   const { smokeBins, chartCeiling, SmokeChart } =
     await server.ssrLoadModule("/src/Smoke.tsx");
   const samples = Array.from({ length: 20 }, (_, i) => ({

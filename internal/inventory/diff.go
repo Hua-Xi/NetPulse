@@ -10,14 +10,15 @@ import (
 )
 
 type Asset struct {
-	Key      string        `json:"key"`
-	Name     string        `json:"name"`
-	Area     string        `json:"area"`
-	Tags     string        `json:"tags"`
-	Trusted  bool          `json:"trusted"`
-	Last     scanner.Host  `json:"last"`
-	Baseline *scanner.Host `json:"baseline,omitempty"`
-	Seen     string        `json:"seen"`
+	NetworkKey string        `json:"networkKey,omitempty"`
+	Key        string        `json:"key"`
+	Name       string        `json:"name"`
+	Area       string        `json:"area"`
+	Tags       string        `json:"tags"`
+	Trusted    bool          `json:"trusted"`
+	Last       scanner.Host  `json:"last"`
+	Baseline   *scanner.Host `json:"baseline,omitempty"`
+	Seen       string        `json:"seen"`
 }
 type Edit struct {
 	Key        string `json:"key"`
@@ -109,7 +110,10 @@ func Changes(old, now scanner.Report, trusted map[string]bool) Diff {
 		prev, found := byIP[h.Address]
 		k := Key(h)
 		if h.State != "up" {
-			if found && prev.State == "up" {
+			if h.State == "flapping" && prev.State != "flapping" {
+				add("疑似休眠/抖动", "已知设备两次慢速复核均未响应", false)
+			}
+			if found && (prev.State == "up" || prev.State == "flapping") {
 				if h.State == "down" {
 					add("离线设备", "本次报告明确标为离线", false)
 				} else if h.State == "unknown" {
@@ -130,7 +134,9 @@ func Changes(old, now scanner.Report, trusted map[string]bool) Diff {
 		if found && Key(prev) != k && strings.HasPrefix(Key(prev), "mac/") && strings.HasPrefix(k, "mac/") {
 			add("MAC 变更", prev.MAC+" → "+h.MAC+"，疑似换机或地址冲突", true)
 		}
-		if !found || prev.State != "up" && !moved {
+		if found && prev.State == "flapping" && !moved && (prev.MAC == "" || h.MAC == "" || strings.EqualFold(prev.MAC, h.MAC)) {
+			add("恢复在线", "上次复核未响应，本次已取得可达证据", false)
+		} else if !found || prev.State != "up" && !moved {
 			add("新增设备", "首次在对照范围内观察到在线", !trusted[k])
 		}
 		before, after := services(prev), services(h)

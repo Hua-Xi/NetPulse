@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"netpulse/internal/discovery"
 	"netpulse/internal/scanner"
+	"strings"
 )
 
 type ScanRecord struct {
@@ -113,6 +115,15 @@ func scanFrom(ctx context.Context, q scanReader, id string) (scanner.Report, err
 	if e == nil {
 		e = json.Unmarshal(b, &r)
 	}
+	if e == nil && r.Hosts != nil {
+		cleaned := r.Hosts[:0]
+		for _, h := range r.Hosts {
+			if visibleHost(&h) {
+				cleaned = append(cleaned, h)
+			}
+		}
+		r.Hosts = cleaned
+	}
 	if e != nil || r.Hosts != nil {
 		return r, e
 	}
@@ -130,8 +141,18 @@ func scanFrom(ctx context.Context, q scanReader, id string) (scanner.Report, err
 		if e = json.Unmarshal(b, &h); e != nil {
 			return r, e
 		}
-		cleanLabels(&h)
-		r.Hosts = append(r.Hosts, h)
+		if visibleHost(&h) {
+			r.Hosts = append(r.Hosts, h)
+		}
 	}
 	return r, rows.Err()
+}
+
+// Legacy discovery snapshots may contain a DNS-SD service enumeration as the only observation.
+func visibleHost(h *scanner.Host) bool {
+	if discovery.ServiceName(h.Name) && h.MAC == "" && strings.EqualFold(h.Kind, "mDNS") && len(h.Services) == 0 {
+		return false
+	}
+	cleanLabels(h)
+	return true
 }

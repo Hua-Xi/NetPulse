@@ -3,12 +3,15 @@ package cctvprov
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"encoding/xml"
 	"errors"
 	"io"
 	"net/netip"
 	"regexp"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 type Guide struct {
@@ -47,35 +50,84 @@ func ValidateRecoveryFiles(files []RecoveryFile) error {
 			return errors.New("请检查 IP、序列号、文件大小和重复条目")
 		}
 		seen[path] = true
-		dec := xml.NewDecoder(bytes.NewReader(f.XML))
-		depth, roots := 0, 0
-		for {
-			t, e := dec.Token()
-			if e == io.EOF {
-				break
-			}
-			if e != nil {
-				return errors.New("恢复请求不是完整 XML")
-			}
-			switch v := t.(type) {
-			case xml.StartElement:
-				if depth == 0 {
-					roots++
+		if err := validateRecoveryXMLSerial(f.XML, f.Serial); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ValidateRecoveryXML checks the document without modifying its original encoding or bytes.
+func ValidateRecoveryXML(data []byte) error {
+	return validateRecoveryXMLSerial(data, "")
+}
+
+func validateRecoveryXMLSerial(data []byte, expected string) error {
+	if len(data) == 0 || len(data) > 256<<10 {
+		return errors.New("请使用不超过 256 KiB 的原厂 XML")
+	}
+	dec, err := recoveryDecoder(data)
+	if err != nil {
+		return err
+	}
+	depth, roots, snDepth := 0, 0, 0
+	var declared strings.Builder
+	for {
+		t, e := dec.Token()
+		if e == io.EOF {
+			break
+		}
+		if e != nil {
+			return errors.New("恢复请求不是完整 XML")
+		}
+		switch v := t.(type) {
+		case xml.StartElement:
+			if depth == 0 {
+				roots++
+				switch strings.ToLower(v.Name.Local) {
+				case "probe", "probematch", "probematches", "envelope", "responsestatus", "deviceinfo", "securitycap", "html", "error":
+					return errors.New("所选文件是发现、状态或网页回包，请导入厂商导出的密码找回申请 XML")
 				}
-				depth++
-			case xml.EndElement:
-				depth--
-			case xml.Directive:
-				return errors.New("恢复请求不能包含 XML 声明块")
-			case xml.CharData:
-				if depth == 0 && strings.TrimSpace(string(v)) != "" {
-					return errors.New("请求根元素外有多余文字")
+			}
+			depth++
+			if depth > 96 {
+				return errors.New("XML 层数异常")
+			}
+			if snDepth != 0 {
+				return errors.New("设备序列号字段应为单一文本")
+			}
+			if expected != "" {
+				switch strings.ToLower(v.Name.Local) {
+				case "deviceserial", "deviceserialno", "deviceserialnumber", "devicesn", "serialnumber":
+					snDepth = depth
+					declared.Reset()
 				}
+			}
+		case xml.EndElement:
+			if snDepth != 0 && depth == snDepth {
+				if sn := strings.TrimSpace(declared.String()); sn != "" && sn != expected {
+					return errors.New("XML 中声明的设备序列号与所选设备不符")
+				}
+				snDepth = 0
+			}
+			depth--
+		case xml.ProcInst:
+			if v.Target != "xml" || roots != 0 {
+				return errors.New("XML 中含不支持的处理指令")
+			}
+		case xml.Directive:
+			return errors.New("恢复请求不能包含 XML 声明块")
+		case xml.CharData:
+			if snDepth != 0 {
+				declared.Write(v)
+			}
+			if depth == 0 && strings.TrimSpace(string(v)) != "" {
+				return errors.New("请求根元素外有多余文字")
 			}
 		}
-		if roots != 1 {
-			return errors.New("恢复请求需要一个 XML 根元素")
-		}
+	}
+	if roots != 1 {
+		return errors.New("恢复请求需要一个 XML 根元素")
 	}
 	return nil
 }
@@ -95,4 +147,48 @@ func PackRecovery(w io.Writer, files []RecoveryFile) error {
 		}
 	}
 	return z.Close()
+}
+
+// Decode for validation only. Archives and standalone exports retain the
+// exact original bytes, including the BOM, encoding declaration and newlines.
+func recoveryDecoder(raw []byte) (*xml.Decoder, error) {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(raw, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(raw, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	}
+	if order != nil {
+		if len(raw)%2 != 0 {
+			return nil, errors.New("UTF-16 XML 字节数不完整")
+		}
+		words := make([]uint16, (len(raw)-2)/2)
+		for i := range words {
+			words[i] = order.Uint16(raw[2+i*2:])
+		}
+		for i := 0; i < len(words); i++ {
+			if words[i] >= 0xd800 && words[i] <= 0xdfff {
+				if words[i] >= 0xdc00 || i+1 == len(words) || words[i+1] < 0xdc00 || words[i+1] > 0xdfff {
+					return nil, errors.New("UTF-16 XML 字符无效")
+				}
+				i++
+			}
+		}
+		raw = []byte(string(utf16.Decode(words)))
+	} else {
+		raw = bytes.TrimPrefix(raw, []byte{0xef, 0xbb, 0xbf})
+	}
+	data := raw
+	if !utf8.Valid(data) {
+		return nil, errors.New("XML 字符编码无效")
+	}
+	d := xml.NewDecoder(bytes.NewReader(data))
+	d.CharsetReader = func(label string, input io.Reader) (io.Reader, error) {
+		if order != nil && (strings.EqualFold(label, "utf-16") || order == binary.LittleEndian && strings.EqualFold(label, "utf-16le") || order == binary.BigEndian && strings.EqualFold(label, "utf-16be")) {
+			return input, nil
+		}
+		return nil, errors.New("XML 字符编码与文件字节不符")
+	}
+	return d, nil
 }

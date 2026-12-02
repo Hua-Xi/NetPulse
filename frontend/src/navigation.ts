@@ -49,6 +49,12 @@ export const routes: Record<Mode, Route> = {
   printer: {title:"打印机与共享急救", sub:"先选打印机怎么接，再查队列和报错", icon:"printer", group:"home"},
   office: {title:"办公网排障", sub:"查共享权限、网页转圈、锁屏掉线和网络小黄叹号", icon:"network", group:"home"},
   fiber: {title:"光纤与线缆体检",sub:"光功率、OTDR 曲线与铜缆测距",icon:"route",group:"toolbox"},
+  lanlink: {
+    title: "局域网直连同步",
+    sub: "手机配对、现场包、排障树与 DXF 底图",
+    icon: "network",
+    group: "toolbox",
+  },
   remote: {
     title: "手机扫码遥控",
     sub: "在机柜旁查看电脑上的检测结果",
@@ -290,7 +296,7 @@ export const routes: Record<Mode, Route> = {
 export const toolGroups: { title: string; items: Mode[] }[] = [
   {
     title: "本机与网卡",
-    items: ["netcard", "ports", "hosts", "traffic", "fieldserv", "remote"],
+    items: ["netcard", "ports", "hosts", "traffic", "fieldserv", "remote", "lanlink"],
   },
   {
     title: "排障与现场辅助",
@@ -329,7 +335,9 @@ export type SearchDestination = {page:Mode; tab?:string; title:string};
 const shortcuts: (SearchDestination & {aliases:string[]})[] = [
  {page:"monitor",tab:"ghost",title:"4 点同轴幽灵丢包取证",aliases:["幽灵","4点","四点","4 点"]},
  {page:"perf",tab:"broadband",title:"外网宽带测速",aliases:["外网测速","宽带","双端带宽测速"]},
+ {page:"perf",tab:"sessionbench",title:"NAT / 宽带会话容量诊断",aliases:["nat","cgnat","会话容量","剩余会话","会话压测"]},
  {page:"handover",title:"现场交付",aliases:["xlsx","excel","验收单"]},
+ {page:"cctv",tab:"batch",title:"监控批量配置 · 忘记密码与新机激活",aliases:["忘记密码","密码找回","海康二维码","海康xml","sadp"]},
  {page:"cctv",tab:"wall",title:"摄像头 · 多宫格看图",aliases:["监控","摄像头","多宫格","摄像头没画面","打不开监控画面","看图","监控黑屏"]},
  {page:"cctv",tab:"nvr",title:"录像机 · NVR 体检",aliases:["nvr","录像机"]},
  {page:"office",title:"办公网排障",aliases:["玄学"]},

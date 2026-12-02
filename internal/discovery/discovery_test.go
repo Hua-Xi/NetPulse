@@ -57,11 +57,11 @@ func TestProtocolSamples(t *testing.T) {
 }
 func TestDiscoveryPackets(t *testing.T) {
 	ps, e := probes()
-	if e != nil || len(ps) != 6 {
+	if e != nil || len(ps) != 9 {
 		t.Fatal(e)
 	}
 	for _, p := range ps {
-		if !net.ParseIP(p.group).IsMulticast() || len(p.data) == 0 {
+		if (!net.ParseIP(p.group).IsMulticast() && p.group != "255.255.255.255") || len(p.data) == 0 {
 			t.Fatal(p)
 		}
 	}

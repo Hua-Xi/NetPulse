@@ -36,11 +36,14 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	bench            benchPage
+	link             desktopLink
 	ghost            ghostCapture
 	roaming          roamMonitor
 	fiberMu          sync.Mutex
 	heal             *autoheal.Engine
 	healView         healCache
+	cameraRecoveryMu sync.Mutex
 	cameraDesk       cameradesk.Desk
 	streamSlots      chan struct{}
 	recipe           playbook.Recorder
@@ -135,6 +138,8 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 func (a *App) shutdown(context.Context) {
+	a.bench.shutdown()
+	a.link.shutdown()
 	a.roaming.stop(true)
 	a.phone.guard.Lock()
 	a.phone.closing = true

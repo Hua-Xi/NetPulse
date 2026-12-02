@@ -96,7 +96,8 @@ func probes() ([]probe, error) {
 	if e != nil {
 		return nil, e
 	}
-	return []probe{{"ONVIF", "239.255.255.250", 3702, false, []byte(ws)}, {"SADP", "239.255.255.250", 37020, true, []byte(sadp)}, {"DHIP", "239.255.255.252", 37810, false, dhip}, {"DHIP", "239.255.255.251", 37810, false, dhip}, {"mDNS", "224.0.0.251", 5353, false, q}, {"SSDP", "239.255.255.250", 1900, false, []byte("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n")}}, nil
+	base := []probe{{"ONVIF", "239.255.255.250", 3702, false, []byte(ws)}, {"SADP", "239.255.255.250", 37020, true, []byte(sadp)}, {"DHIP", "239.255.255.252", 37810, false, dhip}, {"DHIP", "239.255.255.251", 37810, false, dhip}, {"mDNS", "224.0.0.251", 5353, false, q}, {"SSDP", "239.255.255.250", 1900, false, []byte("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n")}}
+	return append(base, vendorProbes(uuid)...), nil
 }
 func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, record func(Device)) error {
 	dst := &net.UDPAddr{IP: net.ParseIP(p.group), Port: p.port}
@@ -127,34 +128,61 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 	if _, e = c.WriteToUDP(p.data, dst); e != nil {
 		return e
 	}
-	return collectReplies(ctx, c, p.name, record)
-}
-
-func collectReplies(ctx context.Context, c *net.UDPConn, protocol string, record func(Device)) error {
-	end, _ := ctx.Deadline()
-	c.SetReadDeadline(end)
-	done := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() { defer close(done); c.SetReadDeadline(time.Now()) })
-	defer func() {
-		if !stop() {
-			<-done
-		}
-	}()
+	const interval = 650 * time.Millisecond
+	retry := time.Now().Add(interval)
+	end, limited := ctx.Deadline()
+	deadline := retry
+	if limited && end.Before(retry) {
+		deadline = end
+	}
+	if e = c.SetReadDeadline(deadline); e != nil {
+		return e
+	}
+	// Closing our own socket also wakes the receiver during application shutdown.
+	stop := context.AfterFunc(ctx, func() { c.Close() })
+	defer stop()
 	buf := make([]byte, 32769)
-	for i := 0; i < 4096 && ctx.Err() == nil; i++ {
-		cnt, a, e := c.ReadFromUDP(buf)
-		if e != nil {
-			if ne, ok := e.(net.Error); ok && ne.Timeout() {
+	for packets := 0; packets < 4096 && ctx.Err() == nil; {
+		now := time.Now()
+		if limited && !now.Before(end) {
+			return nil
+		}
+		if !retry.IsZero() && !now.Before(retry) {
+			if _, e = c.WriteToUDP(p.data, dst); e != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return e
+			}
+			retry = time.Time{}
+			if e = c.SetReadDeadline(end); e != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return e
+			}
+		}
+		cnt, peer, err := c.ReadFromUDP(buf)
+		if err != nil {
+			if ctx.Err() != nil {
 				return nil
 			}
-			return e
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				if retry.IsZero() {
+					return nil
+				}
+				continue
+			}
+			return err
 		}
-		for _, v := range Parse(protocol, buf[:cnt], a.IP.String()) {
+		packets++
+		for _, v := range Parse(p.name, buf[:cnt], peer.IP.String()) {
 			record(v)
 		}
 	}
 	return nil
 }
+
 func singleRound(ctx context.Context, c Config) (Result, error) {
 	var r Result
 	if ctx.Err() != nil {

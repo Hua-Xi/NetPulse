@@ -16,7 +16,7 @@ type Event struct {
 	OK      bool   `json:"ok"`
 }
 
-var kinds = map[string]string{"nic": "修改网卡配置", "nic-rollback": "还原网卡配置", "heal": "执行网络修复", "switch": "向交换机发送写命令", "poe": "重启端口 PoE 供电", "camera": "批量设置摄像头"}
+var kinds = map[string]string{"nic": "修改网卡配置", "nic-rollback": "还原网卡配置", "heal": "执行网络修复", "switch": "向交换机发送写命令", "poe": "重启端口 PoE 供电", "camera": "批量设置摄像头", "camera-reset-receipt": "确认海康设备的密码重置回执"}
 
 func Record(ctx context.Context, db *storage.Store, kind string, ok bool) error {
 	label, valid := kinds[kind]

@@ -58,10 +58,7 @@ func (b *batchRun) parallel(n int, f func(int)) {
 func refused(e error) bool {
 	return errors.Is(e, syscall.ECONNREFUSED) || errors.Is(e, syscall.Errno(10061))
 }
-func (b *batchRun) discover(t targetHost, reachable bool) string {
-	if reachable {
-		return "本机网卡刚确认设备在线"
-	}
+func (b *batchRun) discover(t targetHost) string {
 	if !b.permit() {
 		return ""
 	}
@@ -127,8 +124,12 @@ func portRanges(ns []int) string {
 }
 
 // RunBatch scans only the resolved, fixed list in this plan. Probe results are
-// evidence; they never add new addresses or trigger follow-up scans.
+// evidence. A review can only revisit an address already present in the plan.
 func RunBatch(ctx context.Context, c BatchConfig, notify func(Progress)) (Report, error) {
+	return RunBatchWithHistory(ctx, c, notify, nil)
+}
+
+func RunBatchWithHistory(ctx context.Context, c BatchConfig, notify func(Progress), known KnownOnline) (Report, error) {
 	if notify != nil {
 		notify(Progress{Stage: "解析目标"})
 	}
@@ -159,10 +160,9 @@ func RunBatch(ctx context.Context, c BatchConfig, notify func(Progress)) (Report
 		}
 	}
 	if !p.cfg.NoPing {
-		freshPeers := envcheck.ReachableNeighbors(ctx)
 		publish(true)
 		run.parallel(len(p.targets), func(i int) {
-			reason := run.discover(p.targets[i], freshPeers[p.targets[i].ip])
+			reason := run.discover(p.targets[i])
 			mu.Lock()
 			defer mu.Unlock()
 			h := &r.Hosts[i]
@@ -179,6 +179,42 @@ func RunBatch(ctx context.Context, c BatchConfig, notify func(Progress)) (Report
 	}
 	if ctx.Err() != nil {
 		return Report{}, ctx.Err()
+	}
+	if !p.cfg.NoPing {
+		// Read again after the first pass: the probes themselves can populate ARP.
+		after, _ := envcheck.ARP(ctx)
+		reachable := envcheck.ReachableNeighbors(ctx)
+		var unanswered []string
+		for i := range r.Hosts {
+			h := &r.Hosts[i]
+			if mac := after[h.Address]; mac != "" {
+				h.MAC = mac
+			}
+			if h.State != "up" {
+				unanswered = append(unanswered, h.Address)
+				if h.MAC != "" || reachable[h.Address] {
+					h.State = "neighbor"
+					h.Discovery = "仅见邻居表缓存"
+				}
+			}
+		}
+		var previous map[string]bool
+		if known != nil && len(unanswered) != 0 {
+			previous, e = known(ctx, unanswered)
+			if e != nil {
+				return Report{}, e
+			}
+		}
+		review := run.slowReview()
+		review.reviewMissing(r.Hosts, previous, review.discover, func(done, total, online int) {
+			pr.Stage = "慢速复核未响应设备"
+			pr.Done, pr.Total = done, total
+			pr.Online += online
+			publish(done == 0 || done == total)
+		})
+		if ctx.Err() != nil {
+			return Report{}, ctx.Err()
+		}
 	}
 	var indices []int
 	for i, h := range r.Hosts {

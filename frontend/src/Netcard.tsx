@@ -1,4 +1,5 @@
 import { SaveOffice } from "../wailsjs/go/main/App";
+import { NetcardRescue } from "./NetcardRescue";
 import { HealPanel } from "./HealPanel";
 import { RemoteGuard } from "./RemoteGuard";
 import { WiFiStatus } from "./QuickHealth";
@@ -252,6 +253,7 @@ export function NetcardPage({
                   <tr key={a.index} className={warn ? "alpha-warn-row" : ""}>
                     <td>
                       <button
+                        disabled={busy}
                         className={a.index === index ? "alpha-selected" : ""}
                         onClick={() => {
                           setIndex(a.index);
@@ -311,11 +313,14 @@ export function NetcardPage({
           {notice}
         </div>
       )}
+      <NetcardRescue key={nic?.id || "no-adapter"} api={api} adapter={nic}
+        admin={!!inv?.admin} busy={busy} run={act} refresh={refresh} />
       <Panel title={"方案与变更" + (nic ? " · " + nic.name : "")}>
         <div className="alpha-controls">
           <label>
             网卡{" "}
             <select
+              disabled={busy}
               value={index ?? ""}
               onChange={(e) => {
                 setIndex(+e.target.value);
@@ -433,7 +438,7 @@ export function NetcardPage({
             />
           </label>
           <button
-            disabled={!writable || !alias.trim()}
+            disabled={!writable || nic?.dhcp || !alias.trim()}
             onClick={() => {
               try {
                 stage("叠加辅助 IPv4 地址", {
@@ -483,7 +488,7 @@ export function NetcardPage({
           </button>
         </div>
         <p className="subtle">
-          辅助地址与临时地址适用于静态 IPv4 网卡。变更仅作用于 Windows
+          此方案的辅助地址与临时地址适用于静态 IPv4 网卡。DHCP 网卡可在上方急救台挂载临时辅助 IP。方案变更仅作用于 Windows
           当前活动配置，保存的方案可随时再次应用。
         </p>
         <div className="alpha-controls alpha-rule">

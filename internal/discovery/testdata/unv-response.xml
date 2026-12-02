@@ -1,0 +1,6 @@
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery">
+  <s:Body><d:UniviewProbeMatches><d:ProbeMatch>
+    <d:Scopes>onvif://www.onvif.org/hardware/IPC-Test onvif://www.onvif.org/version/Test1 onvif://www.onvif.org/serial/TEST09 onvif://www.onvif.org/macaddr/020000000009</d:Scopes>
+    <d:XAddrs>http://127.0.0.1:81/onvif/device_service</d:XAddrs>
+  </d:ProbeMatch></d:UniviewProbeMatches></s:Body>
+</s:Envelope>

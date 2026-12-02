@@ -1,0 +1,114 @@
+{
+  "schema": "netpulse.playbook/1",
+  "name": "手机上看不了摄像头 / 萤石云离线排查",
+  "start": "dhcp",
+  "nodes": [
+    {
+      "id": "dhcp",
+      "title": "看看有没有两台设备同时分配地址",
+      "type": "probe",
+      "action": "dhcp_rogue",
+      "routes": [
+        {
+          "status": "red",
+          "match": "多 DHCP",
+          "next": "dual"
+        },
+        {
+          "next": "cloud"
+        }
+      ]
+    },
+    {
+      "id": "dual",
+      "title": "有多台设备在给同一条网线分配地址",
+      "type": "ending",
+      "steps": [
+        "核对回包中的服务器和网关，确认哪台负责分配地址。",
+        "检查新接的小路由器；调整后点前面的检查重新测一次。"
+      ]
+    },
+    {
+      "id": "cloud",
+      "title": "从这台电脑试连三个摄像头云平台",
+      "type": "probe",
+      "action": "cloud_check",
+      "routes": [
+        {
+          "status": "red",
+          "next": "health"
+        },
+        {
+          "next": "phone"
+        }
+      ]
+    },
+    {
+      "id": "health",
+      "title": "检查此处能不能正常上网",
+      "type": "probe",
+      "action": "health",
+      "routes": [
+        {
+          "status": "red",
+          "next": "net"
+        },
+        {
+          "next": "phone"
+        }
+      ]
+    },
+    {
+      "id": "net",
+      "title": "这台电脑上网也有异常，先排网关和出口",
+      "type": "ending",
+      "steps": [
+        "根据五步体检记录修好异常项，再回到云平台检查复测。"
+      ]
+    },
+    {
+      "id": "phone",
+      "title": "手机上看到哪种情况？",
+      "type": "choice",
+      "choices": [
+        {
+          "label": "提示“不支持当前清晰度”",
+          "next": "codec"
+        },
+        {
+          "label": "机身贴纸写着“萤享”，外层账号没绑",
+          "next": "bind"
+        },
+        {
+          "label": "提示离线或看不出原因",
+          "next": "offline"
+        }
+      ]
+    },
+    {
+      "id": "codec",
+      "title": "当前客户端可能解不了摄像头的码流",
+      "type": "ending",
+      "steps": [
+        "先切到流畅档。检查摄像头是否开启 Smart265；记下原设置，再用兼容的 H.264 子码流复测。"
+      ]
+    },
+    {
+      "id": "bind",
+      "title": "先核对渠道机的外层绑定",
+      "type": "ending",
+      "steps": [
+        "核对机身序列号，在渠道对应的萤享账号中单独绑定；再到手机端查看通道。"
+      ]
+    },
+    {
+      "id": "offline",
+      "title": "还得看摄像头自己的平台接入状态",
+      "type": "ending",
+      "steps": [
+        "电脑的测试只能说明电脑到云平台的情况。到录像机或摄像头查看平台状态、网关和 DNS。",
+        "保留屏幕上的完整报错，结合本次检查记录交给现场网管。"
+      ]
+    }
+  ]
+}

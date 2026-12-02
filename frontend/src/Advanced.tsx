@@ -2,6 +2,7 @@ import { readBatch } from "./DeviceSelection";
 import { ScopeCursor, latencyTone } from "./ScopeCursor";
 import { useEffect, useRef, useState } from "react";
 import { ChartFrame } from "./ChartFrame";
+import type { RescueAPI } from "./netcardRescue";
 import type { DesktopAPI } from "./types";
 
 type Target = {
@@ -117,7 +118,7 @@ type SentinelView = {
     largeRtt: number;
   }[];
 };
-export type AdvancedAPI = DesktopAPI & {
+export type AdvancedAPI = DesktopAPI & RescueAPI & {
   ImportMonitorIPs(text: string): Promise<Target[]>;
   ImportMonitor(text: string): Promise<Target[]>;
   MonitorGatewayExample(): Promise<string>;

@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/netip"
+	"netpulse/internal/discovery"
 	"strconv"
 	"strings"
 	"time"
@@ -205,8 +206,11 @@ func ImportXML(ctx context.Context, input string) (Report, error) {
 }
 func readHost(h xmlHost) (Host, error) {
 	out := Host{State: h.Status.State, Services: []Service{}}
-	if out.State != "up" && out.State != "down" && out.State != "skipped" {
+	if out.State != "up" && out.State != "down" && out.State != "skipped" && out.State != "flapping" && out.State != "neighbor" {
 		out.State = "unknown"
+	}
+	if out.State == "unknown" && (h.Status.Reason == "netpulse-flapping" || h.Status.Reason == "netpulse-neighbor") {
+		out.State = strings.TrimPrefix(h.Status.Reason, "netpulse-")
 	}
 	if h.Scripts != nil {
 		out.Evidence = safeEvidence(h.Scripts.Items)
@@ -231,7 +235,7 @@ func readHost(h xmlHost) (Host, error) {
 		return out, errors.New("报告主机缺少有效 IP")
 	}
 	if len(h.Names) > 0 {
-		out.Name = clean(h.Names[0].Name)
+		out.Name = discovery.CleanDeviceName(clean(h.Names[0].Name))
 	}
 	if len(h.OS) > 0 {
 		out.OS = clean(h.OS[0].Name)
@@ -299,6 +303,9 @@ func exportXML(r Report) ([]byte, error) {
 			typeName = "ipv6"
 		}
 		host := xmlHost{Status: xmlState{State: h.State, Reason: "recorded"}, Addresses: []xmlAddress{{Addr: h.Address, Type: typeName}}}
+		if h.State == "flapping" || h.State == "neighbor" {
+			host.Status = xmlState{State: "unknown", Reason: "netpulse-" + h.State}
+		}
 		if len(h.Evidence) > 0 {
 			host.Scripts = &xmlHostScripts{h.Evidence}
 		}

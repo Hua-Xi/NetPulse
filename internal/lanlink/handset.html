@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>网脉 · 现场直连</title>
+<style>
+:root{font:16px/1.6 system-ui,sans-serif;color:#152d39;background:#f1f5f5}body{max-width:38rem;margin:auto;padding:1.2rem}
+section{margin:1rem 0;padding:1.1rem;background:white;border:1px solid #cedad9;border-radius:.7rem}
+h1,h2{margin:0 0 .5rem}h2{font-size:1.16rem}label{display:block;margin:.7rem 0}
+input,select,button{font:inherit;max-width:100%;box-sizing:border-box}button{margin:.3rem .4rem .3rem 0;padding:.3rem .8rem;color:#123e44}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem}#message{font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #cedad9;padding:.3rem;overflow-wrap:anywhere}
+</style><script defer src="/handset/app.js"></script></head>
+<body><h1>现场直连</h1>
+<section id="pair"><label>电脑上的六位配对码 <input id="pin" type="password" maxlength="6" inputmode="numeric" autocomplete="off"></label><button id="connect">连接电脑</button></section>
+<p id="message" role="status" aria-live="polite"></p>
+<section id="docs" hidden><h2>现场资料</h2>
+<label>资料类型 <select id="kind"><option value="site">现场包</option><option value="playbook">排障树</option><option value="dxf">DXF 底图</option></select></label>
+<button id="pull">从电脑取回</button>
+<label>要发送的文件 <input type="file" id="file" accept=".json"></label><button id="push">发送到电脑收件箱</button></section>
+<section id="probes" hidden><h2>电脑网卡观测</h2><button data-probe="dhcp_rogue">检查多 DHCP</button><button data-probe="radar">观察二层流量</button><h3>本次拓扑观测</h3><div id="relations"></div><details><summary>原始读数</summary><pre id="result"></pre></details>
+<h3>现场排障树</h3><button id="start-tree">载入电脑共享的排障树</button><p id="tree-name"></p><ol id="tree-history"></ol><div id="current-card"></div></section>
+<section id="recovery" hidden><h2>原厂找回材料</h2><button id="recovery-list">查看电脑已授权的材料</button><div id="recovery-documents"></div></section>
+</body></html>

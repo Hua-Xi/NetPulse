@@ -12,11 +12,13 @@ import (
 	"math"
 	"net"
 	"net/netip"
+	"netpulse/internal/discovery"
 	"sort"
 	"strings"
 )
 
 type Node struct {
+	NetworkKey string `json:"networkKey,omitempty"`
 	AutoParent string `json:"autoParent,omitempty"`
 	Uplink     bool   `json:"uplink,omitempty"`
 	External   bool   `json:"external,omitempty"`
@@ -31,10 +33,11 @@ type Node struct {
 	Manual     bool   `json:"manual"`
 }
 type Graph struct {
-	HintIDs []string        `json:"hintIDs,omitempty"`
-	Cursor  int64           `json:"cursor"`
-	Nodes   map[string]Node `json:"nodes"`
-	Hints   []string        `json:"hints"`
+	ClearedAt map[string]string `json:"clearedAt,omitempty"`
+	HintIDs   []string          `json:"hintIDs,omitempty"`
+	Cursor    int64             `json:"cursor"`
+	Nodes     map[string]Node   `json:"nodes"`
+	Hints     []string          `json:"hints"`
 }
 
 func Key(scope, ip, mac string) string {
@@ -46,10 +49,15 @@ func Key(scope, ip, mac string) string {
 	}
 	return scope + "/" + ip
 }
+func serviceOnly(n Node) bool {
+	return !n.Manual && n.MAC == "" && discovery.ServiceName(n.Label) && !strings.Contains(n.Evidence, " · ")
+}
+
 func (g *Graph) Add(n Node) {
-	if n.ID == "" || loop(n.IP) {
+	if n.ID == "" || loop(n.IP) || serviceOnly(n) {
 		return
 	}
+	n.Label = discovery.CleanDeviceName(n.Label)
 	if g.Nodes == nil {
 		g.Nodes = map[string]Node{}
 	}
@@ -71,8 +79,8 @@ func (g *Graph) Add(n Node) {
 			n.Parent = old.Parent
 		}
 		if n.Label == "" || n.Label == n.IP {
-			if old.Label != "" {
-				n.Label = old.Label
+			if label := discovery.CleanDeviceName(old.Label); label != "" {
+				n.Label = label
 			}
 		}
 		if n.IP == "" {
@@ -146,7 +154,7 @@ func (g *Graph) ResetMounts(child string, all bool) error {
 	return nil
 }
 func (g *Graph) Observe(scope, gateway, gwMAC, ip, mac, label, source string, unknown bool, linkPort ...string) {
-	if loop(ip) || ip == "" && mac == "" {
+	if loop(ip) || ip == "" && mac == "" || serviceOnly(Node{Label: label, MAC: mac, Evidence: source}) {
 		return
 	}
 	anchor := "link/" + scope

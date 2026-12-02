@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"net"
 	"net/netip"
+	"netpulse/internal/discovery"
 	"strings"
 	"time"
 )
@@ -102,6 +103,7 @@ func parseStatus(b []byte, id uint16) string {
 	return ""
 }
 func enrichName(ctx context.Context, h *Host, nb bool) {
+	defer func() { h.Name = discovery.CleanDeviceName(h.Name) }()
 	if h.State != "up" {
 		return
 	}

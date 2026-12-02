@@ -1,3 +1,4 @@
+import {SessionBench} from "./SessionBench";
 import {BroadbandPanel} from "./InternetChecks";
 import { CameraPlanning, CameraEvidencePanel } from "./CameraPlanning";
 import { useState, useEffect, useRef } from "react";
@@ -735,7 +736,7 @@ export function NetworkTool({
       )}
       {mode==="cctv"&&<LoginAlerts/>}
       {mode === "perf" ? (
-        <><div className="rel-tabs" aria-label="测速方式">{[["audit","双端带宽测试"],["broadband","外网宽带测速"]].map(([k,s])=><button key={k} aria-pressed={tab===k} onClick={()=>setTab(k)}>{s}</button>)}</div>{tab==="broadband"?<BroadbandPanel command={command}/>:<PerfPage command={command}/>}</>
+        <><div className="rel-tabs" aria-label="测速方式">{[["audit","双端带宽测试"],["broadband","外网宽带测速"],["sessionbench","NAT / 会话容量"]].map(([k,s])=><button key={k} aria-pressed={tab===k} onClick={()=>setTab(k)}>{s}</button>)}</div>{tab==="sessionbench"?(masked?<p>关闭外发打码后可使用会话诊断。</p>:<SessionBench/>):tab==="broadband"?<BroadbandPanel command={command}/>:<PerfPage command={command}/>}</>
       ) : mode === "traffic" ? (
         <TrafficPage masked={masked} command={command} />
       ) : tab==="nvr"? <NVRPanel/> : tab === "audit" ? (

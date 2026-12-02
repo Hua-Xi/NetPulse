@@ -3,7 +3,6 @@ package discovery
 
 import (
 	"bytes"
-	"encoding/xml"
 	"golang.org/x/net/dns/dnsmessage"
 	"net"
 	"net/netip"
@@ -86,37 +85,9 @@ func Parse(protocol string, raw []byte, source string) []Device {
 	}
 	d := Device{IP: address(source), Protocols: []string{protocol}}
 	switch protocol {
-	case "ONVIF":
-		var m struct {
-			Matches []struct{ XAddrs, Scopes string } `xml:"Body>ProbeMatches>ProbeMatch"`
-		}
-		if xml.Unmarshal(raw, &m) != nil {
-			return nil
-		}
-		var out []Device
-		for _, match := range m.Matches {
-			v := d
-			for _, s := range strings.Fields(match.XAddrs) {
-				if u := management(s); u != "" && len(v.URLs) < 8 {
-					v.URLs = append(v.URLs, u)
-					parsed, _ := url.Parse(u)
-					if len(v.URLs) == 1 && address(parsed.Hostname()) != "" {
-						v.IP = address(parsed.Hostname())
-					}
-				}
-			}
-			for _, s := range strings.Fields(match.Scopes) {
-				u, e := url.Parse(s)
-				if e == nil && (strings.HasPrefix(u.Path, "/hardware/") || v.Model == "" && strings.HasPrefix(u.Path, "/name/")) {
-					v.Model = textField(strings.SplitN(u.Path, "/", 3)[2])
-				}
-			}
-			if v.IP != "" && len(v.URLs) > 0 {
-				out = append(out, v)
-			}
-		}
-		return out
-	case "SADP", "DHIP":
+	case "ONVIF", "Uniview":
+		return parseWSCameras(protocol, raw, source)
+	case "SADP", "DHIP", "TDP", "Xiongmai":
 		adapter, _ := CameraProtocol(protocol)
 		device, err := adapter.DecodeReply("discovery", "", source, raw)
 		if err != nil {
@@ -140,7 +111,7 @@ func Parse(protocol string, raw []byte, source string) []Device {
 					d.URLs = []string{u}
 				}
 			case "server":
-				d.Model = textField(v)
+				d.Model = CleanDeviceName(textField(v))
 			}
 		}
 		if len(d.URLs) == 0 && d.Model == "" {
@@ -151,18 +122,26 @@ func Parse(protocol string, raw []byte, source string) []Device {
 		if m.Unpack(raw) != nil || !m.Response || len(m.Answers) == 0 {
 			return nil
 		}
-		for _, r := range m.Answers {
+		// Prefer an address-bearing hostname (including DNS-SD additional records).
+		// A service enumeration PTR alone identifies a service type, not a device.
+		for _, r := range append(m.Answers, m.Additionals...) {
 			switch v := r.Body.(type) {
-			case *dnsmessage.PTRResource:
-				d.Model = textField(v.PTR.String())
 			case *dnsmessage.AResource:
 				if net.IP(v.A[:]).String() == d.IP {
-					d.Model = textField(r.Header.Name.String())
+					name := CleanDeviceName(textField(r.Header.Name.String()))
+					if name != "" {
+						d.Model = name
+						return []Device{d}
+					}
+				}
+			case *dnsmessage.PTRResource:
+				if name := CleanDeviceName(textField(v.PTR.String())); name != "" && d.Model == "" {
+					d.Model = name
 				}
 			}
-			if d.Model != "" {
-				break
-			}
+		}
+		if d.Model == "" {
+			return nil
 		}
 	default:
 		return nil

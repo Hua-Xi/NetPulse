@@ -26,6 +26,7 @@ func (s *Store) MergeNames(ctx context.Context, r *scanner.Report) error {
 			return e
 		}
 		for _, v := range d.Devices {
+			v.Model = discovery.CleanDeviceName(v.Model)
 			if v.IP != "" && v.MAC != "" {
 				m := strings.ToLower(v.MAC)
 				if prior := ipMAC[v.IP]; prior != "" && prior != m {
@@ -48,7 +49,9 @@ func (s *Store) MergeNames(ctx context.Context, r *scanner.Report) error {
 	}
 	for i := range r.Hosts {
 		h := &r.Hosts[i]
+		h.Name = discovery.CleanDeviceName(h.Name)
 		if h.Camera != nil {
+			h.Camera.Model = discovery.CleanDeviceName(h.Camera.Model)
 			continue
 		}
 		if h.MAC == "" && conflict[h.Address] {
@@ -83,6 +86,10 @@ func (s *Store) MergeNames(ctx context.Context, r *scanner.Report) error {
 func cleanLabels(h *scanner.Host) {
 	if h == nil {
 		return
+	}
+	h.Name = discovery.CleanDeviceName(h.Name)
+	if h.Camera != nil {
+		h.Camera.Model = discovery.CleanDeviceName(h.Camera.Model)
 	}
 	if h.Kind == "类型待核实" {
 		h.Kind = ""

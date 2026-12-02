@@ -55,7 +55,7 @@ func TimelinePair(old, now scanner.Report, trusted map[string]bool) TimelineEntr
 			c.Detail = "上次在线，这次没收到回应；设备可能休眠或暂时离网"
 		case "离线设备":
 			c.Detail = "上次在线，这次扫描记录为离线"
-		case "MAC 变更":
+		case "MAC 变更", "疑似休眠/抖动", "恢复在线":
 		case "新观察到开放端口":
 			var ports []string
 			for _, port := range strings.Split(c.Detail, ", ") {
@@ -80,7 +80,7 @@ func TimelinePair(old, now scanner.Report, trusted map[string]bool) TimelineEntr
 		t.Changes = append(t.Changes, c)
 	}
 	if len(t.Changes) == 0 {
-		t.Note = "与同范围上次扫描相比，没有发现这四类变化"
+		t.Note = "与同范围上次扫描相比，没有发现新的设备或端口变化"
 	}
 	return t
 }

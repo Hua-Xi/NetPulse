@@ -25,3 +25,5 @@
 以上链接只用于开发参考，软件运行时不访问这些页面。
 
 手机遥控的二维码由 qrcode-generator 1.4.4 在本机生成，使用 MIT 许可证，见 frontend/licenses/qrcode-generator.txt。
+
+原厂找回材料工作台采用 gozxing v0.1.1 在本机验证截图的二维码，Go 移植采用 MIT，上游 ZXing 采用 Apache-2.0，两份许可证随源码分发。[项目](https://github.com/makiuchi-d/gozxing) · [许可证全文](../frontend/licenses/gozxing.txt)

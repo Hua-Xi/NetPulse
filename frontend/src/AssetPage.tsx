@@ -29,6 +29,7 @@ type Service = {
 };
 type Host = {
   camera?:CameraDetails;
+  cameraConflict?:boolean;
   os?: string;
   evidence?: { id: string; output: string }[];
   route?: { ttl: number; ip: string; rtt: string }[];
@@ -613,7 +614,7 @@ export function AssetPage({
                                 <div>{labels[s.state] || s.state}</div>
                               </>
                             ) : (
-                              h.state
+                              hostStateLabel(h.state)
                             )}
                           </td>
                           <td>
@@ -677,13 +678,22 @@ export function AssetPage({
   );
 }
 
-export const matchesHostFilter = (h: Host, k: string) =>
-  k === "全部" ||
-  (k === "仅在线"
-    ? h.state === "up"
-    : k === "有开放端口"
-      ? (h.services || []).some((s) => s.state === "open")
-      : h.state !== "up");
+function hostStateLabel(state: string) {
+  switch (state) {
+    case "up": return "在线";
+    case "flapping": return "疑似休眠/抖动";
+    case "neighbor": return "仅见 ARP 缓存";
+    default: return "无响应";
+  }
+}
+export function matchesHostFilter(h: Host, filter: string) {
+  switch (filter) {
+    case "全部": return true;
+    case "仅在线": return h.state === "up";
+    case "有开放端口": return (h.services || []).some((s) => s.state === "open");
+    default: return hostStateLabel(h.state) === filter;
+  }
+}
 export function HostList({ hosts }: { hosts: Host[] }) {
   const [page, setPage] = useState(0),
     [expanded, setExpanded] = useState("");
@@ -696,12 +706,12 @@ export function HostList({ hosts }: { hosts: Host[] }) {
   const metadata=(h:Host)=>h.camera||{ip:h.address,vendor:h.vendor};
   const cameraFilter=useCameraFilter(hosts.map(metadata));
   const filtered = hosts.filter((h) => matchesHostFilter(h, filter)&&cameraFilter.matches(metadata(h)));
-  const picker = useDevicePicker(filtered.map(h => ({ip:h.address,mac:h.mac||h.camera?.mac,vendor:h.vendor,name:h.name,details:h.camera,hints:[h.kind,...(h.camera?.protocols||[]),...(h.services || []).filter(s => s.state === "open").map(s => s.port === 554 ? "RTSP" : "")].join(" ")})));
+  const picker = useDevicePicker(filtered.map(h => ({ip:h.address,mac:h.mac||h.camera?.mac,vendor:h.camera?.vendor||h.vendor,name:h.name,details:h.camera,conflict:h.cameraConflict,hints:[h.kind,...(h.camera?.protocols||[]),...(h.services || []).filter(s => s.state === "open").map(s => s.port === 554 ? "RTSP" : "")].join(" ")})));
   const visibleHosts = picker.cameraOnly ? filtered.filter(h => picker.allowed.has(h.address)) : filtered;
   useEffect(() => setPage(0),[picker.cameraOnly,cameraFilter.vendor,cameraFilter.state]);
   return (
     <div className="live-hosts">
-      {["仅在线", "有开放端口", "无响应", "全部"].map((k) => (
+      {["仅在线", "有开放端口", "疑似休眠/抖动", "仅见 ARP 缓存", "无响应", "全部"].map((k) => (
         <button
           key={k}
           aria-pressed={filter === k}
@@ -726,7 +736,7 @@ export function HostList({ hosts }: { hosts: Host[] }) {
         >
           <summary>
             {picker.checkbox(h.address)} <strong>{h.address}</strong> ·{" "}
-            {h.state === "up" ? "在线" : "无响应"} ·{" "}
+            {hostStateLabel(h.state)} ·{" "}
             {h.kind && (
               <RoleBadge value={[h.kind, h.name, h.vendor].join(" ")} />
             )}{" "}

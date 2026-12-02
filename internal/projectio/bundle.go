@@ -58,12 +58,14 @@ func (d Device) host() (scanner.Host, error) {
 }
 
 type Asset struct {
+	NetworkKey             string `json:"networkKey,omitempty"`
 	Device                 Device
 	Name, Area, Tags, Seen string
 	Trusted                bool
 	Baseline               *Device
 }
 type Scan struct {
+	NetworkKey              string `json:"networkKey,omitempty"`
 	ID, Time, Source, Scope string
 	Devices                 []Device
 }
@@ -133,7 +135,7 @@ func exportFrom(ctx context.Context, s *storage.Store, p storage.Project) ([]byt
 		return nil, e
 	}
 	for _, a := range aa {
-		x := Asset{Device: device(a.Last), Name: a.Name, Area: a.Area, Tags: a.Tags, Trusted: a.Trusted, Seen: a.Seen}
+		x := Asset{NetworkKey: a.NetworkKey, Device: device(a.Last), Name: a.Name, Area: a.Area, Tags: a.Tags, Trusted: a.Trusted, Seen: a.Seen}
 		if a.Baseline != nil {
 			d := device(*a.Baseline)
 			x.Baseline = &d
@@ -151,7 +153,7 @@ func exportFrom(ctx context.Context, s *storage.Store, p storage.Project) ([]byt
 			if e != nil {
 				return nil, e
 			}
-			snap := Scan{ID: v.ID, Time: v.Time, Source: v.Source, Scope: v.Scope}
+			snap := Scan{NetworkKey: v.NetworkKey, ID: v.ID, Time: v.Time, Source: v.Source, Scope: v.Scope}
 			for _, h := range v.Hosts {
 				snap.Devices = append(snap.Devices, device(h))
 			}
@@ -236,19 +238,60 @@ func exportFrom(ctx context.Context, s *storage.Store, p storage.Project) ([]byt
 	}
 	return out, nil
 }
+
+// Decode checks the portable document before it enters the LAN inbox or the database.
+func Decode(raw []byte) (Package, error) {
+	var b Package
+	if len(raw) > MaxBytes {
+		return b, errors.New("交接包超过 16 MiB")
+	}
+	if e := checkShape(raw); e != nil {
+		return b, e
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if e := dec.Decode(&b); e != nil {
+		return b, e
+	}
+	if dec.Decode(&struct{}{}) != io.EOF || b.Schema != schema || len(b.Scans) > 4096 || len(b.History) > 100 || len(b.Assets) > 65536 || secretText.Match(raw) || strings.TrimSpace(b.Project.Name) == "" {
+		return b, errors.New("交接包版本、范围或格式无效")
+	}
+	for _, a := range b.Assets {
+		if _, e := a.Device.host(); e != nil {
+			return b, e
+		}
+		if a.Baseline != nil {
+			if _, e := a.Baseline.host(); e != nil {
+				return b, e
+			}
+		}
+	}
+	for _, s := range b.Scans {
+		if s.ID == "" || len(s.Devices) > 4096 {
+			return b, errors.New("快照无效")
+		}
+		for _, d := range s.Devices {
+			if _, e := d.host(); e != nil {
+				return b, e
+			}
+		}
+	}
+	if b.Map.CAD != nil || b.Map.Photo != "" || len(b.Map.Pins) > 0 {
+		if e := b.Map.Validate(); e != nil {
+			return b, e
+		}
+	}
+	return b, validateGraph(b.Graph)
+}
+
 func Import(ctx context.Context, c *storage.Store, root string, r io.Reader) (storage.Project, error) {
 	raw, e := io.ReadAll(io.LimitReader(r, MaxBytes+1))
 	if e != nil || len(raw) > MaxBytes {
 		return storage.Project{}, errors.New("交接包读取失败或超过 16 MiB")
 	}
-	var b Package
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if e = dec.Decode(&b); e != nil {
+	b, e := Decode(raw)
+	if e != nil {
 		return storage.Project{}, e
-	}
-	if dec.Decode(&struct{}{}) != io.EOF || b.Schema != schema || len(b.Scans) > 4096 || len(b.History) > 100 || len(b.Assets) > 65536 || secretText.Match(raw) {
-		return storage.Project{}, errors.New("交接包版本、范围或格式无效")
 	}
 	return c.CreateProject(ctx, root, b.Project.Name, b.Project.SiteNote, func(s *storage.Store) error {
 		for _, a := range b.Assets {
@@ -256,7 +299,7 @@ func Import(ctx context.Context, c *storage.Store, root string, r io.Reader) (st
 			if e != nil {
 				return e
 			}
-			v := inventory.Asset{Key: inventory.Key(h), Name: a.Name, Area: a.Area, Tags: a.Tags, Seen: a.Seen, Last: h, Trusted: a.Trusted}
+			v := inventory.Asset{NetworkKey: a.NetworkKey, Key: inventory.Key(h), Name: a.Name, Area: a.Area, Tags: a.Tags, Seen: a.Seen, Last: h, Trusted: a.Trusted}
 			if a.Baseline != nil {
 				d, e := a.Baseline.host()
 				if e != nil {
@@ -273,7 +316,7 @@ func Import(ctx context.Context, c *storage.Store, root string, r io.Reader) (st
 			if v.ID == "" || len(v.Devices) > 4096 {
 				return errors.New("快照无效")
 			}
-			rep := scanner.Report{ID: v.ID, Time: v.Time, Source: v.Source, Scope: v.Scope}
+			rep := scanner.Report{NetworkKey: v.NetworkKey, ID: v.ID, Time: v.Time, Source: v.Source, Scope: v.Scope}
 			for _, d := range v.Devices {
 				h, e := d.host()
 				if e != nil {

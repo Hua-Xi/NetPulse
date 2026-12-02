@@ -3,6 +3,7 @@ package topology
 import (
 	"fmt"
 	"net/netip"
+	"netpulse/internal/discovery"
 	"sort"
 	"strings"
 )
@@ -24,8 +25,10 @@ func (g Graph) ViewForLink(locals map[string]bool, wifiGateway string) Graph {
 	v := Graph{Cursor: g.Cursor, Nodes: map[string]Node{}, Hints: []string{}, HintIDs: []string{}}
 	v.Nodes[localRoot] = Node{ID: localRoot, Label: "本机", Evidence: "当前电脑"}
 	ids := make([]string, 0, len(g.Nodes))
-	for id := range g.Nodes {
-		ids = append(ids, id)
+	for id, n := range g.Nodes {
+		if !serviceOnly(n) {
+			ids = append(ids, id)
+		}
 	}
 	sort.Strings(ids)
 	score := func(n Node) int {
@@ -94,6 +97,10 @@ func (g Graph) ViewForLink(locals map[string]bool, wifiGateway string) Graph {
 			continue
 		}
 		n := g.Nodes[id]
+		n.Label = discovery.CleanDeviceName(n.Label)
+		if n.Label == "" {
+			n.Label = n.IP
+		}
 		n.Peer = ""
 		n.Parent = alias[n.Parent]
 		if n.Parent == "" || n.Parent == id {

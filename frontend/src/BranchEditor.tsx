@@ -539,7 +539,7 @@ export function BranchEditor({
                       }
                     />
                   </label>
-                  <label>
+                  <label className="branch-checkbox">
                     <input
                       type="checkbox"
                       checked={!!n.ai_handoff}

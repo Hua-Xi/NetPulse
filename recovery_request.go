@@ -5,17 +5,23 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"image/png"
+	"path/filepath"
 	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"netpulse/internal/cameradesk"
 	"netpulse/internal/cctvprov"
 	"netpulse/internal/discovery"
+	"netpulse/internal/projectio"
 )
 
 type CameraRecoveryFile struct {
 	IP      string `json:"ip"`
 	Serial  string `json:"serial"`
 	Payload string `json:"payload"`
+	Source  string `json:"source,omitempty"`
 }
 
 type RecoveryCandidate struct {
@@ -55,7 +61,7 @@ func (a *App) ScanRecoveryCameras(index int) ([]RecoveryCandidate, error) {
 		return nil, e
 	}
 	defer end()
-	rows, e := discovery.ScanCameras(ctx, index)
+	rows, e := discovery.ScanRecoveryCameras(ctx, index)
 	if e != nil {
 		return nil, e
 	}
@@ -98,8 +104,8 @@ func decodeRecoveryFile(f CameraRecoveryFile) (cctvprov.RecoveryFile, error) {
 		return cctvprov.RecoveryFile{}, errors.New("单份请求最多 128 KiB")
 	}
 	b, e := base64.StdEncoding.DecodeString(f.Payload)
-	if e != nil {
-		return cctvprov.RecoveryFile{}, errors.New("读取原厂请求失败")
+	if e != nil || len(b) > 128<<10 {
+		return cctvprov.RecoveryFile{}, errors.New("读取原厂请求失败或超过 128 KiB")
 	}
 	return cctvprov.RecoveryFile{IP: f.IP, Serial: f.Serial, XML: b}, nil
 }
@@ -112,7 +118,16 @@ func (a *App) SaveOriginalRecoveryXML(f CameraRecoveryFile) (string, error) {
 	if e = cctvprov.ValidateRecoveryFiles([]cctvprov.RecoveryFile{file}); e != nil {
 		return "", e
 	}
-	return a.saveDocument("原厂请求-"+file.Serial, "xml", file.XML)
+	name := "找回材料"
+	switch f.Source {
+	case "operator-selected":
+		name = "操作员选取的找回材料"
+	case "vendor-export":
+		name = "导出目录中的找回材料"
+	case "device-response":
+		name = "海康-SDK返回的找回材料"
+	}
+	return a.saveDocument(name+"-"+file.Serial, "xml", file.XML)
 }
 
 func (a *App) SaveRecoveryRequests(files []CameraRecoveryFile) (string, error) {
@@ -131,11 +146,16 @@ func (a *App) SaveRecoveryRequests(files []CameraRecoveryFile) (string, error) {
 	if err := cctvprov.PackRecovery(&buf, selected); err != nil {
 		return "", err
 	}
-	return a.saveDocument("海康原厂找回请求", "zip", buf.Bytes())
+	return a.saveDocument("设备找回请求", "zip", buf.Bytes())
 }
 
 // CameraRecoverySupport checks local adapter support without contacting a device.
 func (a *App) CameraRecoverySupport(protocol, operation, firmware string) error {
+	if protocol == "SADP" && operation == "reset" {
+		// The desktop implements the official-code exchange. Firmware support is
+		// determined by the device response when that exchange is performed.
+		return nil
+	}
 	adapter, e := discovery.CameraProtocol(protocol)
 	if e != nil {
 		return e
@@ -146,4 +166,140 @@ func (a *App) CameraRecoverySupport(protocol, operation, firmware string) error 
 		return errors.New("请选择改地址、密码重置或激活")
 	}
 	return adapter.CheckSupport(operation, firmware)
+}
+
+// CameraSADPRequest reads one device's challenge directly on the chosen network.
+func (a *App) CameraSADPRequest(index int, mac, ip, serial string) (cctvprov.SADPMaterial, error) {
+	return a.readCameraRequest(index, mac, ip, serial, cctvprov.ReadSADPRequest)
+}
+
+// CameraSADPSDKRequest is an explicit fallback: a timed-out wire exchange may
+// already have issued a challenge, so never repeat it through the SDK automatically.
+func (a *App) CameraSADPSDKRequest(index int, mac, ip, serial string) (cctvprov.SADPMaterial, error) {
+	return a.readCameraRequest(index, mac, ip, serial, cctvprov.ReadSADPSDKRequest)
+}
+
+func (a *App) readCameraRequest(index int, mac, ip, serial string, read func(context.Context, int, string, string, string) (cctvprov.SADPMaterial, error)) (cctvprov.SADPMaterial, error) {
+	ctx, end, err := a.fieldJobs.begin(a.ctx, "camera-sadp-request")
+	if err != nil {
+		return cctvprov.SADPMaterial{}, err
+	}
+	defer end()
+	if !a.cameraRecoveryMu.TryLock() {
+		return cctvprov.SADPMaterial{}, errors.New("另一项找回或重置操作正在进行，请等待结果")
+	}
+	defer a.cameraRecoveryMu.Unlock()
+	return read(ctx, index, mac, ip, serial)
+}
+
+// CameraSADPReset submits an operator-supplied official code for one device.
+func (a *App) CameraSADPReset(index int, mac, ip, serial, securityCode, password string) (string, error) {
+	ctx, end, err := a.fieldJobs.begin(a.ctx, "camera-sadp-reset")
+	if err != nil {
+		return "", err
+	}
+	defer end()
+	// A concurrent new challenge can invalidate the code mid-exchange.
+	if !a.cameraRecoveryMu.TryLock() {
+		return "", errors.New("另一项找回或重置操作正在进行，请等待结果")
+	}
+	defer a.cameraRecoveryMu.Unlock()
+	err = cctvprov.ResetSADPPassword(ctx, index, mac, ip, serial, securityCode, password)
+	auditErr := a.auditAction(ctx, "camera-reset-receipt", err)
+	if err == nil && auditErr != nil {
+		return "本次现场流水未保存。", nil
+	}
+	return "", auditErr
+}
+
+// CheckRecoveryXML validates an imported vendor file before labeling it as a
+// request in the UI. Saving and ZIP export independently repeat validation.
+func (a *App) CheckRecoveryXML(f CameraRecoveryFile) error {
+	file, err := decodeRecoveryFile(f)
+	if err != nil {
+		return err
+	}
+	return cctvprov.ValidateRecoveryFiles([]cctvprov.RecoveryFile{file})
+}
+
+func (a *App) ReadSADPExportFolder(ip, serial string) (CameraRecoveryFile, error) {
+	dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "选择海康官方工具的 XML 导出目录"})
+	if err != nil || dir == "" {
+		return CameraRecoveryFile{}, err
+	}
+	f, err := cctvprov.ReadSADPExport(dir, ip, serial)
+	if err != nil {
+		return CameraRecoveryFile{}, err
+	}
+	return CameraRecoveryFile{IP: f.IP, Serial: f.Serial, Payload: base64.StdEncoding.EncodeToString(f.XML), Source: "vendor-export"}, nil
+}
+
+func checkedRecoveryPNG(encoded string) ([]byte, error) {
+	const limit = 2 << 20
+	if len(encoded) > base64.StdEncoding.EncodedLen(limit) {
+		return nil, errors.New("二维码 PNG 上限为 2 MiB")
+	}
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(raw) > limit {
+		return nil, errors.New("二维码图片编码无效")
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width > 1600 || cfg.Height > 1600 {
+		return nil, errors.New("请选择长宽最多 1600 像素的 PNG")
+	}
+	if err = cctvprov.ValidateRecoveryQRImage(raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+func (a *App) CheckCameraRecoveryPNG(encoded string) error {
+	_, err := checkedRecoveryPNG(encoded)
+	return err
+}
+
+func recoveryPNGTitle(source string) (string, error) {
+	switch source {
+	case "original":
+		return "操作员选取的找回二维码", nil
+	case "wire":
+		return "海康-SADP设备重置二维码", nil
+	case "sdk":
+		return "海康-SDK请求串二维码", nil
+	case "email":
+		return "海康-ISAPI找回邮箱二维码", nil
+	case "manual":
+		return "手工输入请求串二维码", nil
+	case "unspecified":
+		return "摄像头找回二维码", nil
+	}
+	return "", errors.New("请选择有效的二维码来源")
+}
+
+// SaveCameraRecoveryPNG keeps the selected original PNG bytes intact. The
+// source controls the suggested filename; a decoded symbol cannot attest ownership.
+func (a *App) SaveCameraRecoveryPNG(encoded, source string) (string, error) {
+	title, err := recoveryPNGTitle(source)
+	if err != nil {
+		return "", err
+	}
+	raw, err := checkedRecoveryPNG(encoded)
+	if err != nil {
+		return "", err
+	}
+	return a.saveDocument(title, "png", raw)
+}
+
+// SaveHik400Requests exports the already collected challenges without querying the cameras again.
+func (a *App) SaveHik400Requests(items []cctvprov.Request400, bundle bool) (string, error) {
+	name, data, err := cctvprov.Export400(items, bundle)
+	if err != nil {
+		return "", err
+	}
+	defer clear(data)
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "保存海康 400 申请", DefaultFilename: name, Filters: []runtime.FileFilter{{DisplayName: "设备找回申请", Pattern: "*" + filepath.Ext(name)}}})
+	if err != nil || path == "" {
+		return "", err
+	}
+	return path, projectio.Write(path, data)
 }

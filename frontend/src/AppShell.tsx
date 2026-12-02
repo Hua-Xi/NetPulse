@@ -4,6 +4,7 @@ import {GhostPanel} from "./GhostPanel";
 import {TracePanel,AuditPanel} from "./SwitchChecks";
 import {SessionPanel,DNSPanel,CertificatePanel} from "./InternetChecks";
 import { WirelessPage, FirewallPanel } from "./WirelessPage";
+import { LanLinkPanel } from "./LanLinkPanel";
 import { HandoverPage } from "./HandoverPage";
 import "./final070.css";
 import { FiberPage } from "./FiberPage";
@@ -12,14 +13,13 @@ import { RemoteGuard } from "./RemoteGuard";
 import { CapturePage, SwitchPage } from "./ConsolePages";
 import { FieldKit, DriverLinks } from "./FieldKit";
 import { FieldServices, Blackbox, About } from "./OnsitePages";
-import { NetworkTool } from "./NetworkTools";
 import "./share.css";
 import { FieldAudit } from "./FieldAudits";
 import { CableLocator } from "./CableLocator";
 import { SiteSelector, IPAMPage, BlamePage } from "./SiteTools";
 import { ShareActions } from "./ShareActions";
 import { presentedText, useSharePrivacy } from "./sharePrivacy";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { DecisionProvider } from "./Dialog";
 import {
   Sidebar,
@@ -54,6 +54,8 @@ import { pagePacket } from "./evidence";
 import { api } from "./format";
 import { TableLinks } from "./TableLinks";
 import type { Mode } from "./types";
+
+const NetworkTool = lazy(() => import("./NetworkTools").then(({ NetworkTool }) => ({ default: NetworkTool })));
 
 const toolNames = {
   ports: "端口",
@@ -525,16 +527,19 @@ function Shell() {
                 />
               )}
               {(mode === "perf" || mode === "traffic" || mode === "cctv") && (
-                <NetworkTool destination={destination} masked={shareMask}
-                  key={mode}
-                  mode={mode}
-                  command={m.setOperationCommand}
-                />
+                <Suspense fallback={<p role="status">正在加载本地诊断工具…</p>}>
+                  <NetworkTool destination={destination} masked={shareMask}
+                    key={mode}
+                    mode={mode}
+                    command={m.setOperationCommand}
+                  />
+                </Suspense>
               )}
               {mode === "cable" && <CableLocator seed={wireIP} />}
               {mode === "blame" && <BlamePage notify={m.notify} />}
               {mode === "capture" && <CapturePage />}
               {mode === "switchcli" && <SwitchPage />}
+              {mode === "lanlink" && <LanLinkPanel masked={shareMask}/>}
               {mode === "fieldserv" && <FieldServices />}
               {mode === "blackbox" && <Blackbox />}
               {mode === "about" && <About />}

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -72,9 +74,16 @@ func ConfirmCamera(ctx context.Context, index int, protocol, ip, hardware string
 	return nil
 }
 
-// ScanCameras emits only the two camera-discovery probes and keeps the result
-// in memory. Serial numbers from this picker do not enter project history.
+// ScanRecoveryCameras only enumerates families supported by the built-in recovery picker.
+func ScanRecoveryCameras(ctx context.Context, index int) ([]Device, error) {
+	return scanCameraProbes(ctx, index, true)
+}
+
 func ScanCameras(ctx context.Context, index int) ([]Device, error) {
+	return scanCameraProbes(ctx, index, false)
+}
+
+func scanCameraProbes(ctx context.Context, index int, recoveryOnly bool) ([]Device, error) {
 	ads, e := Adapters()
 	if e != nil {
 		return nil, e
@@ -87,7 +96,7 @@ func ScanCameras(ctx context.Context, index int) ([]Device, error) {
 		devices []Device
 		err     error
 	}
-	out := make(chan result, len(ads)*3)
+	out := make(chan result)
 	var wg sync.WaitGroup
 	for _, ad := range ads {
 		if index != 0 && index != ad.Index || len(ad.Prefixes) == 0 {
@@ -102,7 +111,7 @@ func ScanCameras(ctx context.Context, index int) ([]Device, error) {
 			continue
 		}
 		for _, p := range list {
-			if p.name != "SADP" && p.name != "DHIP" {
+			if p.name == "SSDP" || p.name == "mDNS" || (recoveryOnly && p.name != "SADP" && p.name != "DHIP") {
 				continue
 			}
 			wg.Add(1)
@@ -112,7 +121,10 @@ func ScanCameras(ctx context.Context, index int) ([]Device, error) {
 				defer stop()
 				seen := map[string]Device{}
 				err := exchange(window, n, local, p, func(d Device) {
-					if d.MAC != "" && len(seen) < 256 {
+					if p.name == "ONVIF" && !onvifCameraURL(d.URLs) {
+						return
+					}
+					if d.IP != "" && (!recoveryOnly || d.MAC != "") && len(seen) < 256 {
 						d.Interface = n.Index
 						seen[d.MAC+"/"+d.IP] = d
 					}
@@ -125,11 +137,7 @@ func ScanCameras(ctx context.Context, index int) ([]Device, error) {
 			}(n, local, p)
 		}
 	}
-	wg.Wait()
-	close(out)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
+	go func() { wg.Wait(); close(out) }()
 	ok := false
 	rows := map[string]Device{}
 	for r := range out {
@@ -138,14 +146,71 @@ func ScanCameras(ctx context.Context, index int) ([]Device, error) {
 		}
 		for _, d := range r.devices {
 			key := fmt.Sprintf("%d/%s/%s", d.Interface, d.MAC, d.IP)
+			if old, exists := rows[key]; exists {
+				retainCameraFields(&d, old)
+				d.Protocols = unique(old.Protocols, d.Protocols)
+				d.URLs = unique(old.URLs, d.URLs)
+				if d.Model == "" {
+					d.Model = old.Model
+				}
+				if d.Mask == "" {
+					d.Mask = old.Mask
+				}
+				if d.Activation == "" {
+					d.Activation = old.Activation
+				}
+				if d.Vendor == "" {
+					d.Vendor = old.Vendor
+				}
+			}
 			rows[key] = d
 		}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	if !ok && len(rows) == 0 {
 		return nil, errors.New("没有可用的摄像头发现网卡，请检查网线和本机 UDP 端口占用")
 	}
 	devices := make([]Device, 0, len(rows))
+	// WS-Discovery often omits a MAC. Enrich a unique matching record and keep
+	// genuinely conflicting MAC identities separate.
+	type ipKey struct {
+		index int
+		ip    string
+	}
+	withMAC := map[ipKey][]string{}
+	for key, d := range rows {
+		if d.MAC != "" {
+			k := ipKey{d.Interface, d.IP}
+			withMAC[k] = append(withMAC[k], key)
+		}
+	}
+	for key, d := range rows {
+		if d.MAC != "" {
+			continue
+		}
+		known := withMAC[ipKey{d.Interface, d.IP}]
+		if len(known) == 0 {
+			continue
+		}
+		if len(known) == 1 {
+			old := rows[known[0]]
+			retainCameraFields(&old, d)
+			old.Protocols = unique(old.Protocols, d.Protocols)
+			old.URLs = unique(old.URLs, d.URLs)
+			if old.Model == "" {
+				old.Model = d.Model
+			}
+			if old.Vendor == "" {
+				old.Vendor = d.Vendor
+			}
+			rows[known[0]] = old
+		}
+		delete(rows, key)
+	}
 	for _, d := range rows {
+		sort.Strings(d.Protocols)
 		devices = append(devices, d)
 	}
 	sort.Slice(devices, func(i, j int) bool {
@@ -159,4 +224,14 @@ func ScanCameras(ctx context.Context, index int) ([]Device, error) {
 		return a.MAC < b.MAC
 	})
 	return devices, nil
+}
+
+func onvifCameraURL(endpoints []string) bool {
+	for _, s := range endpoints {
+		u, err := url.Parse(s)
+		if err == nil && strings.HasPrefix(strings.ToLower(u.Path), "/onvif/") {
+			return true
+		}
+	}
+	return false
 }

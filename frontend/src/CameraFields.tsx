@@ -17,6 +17,7 @@ export type CameraDetails = {
   resetAbility?: string;
   interface?: number;
   protocols?: string[];
+  urls?: string[];
 };
 export function activation(value?: string) {
   if (/^(true|1|activated|已激活)$/i.test(value || "")) return "已激活";

@@ -40,7 +40,7 @@ type CameraFrame struct {
 }
 
 func (a *App) SaveCameraRecoveryQR(encoded string) (string, error) {
-	return a.savePNG(encoded, "摄像头官方找回二维码", 1600, 1600)
+	return a.SaveCameraRecoveryPNG(encoded, "unspecified")
 }
 
 func (a *App) CameraSnapshots(devices []cctvprov.Device, login cameradesk.Login) ([]CameraFrame, error) {

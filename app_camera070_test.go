@@ -22,4 +22,9 @@ func TestCameraChangeUsesLatestDeviceIdentity(t *testing.T) {
 	if err := a.cameraDesk.CheckDevice(dev); err != nil {
 		t.Fatal(err)
 	}
+	dev.MAC = ""
+	a.lastDiscovery.Devices = append(a.lastDiscovery.Devices, discovery.Device{IP: dev.IP, MAC: "00:11:22:33:44:66"})
+	if err := a.cameraDesk.CheckDevice(dev); err == nil {
+		t.Fatal("accepted ambiguous IP-only target")
+	}
 }

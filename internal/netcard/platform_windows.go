@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -56,7 +55,11 @@ func powerShell(ctx context.Context, script string, input, out any, timeout time
 	for i, v := range wide {
 		binary.LittleEndian.PutUint16(buf[i*2:], v)
 	}
-	executable := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+	systemDir, err := windows.GetSystemDirectory()
+	if err != nil {
+		return err
+	}
+	executable := filepath.Join(systemDir, "WindowsPowerShell", "v1.0", "powershell.exe")
 	cmd := exec.CommandContext(ctx, executable, "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(buf))
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	if input != nil {
@@ -187,7 +190,7 @@ function SetIPv4($dhcp,$addresses,$gateways){
 }
 switch($p.mode){
  'renewDHCP'{
-  $cfg=@(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "InterfaceIndex=$n" | Where-Object DHCPEnabled)
+  $cfg=@(Get-CimInstance Win32_NetworkAdapterConfiguration | Where-Object { $_.InterfaceIndex -eq $n -and $_.DHCPEnabled })
   if ($cfg.Count -ne 1){throw 'DHCP adapter changed'}
   if ((Invoke-CimMethod -InputObject $cfg[0] -MethodName RenewDHCPLease).ReturnValue -ne 0){throw 'Windows could not renew the lease'}
  }

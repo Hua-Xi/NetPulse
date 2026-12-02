@@ -14,7 +14,12 @@ func Merge(base, next Result) Result {
 	}
 	out := next
 	out.Rounds = base.Rounds + next.Rounds
-	out.Devices = append([]Device{}, base.Devices...)
+	out.Devices = make([]Device, 0, len(base.Devices)+len(next.Devices))
+	for _, d := range base.Devices {
+		if d, ok := cleanDevice(d); ok {
+			out.Devices = append(out.Devices, d)
+		}
+	}
 	byMAC := map[string]int{}
 	byIP := map[string]int{}
 	index := func(i int, d Device) {
@@ -29,7 +34,11 @@ func Merge(base, next Result) Result {
 		index(i, d)
 	}
 	seen := map[int]bool{}
-	for _, d := range next.Devices {
+	for _, raw := range next.Devices {
+		d, keep := cleanDevice(raw)
+		if !keep {
+			continue
+		}
 		i, ok := byMAC[d.MAC]
 		if !ok && d.IP != "" {
 			i, ok = byIP[d.IP]

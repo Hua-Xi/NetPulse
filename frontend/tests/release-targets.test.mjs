@@ -9,6 +9,8 @@ const server = await createServer({
 });
 try {
   globalThis.window = {};
+  const { commandHits } = await server.ssrLoadModule("/src/navigation.ts");
+  assert.equal(commandHits("忘记密码")[0]?.tab, "batch");
   const { cleanTarget, cleanTargetList, ipLabel } =
     await server.ssrLoadModule("/src/targets.ts");
   assert.equal(
@@ -48,10 +50,19 @@ try {
     ["::1", "本机回环"],
   ])
     assert.equal(ipLabel(ip)?.label, expected, ip);
-  const {mergeDevices,isCamera} = await server.ssrLoadModule("/src/DeviceSelection.tsx");
+  const {mergeDevices,isCamera,toBatchCamera,lastBatchCameras} = await server.ssrLoadModule("/src/DeviceSelection.tsx");
   assert.deepEqual(mergeDevices([{ip:""},{ip:"10.0.0.1",name:"old"},{ip:"10.0.0.1",name:"new"}]),[{ip:"10.0.0.1",name:"new"}]);
   assert.equal(isCamera({ip:"10.0.0.2",hints:"RTSP"}),true);
   assert.equal(isCamera({ip:"10.0.0.3",name:"办公电脑"}),false);
+  for (const protocol of ["TDP","Xiongmai","Uniview"]) {
+    const cam = {ip:"192.0.2.9",mac:"00:11:22:33:44:55",model:"IPC",vendor:"宇视",protocols:[protocol],urls:["http://192.0.2.88:81/", "http://192.0.2.9:80/", "http://192.0.2.9:81/onvif/device_service"]};
+    const handoff = toBatchCamera({ip:cam.ip, vendor:"海康",details:cam});
+    assert.equal(handoff.vendor,"onvif"); assert.equal(handoff.baseURL,"http://192.0.2.9:81");
+    assert.deepEqual(lastBatchCameras([cam]),[handoff]);
+    assert.deepEqual(lastBatchCameras([cam,{...cam,mac:"00:11:22:33:44:66"}]),[]);
+  }
+  assert.equal(toBatchCamera({ip:"192.0.2.9",vendor:"Not Hikvision"}).vendor,"onvif");
+  assert.equal(toBatchCamera({ip:"192.0.2.9",details:{ip:"192.0.2.9",protocols:["DHIP"],httpPort:"8181"}}).vendor,"dahua");
   const { IPBadge, DomesticAdvice } = await server.ssrLoadModule(
     "/src/TargetControls.tsx",
   );

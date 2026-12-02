@@ -42,6 +42,7 @@ import {perf} from '../models';
 import {l2radar} from '../models';
 import {snmpaudit} from '../models';
 import {auditlog} from '../models';
+import {sessionbench} from '../models';
 import {ghostloss} from '../models';
 import {mtr} from '../models';
 import {probeops} from '../models';
@@ -72,6 +73,8 @@ export function AITestPreset(arg1:string):Promise<void>;
 export function AITunnelHint(arg1:string,arg2:number):Promise<string>;
 
 export function AIView():Promise<ai.View>;
+
+export function AcceptLANLink(arg1:string):Promise<string>;
 
 export function AcceptanceFingerprint(arg1:main.Acceptance):Promise<string>;
 
@@ -129,6 +132,12 @@ export function CameraResumeLogin(arg1:string,arg2:boolean):Promise<void>;
 
 export function CameraRules():Promise<Array<cctv.Rule>>;
 
+export function CameraSADPRequest(arg1:number,arg2:string,arg3:string,arg4:string):Promise<cctvprov.SADPMaterial>;
+
+export function CameraSADPReset(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<string>;
+
+export function CameraSADPSDKRequest(arg1:number,arg2:string,arg3:string,arg4:string):Promise<cctvprov.SADPMaterial>;
+
 export function CameraSiteInfo(arg1:string):Promise<main.CameraSite>;
 
 export function CameraSnapshots(arg1:Array<cctvprov.Device>,arg2:cameradesk.Login):Promise<Array<main.CameraFrame>>;
@@ -137,11 +146,17 @@ export function CameraTemplates():Promise<Array<cameradesk.Template>>;
 
 export function CancelServiceCheck():Promise<void>;
 
+export function CheckCameraRecoveryPNG(arg1:string):Promise<void>;
+
 export function CheckCertificate(arg1:string):Promise<speedtest.Certificate>;
 
 export function CheckEnvironment():Promise<envcheck.Report>;
 
+export function CheckRecoveryXML(arg1:main.CameraRecoveryFile):Promise<void>;
+
 export function CheckService(arg1:scanner.Endpoint):Promise<scanner.Report>;
+
+export function CloseSessionBench(arg1:number):Promise<void>;
 
 export function CompareConfigs(arg1:string,arg2:string):Promise<switchcli.ConfigDiff>;
 
@@ -237,6 +252,8 @@ export function HealUndoProxy(arg1:string,arg2:boolean):Promise<void>;
 
 export function HealthSaved():Promise<baseline.Snapshot>;
 
+export function ImportBranchFiles():Promise<main.BranchImportReport>;
+
 export function ImportBranchTree():Promise<string>;
 
 export function ImportMonitor(arg1:string):Promise<Array<monitor.Target>>;
@@ -251,6 +268,8 @@ export function ImportSelfcheck():Promise<selfcheck.Report>;
 
 export function ImportSwitchBackup(arg1:string):Promise<boolean>;
 
+export function ImportVendorRecoveryMaterial(arg1:string,arg2:string):Promise<main.VendorRecoveryMaterial>;
+
 export function InspectCameraSADP(arg1:number,arg2:string,arg3:string):Promise<cctvprov.SADPObservation>;
 
 export function InspectionLogs():Promise<Array<storage.InspectionLog>>;
@@ -264,6 +283,8 @@ export function InventoryDiff(arg1:string,arg2:string):Promise<inventory.Diff>;
 export function InventoryEdit(arg1:inventory.Edit):Promise<void>;
 
 export function InventoryList():Promise<Array<inventory.Asset>>;
+
+export function LANLinkStatus():Promise<main.LinkView>;
 
 export function LaunchNpcap(arg1:string):Promise<void>;
 
@@ -307,9 +328,15 @@ export function NetcardChange(arg1:netcard.Change,arg2:boolean):Promise<netcard.
 
 export function NetcardGuardStatus():Promise<netcard.GuardStatus>;
 
+export function NetcardHosts():Promise<netcard.HostsView>;
+
 export function NetcardInventory():Promise<netcard.Inventory>;
 
 export function NetcardProfiles():Promise<Array<netcard.Profile>>;
+
+export function NetcardRescue(arg1:netcard.RescueRequest,arg2:boolean):Promise<void>;
+
+export function NetcardRescueState(arg1:number,arg2:string):Promise<netcard.RescueState>;
 
 export function NetcardSaveProfile(arg1:netcard.Profile):Promise<void>;
 
@@ -318,6 +345,10 @@ export function OfficeCheck(arg1:mystery.Request):Promise<mystery.Report>;
 export function OpenCameraStream(arg1:string,arg2:cctvprov.Device,arg3:cameradesk.Login,arg4:boolean):Promise<string>;
 
 export function OpenDriverSite(arg1:string):Promise<void>;
+
+export function OpenHikvisionRecoveryTool():Promise<string>;
+
+export function OpenSessionBench():Promise<number>;
 
 export function OpenSwitchManual(arg1:number,arg2:string):Promise<void>;
 
@@ -347,11 +378,17 @@ export function PrinterRepair(arg1:printer.RepairRequest):Promise<void>;
 
 export function Projects():Promise<Array<storage.Project>>;
 
+export function PublishLANLink(arg1:string,arg2:string):Promise<string>;
+
 export function QuickHealthProgress():Promise<health.HealthProgress>;
 
 export function ReadIPAM(arg1:string):Promise<ipam.Matrix>;
 
+export function ReadLANLinkFloor():Promise<string>;
+
 export function ReadNVR(arg1:cctvprov.Device,arg2:cameradesk.Login):Promise<nvr.Report>;
+
+export function ReadSADPExportFolder(arg1:string,arg2:string):Promise<main.CameraRecoveryFile>;
 
 export function ReadTraffic(arg1:number,arg2:number):Promise<traffic.Report>;
 
@@ -368,6 +405,8 @@ export function RenameProject(arg1:string,arg2:string):Promise<void>;
 export function ResetTopologyMount(arg1:string,arg2:boolean):Promise<void>;
 
 export function RestartAsAdmin():Promise<void>;
+
+export function RevokeRecoveryLANLink():Promise<void>;
 
 export function RoamingView():Promise<main.RoamView>;
 
@@ -399,6 +438,8 @@ export function SaveCableNote(arg1:string,arg2:string):Promise<void>;
 
 export function SaveCameraMosaic(arg1:string):Promise<string>;
 
+export function SaveCameraRecoveryPNG(arg1:string,arg2:string):Promise<string>;
+
 export function SaveCameraRecoveryQR(arg1:string):Promise<string>;
 
 export function SaveCameraTemplate(arg1:cctvprov.Device,arg2:cameradesk.Login):Promise<cameradesk.Template>;
@@ -406,6 +447,8 @@ export function SaveCameraTemplate(arg1:cctvprov.Device,arg2:cameradesk.Login):P
 export function SaveCapture():Promise<string>;
 
 export function SaveHealth(arg1:Array<string>):Promise<baseline.Snapshot>;
+
+export function SaveHik400Requests(arg1:Array<cctvprov.Request400>,arg2:boolean):Promise<string>;
 
 export function SaveIPAM(arg1:ipam.Note):Promise<void>;
 
@@ -427,6 +470,10 @@ export function SaveResultPNG(arg1:string):Promise<string>;
 
 export function SaveSelfcheck():Promise<string>;
 
+export function SaveSessionBaseline(arg1:string,arg2:string,arg3:number):Promise<main.BenchBaseline>;
+
+export function SaveVendorRecoveryMaterial(arg1:string,arg2:string,arg3:main.VendorRecoveryMaterial):Promise<string>;
+
 export function SaveWorkspace(arg1:monitor.Workspace):Promise<void>;
 
 export function ScanHistoryPage(arg1:number):Promise<Array<storage.ScanRecord>>;
@@ -441,6 +488,16 @@ export function SensitiveEvents():Promise<Array<auditlog.Event>>;
 
 export function SentinelStatus():Promise<netcard.SentinelView>;
 
+export function SessionBaseline(arg1:string):Promise<main.BenchBaseline>;
+
+export function SessionBaselineScenes():Promise<Array<string>>;
+
+export function SessionBenchStatus(arg1:number):Promise<main.BenchReading>;
+
+export function SessionCapacity(arg1:string,arg2:string,arg3:number):Promise<sessionbench.CapacityResult>;
+
+export function SessionSimulation(arg1:number,arg2:number,arg3:number):Promise<sessionbench.SimulationResult>;
+
 export function SetBatchPermit(arg1:scanner.BatchConfig):Promise<scanner.BatchConfig>;
 
 export function SetSentinel(arg1:boolean):Promise<void>;
@@ -451,6 +508,8 @@ export function SetTargetBookmark(arg1:string,arg2:string,arg3:boolean):Promise<
 
 export function SetTrayEnabled(arg1:boolean):Promise<void>;
 
+export function ShareRecoveryLANLink(arg1:main.LinkRecoverySelection,arg2:string,arg3:string,arg4:string):Promise<void>;
+
 export function SocketSummary():Promise<speedtest.SessionReport>;
 
 export function StartBlackbox(arg1:blackbox.Config):Promise<void>;
@@ -458,6 +517,8 @@ export function StartBlackbox(arg1:blackbox.Config):Promise<void>;
 export function StartFieldService(arg1:fieldserv.Config):Promise<fieldserv.State>;
 
 export function StartGhost(arg1:ghostloss.Config):Promise<number>;
+
+export function StartLANLink(arg1:number,arg2:string,arg3:boolean):Promise<void>;
 
 export function StartMTR(arg1:mtr.Config):Promise<string>;
 
@@ -475,6 +536,10 @@ export function StartRemote(arg1:string,arg2:string,arg3:number):Promise<remote.
 
 export function StartRoaming(arg1:number):Promise<void>;
 
+export function StartSessionProbe(arg1:number,arg2:number,arg3:string,arg4:string,arg5:number,arg6:number,arg7:string):Promise<void>;
+
+export function StartSessionSink(arg1:number,arg2:number,arg3:string,arg4:number,arg5:number):Promise<string>;
+
 export function StartSizeSweep(arg1:probeops.SizeConfig):Promise<string>;
 
 export function StartSweep(arg1:probeops.SweepConfig):Promise<string>;
@@ -491,6 +556,8 @@ export function StopFieldAudit(arg1:string):Promise<void>;
 
 export function StopFieldService(arg1:string):Promise<void>;
 
+export function StopLANLink():Promise<void>;
+
 export function StopMonitor():Promise<void>;
 
 export function StopQuickHealth():Promise<void>;
@@ -500,6 +567,10 @@ export function StopRemote():Promise<void>;
 export function StopRoaming():Promise<void>;
 
 export function StopSession(arg1:string):Promise<void>;
+
+export function StopSessionProbe(arg1:number):Promise<void>;
+
+export function StopSessionSink(arg1:number):Promise<void>;
 
 export function SupportSystem():Promise<string>;
 

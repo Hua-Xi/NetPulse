@@ -180,6 +180,10 @@ func (decode discoveryReply) DecodeReply(operation, firmware, source string, raw
 }
 func CameraProtocol(protocol string) (CameraReplyAdapter, error) {
 	switch protocol {
+	case "TDP":
+		return discoveryReply(decodeTDP), nil
+	case "Xiongmai":
+		return discoveryReply(decodeXiongmai), nil
 	case "SADP":
 		return discoveryReply(decodeSADP), nil
 	case "DHIP":

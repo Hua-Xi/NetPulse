@@ -163,11 +163,11 @@ export function CommunityTree({
   }
   async function importTree() {
     try {
-      const name = await api.ImportBranchTree();
-      if (!name) return;
-      setTrees(await api.BranchTrees());
-      reset(name);
-      setMessage("已保存到当前现场。");
+      const result = await api.ImportBranchFiles();
+      const names = result.names || [], issues = result.issues || [];
+      if (!names.length && !issues.length) return;
+      if (names.length) { setTrees(await api.BranchTrees()); reset(names[0]); }
+      setMessage(["已导入 "+names.length+" 个剧本。", ...issues].join("\n"));
     } catch (e) {
       setMessage(String(e));
     }
@@ -224,7 +224,7 @@ export function CommunityTree({
           编辑剧本
         </button>
         <button disabled={busy} onClick={() => void importTree()}>
-          导入社区剧本
+          批量导入 JSON / ZIP
         </button>
         <button
           disabled={!tree || busy}
@@ -347,7 +347,7 @@ export function CommunityTree({
           ))}
         </ol>
       )}
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status" style={{whiteSpace:"pre-line"}}>{message}</p>}
     </section>
   );
 }

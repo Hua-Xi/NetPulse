@@ -33,6 +33,14 @@ func discoveryInactive(state string) bool {
 }
 
 func (a *App) checkCameraForChange(dev cctvprov.Device) error {
+	expected := ""
+	if dev.MAC != "" {
+		m, e := net.ParseMAC(dev.MAC)
+		if e != nil {
+			return cctvprov.ErrDeviceChanged
+		}
+		expected = m.String()
+	}
 	for _, observed := range a.DiscoveryLast().Devices {
 		if observed.IP != dev.IP {
 			continue
@@ -40,12 +48,12 @@ func (a *App) checkCameraForChange(dev cctvprov.Device) error {
 		if discoveryInactive(observed.Activation) {
 			return cctvprov.ErrInactiveDevice
 		}
-		if observed.MAC != "" && dev.MAC != "" {
-			a, e1 := net.ParseMAC(observed.MAC)
-			b, e2 := net.ParseMAC(dev.MAC)
-			if e1 != nil || e2 != nil || a.String() != b.String() {
+		if observed.MAC != "" {
+			mac, e := net.ParseMAC(observed.MAC)
+			if e != nil || (expected != "" && expected != mac.String()) {
 				return cctvprov.ErrDeviceChanged
 			}
+			expected = mac.String()
 		}
 	}
 	return nil

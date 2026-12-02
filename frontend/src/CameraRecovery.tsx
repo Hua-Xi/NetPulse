@@ -1,6 +1,6 @@
 import qrCode from "qrcode-generator";
 import { useEffect, useRef, useState } from "react";
-import { BrowserOpenURL } from "../wailsjs/runtime/runtime";
+import { BrowserOpenURL, ClipboardSetText } from "../wailsjs/runtime/runtime";
 import * as api from "../wailsjs/go/main/App";
 import {
   cctvprov,
@@ -8,15 +8,31 @@ import {
   type cameradesk,
   type discovery,
 } from "../wailsjs/go/models";
-import { Dialog } from "./Dialog";
+import { Dialog, useDecision } from "./Dialog";
 import { cameraColumns, type CameraDetails } from "./CameraFields";
 import { takeRecovery } from "./DeviceSelection";
+import { HikReceiptList, validHikResetPassword } from "./HikReceiptList";
 import { guides } from "./recoveryGuides";
 
 const hikHelp = "https://www.hikvision.com/cn/password-reset/";
 const dahuaHelp = "https://dahuawiki.com/FAQ/Password_Reset_IPC_ConfigTool";
 type Candidate = main.RecoveryCandidate;
 type RequestFile = main.CameraRecoveryFile;
+type ShareSource = "operator-selected" | "device-response" | "vendor-export";
+type QRSource = "manual" | "wire" | "sdk" | "email" | "original";
+const qrSourceLabel: Record<QRSource, string> = {
+  manual: "手工输入的请求串",
+  wire: "已免密生成设备重置二维码。请使用微信「海康威视客户服务」扫码获取安全码。取得 8 位安全码后，关闭二维码，在第 3 步设置新密码。",
+  sdk: "海康 SDK 返回的请求串。请与原厂工具核对本机型的扫码兼容性。",
+  email: "设备通过 ISAPI 返回的找回邮箱二维码",
+  original: "操作员选取的二维码原图。已在本机解码；请按设备屏幕或原厂工具核对来源。",
+};
+function base64Bytes(bytes: Uint8Array) {
+  let raw = "";
+  for (let i = 0; i < bytes.length; i += 8192)
+    raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(raw);
+}
 const rowKey = (d: Candidate) => [d.index, d.ip, d.mac].join("|");
 function fromSelection(d: CameraDetails) {
   return new main.RecoveryCandidate({
@@ -73,7 +89,9 @@ export function CameraRecovery({
   const [key, setKey] = useState(
     incoming ? rowKey(fromSelection(incoming)) : "",
   );
-  const target = list.find((d) => rowKey(d) === key);
+  const candidates = list.filter(d => !nic || !d.index || d.index === nic);
+  const target = candidates.find(d => rowKey(d) === key);
+  const requestNIC = nic || target?.index || 0;
   const [busy, setBusy] = useState(false),
     [note, setNote] = useState(""),
     [fields, setFields] = useState<string[]>([]);
@@ -84,13 +102,33 @@ export function CameraRecovery({
     [serial, setSerial] = useState(incoming?.serial || "");
   const [method, setMethod] = useState("code"),
     [receipt, setReceipt] = useState(""),
-    [code, setCode] = useState("");
+    [code, setCode] = useState(""),
+    [password, setPassword] = useState(""),
+    [repeatPassword, setRepeatPassword] = useState(""),
+    [resetStatus, setResetStatus] = useState("");
+  const resetting = useRef(false);
+  const [resetResults, setResetResults] = useState<Record<string, {
+    ip: string; serial: string; confirmed: boolean;
+  }>>({});
+  const [qrText, setQRText] = useState("");
+  const [exportName, setExportName] = useState("");
+  const [formatNote, setFormatNote] = useState("");
+  const [batch400, setBatch400] = useState<cctvprov.Request400[]>([]);
+  const [savedQR, setSavedQR] = useState<{serial: string; image: string} | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [questions, setQuestions] = useState("");
+  const selectionRevision = useRef(0);
+  const [qrSource, setQRSource] = useState<QRSource>("manual");
+  const [didShare, setDidShare] = useState(false);
+  const decide = useDecision();
   const [dialogNote, setDialogNote] = useState("");
   const [protocol, setProtocol] = useState("SADP"),
     [operation, setOperation] = useState("reset"),
     [version, setVersion] = useState("");
   const box = useRef<HTMLDetailsElement>(null),
     touched = useRef(false);
+  const sameCredentialTarget = !!target && device?.vendor === "hikvision" && device.ip === target.ip &&
+    device.mac?.toLowerCase() === target.mac.toLowerCase();
   const original = files.find(
     (f) => f.ip === target?.ip && !!target.serial && f.serial === target.serial,
   );
@@ -117,9 +155,22 @@ export function CameraRecovery({
       });
     return () => {
       live = false;
+      selectionRevision.current++;
+      if (resetting.current) void api.StopFieldAudit("camera-sadp-reset").catch(() => {});
     };
   }, [incoming]);
+  useEffect(() => {
+    setResetResults({});
+    clearReset();
+    selectionRevision.current++;
+  }, [nic]);
   function pick(d?: Candidate) {
+    touched.current = true;
+    selectionRevision.current++;
+    setQuestions("");
+    setQRText("");
+    setExportName("");
+    setFormatNote("");
     setKey(d ? rowKey(d) : "");
     setIP(d?.ip || "");
     setSerial(d?.serial || "");
@@ -129,9 +180,13 @@ export function CameraRecovery({
     setNote("");
     setFields([]);
     setReceipt("");
+    clearReset();
+  }
+  function clearReset() {
     setCode("");
-
-
+    setPassword("");
+    setRepeatPassword("");
+    setResetStatus("");
   }
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -144,12 +199,101 @@ export function CameraRecovery({
       setBusy(false);
     }
   }
-  function show(code: string) {
+  function show(code: string, source: QRSource = "manual") {
     setQR(pngFor(code));
+    setQRText(source === "wire" ? code : "");
+    setQRSource(source);
     setDialogNote("");
   }
   const isDahua = target?.protocol === "DHIP";
+  const canReset = target?.protocol === "SADP" && !!target.mac && !!target.ip && !!target.serial && requestNIC > 0;
+  const validPassword = validHikResetPassword(password);
+  const resetReady = canReset && /^[0-9]{8}$/.test(code) && validPassword && password === repeatPassword;
+  async function resetSelected() {
+    if (!target || !resetReady || busy || resetting.current) return;
+    const revision = selectionRevision.current;
+    if (!await decide(`确认给 ${target.model || "海康设备"} 设置新管理员密码？IP ${target.ip}，MAC ${target.mac}，序列号 ${target.serial}。安全码将通过所选网卡组播发送，请使用受信任的维护网络。成功后，使用旧密码的录像机需要更新凭据。`)) return;
+    if (revision !== selectionRevision.current || resetting.current || !box.current?.open) return;
+    resetting.current = true;
+    setBusy(true);
+    clearReset();
+    setResetStatus("正在核对设备并提交本次重置…");
+    try {
+      const auditNote = await api.CameraSADPReset(requestNIC, target.mac, target.ip, target.serial, code, password);
+      if (revision === selectionRevision.current) {
+        setResetResults(rows => ({...rows, [rowKey(target) + "|" + target.serial]: {
+          ip: target.ip, serial: target.serial, confirmed: true,
+        }}));
+        setResetStatus(`设备 ${target.ip} 已确认密码重置成功。请用新密码登录。` + (auditNote || ""));
+        setBatch400(items => items.filter(item => item.serial !== target.serial));
+        setFiles(items => items.filter(item => item.serial !== target.serial || item.ip !== target.ip));
+      }
+    } catch (e) {
+      if (revision === selectionRevision.current) {
+        setResetResults(rows => ({...rows, [rowKey(target) + "|" + target.serial]: {
+          ip: target.ip, serial: target.serial, confirmed: false,
+        }}));
+        const message = String(e);
+        setResetStatus(message.includes(code) || message.includes(password)
+          ? "未能确认重置结果。请核对设备及官方安全码。" : message);
+      }
+    } finally {
+      resetting.current = false;
+      setBusy(false);
+    }
+  }
+  async function readRequest(source: "wire" | "sdk") {
+    if (!target || !target.mac || !requestNIC) return;
+    if (source === "sdk" && files.length >= 64 && !original)
+      throw Error("本批已满 64 台，请先保存并移除已处理的材料。");
+    if ((original || batch400.some(r=>r.serial===target.serial)) && !await decide("已保留这台设备的 XML。重新申请可能使上一份材料失效，继续获取本次申请吗？")) return;
+    const revision = selectionRevision.current;
+    setBatch400(items=>items.filter(item=>item.serial!==target.serial));
+    setExportName("");
+    setFormatNote("");
+    setQuestions("");
+    const read = source === "wire" ? api.CameraSADPRequest : api.CameraSADPSDKRequest;
+    const result = await read(requestNIC, target.mac, target.ip, target.serial || "");
+    if (revision !== selectionRevision.current) return;
+    if (source === "sdk" && result.xml) {
+      const xml = new main.CameraRecoveryFile({ip:target.ip, serial:target.serial, payload:result.xml, source:"device-response"});
+      setFiles(items => [...items.filter(f => f.ip !== xml.ip || f.serial !== xml.serial), xml]);
+      setNote("海康 SDK 返回了 XML，可原样保存或共享给工程宝。");
+      return;
+    }
+    if (!result.qrText) throw Error("设备没有返回二维码申请串。");
+    if (source === "wire") {
+      setExportName(result.filename400 || "");
+      setFormatNote(result.note400 || "");
+      const ids = result.enabledQuestions || [];
+      setQuestions(result.questionsKnown
+        ? ids.length ? "已启用密保题号：" + ids.join("、") : "设备未启用密保问题。"
+        : "未能确认密保问题是否启用。");
+    }
+    show(result.qrText, source);
+  }
   const official = () => BrowserOpenURL(isDahua ? dahuaHelp : hikHelp);
+  async function importQR(file: File) {
+    if (!target?.serial || file.size > 2*1024*1024 || file.size < 33)
+      throw Error("请选择所选设备的原厂二维码 PNG（最大 2 MiB）。");
+    const encoded = base64Bytes(new Uint8Array(await file.arrayBuffer()));
+    await api.CheckCameraRecoveryPNG(encoded);
+    setQR("data:image/png;base64," + encoded);
+    setQRText("");
+    setQRSource("original"); setDialogNote("");
+  }
+  async function share(kind: "qr" | "xml", payload: string, source: ShareSource) {
+    if (!target?.serial) throw Error("请先核对设备序列号");
+    const session = (await api.LANLinkStatus()).session;
+    if (!session?.peer) throw Error("请先在手机直连中配对一台工程宝。");
+    const what = kind === "qr" ? "二维码" : "原厂 XML";
+    const originLabel = source === "operator-selected" ? "操作员选取" : source === "device-response" ? "设备接口返回" : "按序列号匹配的导出文件";
+    const until = new Date(session.until).toLocaleTimeString();
+    if (!await decide(`将关联到 ${target.ip} 的${what}（${originLabel}）共享给已配对的 ${session.peer}？局域网使用明文 HTTP。对方可在 ${until} 前下载；你可随时撤销后续下载。`)) return;
+    await api.ShareRecoveryLANLink({kind, ip:target.ip, serial:target.serial, payload, vendor:"hikvision",vendorLabel:"海康威视",source}, session.origin,session.peer,session.pin);
+    setDidShare(true);
+    (kind === "qr" ? setDialogNote : setNote)("已共享给 " + session.peer + "，工程宝可在手机直连中读取。");
+  }
   async function addXML(file: File) {
     if (!editIP || !serial)
       throw Error("请先选设备，或在手工模式填原设备 IP 和序列号。");
@@ -157,26 +301,32 @@ export function CameraRecovery({
       throw Error("每份 XML 最大 128 KiB，每批最多 64 台。");
     if (files.some((f) => f.ip === editIP && f.serial === serial))
       throw Error("这台设备已有一份请求，请先移除旧文件。");
+    if (/^encrypt(?:[._-].*)?\.xml$/i.test(file.name))
+      throw Error("这是官方回执文件，请在原厂重置窗口导入。");
     const bytes = new Uint8Array(await file.arrayBuffer());
-    let raw = "";
-    for (let i = 0; i < bytes.length; i += 8192)
-      raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    setFiles((v) => [
-      ...v,
-      new main.CameraRecoveryFile({ ip: editIP, serial, payload: btoa(raw) }),
-    ]);
-    setNote("已加入原厂请求文件。");
+    const request = new main.CameraRecoveryFile({ ip: editIP, serial, payload: base64Bytes(bytes),source:"operator-selected" });
+    await api.CheckRecoveryXML(request);
+    setFiles((v) => [...v, request]);
+    setNote("已校验并加入 XML，保存时保留原始字节。");
   }
   return (
     <details
       className="camera-recovery"
       ref={box}
       onToggle={(e) => {
-        if (e.target === e.currentTarget && !e.currentTarget.open) {
-          setCode("");
-
-
+        if (e.target !== e.currentTarget) return;
+        setPanelOpen(e.currentTarget.open);
+        if (!e.currentTarget.open) {
+          setSavedQR(null);
+          setResetResults({});
+          selectionRevision.current++;
+          if (resetting.current) void api.StopFieldAudit("camera-sadp-reset").catch(() => {});
+          clearReset();
+          setQuestions("");
+          setQRText("");
           setManual("");
+          setBatch400([]);
+          setExportName("");
           setQR("");
           setReceipt("");
         }
@@ -189,7 +339,11 @@ export function CameraRecovery({
           <div className="rel-toolbar">
             <label>
               连接设备的网卡
-              <select value={nic} onChange={(e) => chooseNIC(+e.target.value)}>
+              <select value={nic} onChange={e => {
+                const next = Number(e.target.value);
+                pick(target && (!next || !target.index || target.index === next) ? target : undefined);
+                chooseNIC(next);
+              }}>
                 <option value={0}>全部 IPv4 网卡</option>
                 {adapters.map((a) => (
                   <option key={a.index} value={a.index}>
@@ -228,7 +382,7 @@ export function CameraRecovery({
                 }
               >
                 <option value="">请选择</option>
-                {list.map((d) => (
+                {candidates.map((d) => (
                   <option key={rowKey(d)} value={rowKey(d)}>
                     {d.model || d.protocol} · {d.ip} · {d.mac}
                   </option>
@@ -252,9 +406,11 @@ export function CameraRecovery({
         </section>
         <section>
           <h3>2 · 获取找回材料</h3>
+          {!isDahua && target && !requestNIC && <p>请选择连接这台设备的具体网卡。</p>}
           <div className="rel-toolbar">
+            {!isDahua && <button className="primary" disabled={!target?.mac || !requestNIC}
+              onClick={() => void run(() => readRequest("wire"))}>免密生成设备重置二维码</button>}
             <button
-              className="primary"
               disabled={!target}
               onClick={() =>
                 void run(async () => {
@@ -267,7 +423,7 @@ export function CameraRecovery({
                     return;
                   }
                   const r = await api.InspectCameraSADP(
-                    nic,
+                    requestNIC,
                     target.mac,
                     target.ip,
                   );
@@ -278,16 +434,64 @@ export function CameraRecovery({
                 })
               }
             >
-              忘记密码 · 获取重置二维码 / XML（实验性）
+              忘记密码 · 获取设备发现信息
             </button>
             <button onClick={official}>
               {isDahua ? "打开大华官方指引" : "打开海康 400 重置页"}
             </button>
           </div>
           <p>
-            本版可用组播和广播核对设备及回包字段。忘记管理员密码时，请由原厂
-            SADP 或 ConfigTool 导出正式申请。
+            设备回报的序列号可用于核对铭牌。按设备支持的方式取得本次申请，等待官方回复期间请保持供电。
           </p>
+          {!isDahua && (
+            <>
+              <div className="rel-toolbar">
+                <button disabled={!target} onClick={() => void run(async () => {
+                  if (!target) return;
+                  // Batch credentials are scoped to the selected management endpoint.
+                  // For an independent recovery row, request only its own vault entry.
+                  const port = Number(target.details.httpPort);
+                  const selected = sameCredentialTarget && device ? device : new cctvprov.Device({
+                    ip: target.ip, mac: target.mac, vendor: "hikvision",
+                    baseURL: port > 0 && port <= 65535 ? `http://${target.ip}:${port}` : "",
+                  });
+                  const creds = {
+                    user: sameCredentialTarget ? login.user : "", password: sameCredentialTarget ? login.password : "",
+                    remember:false, newPassword:"",
+                  };
+                  show(await api.CameraRecoveryQR(target.index || nic, selected, creds), "email");
+                })}>{sameCredentialTarget ? "用所选设备的管理员凭据读取邮箱二维码" : "用此设备已保存的凭据读取邮箱二维码"}</button>
+                <button disabled={!target?.serial || !!original || files.length >= 64}
+                  onClick={() => void run(async () => {
+                    if (!target) return;
+                    const file = await api.ReadSADPExportFolder(target.ip, target.serial);
+                    if (file?.payload) {
+                      setFiles((v) => [...v, file]);
+                      setNote("已按设备序列号读取原厂导出的 XML，可保存或加入批量 ZIP。");
+                    }
+                  })}>从原厂导出目录读取 XML</button>
+              </div>
+              <div className="rel-toolbar">
+                <button onClick={() => void run(async () => { setNote(await api.OpenHikvisionRecoveryTool()); })}>打开本机海康找回工具</button>
+                <label>打开原厂二维码 PNG
+                  <input type="file" accept="image/png,.png" disabled={!target?.serial} onChange={(e) => {
+                    const file = e.target.files?.[0]; e.target.value = "";
+                    if (file) void run(() => importQR(file));
+                  }}/>
+                </label>
+              </div>
+              <details>
+                <summary>备用 SDK 与原厂 XML</summary>
+                <button disabled={!target?.serial || !target.mac || !requestNIC}
+                  onClick={() => void run(() => readRequest("sdk"))}>读取海康 SDK 申请（请求串 / XML）</button>
+                <p>SDK 方式需要 Windows x64、已就绪的抓包驱动及海康官方 Win64 SADP SDK。将官方 Sadp.dll 和配套依赖放在 Windows 程序目录下的 <code>NetPulse\HikvisionSADP</code>。NetPulse 原样保留 SDK 返回的 XML，也可将设备请求串绘成二维码。请在现场核对固件支持的格式。</p>
+                <p>使用 XML 申请时，在海康 SADP 或交付助手中选同一序列号，点击「忘记密码」并导出特征码文件，随后选择导出目录。文件已改名或目录有多份申请时，可在手工模式中指定一份 XML。</p>
+                <button onClick={() => BrowserOpenURL("https://open.hikvision.com/osp")}>获取海康官方 SDK</button>
+                <button onClick={() => BrowserOpenURL("https://partners.hikvision.com/tools/")}>下载海康交付助手</button>
+              </details>
+            </>
+          )}
+          {questions && !qr && <p>{questions}</p>}
           {fields.length > 0 && (
             <details>
               <summary>查看脱敏回包结构</summary>
@@ -306,53 +510,95 @@ export function CameraRecovery({
               保存请求 .xml 文件
             </button>
           )}
+          {original && !isDahua && <button onClick={() => void run(() => share("xml", original.payload, original.source === "device-response" ? "device-response" : original.source === "vendor-export" ? "vendor-export" : "operator-selected"))}>共享这份 XML 给工程宝</button>}
+          {didShare && <button onClick={() => void run(async () => {
+            await api.RevokeRecoveryLANLink(); setDidShare(false); setNote("已撤销本次配对中全部找回材料的下载。");
+          })}>撤销找回材料共享</button>}
           <p role="status">{busy ? "正在处理…" : note}</p>
         </section>
         <section>
-          <h3>3 · 核对官方回执后回原厂设置新密码</h3>
-          <p>
-            在原厂工具给同一台设备设置新密码。这里可核对材料，实际提交请回到原厂窗口。
-          </p>
-          <div className="rel-toolbar">
-            <label>
-              验证方式
-              <select
-                value={method}
-                onChange={(e) => {
+          <h3>3 · 设置新密码</h3>
+          {panelOpen && candidates.some(d => d.protocol === "SADP") && <HikReceiptList
+            key={nic} candidates={candidates} onApply={(row, securityCode, commonPassword) => {
+              pick(row);
+              setMethod("code");
+              setCode(securityCode);
+              if (commonPassword) {
+                setPassword(commonPassword);
+                setRepeatPassword(commonPassword);
+              }
+            }} />}
+
+          {!target ? <p>先在第 1 步选中要找回的设备。</p> : isDahua ? (
+            <button onClick={official}>查看大华官方密码重置步骤</button>
+          ) : (
+            <>
+              <label>
+                验证方式
+                <select value={method} onChange={e => {
                   setMethod(e.target.value);
                   setReceipt("");
-                  setCode("");
-                }}
-              >
-                <option value="code">输入安全码</option>
-                <option value="xml">导入官方回执 .xml</option>
-              </select>
-            </label>
-            {method === "code" ? (
-              <label>
-                安全码
-                <input
-                  autoComplete="off"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                />
+                  clearReset();
+                }}>
+                  <option value="code">使用海康官方安全码</option>
+                  <option value="xml">使用官方 XML 回执</option>
+                </select>
               </label>
-            ) : (
-              <label>
-                回执文件
-                <input
-                  type="file"
-                  accept=".xml"
-                  key={key}
-                  onChange={(e) => setReceipt(e.target.files?.[0]?.name || "")}
-                />
-              </label>
-            )}
-          </div>
-          {(code.trim() || receipt) && (
-            <p>材料已选好。请在原厂窗口核对设备后提交。</p>
+              {method === "code" ? (
+                <>
+                  <p>请输入海康为这台设备签发的 8 位安全码。新密码需为 8 至 16 字节，建议组合大小写字母、数字或符号。</p>
+                  {!canReset && <p>请核对所选网卡，以及设备返回的 IP、MAC 和完整序列号。</p>}
+                  <div className="rel-toolbar">
+                    <label>官方安全码
+                      <input type="password" inputMode="numeric" autoComplete="off" maxLength={8}
+                        value={code} onChange={e => {setCode(e.target.value); setResetStatus("");}} />
+                    </label>
+                    <label>新管理员密码
+                      <input type="password" autoComplete="new-password" value={password}
+                        onChange={e => {setPassword(e.target.value); setResetStatus("");}} />
+                    </label>
+                    <label>再次输入新密码
+                      <input type="password" autoComplete="new-password" value={repeatPassword}
+                        onChange={e => setRepeatPassword(e.target.value)} />
+                    </label>
+                    <button className="primary" disabled={!resetReady}
+                      onClick={() => void resetSelected()}>重置所选设备密码</button>
+                  </div>
+                  {code && !/^[0-9]{8}$/.test(code) && <p>安全码需为 8 位数字。</p>}
+                  {password && !validPassword && <p>密码需为 8 至 16 字节，且不能含有控制字符。</p>}
+                  {repeatPassword && repeatPassword !== password && <p>两次输入的密码不一致。</p>}
+                  <p role="status">{resetStatus}</p>
+                </>
+              ) : (
+                <>
+                  <label>回执文件
+                    <input type="file" accept=".xml" key={key}
+                      onChange={e => setReceipt(e.target.files?.[0]?.name || "")} />
+                  </label>
+                  <p>{receipt ? "已选回执 " + receipt + "。" : ""}请在海康原厂工具中选择同一序列号并导入回执。</p>
+                  <button onClick={() => void run(async () => { setNote(await api.OpenHikvisionRecoveryTool()); })}>
+                    打开原厂工具导入回执
+                  </button>
+                </>
+              )}
+            </>
           )}
+          {Object.keys(resetResults).length > 0 && <>
+            <h4>本轮重置记录</h4>
+            <ul>{Object.entries(resetResults).map(([id, result]) => <li key={id}>
+              {result.ip} · {result.serial} · {result.confirmed ? "设备已确认" : "未确认，请核对"}
+            </li>)}</ul>
+          </>}
         </section>
+        {batch400.length>0 && <section>
+          <h3>本轮 400 申请（{batch400.length} 台）</h3>
+          {batch400.map(item=><div key={item.serial}>{item.serial} · {item.serial.slice(-9)}.xml{" "}
+            <button onClick={() => setSavedQR({serial:item.serial, image:pngFor(item.challenge)})}>查看已存二维码</button>
+            <button onClick={()=>setBatch400(items=>items.filter(r=>r.serial!==item.serial))}>移除</button></div>)}
+          <button onClick={()=>void run(async()=>{
+            if(await api.SaveHik400Requests(batch400,true)) setNote("已保存 400 申请 ZIP。");
+          })}>导出 400 申请 ZIP</button>
+        </section>}
       </fieldset>
       <details>
         <summary>高级 / 手工模式</summary>
@@ -374,35 +620,7 @@ export function CameraRecovery({
         >
           用原厂重置串生成二维码
         </button>
-        <details>
-          <summary>已有管理员凭据：读取找回邮箱二维码（单播 ISAPI）</summary>
-          <p>
-            这项单独操作使用上方施工列表中勾选的海康设备和已有登录凭据，需要管理地址可达并已绑定找回邮箱。
-          </p>
-          <button
-            disabled={
-              busy ||
-              !target ||
-              isDahua ||
-              device?.ip !== target.ip ||
-              device?.mac?.toLowerCase() !== target.mac.toLowerCase()
-            }
-            onClick={() =>
-              void run(async () => {
-                if (device && target)
-                  show(
-                    await api.CameraRecoveryQR(
-                      nic || target.index,
-                      device,
-                      login,
-                    ),
-                  );
-              })
-            }
-          >
-            通过管理接口读取并放大二维码
-          </button>
-        </details>
+
         <details>
           <summary>整理原厂 XML · 支持多台打包</summary>
           <div className="rel-toolbar">
@@ -496,7 +714,9 @@ export function CameraRecovery({
               onClick={() =>
                 void run(async () => {
                   await api.CameraRecoverySupport(protocol, operation, version);
-                  setNote("已收录。");
+                  setNote(protocol === "SADP" && operation === "reset"
+                    ? "本机支持凭官方安全码重置，实际结果以该设备的回包为准。"
+                    : "已收录。");
                 })
               }
             >
@@ -505,15 +725,26 @@ export function CameraRecovery({
           </div>
         </details>
       </details>
+      {savedQR && (
+        <Dialog title="已存的 400 申请二维码" close={() => setSavedQR(null)}>
+          <p>序列号 {savedQR.serial}</p>
+          <div className="recovery-qr">
+            <img alt="已存的 400 申请二维码" width={440} src={savedQR.image} />
+          </div>
+        </Dialog>
+      )}
       {qr && (
         <Dialog
           title="设备找回二维码"
           close={() => {
             setQR("");
+            setQRText("");
             setManual("");
             setDialogNote("");
           }}
         >
+          <p>{qrSourceLabel[qrSource]}</p>
+          {qrSource === "wire" && questions && <p>{questions}</p>}
           <div className="recovery-qr">
             <img alt="设备找回二维码" width={440} src={qr} />
           </div>
@@ -522,7 +753,7 @@ export function CameraRecovery({
               className="primary"
               onClick={() =>
                 void api
-                  .SaveCameraRecoveryQR(qr.split(",")[1])
+                  .SaveCameraRecoveryPNG(qr.split(",")[1], qrSource)
                   .then((p) => {
                     if (p) setDialogNote("已保存 PNG。");
                   })
@@ -531,7 +762,26 @@ export function CameraRecovery({
             >
               保存二维码 PNG
             </button>
-            <button
+            {qrSource==="wire" && formatNote && <p>400 文件暂不可导出：{formatNote}。仍可扫码申请。</p>}
+            {qrSource==="wire" && exportName && target?.serial && qrText && <>
+              <button onClick={()=>void api.SaveHik400Requests([new cctvprov.Request400({serial:target.serial,challenge:qrText})],false)
+                .then(path=>{if(path)setDialogNote("已保存 400 申请文件。");}).catch(e=>setDialogNote(String(e)))}>
+                保存 400 申请 {exportName}
+              </button>
+              <button disabled={batch400.length>=64 || batch400.some(r=>r.serial===target.serial)} onClick={()=>{
+                setBatch400(items=>[...items,new cctvprov.Request400({serial:target.serial,challenge:qrText})]);
+                setDialogNote("已加入本轮 400 申请。可继续选择其他设备，最后导出 ZIP。");
+              }}>加入本轮 ZIP</button>
+            </>}
+            {qrText && <button onClick={async () => {
+              try {
+                const copied = await ClipboardSetText(qrText);
+                setDialogNote(copied ? "已复制设备返回的原始串。" : "写入剪贴板失败，请重试。");
+              } catch {
+                setDialogNote("写入剪贴板失败，请重试。");
+              }
+            }}>复制原始串</button>}
+            {qrSource !== "wire" && <button
               disabled={!original}
               title={original ? "" : "请先加入这台设备的原厂 XML"}
               onClick={() =>
@@ -542,11 +792,16 @@ export function CameraRecovery({
               }
             >
               保存请求 .xml 文件
-            </button>
+            </button>}
             <button onClick={official}>
               {isDahua ? "打开大华官方指引" : "打开海康 400 重置页"}
             </button>
           </div>
+          {target?.serial && !isDahua && (qrSource === "original" || qrSource === "email" || qrSource === "wire") &&
+            <button disabled={busy} onClick={() => {
+              setBusy(true);
+              void share("qr",qr.split(",")[1],qrSource === "original" ? "operator-selected" : "device-response").catch(e => setDialogNote(String(e))).finally(() => setBusy(false));
+            }}>共享这张二维码给工程宝</button>}
           <p role="status">{dialogNote}</p>
         </Dialog>
       )}

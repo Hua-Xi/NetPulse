@@ -1,3 +1,4 @@
+import { checkRescueControls, checkRescueInputs } from "./netcard-rescue.mjs";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { createServer } from "vite";
@@ -24,6 +25,7 @@ let browser;
 try {
   globalThis.window = {};
   const load = (name) => server.ssrLoadModule("/src/" + name);
+  await checkRescueInputs(load);
   const { parseDXF, drawingImage } = await load("cad.ts");
   const ent = (type, ...pairs) => [0, type, ...pairs];
   const dxf = [
@@ -118,8 +120,9 @@ try {
   assert.equal(toolGroups.length, 4);
   assert.deepEqual(
     toolGroups.map((g) => g.items.length),
-    [6, 6, 6, 6],
+    [7, 6, 6, 6],
   );
+  assert.deepEqual(toolGroups[0].items, ["netcard", "ports", "hosts", "traffic", "fieldserv", "remote", "lanlink"]);
   const { HostList, matchesHostFilter } = await load("AssetPage.tsx");
   const hosts = [
     {
@@ -130,16 +133,18 @@ try {
       services: [{ state: "open", port: 443 }],
     },
     { address: "10.0.0.2", state: "down", services: [] },
+    { address: "10.0.0.3", state: "flapping", services: [] },
+    { address: "10.0.0.4", state: "neighbor", services: [] },
   ];
   const view = renderToStaticMarkup(createElement(HostList, { hosts }));
   assert.match(view, /仅在线（1）/);
   assert.match(view, /TL-XDR3010/);
   assert.doesNotMatch(view, /10\.0\.0\.2/);
   assert.deepEqual(
-    ["仅在线", "有开放端口", "无响应", "全部"].map(
+    ["仅在线", "有开放端口", "无响应", "疑似休眠/抖动", "仅见 ARP 缓存", "全部"].map(
       (k) => hosts.filter((h) => matchesHostFilter(h, k)).length,
     ),
-    [1, 1, 1, 2],
+    [1, 1, 1, 1, 1, 4],
   );
   const { QR, FieldKit } = await load("FieldKit.tsx");
   assert.match(
@@ -175,7 +180,7 @@ try {
       console.error(e.message);
     });
     await page.addInitScript(() => {
-      const listeners={};window.runtime={EventsOnMultiple:(key,cb)=>{listeners[key]=cb;return ()=>{if(listeners[key]===cb)delete listeners[key]}},EventsOff:()=>{}};window.fieldVoice=key=>listeners["field:voice"]?.(key);
+      const listeners={};window.runtime={ClipboardSetText:async text=>{window.copiedRequest=text;return true},EventsOnMultiple:(key,cb)=>{listeners[key]=cb;return ()=>{if(listeners[key]===cb)delete listeners[key]}},EventsOff:()=>{}};window.fieldVoice=key=>listeners["field:voice"]?.(key);
       window.spoken=[];Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>window.voiceList||[],speak:u=>window.spoken.push(u.text),cancel:()=>{}}});
       Object.defineProperty(window,"SpeechSynthesisUtterance",{configurable:true,value:class {constructor(text){this.text=text}}});
       window.tones = [];
@@ -210,6 +215,12 @@ try {
       map.width = 640;
       map.height = 300;
       const fixture = {
+        NetcardInventory: { admin: true, adapters: [{ index: 7, id: "test-adapter", name: "以太网", wired: true, dhcp: true, metrics: [], liveAddresses: ["192.168.1.40"] }], routes: [] },
+        NetcardRescueState: { category: "Public", firewall: [], aliases: [], routes: [
+          { index: 7, destination: "0.0.0.0/0", nextHop: "192.168.1.1" },
+          { index: 7, destination: "192.168.20.0/24", nextHop: "192.168.1.1" },
+        ] },
+        NetcardHosts: { revision: "before", entries: [{ line: 0, ip: "192.168.1.20", names: "test.example", enabled: true }], canRestore: true },
         WirelessScan:{aps:[{ssid:"测试热点",bssid:"02:00:00:00:00:01",band:"2.4GHz",channel:1,rssi:-54,quality:91,interface:"Wi-Fi"}],channels:[{band:"2.4GHz",channel:1,count:1,load:91},{band:"2.4GHz",channel:6,count:0,load:0}],recommended24:6,locationDenied:false},
         RoamingView:{running:false,events:[]},FirewallStatus:{networks:[{name:"以太网",profile:"专用"}],profiles:[{name:"专用",enabled:true}],rules:[],conclusion:"选择要检查的端口"},
         ConfigBackups:[{id:"new",device:"192.0.2.2",vendor:"h3c",at:"2026-11-29T12:00:00Z"},{id:"old",device:"192.0.2.2",vendor:"h3c",at:"2026-11-28T12:00:00Z"}],
@@ -393,7 +404,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "1.0.3",
+        GetVersion: "1.0.5",
         SocketSummary:{total:10,tcp:8,udp:2,states:{ESTABLISHED:4,LISTEN:3,TIME_WAIT:1},processes:[{name:"浏览器示例",count:4}],services:[{name:"TCP/443",count:4}],warnings:[]},
         TraceMAC:{conclusion:"落点为三楼 17 口",hops:[{switch:"192.0.2.10",port:"GE1/0/17",role:"接入口",count:1}],notes:[]},
         CompareDNS:[{source:"测试 DoH",ms:12,ips:["192.0.2.21"],note:"返回地址有差异"}],
@@ -482,11 +493,24 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if (key === "NetcardRescue") { (window.rescueCalls ||= []).push(args); return; }
                   if(key==="SupportSystem")return "Windows 11 (Build 26100)";
                   if(key==="AISettings"&&window.savedPreset)return {active:window.savedPreset.name,presets:[window.savedPreset]};
                   if(key==="AISavePreset"){window.savedPreset={...args[0],hasKey:!!args[1]};return}
                   if(key==="AIStart"){(window.sentHome??=[]).push(args[0]);return}
                   if(key==="AIPacket"&&args[0]==="environment")return "本轮环境快照";
+                  if(key==="OpenSessionBench")return 3;
+                  if(key==="CloseSessionBench"){window.benchClosed=args[0];return}
+                  if(key==="SessionBenchStatus")return {sink:{running:false},probe:{
+                    phase:window.benchActive?"probing":"idle",running:!!window.benchActive,total:8,samples:3,active:0,
+                    failures:0,rttMillis:2,baselineMillis:2,gatewayState:"reachable",gatewayMillis:1}};
+                  if(key==="StartSessionProbe"){window.benchStarted=args;window.benchActive=true;return}
+                  if(key==="StopSessionProbe"){window.benchActive=false;return}
+                  if(key==="SessionBaselineScenes")return [];
+                  if(key==="SessionBaseline")return {scene:args[0],limit:0};
+                  if(key==="SaveSessionBaseline")return {scene:args[0],source:args[1],limit:args[2],saved:"2026-12-02T00:00:00Z"};
+                  if(key==="SessionCapacity")return {baseline:2000,used:1500,remaining:500,percent:25,risk:"偏紧"};
+                  if(key==="SessionSimulation")return {peak:1900,steps:20,elapsedSeconds:40,fused:true,reason:"达到模拟容量"};
                   if(key==="StartQuickHealth"){window.homeChecks=(window.homeChecks||0)+1;return}
                   if(key==="PrinterGuide")return [{id:"P01",title:"共享驱动核对",codes:["0x00000709"],check:"先打测试页",action:"核对队列名",source:"微软",sources:[],keywords:[]}].filter(x=>!args[0]||x.codes.includes(args[0]));
                   if(key==="PrinterAudit"){window.lastPrinter=args[0];return {os:"Windows 10",bits:"64 位",spooler:"Running",managedDefault:false,queues:[{name:"接待打印机",jobs:2,oldestSeconds:200,port:"WSD-demo",portType:"WSD",driver:"测试驱动",driverType:"v4",isDefault:true}],events:[],ports:[],findings:[],supplies:[],matches:[],receipt:"打印现场 · 已取得三张测试页对照"}}
@@ -512,10 +536,33 @@ try {
                   if(key==="StopRoaming"){fixture.RoamingView.running=false;return}
                   if(key==="SwitchPoECycle"){window.poeCalls=(window.poeCalls||0)+1;return "已重新供电"}
                   if(key==="CameraLens"){window.lensAction=args[2];return}
+                  if(key==="ImportVendorRecoveryMaterial")return {name:"ExportFile.xml",mime:"application/xml",digest:"0".repeat(64),payload:btoa("<Recovery/>")};
+                  if(key==="SaveVendorRecoveryMaterial"){window.vendorSaved=args[2].payload;return "ExportFile.xml"}
                   if(key==="CameraRecoveryCandidates")return [];
+                  if(key==="CameraRecoveryQR"){window.recoveryLogin=args[2];return "TEST-ONLY-EMAIL"}
+                  if(key==="CheckCameraRecoveryPNG"){window.checkedPNG=args[0];return}
+                  if(key==="SaveCameraRecoveryPNG"){window.savedQRSource=args[1];window.savedQRBytes=args[0];return "selected.png"}
+                  if(key==="CameraSADPRequest"){
+                    window.wireCalls=(window.wireCalls || 0)+1;
+                    window.wireArgs=args;
+                    return {source:"wire",filename400:"D62346169.xml",qrText:"QUJD".repeat(44),questionsKnown:window.wireCalls!==3,
+                      enabledQuestions:window.wireCalls===1?[2,11]:[]};
+                  }
+                  if(key==="CameraSADPReset"){
+                    window.resetCalls=(window.resetCalls||0)+1;
+                    window.resetTarget=args.slice(0,4);
+                    if(args[4]!=="01234567"||args[5]!=="Fixture!234")throw Error("测试输入不匹配");
+                    if(window.resetCalls===1)throw Error("回包超时，请先尝试使用新密码登录。");
+                    return;
+                  }
+                  if(key==="SaveHik400Requests"){window.saved400=args;return "fixture";}
+                  if(key==="CameraSADPSDKRequest"){window.sdkRequests=(window.sdkRequests || 0)+1;return {source:"sdk",qrText:"TEST-ONLY-DEVICE-REQUEST"}}
+                  if(key==="ReadSADPExportFolder")return {ip:args[0],serial:args[1],source:"vendor-export",payload:btoa("<Challenge>test</Challenge>")};
+                  if(key==="LANLinkStatus")return {session:{peer:"192.0.2.42",pin:"testpin",origin:"http://192.0.2.1:1234",until:"2027-01-01T00:00:00Z"}};
+                  if(key==="ShareRecoveryLANLink"){(window.recoveryShares ||= []).push(args[0].kind);window.sharedOrigin=[args[0].vendor,args[0].source];return}
                   if(key==="ScanRecoveryCameras"){
-                    const d={ip:"192.0.2.71",mac:"02:11:22:33:44:55",model:"测试门禁机",serial:"TEST-ONLY-71",firmware:"test-v1",activation:"true",protocols:["SADP"]};
-                    return [{...d,index:1,protocol:"SADP",details:d}];
+                    const d={ip:"192.0.2.71",mac:"02:11:22:33:44:55",model:"测试门禁机",serial:"TESTMODEL0000TEST0000ABCDEFD62346169",firmware:"test-v1",activation:"true",protocols:["SADP"]};
+                    return [{...d,index:7,protocol:"SADP",details:d}];
                   }
                   if(key==="InspectCameraSADP")return {message:"已匹配目标，请使用原厂 XML。",fields:["ProbeMatch/BootTime"]};
                   if(key==="DiscoveryFor")return window.discoveryStarted ? fixture.DiscoveryFor : {};
@@ -636,6 +683,7 @@ try {
       assert.ok(metrics[0]>=13 && metrics[0]<=20 && metrics[1]>=13 && metrics[1]<=20,pageName+" "+metrics);
       assert.ok(["flex","inline-flex"].includes(metrics[2]));assert.deepEqual(metrics.slice(3),["center","row","8px"]);
     }
+    await checkRescueControls(page, jump);
     await jump("摄像头 RTSP 体检");
     await page.getByText(/超过 5 分钟/).first().waitFor();
     await page.getByRole("button",{name:"NVR 体检",exact:true}).click();
@@ -644,16 +692,153 @@ try {
     await page.getByText("码流不兼容",{exact:true}).waitFor();
     await page.getByText(/覆盖天数未提供/).waitFor();
     await page.getByRole("button",{name:"监控批量配置",exact:true}).click();
-    const recovery=page.locator("details.camera-recovery");
+    const recovery=page.locator("details.camera-recovery").filter({has:page.getByText("忘记密码与新机激活",{exact:true})});
     await recovery.locator(":scope > summary").click();
     await recovery.getByRole("button",{name:"扫局域网设备",exact:true}).click();
-    await recovery.getByText("TEST-ONLY-71",{exact:true}).waitFor();
+    await recovery.getByText("TESTMODEL0000TEST0000ABCDEFD62346169",{exact:true}).waitFor();
     await recovery.getByRole("button",{name:/忘记密码 · 获取/}).click();
     await recovery.getByText("已匹配目标，请使用原厂 XML。").waitFor();
     assert.equal(await page.getByRole("dialog").count(),0);
     await recovery.getByText("查看脱敏回包结构",{exact:true}).click();
     await recovery.getByText("ProbeMatch/BootTime",{exact:true}).waitFor();
-    const receiptStep=recovery.getByRole("heading",{name:"3 · 核对官方回执后回原厂设置新密码"});
+    const wireButton = recovery.getByRole("button",{name:"免密生成设备重置二维码",exact:true});
+    await wireButton.click();
+    const wireQR = page.getByRole("dialog",{name:"设备找回二维码"});
+    await wireQR.getByText(/微信「海康威视客户服务」/).waitFor();
+    await wireQR.getByText("已启用密保题号：2、11",{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.wireArgs),[7,"02:11:22:33:44:55","192.0.2.71","TESTMODEL0000TEST0000ABCDEFD62346169"]);
+    assert.equal(await page.evaluate(()=>window.sdkRequests || 0),0);
+    assert.equal(await wireQR.getByRole("button",{name:"保存请求 .xml 文件"}).count(),0);
+    assert.equal(await wireQR.getByRole("button",{name:"共享这张二维码给工程宝"}).isEnabled(),true);
+    await wireQR.getByRole("button",{name:"复制原始串",exact:true}).click();
+    await wireQR.getByText("已复制设备返回的原始串。").waitFor();
+    assert.equal(await page.evaluate(()=>window.copiedRequest),"QUJD".repeat(44));
+    await wireQR.getByRole("button",{name:"保存二维码 PNG"}).click();
+    await wireQR.getByText("已保存 PNG。").waitFor();
+    assert.equal(await page.evaluate(()=>window.savedQRSource),"wire");
+    await wireQR.getByRole("button",{name:"共享这张二维码给工程宝"}).click();
+    await page.getByRole("dialog",{name:"确认操作"}).getByRole("button",{name:"确认执行"}).click();
+    await wireQR.getByText(/已共享给 192.0.2.42/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.sharedOrigin),["hikvision","device-response"]);
+    await wireQR.getByRole("button",{name:"保存 400 申请 D62346169.xml"}).click();
+    await wireQR.getByText("已保存 400 申请文件。").waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.saved400),[[{serial:"TESTMODEL0000TEST0000ABCDEFD62346169",challenge:"QUJD".repeat(44)}],false]);
+    await wireQR.getByRole("button",{name:"加入本轮 ZIP"}).click();
+    await wireQR.getByRole("button",{name:"关闭弹窗"}).click();
+    await recovery.getByRole("button",{name:"查看已存二维码"}).click();
+    const savedMaterial = page.getByRole("dialog",{name:"已存的 400 申请二维码"});
+    await savedMaterial.getByText("序列号 TESTMODEL0000TEST0000ABCDEFD62346169").waitFor();
+    assert.equal(await page.evaluate(()=>window.wireCalls),1);
+    await savedMaterial.getByRole("button",{name:"关闭弹窗"}).click();
+    await recovery.getByRole("button",{name:"导出 400 申请 ZIP"}).click();
+    await recovery.getByText("已保存 400 申请 ZIP。").waitFor();
+    assert.equal(await page.evaluate(()=>window.saved400[1]),true);
+    await recovery.locator("section").filter({has:page.getByRole("heading",{name:"本轮 400 申请（1 台）"})}).getByRole("button",{name:"移除",exact:true}).click();
+    for (const status of ["设备未启用密保问题。","未能确认密保问题是否启用。"]) {
+      await wireButton.click();
+      await wireQR.getByText(status,{exact:true}).waitFor();
+      await wireQR.getByRole("button",{name:"关闭弹窗"}).click();
+    }
+    await recovery.getByText("备用 SDK 与原厂 XML",{exact:true}).click();
+    await recovery.getByRole("button",{name:"读取海康 SDK 申请（请求串 / XML）",exact:true}).click();
+    const sdkQR = page.getByRole("dialog");
+    await sdkQR.getByText(/海康 SDK 返回的请求串/).waitFor();
+    assert.equal(await sdkQR.getByRole("button",{name:"共享这张二维码给工程宝"}).count(),0);
+    const generated = (await sdkQR.getByRole("img").getAttribute("src")).split(",")[1];
+    await sdkQR.getByRole("button",{name:"保存二维码 PNG"}).click();
+    await sdkQR.getByText("已保存 PNG。",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.savedQRSource),"sdk");
+    await sdkQR.getByRole("button",{name:"关闭弹窗"}).click();
+    await recovery.getByLabel("打开原厂二维码 PNG").setInputFiles({
+      name:"export.png",mimeType:"image/png",buffer:Buffer.from(generated,"base64"),
+    });
+    await page.getByRole("dialog").getByText(/操作员选取的二维码原图/).waitFor();
+    assert.equal(await page.evaluate(()=>window.checkedPNG),generated);
+    await page.getByRole("dialog").getByRole("button",{name:"保存二维码 PNG"}).click();
+    await page.getByRole("dialog").getByText("已保存 PNG。",{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>[window.savedQRSource,window.savedQRBytes]),["original",generated]);
+    await page.getByRole("dialog").getByRole("button",{name:"关闭弹窗"}).click();
+    await page.getByLabel("管理员账号",{exact:true}).fill("other-device");
+    await page.getByLabel("原密码",{exact:true}).fill("not-the-recovery-camera");
+    await recovery.getByRole("button",{name:"用此设备已保存的凭据读取邮箱二维码"}).click();
+    await page.getByRole("dialog").getByText(/设备通过 ISAPI/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.recoveryLogin),{user:"",password:"",remember:false,newPassword:""});
+    await page.getByRole("dialog").getByRole("button",{name:"关闭弹窗"}).click();
+    await page.getByLabel("管理员账号",{exact:true}).fill("");
+    await page.getByLabel("原密码",{exact:true}).fill("");
+    await recovery.getByRole("button",{name:"从原厂导出目录读取 XML"}).click();
+    await recovery.getByRole("button",{name:"共享这份 XML 给工程宝"}).click();
+    const allowShare = page.getByRole("dialog",{name:"确认操作"});
+    await allowShare.getByText(/192.0.2.42/).waitFor();
+    await allowShare.getByRole("button",{name:"取消",exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>window.recoveryShares),["qr"]);
+    await recovery.getByRole("button",{name:"共享这份 XML 给工程宝"}).click();
+    await page.getByRole("dialog",{name:"确认操作"}).getByRole("button",{name:"确认执行"}).click();
+    await recovery.getByText(/已共享给 192.0.2.42/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.recoveryShares),["qr","xml"]);
+    assert.deepEqual(await page.evaluate(()=>window.sharedOrigin),["hikvision","vendor-export"]);
+    const receiptStep = recovery.getByRole("heading", {name:"3 · 设置新密码"});
+    const resetCode = recovery.getByLabel("官方安全码", {exact:true});
+    const newPassword = recovery.getByLabel("新管理员密码", {exact:true});
+    const verifyPassword = recovery.getByLabel("再次输入新密码", {exact:true});
+    const writePassword = recovery.getByRole("button", {name:"重置所选设备密码"});
+    const fillReset = async () => {
+      await resetCode.fill("01234567");
+      await newPassword.fill("Fixture!234");
+      await verifyPassword.fill("Fixture!234");
+    };
+    await fillReset();
+    await resetCode.fill("ABCDEFGH");
+    assert.equal(await writePassword.isDisabled(),true);
+    await resetCode.fill("01234567");
+    await verifyPassword.fill("different");
+    assert.equal(await writePassword.isDisabled(),true);
+    await newPassword.fill("摄像头摄像头");
+    await verifyPassword.fill("摄像头摄像头");
+    assert.equal(await writePassword.isDisabled(),true);
+    await fillReset();
+    const devicePicker = recovery.getByLabel("发现的设备");
+    const deviceValue = await devicePicker.inputValue();
+    await devicePicker.selectOption("");
+    await recovery.getByText("按序列号或 IP 批量匹配安全码",{exact:true}).click();
+    await recovery.getByRole("textbox",{name:/每行填写完整序列号/}).fill("192.0.2.71 01234567");
+    await recovery.getByRole("button",{name:"匹配当前设备"}).click();
+    await recovery.getByRole("checkbox",{name:"为清单中的设备使用同一新密码"}).check();
+    await recovery.getByLabel("共用新密码（8–16 字节）",{exact:true}).fill("Fixture!234");
+    await recovery.getByLabel("确认共用新密码",{exact:true}).fill("Fixture!234");
+    await recovery.getByRole("button",{name:"填入此设备"}).click();
+    assert.equal(await newPassword.inputValue(),"Fixture!234");
+    assert.equal(await verifyPassword.inputValue(),"Fixture!234");
+    assert.equal(await devicePicker.inputValue(),deviceValue);
+    assert.equal(await resetCode.inputValue(),"01234567");
+    assert.equal(await page.evaluate(()=>window.resetCalls||0),0);
+    await devicePicker.selectOption("");
+    await devicePicker.selectOption(deviceValue);
+    assert.equal(await resetCode.inputValue(),"");
+    assert.equal(await newPassword.inputValue(),"");
+    await fillReset();
+    await writePassword.click();
+    const confirmReset = page.getByRole("dialog",{name:"确认操作"});
+    await confirmReset.getByText(/192\.0\.2\.71.*02:11:22:33:44:55.*D62346169/).waitFor();
+    await confirmReset.getByRole("button",{name:"取消",exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.resetCalls||0),0);
+    await writePassword.click();
+    await confirmReset.getByRole("button",{name:"确认执行"}).click();
+    await recovery.getByText(/回包超时，请先尝试使用新密码登录/).waitFor();
+    await recovery.getByText(/D62346169 · 未确认，请核对/).waitFor();
+    assert.equal(await page.evaluate(()=>window.resetCalls),1);
+    assert.equal(await resetCode.inputValue(),"");
+    assert.equal(await newPassword.inputValue(),"");
+    assert.equal(await verifyPassword.inputValue(),"");
+    await fillReset();
+    await writePassword.click();
+    await confirmReset.getByRole("button",{name:"确认执行"}).click();
+    await recovery.getByText(/192\.0\.2\.71 已确认密码重置成功/).waitFor();
+    await recovery.getByText(/D62346169 · 设备已确认/).waitFor();
+    assert.equal(await page.evaluate(()=>window.resetCalls),2);
+    assert.deepEqual(await page.evaluate(()=>window.resetTarget),[7,"02:11:22:33:44:55","192.0.2.71","TESTMODEL0000TEST0000ABCDEFD62346169"]);
+    assert.equal(await writePassword.isDisabled(),true);
+    await recovery.getByLabel("验证方式").selectOption("xml");
     assert.equal(await receiptStep.locator("..").locator("input[type=password]").count(),0);
     await captureUX("camera-recovery",receiptStep);
     await recovery.getByText("高级 / 手工模式",{exact:true}).click();
@@ -662,6 +847,20 @@ try {
     await page.getByRole("dialog").getByRole("img",{name:"设备找回二维码"}).waitFor();
     await page.getByRole("dialog").getByRole("button",{name:"关闭弹窗"}).click();
     await recovery.locator(":scope > summary").click();
+    const vendors = page.locator("details.camera-recovery").filter({has:page.getByText("大华、宇视、普联、水星及雄迈设备找回",{exact:true})});
+    await vendors.locator(":scope > summary").click();
+    await vendors.getByLabel("设备产品线").selectOption("dahua");
+    await vendors.getByRole("button",{name:"读取 ConfigTool 申请或回件 XML"}).click();
+    await vendors.getByText(/XML 结构校验通过/).waitFor();
+    assert.equal(await vendors.getByRole("button",{name:"共享给配对工程宝"}).isDisabled(),true);
+    await vendors.getByRole("button",{name:"原样另存"}).click();
+    await vendors.getByText(/已原样保存到 ExportFile.xml/).waitFor();
+    assert.equal(await page.evaluate(()=>atob(window.vendorSaved)),"<Recovery/>");
+    await vendors.getByLabel("设备产品线").selectOption("mercury");
+    assert.equal(await vendors.getByRole("button",{name:"原样另存"}).count(),0);
+    assert.equal(await vendors.getByRole("button",{name:"读取原厂二维码截图"}).count(),0);
+    await vendors.getByRole("button",{name:"核对水星安全码类型"}).waitFor();
+    await vendors.locator(":scope > summary").click();
     await page.getByLabel("设备 IP",{exact:true}).fill("192.0.2.50");
     await page.getByLabel("点位名",{exact:true}).fill("南门");
     await page.getByRole("button",{name:"加入列表"}).click();
@@ -761,6 +960,11 @@ try {
     await captureUX("branch-editor",editor.locator(".branch-card").first());
     await editor.locator(".branch-palette").getByRole("button",{name:"✨ AI 会诊"}).click();
     assert.equal(await editor.locator("article[data-kind=ai]").count(),1);
+    const handoff = editor.locator("article[data-kind=ai]").getByLabel("提供 AI 会诊入口");
+    assert.deepEqual(await handoff.evaluate((el) => {
+      const style = getComputedStyle(el.closest("label"));
+      return [style.flexDirection, style.alignItems];
+    }), ["row", "center"]);
     assert.equal(await editor.locator("article").first().getByLabel("跳到哪一步").first().locator("option").filter({hasText:"自动检查 1"}).count(),0);
     await editor.getByRole("button",{name:"关闭编辑"}).click();
     await page.getByRole("button",{name:"开始自动排查"}).click();
@@ -835,7 +1039,26 @@ try {
     await page.getByLabel("一次性口令", { exact: true }).fill("test-session");
     await page.getByRole("button", { name: "开始测速" }).click();
     await page.getByRole("cell", { name: "0.498%" }).waitFor();
+    await page.getByRole("button",{name:"NAT / 会话容量"}).click();
+    await page.getByLabel("接收端地址").fill("192.0.2.81:19110");
+    await page.getByLabel("共享口令").fill("123456");
+    await page.getByRole("button",{name:"开始诊断",exact:true}).click();
+    await page.getByRole("dialog",{name:"确认操作"}).getByRole("button",{name:"取消"}).click();
+    assert.equal(await page.evaluate(()=>window.benchStarted),undefined);
+    await page.getByRole("button",{name:"开始诊断",exact:true}).click();
+    await page.getByRole("dialog",{name:"确认操作"}).getByRole("button",{name:"确认执行"}).click();
+    await page.getByText("金丝雀 RTT 2.0 ms",{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.benchStarted),[3,7,"192.0.2.0/24","192.0.2.81",19110,4,"123456"]);
+    await page.getByRole("button",{name:"紧急停止",exact:true}).click();
+    await page.getByLabel("基准上限（条）",{exact:true}).fill("2000");
+    await page.getByRole("button",{name:"保存为空载基准上限"}).click();
+    await page.getByLabel("会话数（条）",{exact:true}).fill("500");
+    await page.getByText("剩余 25.0% · 偏紧",{exact:true}).waitFor();
+    await page.getByText("离线阶梯模拟",{exact:true}).click();
+    await page.getByRole("button",{name:"计算模拟台阶"}).click();
+    await page.getByText(/模拟稳定峰值 1900/).waitFor();
     await jump("流量 Top N");
+    await page.waitForFunction(()=>window.benchClosed===3);
     await page.getByRole("button", { name: "采集流量" }).click();
     await page.getByRole("cell", { name: "现场以太网" }).waitFor();
     await page.getByText(/安装 Npcap 后可解锁/).waitFor();
@@ -1236,10 +1459,10 @@ try {
     await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async s=>window.helpCopy=s}}));
     await help.click();const brief=await page.evaluate(()=>window.helpCopy);
     assert(brief.split("\n").length<=5 && brief.includes("Windows 11")&&!/TP-LINK|FIELD-01|192\.0\.2\.1/.test(brief));
-    for(const [query,headingName,tab] of [["四点","多目标同屏监控",""],["宽带","宽带与双端测速","外网宽带测速"],["xlsx","现场交付",""],["NVR","摄像头 RTSP 体检","NVR 体检"],["254","IPAM 地址矩阵",""]]){
+    for(const [query,headingName,tab] of [["四点","多目标同屏监控",""],["宽带","宽带与双端测速","外网宽带测速"],["CGNAT","宽带与双端测速","NAT / 会话容量"],["xlsx","现场交付",""],["NVR","摄像头 RTSP 体检","NVR 体检"],["254","IPAM 地址矩阵",""]]){
       await page.keyboard.press("Control+k");await page.getByLabel("搜索功能或工具").fill(query);
       await page.keyboard.press("Enter");await heading(headingName);
-      if(tab)assert.equal(await page.getByRole("button",{name:tab,exact:true}).first().getAttribute("aria-pressed"),"true");
+      if (tab) await page.getByRole("button", {name:tab, exact:true, pressed:true}).first().waitFor();
     }
     await page.setViewportSize({width:1440,height:940});
     for(const [route,label,button] of [

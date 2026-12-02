@@ -70,6 +70,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	hide := a.site.tray != nil && !a.site.quit.Load()
 	a.site.mu.Unlock()
 	if hide {
+		a.bench.stopSockets()
 		runtime.WindowHide(ctx)
 	}
 	return hide

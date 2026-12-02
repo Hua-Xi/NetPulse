@@ -68,18 +68,22 @@ func (a *App) runScan(ctx context.Context, live bool, measure func(context.Conte
 func (a *App) checkOne(ctx context.Context, c scanner.Endpoint) (scanner.Report, error) {
 	return a.runScan(ctx, false, func(ctx context.Context) (scanner.Report, error) { return (scanner.ConnectEngine{}).Check(ctx, c) })
 }
+func (a *App) scanBatch(ctx context.Context, c scanner.BatchConfig) (scanner.Report, error) {
+	return scanner.RunBatchWithHistory(ctx, c, func(p scanner.Progress) { a.scanMu.Lock(); a.scanStatus.Progress = p; a.scanMu.Unlock() }, a.store.KnownOnline)
+}
 func (a *App) live(ctx context.Context, c scanner.BatchConfig) (scanner.Report, error) {
 	return a.runScan(ctx, true, func(ctx context.Context) (scanner.Report, error) {
-		return scanner.RunBatch(ctx, c, func(p scanner.Progress) { a.scanMu.Lock(); a.scanStatus.Progress = p; a.scanMu.Unlock() })
+		return a.scanBatch(ctx, c)
 	})
 }
 func (a *App) RunLiveScan(c scanner.BatchConfig) (string, error) {
 	r, e := a.runScan(a.ctx, true, func(ctx context.Context) (scanner.Report, error) {
-		r, e := scanner.RunBatch(ctx, c, func(p scanner.Progress) { a.scanMu.Lock(); a.scanStatus.Progress = p; a.scanMu.Unlock() })
+		r, e := a.scanBatch(ctx, c)
 		if e != nil {
 			return r, e
 		}
 		ads, _ := discovery.Adapters()
+		var cameras []discovery.Device
 		for _, ad := range ads {
 			matches := false
 			for _, s := range ad.Prefixes {
@@ -100,12 +104,13 @@ func (a *App) RunLiveScan(c scanner.BatchConfig) (string, error) {
 			}
 			if matches {
 				rows, _ := discovery.ScanCameras(ctx, ad.Index)
-				mergeLiveCameras(&r, rows)
+				cameras = append(cameras, rows...)
 			}
 			if ctx.Err() != nil {
 				return r, ctx.Err()
 			}
 		}
+		mergeLiveCameras(&r, cameras)
 		return r, nil
 	})
 	return r.ID, e
@@ -118,14 +123,39 @@ func mergeLiveCameras(r *scanner.Report, rows []discovery.Device) {
 	for i := range r.Hosts {
 		h := &r.Hosts[i]
 		matches := byIP[h.Address]
+		if len(matches) > 1 {
+			// Multiple adapters may observe the same subnet. Bind writes only if
+			// every matching row identifies the same physical device.
+			mac := matches[0].MAC
+			for _, d := range matches {
+				if mac == "" || !strings.EqualFold(mac, d.MAC) {
+					h.CameraConflict = true
+					h.Camera = nil
+					h.Discovery = "同一 IP 的发现身份存在冲突，请核对网卡与 MAC"
+					break
+				}
+			}
+			if h.CameraConflict {
+				continue
+			}
+		}
 		for _, d := range matches {
-			if h.MAC != "" && !strings.EqualFold(h.MAC, d.MAC) || h.MAC == "" && len(matches) != 1 {
+			if h.MAC != "" && d.MAC != "" && !strings.EqualFold(h.MAC, d.MAC) || (h.MAC == "" || d.MAC == "") && len(matches) != 1 {
 				continue
 			}
 			current := d
 			h.Camera = &current
-			h.MAC = d.MAC
-			h.Vendor = d.Vendor
+			if d.MAC != "" {
+				h.MAC = d.MAC
+			}
+			if d.Vendor != "" {
+				h.Vendor = d.Vendor
+			}
+			if h.State != "up" || h.Discovery == "" {
+				h.Discovery = strings.Join(d.Protocols, " / ") + " 设备发现应答"
+			}
+			h.State = "up"
+			h.Kind = "摄像头 / 录像机"
 			if d.Model != "" {
 				h.Name = d.Model
 			}

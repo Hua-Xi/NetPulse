@@ -168,3 +168,5 @@
 .rel .branch-editor .tree-actions { align-items: flex-end; }
 .rel .branch-editor textarea { width: 100%; box-sizing: border-box; }
 .rel .branch-editor button { align-self: end; height: auto; min-height: 36px; }
+
+.branch-editor label.branch-checkbox { flex-direction: row; align-items: center; }

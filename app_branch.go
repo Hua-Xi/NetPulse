@@ -16,6 +16,7 @@ import (
 	"netpulse/internal/sitechecks"
 	"netpulse/internal/speedtest"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -38,6 +39,51 @@ func (a *App) ImportBranchTree() (string, error) {
 	}
 	t, e := playbook.SaveTree(a.ctx, a.store, b)
 	return t.Name, e
+}
+
+type BranchImportReport struct {
+	Names  []string `json:"names"`
+	Issues []string `json:"issues"`
+}
+
+func (a *App) ImportBranchFiles() (BranchImportReport, error) {
+	var report BranchImportReport
+	paths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{Title: "批量导入剧本 JSON 或 ZIP", Filters: []runtime.FileFilter{{DisplayName: "剧本 JSON 或 ZIP", Pattern: "*.json;*.zip"}}})
+	if err != nil || len(paths) == 0 {
+		return report, err
+	}
+	if len(paths) > playbook.MaxBundleFiles {
+		return report, errors.New("每次最多选择 64 个文件")
+	}
+	remaining := playbook.MaxBundleBytes
+	var files []playbook.ImportFile
+	for _, path := range paths {
+		f, e := os.Open(path)
+		if e != nil {
+			report.Issues = append(report.Issues, filepath.Base(path)+"：无法打开")
+			continue
+		}
+		b, e := io.ReadAll(io.LimitReader(f, int64(remaining)+1))
+		f.Close()
+		if len(b) > remaining {
+			return report, errors.New("所选文件合计超过 4 MiB")
+		}
+		if e != nil {
+			report.Issues = append(report.Issues, filepath.Base(path)+"：读取失败")
+			continue
+		}
+		remaining -= len(b)
+		files = append(files, playbook.ImportFile{Name: filepath.Base(path), Data: b})
+	}
+	issues, err := playbook.VisitImport(files, func(_ string, b []byte) error {
+		t, e := playbook.SaveTree(a.ctx, a.store, b)
+		if e == nil {
+			report.Names = append(report.Names, t.Name)
+		}
+		return e
+	})
+	report.Issues = append(report.Issues, issues...)
+	return report, err
 }
 func (a *App) saveBranchFile(name, pattern string, raw []byte) error {
 	path, e := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "保存到本机", DefaultFilename: name, Filters: []runtime.FileFilter{{DisplayName: "JSON", Pattern: pattern}}})
