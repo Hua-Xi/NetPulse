@@ -2,6 +2,8 @@
 
 为安卓手机和弱电工程宝设计的离线现场工作台。版本 `1.2.4`，最低 Android 6.0（API 23），targetSdk 34。应用在设备内启动一个 Go 子进程，通过 WebView 显示随 APK 打包的中文界面。网络诊断只在操作时访问目标，字典、计算器、SOR 查看和现场包读写可断网使用。
 
+[下载 1.2.4 Debug APK 与源码 ZIP](https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.2.4) · [现场使用说明](docs/MOBILE_RELEASE.md)
+
 ## 1.2.4 海康现场恢复
 
 在「监控墙与救砖 → 摄像头恢复向导」选择现场网卡。海康设备的二维码卡片可保存或分享 400 申请文件，填入与本轮申请匹配的官方安全码可重置密码。批量面板逐台执行，激活前会重新核对设备是否未激活。设备未确认写回时，先核对状态再操作。
@@ -10,7 +12,7 @@
 
 ## 1.2.3 工程宝测试包
 
-随源码交付的 APK 使用独立应用 ID `org.netpulse.mobile.fieldtest`，名称为「NetPulse 工程宝（测试）」，可与已有正式版并列安装。它包含 `arm64-v8a` 和 `armeabi-v7a` 两个核心。正式版的应用 ID 为 `org.netpulse.mobile`。
+1.2.3 的工程宝测试 APK 使用独立应用 ID `org.netpulse.mobile.fieldtest`，名称为「NetPulse 工程宝（测试）」，可与已有正式版并列安装。它包含 `arm64-v8a` 和 `armeabi-v7a` 两个核心。正式版的应用 ID 为 `org.netpulse.mobile`。
 
 要从这份源代码重建同用途的测试包，请在独立副本中把 `android/app/build.gradle.kts` 的 `applicationId` 改为 `org.netpulse.mobile.fieldtest`，把 `android/app/src/main/AndroidManifest.xml` 的应用名称改为「NetPulse 工程宝（测试）」。使用自己的签名证书，按原有 Release 构建步骤打包。安装时 Android 还会核验签名。
 

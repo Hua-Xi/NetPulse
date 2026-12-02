@@ -1,10 +1,20 @@
 # NetPulse 网脉
 
-**Android 移动版** · [源码与编译说明](mobile/README.md) · [下载 APK 与源码包](https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.2.4)
+NetPulse 网脉是面向现场运维的中文网络诊断工具，提供 Windows 桌面版、命令行和 Android 移动版。摄像头跳帧时，可以把网关延迟、交换机端口计数和 RTSP 实收帧率放在一起看。故障发生在夜间时，可以让黑匣子在托盘持续记录，次日按时间回查。
 
-NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版和命令行。摄像头跳帧时，可以把网关延迟、交换机端口计数和 RTSP 实收帧率放在一起看。故障发生在夜间时，可以让黑匣子在托盘持续记录，次日按时间回查。
+**Windows 电脑版当前版本为 V1.0.3。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
 
-**当前源码版本为 V1.0.3。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
+## Android 手机版
+
+**NetPulse Mobile 1.2.4** 面向安卓手机和弱电工程宝。最低 Android 6.0（API 23），支持 ARM 32 位和 64 位，界面与常用工具随 APK 打包。发布页提供 Debug APK、源码 ZIP 和 SHA-256 校验值。[下载手机版 1.2.4](https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.2.4)
+
+- **现场诊断** · 检查网关、DNS、TCP/TLS 和 HTTPS，支持网段发现、IPAM 地址矩阵和四点丢包采样。
+- **监控与安防** · 发现局域网摄像头、巡检画面。1.2.4 支持海康 SADP 单台或批量使用官方安全码重置、未激活设备批量激活、找回二维码和 400 申请文件导出。写回已用模拟设备验证，真机结果请以设备反馈为准。
+- **现场交接** · 导入电脑版现场包和排障树，查看 DXF、整理交接资料。同网段传输与委托检查所需的电脑版版本见使用说明。
+
+安装后，连接现场 Wi-Fi 或有线网卡，从「现场诊断」检查所选网卡和网关。海康找回入口在「交换机 / 监控 → 监控墙与救砖 → 摄像头恢复向导」。[手机版使用说明](mobile/docs/MOBILE_RELEASE.md) · [源码与编译说明](mobile/README.md)
+
+## Windows 电脑版
 
 V1.0.2 可按自动排障树查手机看不到摄像头的问题，把勾选的设备送入长 Ping 或摄像头批量配置，并从底图标点跳回网络拓扑。电脑同时连着内网和热点时，可给 AI 选用能上网的网卡。[使用说明](docs/UPDATE_V1.0.2.md)
 
