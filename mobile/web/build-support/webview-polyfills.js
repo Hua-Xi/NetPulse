@@ -1,0 +1,22 @@
+// Only load the built-ins used by the workbench and its generated ES5 helpers.
+import "core-js/modules/es.symbol";
+import "core-js/modules/es.array.iterator";
+import "core-js/modules/es.array.from";
+import "core-js/modules/es.array.find";
+import "core-js/modules/es.array.includes";
+import "core-js/modules/es.map";
+import "core-js/modules/es.set";
+import "core-js/modules/es.number.is-finite";
+import "core-js/modules/es.number.is-integer";
+import "core-js/modules/es.number.is-safe-integer";
+import "core-js/modules/es.object.assign";
+import "core-js/modules/es.object.get-own-property-descriptors";
+import "core-js/modules/es.object.entries";
+import "core-js/modules/es.object.values";
+import "core-js/modules/es.promise";
+import "core-js/modules/es.promise.finally";
+import "core-js/modules/es.string.starts-with";
+import "core-js/modules/es.string.ends-with";
+import "core-js/modules/es.string.includes";
+import "core-js/modules/web.dom-collections.iterator";
+import "core-js/modules/web.url";

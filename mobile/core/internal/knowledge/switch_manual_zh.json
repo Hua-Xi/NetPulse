@@ -1,0 +1,1070 @@
+[
+  {
+    "id": "huawei-vlan",
+    "vendor": "huawei",
+    "title": "新建 VLAN，给摄像头单独分网",
+    "keywords": [
+      "VLAN",
+      "划分",
+      "业务网",
+      "段"
+    ],
+    "commands": [
+      "display vlan",
+      "system-view",
+      "vlan 20"
+    ],
+    "notes": "例中使用 VLAN 20。在两端先查同编号已有用途，再进入配置视图创建。完成后查 VLAN 表。"
+  },
+  {
+    "id": "huawei-access",
+    "vendor": "huawei",
+    "title": "给终端接入口分 VLAN",
+    "keywords": [
+      "Access",
+      "接入口",
+      "摄像头"
+    ],
+    "commands": [
+      "port link-type access",
+      "port default vlan 20"
+    ],
+    "notes": "例中 20 是业务 VLAN。先进入目标物理接口视图，接入口会改变下挂设备所属网络。"
+  },
+  {
+    "id": "huawei-trunk",
+    "vendor": "huawei",
+    "title": "让交换机互联口放行 VLAN",
+    "keywords": [
+      "Trunk",
+      "上联",
+      "允许列表"
+    ],
+    "commands": [
+      "port link-type trunk",
+      "port trunk allow-pass vlan 20"
+    ],
+    "notes": "先看两端现有放行列表和本征 VLAN，保留管理网段再增加 VLAN 20，避免切断远程连接。"
+  },
+  {
+    "id": "huawei-lacp",
+    "vendor": "huawei",
+    "title": "查双上联是否真的聚合",
+    "keywords": [
+      "LACP",
+      "聚合",
+      "捆绑",
+      "上联"
+    ],
+    "commands": [
+      "display eth-trunk"
+    ],
+    "notes": "对照两端组号和成员端口，检查成员是否被选中。只看到物理口 Up 不代表加入了聚合。"
+  },
+  {
+    "id": "huawei-stp",
+    "vendor": "huawei",
+    "title": "查根桥和阻塞口",
+    "keywords": [
+      "STP",
+      "RSTP",
+      "根桥",
+      "防环"
+    ],
+    "commands": [
+      "display stp brief",
+      "display stp"
+    ],
+    "notes": "记下根桥 ID、根端口和备用口。根桥反复变化时先查新接线路，别直接关生成树。"
+  },
+  {
+    "id": "huawei-errors",
+    "vendor": "huawei",
+    "title": "查环路、错包和拥塞",
+    "keywords": [
+      "CRC",
+      "丢包",
+      "环路",
+      "错包",
+      "洪泛"
+    ],
+    "commands": [
+      "display interface",
+      "display mac-address flapping"
+    ],
+    "notes": "间隔一分钟读两次。CRC 还在增加优先查线材，丢弃增加还要看队列拥塞。核对 MAC 是否在不同端口跳动。"
+  },
+  {
+    "id": "huawei-optics",
+    "vendor": "huawei",
+    "title": "查光功率与线缆测距",
+    "keywords": [
+      "光衰",
+      "DDM",
+      "TDR",
+      "光模块",
+      "测距"
+    ],
+    "commands": [
+      "display transceiver diagnosis interface ?",
+      "virtual-cable-test ?"
+    ],
+    "notes": "光口查看 Rx/Tx 和模块阈值；电口 TDR 需支持测距的 PHY，可能短暂断链。先查已有测量结果，重新测前约维护窗口。"
+  },
+  {
+    "id": "huawei-snoop",
+    "vendor": "huawei",
+    "title": "查 DHCP Snooping 和信任端口",
+    "keywords": [
+      "DHCP",
+      "Snooping",
+      "防私接",
+      "小路由"
+    ],
+    "commands": [
+      "display dhcp snooping configuration",
+      "display dhcp snooping user-bind all"
+    ],
+    "notes": "确认合法 DHCP 应答从哪个上联进入，再核对信任口和绑定表。开错信任口会让一批电脑拿不到地址。"
+  },
+  {
+    "id": "huawei-account",
+    "vendor": "huawei",
+    "title": "改 SSH 或 Console 登录密码前核对账号",
+    "keywords": [
+      "SSH",
+      "Console",
+      "改密",
+      "AAA",
+      "登录"
+    ],
+    "commands": [
+      "display current-configuration configuration aaa",
+      "local-user ?"
+    ],
+    "notes": "使用当前管理员会话，先核实 Console/VTY 采用本地用户还是 AAA。根据本机帮助修改对应账号，另开一个窗口验证新密码后再退出。密码不要粘进巡检日志。"
+  },
+  {
+    "id": "huawei-save",
+    "vendor": "huawei",
+    "title": "保存前先把运行配置留一份",
+    "keywords": [
+      "保存",
+      "配置",
+      "备份",
+      "写入"
+    ],
+    "commands": [
+      "display current-configuration",
+      "save"
+    ],
+    "notes": "先用第一条读出配置并妥善存放；第二条会写启动配置，仅在验证管理连接和业务后手动执行。"
+  },
+  {
+    "id": "huawei-syntax",
+    "vendor": "huawei",
+    "title": "看懂光标和报错",
+    "keywords": [
+      "报错",
+      "错误码",
+      "Invalid",
+      "Incomplete",
+      "Unrecognized",
+      "权限"
+    ],
+    "commands": [
+      "display version",
+      "display ?"
+    ],
+    "notes": "^ 下方是设备不认识的参数。Incomplete 表示后面还缺参数；Permission denied 先核对账号权限。在当前视图输 ? 看本机支持的写法。"
+  },
+  {
+    "id": "h3c-vlan",
+    "vendor": "h3c",
+    "title": "新建 VLAN，给摄像头单独分网",
+    "keywords": [
+      "VLAN",
+      "划分",
+      "业务网",
+      "段"
+    ],
+    "commands": [
+      "display vlan",
+      "system-view",
+      "vlan 20"
+    ],
+    "notes": "例中使用 VLAN 20。在两端先查同编号已有用途，再进入配置视图创建。完成后查 VLAN 表。"
+  },
+  {
+    "id": "h3c-access",
+    "vendor": "h3c",
+    "title": "给终端接入口分 VLAN",
+    "keywords": [
+      "Access",
+      "接入口",
+      "摄像头"
+    ],
+    "commands": [
+      "port link-type access",
+      "port access vlan 20"
+    ],
+    "notes": "例中 20 是业务 VLAN。先进入目标物理接口视图，接入口会改变下挂设备所属网络。"
+  },
+  {
+    "id": "h3c-trunk",
+    "vendor": "h3c",
+    "title": "让交换机互联口放行 VLAN",
+    "keywords": [
+      "Trunk",
+      "上联",
+      "允许列表"
+    ],
+    "commands": [
+      "port link-type trunk",
+      "port trunk permit vlan 20"
+    ],
+    "notes": "先看两端现有放行列表和本征 VLAN，保留管理网段再增加 VLAN 20，避免切断远程连接。"
+  },
+  {
+    "id": "h3c-lacp",
+    "vendor": "h3c",
+    "title": "查双上联是否真的聚合",
+    "keywords": [
+      "LACP",
+      "聚合",
+      "捆绑",
+      "上联"
+    ],
+    "commands": [
+      "display link-aggregation verbose"
+    ],
+    "notes": "对照两端组号和成员端口，检查成员是否被选中。只看到物理口 Up 不代表加入了聚合。"
+  },
+  {
+    "id": "h3c-stp",
+    "vendor": "h3c",
+    "title": "查根桥和阻塞口",
+    "keywords": [
+      "STP",
+      "RSTP",
+      "根桥",
+      "防环"
+    ],
+    "commands": [
+      "display stp brief",
+      "display stp"
+    ],
+    "notes": "记下根桥 ID、根端口和备用口。根桥反复变化时先查新接线路，别直接关生成树。"
+  },
+  {
+    "id": "h3c-errors",
+    "vendor": "h3c",
+    "title": "查环路、错包和拥塞",
+    "keywords": [
+      "CRC",
+      "丢包",
+      "环路",
+      "错包",
+      "洪泛"
+    ],
+    "commands": [
+      "display interface",
+      "display mac-address"
+    ],
+    "notes": "间隔一分钟读两次。CRC 还在增加优先查线材，丢弃增加还要看队列拥塞。核对 MAC 是否在不同端口跳动。"
+  },
+  {
+    "id": "h3c-optics",
+    "vendor": "h3c",
+    "title": "查光功率与线缆测距",
+    "keywords": [
+      "光衰",
+      "DDM",
+      "TDR",
+      "光模块",
+      "测距"
+    ],
+    "commands": [
+      "display transceiver diagnosis interface ?",
+      "virtual-cable-test ?"
+    ],
+    "notes": "光口查看 Rx/Tx 和模块阈值；电口 TDR 需支持测距的 PHY，可能短暂断链。先查已有测量结果，重新测前约维护窗口。"
+  },
+  {
+    "id": "h3c-snoop",
+    "vendor": "h3c",
+    "title": "查 DHCP Snooping 和信任端口",
+    "keywords": [
+      "DHCP",
+      "Snooping",
+      "防私接",
+      "小路由"
+    ],
+    "commands": [
+      "display dhcp snooping binding"
+    ],
+    "notes": "确认合法 DHCP 应答从哪个上联进入，再核对信任口和绑定表。开错信任口会让一批电脑拿不到地址。"
+  },
+  {
+    "id": "h3c-account",
+    "vendor": "h3c",
+    "title": "改 SSH 或 Console 登录密码前核对账号",
+    "keywords": [
+      "SSH",
+      "Console",
+      "改密",
+      "AAA",
+      "登录"
+    ],
+    "commands": [
+      "display local-user",
+      "local-user ?"
+    ],
+    "notes": "使用当前管理员会话，先核实 Console/VTY 采用本地用户还是 AAA。根据本机帮助修改对应账号，另开一个窗口验证新密码后再退出。密码不要粘进巡检日志。"
+  },
+  {
+    "id": "h3c-save",
+    "vendor": "h3c",
+    "title": "保存前先把运行配置留一份",
+    "keywords": [
+      "保存",
+      "配置",
+      "备份",
+      "写入"
+    ],
+    "commands": [
+      "display current-configuration",
+      "save"
+    ],
+    "notes": "先用第一条读出配置并妥善存放；第二条会写启动配置，仅在验证管理连接和业务后手动执行。"
+  },
+  {
+    "id": "h3c-syntax",
+    "vendor": "h3c",
+    "title": "看懂光标和报错",
+    "keywords": [
+      "报错",
+      "错误码",
+      "Invalid",
+      "Incomplete",
+      "Unrecognized",
+      "权限"
+    ],
+    "commands": [
+      "display version",
+      "display ?"
+    ],
+    "notes": "^ 下方是设备不认识的参数。Incomplete 表示后面还缺参数；Permission denied 先核对账号权限。在当前视图输 ? 看本机支持的写法。"
+  },
+  {
+    "id": "cisco-vlan",
+    "vendor": "cisco",
+    "title": "新建 VLAN，给摄像头单独分网",
+    "keywords": [
+      "VLAN",
+      "划分",
+      "业务网",
+      "段"
+    ],
+    "commands": [
+      "show vlan brief",
+      "configure terminal",
+      "vlan 20"
+    ],
+    "notes": "例中使用 VLAN 20。在两端先查同编号已有用途，再进入配置视图创建。完成后查 VLAN 表。"
+  },
+  {
+    "id": "cisco-access",
+    "vendor": "cisco",
+    "title": "给终端接入口分 VLAN",
+    "keywords": [
+      "Access",
+      "接入口",
+      "摄像头"
+    ],
+    "commands": [
+      "switchport mode access",
+      "switchport access vlan 20"
+    ],
+    "notes": "例中 20 是业务 VLAN。先进入目标物理接口视图，接入口会改变下挂设备所属网络。"
+  },
+  {
+    "id": "cisco-trunk",
+    "vendor": "cisco",
+    "title": "让交换机互联口放行 VLAN",
+    "keywords": [
+      "Trunk",
+      "上联",
+      "允许列表"
+    ],
+    "commands": [
+      "switchport mode trunk",
+      "switchport trunk allowed vlan add 20"
+    ],
+    "notes": "先看两端现有放行列表和本征 VLAN，保留管理网段再增加 VLAN 20，避免切断远程连接。"
+  },
+  {
+    "id": "cisco-lacp",
+    "vendor": "cisco",
+    "title": "查双上联是否真的聚合",
+    "keywords": [
+      "LACP",
+      "聚合",
+      "捆绑",
+      "上联"
+    ],
+    "commands": [
+      "show etherchannel summary",
+      "show lacp neighbor"
+    ],
+    "notes": "对照两端组号和成员端口，检查成员是否被选中。只看到物理口 Up 不代表加入了聚合。"
+  },
+  {
+    "id": "cisco-stp",
+    "vendor": "cisco",
+    "title": "查根桥和阻塞口",
+    "keywords": [
+      "STP",
+      "RSTP",
+      "根桥",
+      "防环"
+    ],
+    "commands": [
+      "show spanning-tree root",
+      "show spanning-tree detail"
+    ],
+    "notes": "记下根桥 ID、根端口和备用口。根桥反复变化时先查新接线路，别直接关生成树。"
+  },
+  {
+    "id": "cisco-errors",
+    "vendor": "cisco",
+    "title": "查环路、错包和拥塞",
+    "keywords": [
+      "CRC",
+      "丢包",
+      "环路",
+      "错包",
+      "洪泛"
+    ],
+    "commands": [
+      "show interfaces counters errors",
+      "show mac address-table"
+    ],
+    "notes": "间隔一分钟读两次。CRC 还在增加优先查线材，丢弃增加还要看队列拥塞。核对 MAC 是否在不同端口跳动。"
+  },
+  {
+    "id": "cisco-optics",
+    "vendor": "cisco",
+    "title": "查光功率与线缆测距",
+    "keywords": [
+      "光衰",
+      "DDM",
+      "TDR",
+      "光模块",
+      "测距"
+    ],
+    "commands": [
+      "show interfaces transceiver detail",
+      "show cable-diagnostics tdr interface ?"
+    ],
+    "notes": "光口查看 Rx/Tx 和模块阈值；电口 TDR 需支持测距的 PHY，可能短暂断链。先查已有测量结果，重新测前约维护窗口。"
+  },
+  {
+    "id": "cisco-snoop",
+    "vendor": "cisco",
+    "title": "查 DHCP Snooping 和信任端口",
+    "keywords": [
+      "DHCP",
+      "Snooping",
+      "防私接",
+      "小路由"
+    ],
+    "commands": [
+      "show ip dhcp snooping",
+      "show ip dhcp snooping binding"
+    ],
+    "notes": "确认合法 DHCP 应答从哪个上联进入，再核对信任口和绑定表。开错信任口会让一批电脑拿不到地址。"
+  },
+  {
+    "id": "cisco-account",
+    "vendor": "cisco",
+    "title": "改 SSH 或 Console 登录密码前核对账号",
+    "keywords": [
+      "SSH",
+      "Console",
+      "改密",
+      "AAA",
+      "登录"
+    ],
+    "commands": [
+      "show running-config | section line",
+      "username ?"
+    ],
+    "notes": "使用当前管理员会话，先核实 Console/VTY 采用本地用户还是 AAA。根据本机帮助修改对应账号，另开一个窗口验证新密码后再退出。密码不要粘进巡检日志。"
+  },
+  {
+    "id": "cisco-save",
+    "vendor": "cisco",
+    "title": "保存前先把运行配置留一份",
+    "keywords": [
+      "保存",
+      "配置",
+      "备份",
+      "写入"
+    ],
+    "commands": [
+      "show running-config",
+      "copy running-config startup-config"
+    ],
+    "notes": "先用第一条读出配置并妥善存放；第二条会写启动配置，仅在验证管理连接和业务后手动执行。"
+  },
+  {
+    "id": "cisco-syntax",
+    "vendor": "cisco",
+    "title": "看懂光标和报错",
+    "keywords": [
+      "报错",
+      "错误码",
+      "Invalid",
+      "Incomplete",
+      "Unrecognized",
+      "权限"
+    ],
+    "commands": [
+      "show version",
+      "show ?"
+    ],
+    "notes": "^ 下方是设备不认识的参数。Incomplete 表示后面还缺参数；Permission denied 先核对账号权限。在当前视图输 ? 看本机支持的写法。"
+  },
+  {
+    "id": "ruijie-vlan",
+    "vendor": "ruijie",
+    "title": "新建 VLAN，给摄像头单独分网",
+    "keywords": [
+      "VLAN",
+      "划分",
+      "业务网",
+      "段"
+    ],
+    "commands": [
+      "show vlan",
+      "configure terminal",
+      "vlan 20"
+    ],
+    "notes": "例中使用 VLAN 20。在两端先查同编号已有用途，再进入配置视图创建。完成后查 VLAN 表。"
+  },
+  {
+    "id": "ruijie-access",
+    "vendor": "ruijie",
+    "title": "给终端接入口分 VLAN",
+    "keywords": [
+      "Access",
+      "接入口",
+      "摄像头"
+    ],
+    "commands": [
+      "switchport mode access",
+      "switchport access vlan 20"
+    ],
+    "notes": "例中 20 是业务 VLAN。先进入目标物理接口视图，接入口会改变下挂设备所属网络。"
+  },
+  {
+    "id": "ruijie-trunk",
+    "vendor": "ruijie",
+    "title": "让交换机互联口放行 VLAN",
+    "keywords": [
+      "Trunk",
+      "上联",
+      "允许列表"
+    ],
+    "commands": [
+      "switchport mode trunk",
+      "switchport trunk allowed vlan ?"
+    ],
+    "notes": "先看两端现有放行列表和本征 VLAN，保留管理网段再增加 VLAN 20，避免切断远程连接。"
+  },
+  {
+    "id": "ruijie-lacp",
+    "vendor": "ruijie",
+    "title": "查双上联是否真的聚合",
+    "keywords": [
+      "LACP",
+      "聚合",
+      "捆绑",
+      "上联"
+    ],
+    "commands": [
+      "show aggregatePort summary"
+    ],
+    "notes": "对照两端组号和成员端口，检查成员是否被选中。只看到物理口 Up 不代表加入了聚合。"
+  },
+  {
+    "id": "ruijie-stp",
+    "vendor": "ruijie",
+    "title": "查根桥和阻塞口",
+    "keywords": [
+      "STP",
+      "RSTP",
+      "根桥",
+      "防环"
+    ],
+    "commands": [
+      "show spanning-tree"
+    ],
+    "notes": "记下根桥 ID、根端口和备用口。根桥反复变化时先查新接线路，别直接关生成树。"
+  },
+  {
+    "id": "ruijie-errors",
+    "vendor": "ruijie",
+    "title": "查环路、错包和拥塞",
+    "keywords": [
+      "CRC",
+      "丢包",
+      "环路",
+      "错包",
+      "洪泛"
+    ],
+    "commands": [
+      "show interfaces",
+      "show mac-address-table"
+    ],
+    "notes": "间隔一分钟读两次。CRC 还在增加优先查线材，丢弃增加还要看队列拥塞。核对 MAC 是否在不同端口跳动。"
+  },
+  {
+    "id": "ruijie-optics",
+    "vendor": "ruijie",
+    "title": "查光功率与线缆测距",
+    "keywords": [
+      "光衰",
+      "DDM",
+      "TDR",
+      "光模块",
+      "测距"
+    ],
+    "commands": [
+      "show interfaces transceiver diagnosis",
+      "show interfaces ?"
+    ],
+    "notes": "光口查看 Rx/Tx 和模块阈值；电口 TDR 需支持测距的 PHY，可能短暂断链。先查已有测量结果，重新测前约维护窗口。"
+  },
+  {
+    "id": "ruijie-snoop",
+    "vendor": "ruijie",
+    "title": "查 DHCP Snooping 和信任端口",
+    "keywords": [
+      "DHCP",
+      "Snooping",
+      "防私接",
+      "小路由"
+    ],
+    "commands": [
+      "show ip dhcp snooping"
+    ],
+    "notes": "确认合法 DHCP 应答从哪个上联进入，再核对信任口和绑定表。开错信任口会让一批电脑拿不到地址。"
+  },
+  {
+    "id": "ruijie-account",
+    "vendor": "ruijie",
+    "title": "改 SSH 或 Console 登录密码前核对账号",
+    "keywords": [
+      "SSH",
+      "Console",
+      "改密",
+      "AAA",
+      "登录"
+    ],
+    "commands": [
+      "show running-config",
+      "username ?"
+    ],
+    "notes": "使用当前管理员会话，先核实 Console/VTY 采用本地用户还是 AAA。根据本机帮助修改对应账号，另开一个窗口验证新密码后再退出。密码不要粘进巡检日志。"
+  },
+  {
+    "id": "ruijie-save",
+    "vendor": "ruijie",
+    "title": "保存前先把运行配置留一份",
+    "keywords": [
+      "保存",
+      "配置",
+      "备份",
+      "写入"
+    ],
+    "commands": [
+      "show running-config",
+      "write"
+    ],
+    "notes": "先用第一条读出配置并妥善存放；第二条会写启动配置，仅在验证管理连接和业务后手动执行。"
+  },
+  {
+    "id": "ruijie-syntax",
+    "vendor": "ruijie",
+    "title": "看懂光标和报错",
+    "keywords": [
+      "报错",
+      "错误码",
+      "Invalid",
+      "Incomplete",
+      "Unrecognized",
+      "权限"
+    ],
+    "commands": [
+      "show version",
+      "show ?"
+    ],
+    "notes": "^ 下方是设备不认识的参数。Incomplete 表示后面还缺参数；Permission denied 先核对账号权限。在当前视图输 ? 看本机支持的写法。"
+  },
+  {
+    "id": "tplink-vlan",
+    "vendor": "tplink",
+    "title": "新建 VLAN，给摄像头单独分网",
+    "keywords": [
+      "VLAN",
+      "划分",
+      "业务网",
+      "段"
+    ],
+    "commands": [
+      "show vlan",
+      "configure",
+      "vlan 20"
+    ],
+    "notes": "例中使用 VLAN 20。在两端先查同编号已有用途，再进入配置视图创建。完成后查 VLAN 表。"
+  },
+  {
+    "id": "tplink-access",
+    "vendor": "tplink",
+    "title": "给终端接入口分 VLAN",
+    "keywords": [
+      "Access",
+      "接入口",
+      "摄像头"
+    ],
+    "commands": [
+      "switchport ?",
+      "switchport pvid 20"
+    ],
+    "notes": "例中 20 是业务 VLAN。先进入目标物理接口视图，接入口会改变下挂设备所属网络。 同品牌不同系列的命令有差别，先在本机用 ? 确认支持的子命令。"
+  },
+  {
+    "id": "tplink-trunk",
+    "vendor": "tplink",
+    "title": "让交换机互联口放行 VLAN",
+    "keywords": [
+      "Trunk",
+      "上联",
+      "允许列表"
+    ],
+    "commands": [
+      "switchport ?",
+      "switchport general allowed vlan ?"
+    ],
+    "notes": "先看两端现有放行列表和本征 VLAN，保留管理网段再增加 VLAN 20，避免切断远程连接。 同品牌不同系列的命令有差别，先在本机用 ? 确认支持的子命令。"
+  },
+  {
+    "id": "tplink-lacp",
+    "vendor": "tplink",
+    "title": "查双上联是否真的聚合",
+    "keywords": [
+      "LACP",
+      "聚合",
+      "捆绑",
+      "上联"
+    ],
+    "commands": [
+      "show etherchannel summary"
+    ],
+    "notes": "对照两端组号和成员端口，检查成员是否被选中。只看到物理口 Up 不代表加入了聚合。"
+  },
+  {
+    "id": "tplink-stp",
+    "vendor": "tplink",
+    "title": "查根桥和阻塞口",
+    "keywords": [
+      "STP",
+      "RSTP",
+      "根桥",
+      "防环"
+    ],
+    "commands": [
+      "show spanning-tree"
+    ],
+    "notes": "记下根桥 ID、根端口和备用口。根桥反复变化时先查新接线路，别直接关生成树。"
+  },
+  {
+    "id": "tplink-errors",
+    "vendor": "tplink",
+    "title": "查环路、错包和拥塞",
+    "keywords": [
+      "CRC",
+      "丢包",
+      "环路",
+      "错包",
+      "洪泛"
+    ],
+    "commands": [
+      "show interface counters",
+      "show mac address-table"
+    ],
+    "notes": "间隔一分钟读两次。CRC 还在增加优先查线材，丢弃增加还要看队列拥塞。核对 MAC 是否在不同端口跳动。"
+  },
+  {
+    "id": "tplink-optics",
+    "vendor": "tplink",
+    "title": "查光功率与线缆测距",
+    "keywords": [
+      "光衰",
+      "DDM",
+      "TDR",
+      "光模块",
+      "测距"
+    ],
+    "commands": [
+      "show fiber-ports ?",
+      "show cable-diagnostics ?"
+    ],
+    "notes": "光口查看 Rx/Tx 和模块阈值；电口 TDR 需支持测距的 PHY，可能短暂断链。先查已有测量结果，重新测前约维护窗口。 同品牌不同系列的命令有差别，先在本机用 ? 确认支持的子命令。"
+  },
+  {
+    "id": "tplink-snoop",
+    "vendor": "tplink",
+    "title": "查 DHCP Snooping 和信任端口",
+    "keywords": [
+      "DHCP",
+      "Snooping",
+      "防私接",
+      "小路由"
+    ],
+    "commands": [
+      "show ip dhcp snooping"
+    ],
+    "notes": "确认合法 DHCP 应答从哪个上联进入，再核对信任口和绑定表。开错信任口会让一批电脑拿不到地址。 同品牌不同系列的命令有差别，先在本机用 ? 确认支持的子命令。"
+  },
+  {
+    "id": "tplink-account",
+    "vendor": "tplink",
+    "title": "改 SSH 或 Console 登录密码前核对账号",
+    "keywords": [
+      "SSH",
+      "Console",
+      "改密",
+      "AAA",
+      "登录"
+    ],
+    "commands": [
+      "show user account-list",
+      "user ?"
+    ],
+    "notes": "使用当前管理员会话，先核实 Console/VTY 采用本地用户还是 AAA。根据本机帮助修改对应账号，另开一个窗口验证新密码后再退出。密码不要粘进巡检日志。"
+  },
+  {
+    "id": "tplink-save",
+    "vendor": "tplink",
+    "title": "保存前先把运行配置留一份",
+    "keywords": [
+      "保存",
+      "配置",
+      "备份",
+      "写入"
+    ],
+    "commands": [
+      "show running-config",
+      "copy running-config startup-config"
+    ],
+    "notes": "先用第一条读出配置并妥善存放；第二条会写启动配置，仅在验证管理连接和业务后手动执行。"
+  },
+  {
+    "id": "tplink-syntax",
+    "vendor": "tplink",
+    "title": "看懂光标和报错",
+    "keywords": [
+      "报错",
+      "错误码",
+      "Invalid",
+      "Incomplete",
+      "Unrecognized",
+      "权限"
+    ],
+    "commands": [
+      "show system-info",
+      "show ?"
+    ],
+    "notes": "^ 下方是设备不认识的参数。Incomplete 表示后面还缺参数；Permission denied 先核对账号权限。在当前视图输 ? 看本机支持的写法。"
+  },
+  {
+    "id": "zte-vlan",
+    "vendor": "zte",
+    "title": "新建 VLAN，给摄像头单独分网",
+    "keywords": [
+      "VLAN",
+      "划分",
+      "业务网",
+      "段"
+    ],
+    "commands": [
+      "show vlan",
+      "configure terminal",
+      "vlan 20"
+    ],
+    "notes": "例中使用 VLAN 20。在两端先查同编号已有用途，再进入配置视图创建。完成后查 VLAN 表。"
+  },
+  {
+    "id": "zte-access",
+    "vendor": "zte",
+    "title": "给终端接入口分 VLAN",
+    "keywords": [
+      "Access",
+      "接入口",
+      "摄像头"
+    ],
+    "commands": [
+      "switchport mode access",
+      "switchport access vlan 20"
+    ],
+    "notes": "例中 20 是业务 VLAN。先进入目标物理接口视图，接入口会改变下挂设备所属网络。 同品牌不同系列的命令有差别，先在本机用 ? 确认支持的子命令。"
+  },
+  {
+    "id": "zte-trunk",
+    "vendor": "zte",
+    "title": "让交换机互联口放行 VLAN",
+    "keywords": [
+      "Trunk",
+      "上联",
+      "允许列表"
+    ],
+    "commands": [
+      "switchport mode trunk",
+      "switchport trunk vlan ?"
+    ],
+    "notes": "先看两端现有放行列表和本征 VLAN，保留管理网段再增加 VLAN 20，避免切断远程连接。 同品牌不同系列的命令有差别，先在本机用 ? 确认支持的子命令。"
+  },
+  {
+    "id": "zte-lacp",
+    "vendor": "zte",
+    "title": "查双上联是否真的聚合",
+    "keywords": [
+      "LACP",
+      "聚合",
+      "捆绑",
+      "上联"
+    ],
+    "commands": [
+      "show lacp ?"
+    ],
+    "notes": "对照两端组号和成员端口，检查成员是否被选中。只看到物理口 Up 不代表加入了聚合。"
+  },
+  {
+    "id": "zte-stp",
+    "vendor": "zte",
+    "title": "查根桥和阻塞口",
+    "keywords": [
+      "STP",
+      "RSTP",
+      "根桥",
+      "防环"
+    ],
+    "commands": [
+      "show spanning-tree"
+    ],
+    "notes": "记下根桥 ID、根端口和备用口。根桥反复变化时先查新接线路，别直接关生成树。"
+  },
+  {
+    "id": "zte-errors",
+    "vendor": "zte",
+    "title": "查环路、错包和拥塞",
+    "keywords": [
+      "CRC",
+      "丢包",
+      "环路",
+      "错包",
+      "洪泛"
+    ],
+    "commands": [
+      "show interface",
+      "show mac ?"
+    ],
+    "notes": "间隔一分钟读两次。CRC 还在增加优先查线材，丢弃增加还要看队列拥塞。核对 MAC 是否在不同端口跳动。"
+  },
+  {
+    "id": "zte-optics",
+    "vendor": "zte",
+    "title": "查光功率与线缆测距",
+    "keywords": [
+      "光衰",
+      "DDM",
+      "TDR",
+      "光模块",
+      "测距"
+    ],
+    "commands": [
+      "show interface ?",
+      "show optical-module-info ?"
+    ],
+    "notes": "光口查看 Rx/Tx 和模块阈值；电口 TDR 需支持测距的 PHY，可能短暂断链。先查已有测量结果，重新测前约维护窗口。 同品牌不同系列的命令有差别，先在本机用 ? 确认支持的子命令。"
+  },
+  {
+    "id": "zte-snoop",
+    "vendor": "zte",
+    "title": "查 DHCP Snooping 和信任端口",
+    "keywords": [
+      "DHCP",
+      "Snooping",
+      "防私接",
+      "小路由"
+    ],
+    "commands": [
+      "show ip dhcp ?"
+    ],
+    "notes": "确认合法 DHCP 应答从哪个上联进入，再核对信任口和绑定表。开错信任口会让一批电脑拿不到地址。 同品牌不同系列的命令有差别，先在本机用 ? 确认支持的子命令。"
+  },
+  {
+    "id": "zte-account",
+    "vendor": "zte",
+    "title": "改 SSH 或 Console 登录密码前核对账号",
+    "keywords": [
+      "SSH",
+      "Console",
+      "改密",
+      "AAA",
+      "登录"
+    ],
+    "commands": [
+      "show running-config",
+      "username ?"
+    ],
+    "notes": "使用当前管理员会话，先核实 Console/VTY 采用本地用户还是 AAA。根据本机帮助修改对应账号，另开一个窗口验证新密码后再退出。密码不要粘进巡检日志。"
+  },
+  {
+    "id": "zte-save",
+    "vendor": "zte",
+    "title": "保存前先把运行配置留一份",
+    "keywords": [
+      "保存",
+      "配置",
+      "备份",
+      "写入"
+    ],
+    "commands": [
+      "show running-config",
+      "write"
+    ],
+    "notes": "先用第一条读出配置并妥善存放；第二条会写启动配置，仅在验证管理连接和业务后手动执行。"
+  },
+  {
+    "id": "zte-syntax",
+    "vendor": "zte",
+    "title": "看懂光标和报错",
+    "keywords": [
+      "报错",
+      "错误码",
+      "Invalid",
+      "Incomplete",
+      "Unrecognized",
+      "权限"
+    ],
+    "commands": [
+      "show version",
+      "show ?"
+    ],
+    "notes": "^ 下方是设备不认识的参数。Incomplete 表示后面还缺参数；Permission denied 先核对账号权限。在当前视图输 ? 看本机支持的写法。"
+  }
+]

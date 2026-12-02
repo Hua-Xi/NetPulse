@@ -1,0 +1,66 @@
+name: NetPulse Mobile Android
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.12'
+          cache-dependency-path: core/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 检查核心和离线前端
+        shell: pwsh
+        run: ./scripts/check.ps1
+      - name: 构建包含两种 ABI 的 Debug 与未签名 Release
+        shell: pwsh
+        run: ./scripts/build-android.ps1 -Variant Both
+      - run: ./gradlew --console=plain testDebugUnitTest
+        working-directory: android
+      - name: 核对 APK 内容
+        shell: bash
+        run: |
+          for apk in android/app/build/outputs/apk/{debug,release}/*.apk; do
+            for item in assets/www/index.html lib/{arm64-v8a,armeabi-v7a}/libnetpulse_core.so; do
+              unzip -p "$apk" "$item" | wc -c | awk '{if ($1==0) exit 1}'
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetPulse-Mobile-apks
+          path: android/app/build/outputs/apk/*/*.apk
+          if-no-files-found: error
+
+  race-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.12'
+          cache-dependency-path: core/go.sum
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Windows 宿主 race 检查
+        shell: msys2 {0}
+        working-directory: core
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -count=2 ./...

@@ -1,0 +1,27 @@
+.assist-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.assist-check {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.assist-check input {
+  margin-right: 0.6rem;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+}
+.assist-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.assist-fields textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 88px;
+  font: inherit;
+}

@@ -1,0 +1,259 @@
+package org.netpulse.mobile
+
+import android.Manifest
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+
+@Suppress("DEPRECATION")
+internal class FieldNetwork(private val activity: Activity, private val updated: () -> Unit,
+                            private val networkChanged: (String) -> Unit) {
+    private val wifi = activity.applicationContext.getSystemService(WifiManager::class.java)
+    private val cm = activity.getSystemService(ConnectivityManager::class.java)
+    private val location = activity.getSystemService(LocationManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
+    @Volatile private var running = false
+    private var asked = false
+    @Volatile private var message = "可读取系统缓存，点扫描可刷新"
+    private var multicast: WifiManager.MulticastLock? = null
+    private var multicastUntil = 0L
+    private val unlock = Runnable {
+        synchronized(this) {
+            if (SystemClock.uptimeMillis() >= multicastUntil) releaseMulticast()
+        }
+    }
+    private fun releaseMulticast() {
+        multicast?.let { if (it.isHeld) it.release() }
+        multicast = null
+    }
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            message = if (intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)) "扫描完成" else "系统返回上次扫描结果"
+            updated()
+        }
+    }
+    private val publish = Runnable { if (running) networkChanged(links()) }
+    private val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { handler.post(publish) }
+        override fun onLost(network: Network) { handler.post(publish) }
+        override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) { handler.post(publish) }
+    }
+
+    fun resume() {
+        if (running) return
+        running = true
+        val filter = IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+        if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else activity.registerReceiver(receiver, filter)
+        // A camera Wi-Fi or USB Ethernet link can coexist with the default mobile network.
+        val request = NetworkRequest.Builder().apply {
+            if (Build.VERSION.SDK_INT >= 30) {
+                clearCapabilities()
+            } else {
+                removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+                removeCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED)
+                removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            }
+        }.build()
+        cm.registerNetworkCallback(request, callback)
+        networkChanged(links())
+        updated()
+    }
+
+    fun pause() {
+        if (!running) return
+        running = false
+        activity.unregisterReceiver(receiver)
+        cm.unregisterNetworkCallback(callback)
+        handler.removeCallbacks(publish)
+        synchronized(this) {
+            handler.removeCallbacks(unlock)
+            releaseMulticast()
+        }
+    }
+
+    @Synchronized fun enableDiscovery() {
+        if (!running || wifi == null || !wifi.isWifiEnabled) return
+        if (multicast == null) multicast = wifi.createMulticastLock("NetPulse-discovery").also {
+            it.setReferenceCounted(false)
+            it.acquire()
+        }
+        handler.removeCallbacks(unlock)
+        multicastUntil = SystemClock.uptimeMillis() + 15000
+        handler.postAtTime(unlock, multicastUntil)
+    }
+
+    fun links(): String {
+        val rows = JSONArray()
+        val dns = linkedSetOf<String>()
+        val active = cm.activeNetwork
+        for (network in cm.allNetworks.sortedByDescending { it == active }) {
+            val lp = cm.getLinkProperties(network) ?: continue
+            val name = lp.interfaceName ?: continue
+            // The child process can lack permission to enumerate kernel interfaces
+            // via netlink. Resolve the index through Android for multicast membership.
+            val index = runCatching {
+                if (Build.VERSION.SDK_INT >= 26) android.system.Os.if_nametoindex(name)
+                else NetworkInterface.getByName(name)?.index ?: 0
+            }.getOrDefault(0)
+            val servers = lp.dnsServers.map { addressOnLink(it, name) }
+            dns.addAll(servers)
+            val caps = cm.getNetworkCapabilities(network)
+            val transport = when {
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true -> "vpn"
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "ethernet"
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "cellular"
+                else -> ""
+            }
+            // Keep IPv4 first on dual-stack interfaces for IPv4-only CCTV discovery.
+            val addresses = lp.linkAddresses.sortedBy { if (it.address is Inet4Address) 0 else 1 }
+            for (link in addresses) {
+                val address = link.address
+                if (address.isLoopbackAddress || address.isAnyLocalAddress) continue
+                // On dual-stack links the link-local address adds no usable target to the picker.
+                if (address is Inet6Address && address.isLinkLocalAddress &&
+                    addresses.any { !it.address.isLinkLocalAddress }) continue
+                val gateway = lp.routes.firstOrNull {
+                    val hop = it.gateway
+                    it.isDefaultRoute && hop != null && !hop.isAnyLocalAddress &&
+                        ((hop is Inet4Address) == (address is Inet4Address))
+                }?.gateway
+                rows.put(JSONObject().put("name", name).put("index", index.coerceAtLeast(0)).put("ip", addressOnLink(address, name))
+                    .put("prefix", link.prefixLength).put("gateway", gateway?.let { addressOnLink(it, name) } ?: "")
+                    .put("transport", transport).put("networkId", network.networkHandle.toString())
+                    .put("dns", JSONArray(servers)))
+            }
+        }
+        return JSONObject().put("interfaces", rows).put("dns", JSONArray(dns.toList())).toString()
+    }
+
+    private fun addressOnLink(address: InetAddress, name: String): String {
+        val host = address.hostAddress.orEmpty().substringBefore('%')
+        return if (address is Inet6Address && address.isLinkLocalAddress) "$host%$name" else host
+    }
+
+    private fun granted(p: String) = activity.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+    private fun located() = if (Build.VERSION.SDK_INT >= 28) location.isLocationEnabled
+        else Settings.Secure.getInt(activity.contentResolver, Settings.Secure.LOCATION_MODE, 0) != 0
+
+    fun requestPermission() {
+        if (asked && !granted(Manifest.permission.ACCESS_FINE_LOCATION) &&
+            !activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:" + activity.packageName)))
+            return
+        }
+        val permissions = mutableListOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        if (permissions.any { !granted(it) }) {
+            asked = true
+            activity.requestPermissions(permissions.toTypedArray(), 42)
+        } else updated()
+    }
+
+    fun scan() {
+        message = when {
+            wifi == null || !wifi.isWifiEnabled -> "请先开启 Wi-Fi"
+            !granted(Manifest.permission.ACCESS_FINE_LOCATION) -> "请授予精确位置权限"
+            !located() -> "请开启系统定位后扫描"
+            runCatching { wifi.startScan() }.getOrDefault(false) -> "正在扫描，等待系统返回"
+            else -> "系统暂缓扫描，显示最近结果"
+        }
+        updated()
+    }
+
+    fun snapshot(): String {
+        val allowed = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val enabled = wifi?.isWifiEnabled == true
+        val results = JSONArray()
+        var current: Any = JSONObject.NULL
+        var timestamp = 0L
+        val locationOn = located()
+        var status = message
+        if (enabled && allowed && locationOn) {
+            try {
+                wifi.connectionInfo?.let { info ->
+                    if (info.networkId >= 0) current = JSONObject().put("ssid", info.ssid?.trim('"') ?: "")
+                        .put("bssid", info.bssid ?: "").put("rssi", info.rssi).put("frequency", info.frequency)
+                }
+                for (ap in wifi.scanResults.sortedByDescending { it.level }.take(512)) {
+                    results.put(JSONObject().put("ssid", ap.SSID ?: "").put("bssid", ap.BSSID ?: "")
+                        .put("rssi", ap.level).put("frequency", ap.frequency))
+                    timestamp = maxOf(timestamp, ap.timestamp / 1000L)
+                }
+            } catch (_: SecurityException) { status = "系统限制了扫描结果，请检查位置权限" }
+        } else status = when {
+            !enabled -> "Wi-Fi 未开启"
+            !allowed -> "扫描需要精确位置权限"
+            else -> "请开启系统定位"
+        }
+        if (timestamp > 0) timestamp = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - timestamp).coerceAtLeast(0)
+        return JSONObject().put("enabled", enabled).put("permission", allowed).put("locationEnabled", locationOn)
+            .put("status", status).put("current", current).put("results", results).put("timestamp", timestamp).toString()
+    }
+}
+
+// Hold a cellular request for the duration of one AI connection if Android has put mobile data to sleep.
+internal fun <T> withInternetNetwork(context: Context, use: (Network?) -> T): T {
+    val manager = context.getSystemService(ConnectivityManager::class.java) ?: return use(null)
+    fun validated(network: Network): Boolean {
+        val caps = manager.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+    val active = manager.activeNetwork
+    if (active != null) {
+        if (validated(active)) return use(active)
+        if (manager.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+            return use(null)
+        }
+    }
+    manager.allNetworks.firstOrNull(::validated)?.let { return use(it) }
+    val available = java.util.concurrent.CountDownLatch(1)
+    val chosen = java.util.concurrent.atomic.AtomicReference<Network>()
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                chosen.set(network)
+                available.countDown()
+            }
+        }
+        override fun onUnavailable() { available.countDown() }
+    }
+    val request = NetworkRequest.Builder()
+        .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+    try {
+        manager.requestNetwork(request, callback)
+    } catch (_: SecurityException) { return use(null) }
+      catch (_: RuntimeException) { return use(null) }
+    return try {
+        available.await(2500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        use(chosen.get()?.takeIf(::validated))
+    } finally {
+        runCatching { manager.unregisterNetworkCallback(callback) }
+    }
+}

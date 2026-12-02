@@ -1,0 +1,16 @@
+.field-share-qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem auto;
+}
+.field-result {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.field-secret {
+  -webkit-text-security: disc;
+  min-height: 80px;
+}

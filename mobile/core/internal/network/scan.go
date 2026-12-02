@@ -1,0 +1,235 @@
+package network
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	oui "netpulse.mobile/internal/oui"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Device struct {
+	Kind           string `json:"kind,omitempty"`
+	IP             string `json:"ip"`
+	MAC            string `json:"mac"`
+	Vendor         string `json:"vendor"`
+	Name           string `json:"name"`
+	State          string `json:"state"`
+	Method         string `json:"method"`
+	ManagementURL  string `json:"managementUrl,omitempty"`
+	Serial         string `json:"serial,omitempty"`
+	Firmware       string `json:"firmware,omitempty"`
+	Mask           string `json:"mask,omitempty"`
+	DefaultGateway string `json:"defaultGateway,omitempty"`
+	DHCP           string `json:"dhcp,omitempty"`
+	BootTime       string `json:"bootTime,omitempty"`
+	Activation     string `json:"activated,omitempty"`
+	ResetAbility   string `json:"resetAbility,omitempty"`
+	HTTPPort       string `json:"httpPort,omitempty"`
+	SDKPort        string `json:"sdkPort,omitempty"`
+}
+type Report struct {
+	Devices  []Device `json:"devices"`
+	Warnings []string `json:"warnings"`
+}
+
+type ARPNeighbor struct {
+	IP, MAC, Interface string
+}
+
+func ARPNeighbors() []ARPNeighbor {
+	f, e := os.Open("/proc/net/arp")
+	if e != nil {
+		return nil
+	}
+	defer f.Close()
+	var out []ARPNeighbor
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		r := strings.Fields(s.Text())
+		if len(r) < 6 {
+			continue
+		}
+		flags, _ := strconv.ParseUint(r[2], 0, 32)
+		if flags&2 == 0 {
+			continue
+		}
+		ip := net.ParseIP(r[0])
+		mac, e := net.ParseMAC(r[3])
+		if ip != nil && e == nil && r[3] != "00:00:00:00:00:00" {
+			out = append(out, ARPNeighbor{IP: ip.String(), MAC: mac.String(), Interface: r[5]})
+		}
+	}
+	return out
+}
+
+func Neighbors() map[string]string {
+	out := map[string]string{}
+	for _, neighbor := range ARPNeighbors() {
+		out[neighbor.IP] = neighbor.MAC
+	}
+	return out
+}
+
+const scanTimeout = 55 * time.Second
+const reviewInterval = 180 * time.Millisecond
+
+func Scan(ctx context.Context, cidr string) (Report, error) {
+	return ScanWithKnown(ctx, cidr, nil)
+}
+
+func ScanWithKnown(ctx context.Context, cidr string, knownIPs []string) (Report, error) {
+	return scanWithKnown(ctx, cidr, knownIPs, probeAddrWithTiming, Neighbors)
+}
+
+func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
+	probe func(context.Context, net.IPAddr, int, probeTiming) ProbeResult,
+	readNeighbors func() map[string]string,
+) (Report, error) {
+	p, e := netip.ParsePrefix(strings.TrimSpace(cidr))
+	if e != nil || !p.Addr().Is4() || p.Bits() < 22 || p.Addr().IsMulticast() || p.Addr().IsUnspecified() {
+		return Report{}, errors.New("请输入可路由 IPv4 网段，单次最多 1024 个地址（/22）")
+	}
+	p = p.Masked()
+	count := 1 << (32 - p.Bits())
+	first := p.Addr()
+	if p.Bits() <= 30 {
+		first = first.Next()
+		count -= 2
+	}
+	ctx, cancel := context.WithTimeout(ctx, scanTimeout)
+	defer cancel()
+	r := Report{Devices: make([]Device, 0, count), Warnings: []string{}}
+	hosts := make([]netip.Addr, count)
+	for i, ip := 0, first; i < count; i, ip = i+1, ip.Next() {
+		hosts[i] = ip
+	}
+	devices := make([]Device, count)
+	runScanPass(ctx, count, 32, func(i int) {
+		ip := hosts[i]
+		v := probe(ctx, net.IPAddr{IP: ip.AsSlice()}, 0, quickProbeTiming)
+		d := Device{IP: ip.String(), State: "unknown", Method: v.Method}
+		if v.Online {
+			d.State = "online"
+		}
+		devices[i] = d
+	})
+
+	known := make(map[string]bool)
+	for _, raw := range knownIPs {
+		if ip, err := netip.ParseAddr(strings.TrimSpace(raw)); err == nil && p.Contains(ip.Unmap()) {
+			known[ip.Unmap().String()] = true
+		}
+	}
+	neighbors := readNeighbors()
+	var review, neighborsOnly []int
+	for i := range devices {
+		d := &devices[i]
+		if d.IP == "" {
+			continue
+		}
+		if m := neighbors[d.IP]; m != "" {
+			d.MAC = m
+			d.Vendor = oui.LookupVendor(m)
+			if d.State != "online" {
+				d.State = "neighbor"
+				d.Method = "邻居表缓存"
+			}
+		}
+		if d.State == "online" {
+			continue
+		}
+		if known[d.IP] {
+			review = append(review, i)
+		} else if d.State == "neighbor" {
+			neighborsOnly = append(neighborsOnly, i)
+		}
+	}
+	review = append(review, neighborsOnly...)
+	reviewed := make([]bool, len(review))
+	runScanPass(ctx, len(review), 8, func(i int) {
+		index := review[i]
+		d := &devices[index]
+		probeTarget := net.IPAddr{IP: hosts[index].AsSlice()}
+		for attempt := 0; attempt < 2; attempt++ {
+			v := probe(ctx, probeTarget, 0, reviewProbeTiming)
+			if v.Online {
+				d.State = "online"
+				d.Method = v.Method + "（复核）"
+				reviewed[i] = true
+				return
+			}
+			if ctx.Err() != nil || (attempt == 0 && !waitForReview(ctx)) {
+				return
+			}
+		}
+		if known[d.IP] {
+			d.State = "flapping"
+			d.Method = "两次复核未响应"
+		}
+		reviewed[i] = true
+	})
+	for _, d := range devices {
+		if d.IP != "" {
+			r.Devices = append(r.Devices, d)
+		}
+	}
+	if ctx.Err() != nil {
+		r.Warnings = append(r.Warnings, "探测时间到，仅展示已完成地址")
+		remaining := 0
+		for _, done := range reviewed {
+			if !done {
+				remaining++
+			}
+		}
+		if remaining > 0 {
+			r.Warnings = append(r.Warnings, fmt.Sprintf("%d 台设备未完成复核，可单独复测", remaining))
+		}
+	}
+	return r, nil
+}
+
+func runScanPass(ctx context.Context, count, limit int, work func(int)) {
+	jobs := make(chan int)
+	var workers sync.WaitGroup
+	for i := 0; i < min(count, limit); i++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for i := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				work(i)
+			}
+		}()
+	}
+send:
+	for i := 0; i < count; i++ {
+		select {
+		case <-ctx.Done():
+			break send
+		case jobs <- i:
+		}
+	}
+	close(jobs)
+	workers.Wait()
+}
+
+func waitForReview(ctx context.Context) bool {
+	timer := time.NewTimer(reviewInterval)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return ctx.Err() == nil
+	}
+}

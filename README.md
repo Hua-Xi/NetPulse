@@ -1,5 +1,7 @@
 # NetPulse 网脉
 
+**Android 移动版** · [源码与编译说明](mobile/README.md) · [下载 APK 与源码包](https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.2.4)
+
 NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版和命令行。摄像头跳帧时，可以把网关延迟、交换机端口计数和 RTSP 实收帧率放在一起看。故障发生在夜间时，可以让黑匣子在托盘持续记录，次日按时间回查。
 
 **当前源码版本为 V1.0.3。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)

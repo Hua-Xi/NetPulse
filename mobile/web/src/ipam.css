@@ -1,0 +1,64 @@
+.ipam-shade {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(0, 0, 0, 0.65);
+}
+.ipam-shade .ipam-dialog {
+  width: 100%;
+  max-width: 420px;
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px;
+  background: var(--panel);
+}
+.ipam-dialog h3 {
+  margin-bottom: 10px;
+}
+.ipam-cells button,
+.ipam-legend i {
+  border: 1px solid;
+}
+.cells.ipam-cells button {
+  justify-content: center;
+  font-weight: 700;
+}
+.ipam-cells button:disabled {
+  opacity: 1;
+}
+.ipam-legend span {
+  display: inline-flex;
+  align-items: center;
+}
+.ipam-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  border-radius: 2px;
+}
+.ipam-cells .ipam-available,
+.ipam-legend .ipam-available {
+  background: #f3f4f6;
+  border-color: #cbd5e1;
+  color: #1f2937;
+}
+.ipam-cells .ipam-occupied,
+.ipam-legend .ipam-occupied {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #fff;
+}
+.ipam-cells .ipam-reserved,
+.ipam-legend .ipam-reserved {
+  background: #b45309;
+  border-color: #b45309;
+  color: #fff;
+}

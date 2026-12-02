@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+  --bg: #101b1c;
+  --panel: #192728;
+  --raised: #213233;
+  --ink: #e9f1e9;
+  --muted: #a2b7ae;
+  --line: #384b47;
+  --accent: #b9eb65;
+  --accent-ink: #1e320b;
+  --teal: #80dbca;
+  --notice: #ffca86;
+  --shadow: rgba(0, 0, 0, 0.24);
+  --mono: "IBM Plex Mono", Consolas, monospace;
+  --sans: Roboto, "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f4ec;
+  --panel: #fffef8;
+  --raised: #e7ecdf;
+  --ink: #17231c;
+  --muted: #485a4e;
+  --line: #a8b6a7;
+  --accent: #acd959;
+  --accent-ink: #13270c;
+  --teal: #17695d;
+  --notice: #864900;
+  --shadow: rgba(30, 49, 25, 0.14);
+}

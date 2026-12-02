@@ -1,0 +1,343 @@
+:root {
+  --tree-probe: #91c2ff;
+  --tree-choice: #d4adff;
+  --tree-ending: #9edb9c;
+  --tree-ai: #7edadd;
+}
+:root[data-theme="light"] {
+  --tree-probe: #205f99;
+  --tree-choice: #754197;
+  --tree-ending: #2c6d3d;
+  --tree-ai: #126c75;
+}
+
+.playbook-workspace-editing > header,
+.playbook-workspace-editing > nav,
+.playbook-workspace-editing > main > :not(.workspace-tools),
+.playbook-workspace-editing > main > .workspace-tools > .tool-entries,
+.playbook-workspace-editing > main > .workspace-tools > .tabs { display: none; }
+.playbook-workspace-editing > main { padding: 8px 10px 16px; }
+.playbook-workspace-editing .tree-editor { margin: 0; }
+.tree-editor { min-width: 0; }
+.tree-editor .tree-editor-body {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.tree-editor-header,
+.tree-editor-actions,
+.tree-edit-tools,
+.tree-type-switch,
+.tree-rule-head {
+  display: flex;
+  align-items: center;
+}
+.tree-editor-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: transparent;
+  border: 0;
+}
+.tree-editor-header h2 { margin: 0 6px 0 0; }
+.tree-editor-actions button,
+.tree-edit-tools button { font-size: 14px; padding: 7px 10px; }
+.tree-editor-actions button + button,
+.tree-edit-tools button + button { margin-left: 6px; }
+.tree-editor-actions .tree-save {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.tree-editor-meta {
+  margin: 6px 0 8px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--line);
+}
+.tree-editor-meta > summary {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 26px;
+}
+.tree-editor-meta[open] { padding-bottom: 4px; }
+.tree-editor-meta > .field {
+  display: inline-block;
+  width: 49%;
+  margin: 0 0 4px;
+  vertical-align: top;
+}
+.tree-editor-meta > .field + .field { margin-left: 2%; }
+.tree-editor-meta > .field > span { display: block; }
+
+.tree-map[data-mode="edit"] {
+  display: flex;
+  flex-direction: column;
+  height: 248px;
+  max-width: 100%;
+  overflow: auto;
+  margin: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tree-map[data-mode="edit"] .tree-board { flex: none; margin: auto; }
+.tree-map[data-mode="edit"] .tree-board path {
+  stroke: var(--muted);
+}
+.tree-map[data-mode="edit"] .tree-board path[data-active="true"] {
+  stroke: var(--teal);
+  stroke-width: 3px;
+}
+.tree-map[data-mode="edit"] .tree-board button {
+  position: absolute;
+  display: block;
+  text-align: left;
+  overflow: hidden;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--panel);
+}
+.tree-map[data-mode="edit"] .tree-board [data-kind="probe"],
+.tree-type-switch [data-type="probe"][aria-pressed="true"] { border-left-color: var(--tree-probe); }
+.tree-map[data-mode="edit"] .tree-board [data-kind="choice"],
+.tree-type-switch [data-type="choice"][aria-pressed="true"] { border-left-color: var(--tree-choice); }
+.tree-map[data-mode="edit"] .tree-board [data-kind="ending"],
+.tree-type-switch [data-type="ending"][aria-pressed="true"] { border-left-color: var(--tree-ending); }
+.tree-map[data-mode="edit"] .tree-board [data-kind="ai_handoff"],
+.tree-type-switch [data-type="ai_handoff"][aria-pressed="true"] { border-left-color: var(--tree-ai); }
+
+.tree-map[data-mode="edit"] .tree-kind {
+  padding-right: 44px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.tree-board [data-kind="probe"] .tree-kind { color: var(--tree-probe); }
+.tree-board [data-kind="choice"] .tree-kind { color: var(--tree-choice); }
+.tree-board [data-kind="ending"] .tree-kind { color: var(--tree-ending); }
+.tree-board [data-kind="ai_handoff"] .tree-kind { color: var(--tree-ai); }
+.tree-map[data-mode="edit"] .tree-board .tree-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 17px;
+  margin: 3px 0 2px;
+}
+.tree-map[data-mode="edit"] .tree-hint {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: normal;
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-map[data-mode="edit"] .tree-badge,
+.tree-map[data-mode="edit"] .tree-orphan {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  border-radius: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 16px;
+}
+.tree-map[data-mode="edit"] .tree-badge {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.tree-map[data-mode="edit"] .tree-orphan {
+  background: var(--raised);
+  color: var(--muted);
+}
+.tree-map[data-mode="edit"] .tree-board button[data-orphan="true"] {
+  border-style: dashed;
+}
+.tree-map[data-mode="edit"] .tree-board button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--teal);
+  background: var(--raised);
+}
+.tree-map[data-mode="edit"] .tree-board button:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.tree-edit-tools {
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+}
+.tree-editor .tree-delete,
+.tree-rule-head button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.tree-properties,
+.tree-logic {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.tree-properties h3,
+.tree-logic h3 { margin: 0 0 8px; }
+.tree-type-switch { align-items: stretch; margin: 8px 0 12px; }
+.tree-type-switch button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px 1px;
+  border-radius: 5px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--bg);
+}
+.tree-type-switch button + button { margin-left: 3px; }
+.tree-type-switch button[aria-pressed="true"] {
+  border-left-width: 3px;
+  color: var(--ink);
+  background: var(--raised);
+}
+.tree-trial { margin: 8px 0 12px; }
+.tree-trial-result {
+  margin: 6px 0 0;
+  border-left: 3px solid var(--teal);
+  padding: 5px 9px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+.tree-logic { margin: 12px 0 0; }
+.tree-rule {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 8px 10px;
+  margin: 8px 0;
+  min-width: 0;
+}
+.tree-rule-head { justify-content: space-between; }
+.tree-rule-head button {
+  padding: 4px 6px;
+  font-size: 13px;
+  margin-left: 4px;
+}
+.tree-rule-fields {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -4px;
+  margin-right: -4px;
+}
+.tree-rule-fields > .field {
+  flex: 1 1 100px;
+  padding: 0 4px;
+  min-width: 0;
+  margin: 4px 0;
+}
+.tree-destination { min-width: 0; }
+.tree-destination > button {
+  font-size: 13px;
+  color: var(--teal);
+  background: transparent;
+  padding: 5px 8px;
+}
+.tree-advice-row { display: flex; align-items: flex-end; }
+.tree-advice-row > .field { flex: 1; min-width: 0; }
+.tree-advice-row > button {
+  margin: 0 0 8px 6px;
+  padding: 5px 6px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (min-width: 600px) {
+  .tree-map[data-mode="edit"] { height: 276px; }
+  .tree-destination { display: flex; align-items: flex-end; }
+  .tree-destination > .field { flex: 1; min-width: 0; }
+  .tree-destination > button { margin: 0 0 8px 8px; }
+}
+@media (max-width: 360px) {
+  .tree-type-switch button { font-size: 12px; }
+  .tree-editor-header h2 { font-size: 17px; }
+  .tree-editor-actions button { padding: 6px 8px; font-size: 13px; }
+}
+/* Older WebViews do not lay out fieldset children as flex items.
+   The inner panels use its available space without flexing the fieldset itself. */
+.playbook-workspace-editing > main,
+.playbook-workspace-editing .workspace-tools,
+.playbook-workspace-editing .tree-editor,
+.playbook-workspace-editing .tree-editor-panels {
+  display: flex;
+  flex-direction: column;
+}
+.playbook-workspace-editing > main { height: 100vh; padding-bottom: 8px; }
+.playbook-workspace-editing .workspace-tools,
+.playbook-workspace-editing .tree-editor,
+.playbook-workspace-editing .tree-editor-body,
+.playbook-workspace-editing .tree-properties {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+.playbook-workspace-editing .tree-editor-body { position: relative; }
+.playbook-workspace-editing .tree-editor-panels {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+.playbook-workspace-editing .tree-editor-header,
+.playbook-workspace-editing .tree-editor-meta,
+.playbook-workspace-editing .tree-map,
+.playbook-workspace-editing .tree-edit-tools { flex: none; }
+.playbook-workspace-editing .tree-properties {
+  overflow-y: auto;
+  padding-right: 3px;
+  padding-left: 3px;
+}
+.playbook-workspace-editing .tree-editor > .notice { max-height: 64px; overflow-y: auto; }
+@media (max-height: 650px) {
+  .playbook-workspace-editing > main { padding: 4px 7px 6px; }
+  .playbook-workspace-editing .tree-editor { padding: 8px; }
+  .tree-edit-tools { margin: 4px 0 6px; }
+  .tree-map[data-mode="edit"] { height: 220px; }
+}
+
+@media (max-height: 559px) {
+  .tree-map[data-mode="edit"] { height: 36vh; }
+  .tree-editor-actions button,
+  .tree-edit-tools button {
+    min-height: 32px;
+    padding: 3px 8px;
+  }
+  .tree-editor-meta {
+    max-height: 21vh;
+    overflow-y: auto;
+    margin: 2px 0 4px;
+  }
+  .playbook-workspace-editing .tree-editor > .notice {
+    flex: none;
+    max-height: 10vh;
+    padding: 0 4px;
+    margin: 2px 0;
+  }
+}
+@media (max-height: 350px) {
+  .playbook-workspace-editing > main { padding: 2px 4px; }
+  .playbook-workspace-editing .tree-editor { padding: 3px 5px; }
+  .tree-map[data-mode="edit"] { height: 27vh; }
+  .tree-editor-meta { max-height: 18vh; margin: 1px 0 2px; }
+  .tree-edit-tools { margin: 2px 0; }
+}
+@media (max-height: 270px) {
+  .tree-editor-meta { max-height: 14vh; margin: 0; }
+  .tree-edit-tools { margin: 0; }
+  .tree-editor-actions button,
+  .tree-edit-tools button { min-height: 30px; padding-top: 1px; padding-bottom: 1px; }
+}

@@ -1,0 +1,78 @@
+.measure-page {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.measure-page .field {
+  margin-bottom: 10px;
+}
+.measure-page .measure-params,
+.measure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -4px;
+  margin-right: -4px;
+}
+.measure-page .measure-params > .field,
+.measure-actions > * {
+  margin-left: 4px;
+  margin-right: 4px;
+}
+.measure-actions > * {
+  margin-bottom: 8px;
+}
+.measure-params > .field {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.measure-page input:not([type="range"]),
+.measure-page select {
+  width: 100%;
+  max-width: 100%;
+}
+.measure-page button,
+.measure-page input,
+.measure-page select {
+  min-height: 44px;
+}
+.measure-ticket {
+  border-left: 3px solid var(--accent);
+  padding: 0 12px;
+}
+.measure-ticket code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.measure-detail {
+  display: block;
+  color: var(--muted);
+}
+.measure-wave {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 200px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.measure-playhead {
+  width: 100%;
+  margin: 6px 0;
+}
+.measure-points {
+  list-style: none;
+  padding: 0;
+}
+.measure-points li {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 0;
+  flex-wrap: wrap;
+}
+.measure-points li > * { margin-right: 6px; }
+.measure-points li > :last-child { margin-right: 0; }
+.measure-record {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}

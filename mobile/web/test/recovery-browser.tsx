@@ -1,0 +1,195 @@
+// Use the real recovery screen, offline QR renderer and gallery bridge.
+import {createRoot} from "react-dom/client";
+import qrCode from "qrcode-generator";
+import CameraRecovery from "../src/CameraRecovery";
+import type {Adapter, Device} from "../src/types";
+import "../src/layout.css";
+
+const wlan: Adapter={ip:"192.168.1.2",prefix:24,name:"wlan0",gateway:""};
+const wired: Adapter={...wlan,ip:"192.168.9.3",name:"eth0"};
+const device: Device={ip:"192.168.1.60",mac:"AA:BB:CC:DD:EE:FE",vendor:"Hikvision",method:"SADP",name:"工程摄像机",state:"online",serial:"AAAAAAAAAAAAAAAAAAAAAAAAAAAD12345678",activated:"false"};
+const second: Device={...device,name:"备用摄像机",mac:"aa-bb-cc-dd-ee-10",serial:"BBBBBBBBBBBBBBBBBBBBBBBBBBBD12345679",activated:"true"};
+const withoutMAC: Device={...device,name:"缺少 MAC",mac:"",ip:"192.168.1.70"};
+const root=createRoot(document.getElementById("root")!);
+let candidates=[device,second,withoutMAC];
+function render(adapter=wlan,masked=false) {
+  root.render(<CameraRecovery adapter={adapter} incoming={candidates} masked={masked}/>);
+}
+const check=(b:unknown,m:string)=>{if(!b)throw Error(m);};
+let saved="",copied="",locks=0;
+const exports400:unknown[][]=[];
+const writes:{op:string;mac:string;code:string;password:string}[]=[];
+window.NetPulseNative={
+  getConnection:()=>JSON.stringify({port:location.port,token:"test"}),
+  saveQrImage:(data:string)=>{saved=data;window.dispatchEvent(new CustomEvent("netpulse-qr-saved",{detail:"二维码已保存至相册"}));},
+  copyText:(value:string)=>{copied=value;},
+  enableDiscovery:()=>{locks++;},
+  exportHikvision400:(...args:unknown[])=>{exports400.push(args);},
+} as typeof window.NetPulseNative;
+const code=btoa("mobile-fixture"+String.fromCharCode(255,255,254,253,252,251,1));
+const body: {adapter:string;source:string;mac:string}[]=[];
+let discoveryBody: {adapter?:string;ip?:string}={};
+const xml400={name:"D12345678.xml",data:btoa("A".repeat(176)+device.serial)};
+let wire={qrText:code,questionsKnown:true,enabledQuestions:[2,9],questionError:"",xml400};
+let pending:(()=>void)|undefined, blocked=false;
+class FixtureXHR {
+  url="";
+  responseText="";
+  status=200;
+  onload=()=>{};
+  onabort=()=>{};
+  open(_:string,url:string){this.url=url;}
+  abort(){this.onabort();}
+  setRequestHeader(){}
+  send(payload?:string) {
+    let reply:unknown;
+    this.status=200;
+    if (this.url==="/api/discover") {
+      discoveryBody=JSON.parse(payload!);
+      reply={devices:[device,second,withoutMAC]};
+    }
+    else if (this.url==="/api/cctv/sadp-recovery") {
+      body.push(JSON.parse(payload!)); reply={...wire};
+    } else if (/^\/api\/cctv\/sadp-(reset|activate)$/.test(this.url)) {
+      const write={...JSON.parse(payload!),op:this.url.split("-").pop()};
+      writes.push(write);
+      if(write.mac===second.mac && write.op==="reset"){
+        this.status=400;reply={error:"模拟设备拒绝"};
+      }else reply={ok:true};
+    } else if (this.url==="/api/cctv/recovery-qr") reply={code:"fixture-email-qr"};
+    else if (this.url==="/api/link/recovery/list") reply={documents:[],session:"fixture"};
+    else throw Error("意外接口 "+this.url);
+    this.responseText=JSON.stringify(reply);
+    if(this.url==="/api/cctv/sadp-recovery" && blocked) pending=()=>this.onload();
+    else setTimeout(()=>this.onload(),10);
+  }
+}
+window.XMLHttpRequest=FixtureXHR as unknown as typeof XMLHttpRequest;
+const button=(text:string)=>Array.from(document.querySelectorAll("button")).find(b=>b.textContent===text);
+const picture=()=>document.querySelector<HTMLImageElement>('img[alt="设备重置二维码"]');
+async function until(test:()=>unknown,msg:string) {
+  for(let i=0;i<200;i++){if(test())return;await new Promise(done=>setTimeout(done,10));}
+  throw Error(msg);
+}
+async function read() {
+  button("一键生成重置二维码")!.click();
+  await until(()=>!!picture(),"设备未显示二维码");
+}
+function select(index:number) {
+  const list=document.querySelector("select")!;
+  list.selectedIndex=index;
+  list.dispatchEvent(new Event("change",{bubbles:true}));
+}
+async function checkPNG(img:HTMLImageElement) {
+  await until(()=>img.complete&&img.naturalWidth>0,"图像解码失败");
+  const qr=qrCode(0,"M");qr.addData(code);qr.make();
+  const n=qr.getModuleCount(), scale=img.naturalWidth/(n+8);
+  const canvas=document.createElement("canvas");canvas.width=canvas.height=img.naturalWidth;
+  const ctx=canvas.getContext("2d")!;ctx.drawImage(img,0,0);
+  for(let y=-4;y<n+4;y++)for(let x=-4;x<n+4;x++){
+    const pixel=ctx.getImageData(Math.floor((x+4.5)*scale),Math.floor((y+4.5)*scale),1,1).data;
+    const dark=x>=0&&x<n&&y>=0&&y<n&&qr.isDark(y,x);
+    check((pixel[0]<128)===dark && pixel[3]===255,"二维码内容或留白错误");
+  }
+}
+async function exercise(){
+  render();
+  await until(()=>button("一键生成重置二维码"),"未发现本机入口");
+  check(body.length===0,"选择设备时自动发出了恢复申请");
+  check(!document.body.innerText.includes("生成官方入口二维码") && !document.body.innerText.includes("读取恢复邮箱二维码"),"高级功能未折叠");
+  check(document.body.innerText.includes("海康威视") && document.body.innerText.includes("序列号"),"缺少设备摘要");
+  await read();
+  check(locks===1 && JSON.stringify(body[0])===JSON.stringify({adapter:"wlan0",source:wlan.ip,mac:"aa-bb-cc-dd-ee-fe",serial:device.serial}),"使用了错误的接口或 MAC");
+  check(document.body.innerText.includes("已启用的密保题号：2、9"),"未显示密保题号");
+  check(document.body.innerText.includes("海康威视客户服务") && document.body.innerText.includes("选择相册扫码"),"缺少官方回件说明");
+  await checkPNG(picture()!);
+  button("一键保存到相册")!.click();check(saved===picture()!.src,"相册收到的 PNG 与显示不同");
+  button("复制原文")!.click();check(copied===code,"复制时更改了设备返回的密文");
+  const summary=(label:string)=>Array.from(document.querySelectorAll<HTMLElement>("summary")).find(s=>s.textContent===label)!;
+  summary("更多找回方式（XML / 电脑直传 / 手工原文）").click();
+  summary("从设备读取恢复邮箱二维码").click();
+  const password=summary("从设备读取恢复邮箱二维码").parentElement!.querySelector<HTMLInputElement>('input[type="password"]')!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(password,"fixture");
+  password.dispatchEvent(new Event("input",{bubbles:true}));
+  await until(()=>!button("认证并读取设备二维码")?.disabled,"邮箱二维码认证入口不可用");
+  button("认证并读取设备二维码")!.click();
+  await until(()=>document.querySelector('img[alt="设备返回的恢复邮箱二维码"]'),"邮箱二维码未显示");
+  check(!picture() && password.value==="","邮箱模式仍显示旧码或保留原密码");
+  summary("取回电脑已选的材料").click();button("读取材料目录")!.click();
+  await until(()=>document.body.innerText.includes("电脑尚未选定要共享的材料"),"电脑配对目录不可用");
+  wire={...wire,questionsKnown:false,enabledQuestions:[],questionError:"设备超时。"};
+  await read();
+  await until(()=>document.body.innerText.includes("密保启用状态未知"),"密保查询失败被当作未设置");
+  // Two devices can claim the same IPv4; MAC remains part of the selection.
+  select(2);
+  await until(()=>!picture(),"切换同 IP 设备未清除旧码");
+  wire={...wire,questionsKnown:true,enabledQuestions:[],questionError:""};
+  await read();check(body[body.length-1].mac===second.mac,"同 IP 的设备选择不正确");
+  check(document.body.innerText.includes("设备未启用密保问题"),"已知空题号未区分");
+  select(3);await until(()=>button("一键生成重置二维码")?.disabled,"没有 MAC 时仍可申请");
+  select(1);await until(()=>!button("一键生成重置二维码")?.disabled,"无法重新选择设备");
+  blocked=true;button("一键生成重置二维码")!.click();await until(()=>pending,"申请未到接口");
+  render(wired);await until(()=>document.body.innerText.includes("eth0"),"网卡未切换");
+  pending!();await new Promise(done=>setTimeout(done,30));check(!picture(),"旧网卡的迟到响应覆盖当前网卡");
+  blocked=false;await read();check(body[body.length-1].source===wired.ip,"请求未绑定新网卡");
+  render(wired,true);await until(()=>!picture()&&!button("一键生成重置二维码"),"打码时仍显示设备材料");
+  candidates=[];render();await until(()=>button("发现摄像头"),"未显示发现入口");
+  button("发现摄像头")!.click();await until(()=>button("一键生成重置二维码"),"发现结果丢失设备或 MAC");
+  check(discoveryBody.ip===wlan.ip && discoveryBody.adapter===wlan.name,"发现未绑定选定网卡");
+  await read();check(body[body.length-1].mac==="aa-bb-cc-dd-ee-fe","发现后丢失 MAC");
+  for(const ip of ["0.0.0.0","192.0.2.20"]) {
+    candidates=[{...device,ip}];render();
+    await until(()=>document.querySelector("select")?.selectedOptions[0]?.textContent?.includes(ip),"无管理地址设备显示失败");
+    check(!button("认证并读取设备二维码"),"无管理地址仍提供邮箱认证");
+    summary("更多找回方式（XML / 电脑直传 / 手工原文）").click();
+  summary("从设备读取恢复邮箱二维码").click();
+    check(document.body.innerText.includes("需要可用的局域网管理地址"),"缺少邮箱地址不可用提示");
+    await read();
+    check(body[body.length-1].mac==="aa-bb-cc-dd-ee-fe","邮箱地址问题阻断了 MAC 申请");
+  }
+  candidates=[{...device,ip:"192.168.1.80",vendor:"大华",method:"DHIP"}];render();
+  await until(()=>document.body.innerText.includes("ConfigTool"),"未显示大华指引");
+  check(!button("一键生成重置二维码") && button("打开官方指引")?.offsetWidth && !document.body.innerText.includes("生成官方入口二维码"),"非海康流程显示错误");
+  candidates=[device,second];render();
+  await until(()=>button("一键生成重置二维码"),"未返回海康恢复入口");
+  await read();
+  function input(label:string,value:string,scope:ParentNode=document) {
+    const field=Array.from(scope.querySelectorAll("label.field")).find(l=>l.firstElementChild?.textContent===label);
+    const box=field?.querySelector("input, textarea");
+    if(!box) throw Error("缺少字段 "+label);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box),"value")!.set!.call(box,value);
+    box.dispatchEvent(new Event("input",{bubbles:true}));
+  }
+  button("导出 400 XML")!.click();button("分享 D12345678.xml")!.click();
+  check(JSON.stringify(exports400)===JSON.stringify([[xml400.data,xml400.name,false],[xml400.data,xml400.name,true]]),"400 XML 导出或分享内容错误");
+  input("海康官方 8 位安全码","AABB1234");
+  input("新密码（8–16 字节）","Fixture123!");
+  await until(()=>!button("一键重置摄像头密码")?.disabled,"单台写回入口不可用");
+  button("一键重置摄像头密码")!.click();
+  await until(()=>document.body.innerText.includes("设备已确认密码重置"),"单台重置未回显");
+  check(writes[0]?.mac==="aa-bb-cc-dd-ee-fe" && writes[0].code==="AABB1234","单台重置发送错误");
+
+  const batch=summary("海康批量激活 / 重置").parentElement!;
+  summary("海康批量激活 / 重置").click();
+  batch.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0].click();
+  input("统一密码（8–16 字节，建议含大小写和数字）","Init1234",batch);
+  await until(()=>!button("批量激活")?.disabled,"未激活设备无法激活");
+  button("批量激活")!.click();
+  await until(()=>button("确认执行"),"缺少批量激活确认");
+  button("确认执行")!.click();
+  await until(()=>document.body.innerText.includes("设备已确认激活"),"批量激活未回显");
+  check(writes[1]?.op==="activate" && writes[1].code==="","激活请求有误");
+  batch.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1].click();
+  button("批量获取二维码和 400 XML")!.click();
+  await until(()=>batch.querySelectorAll("img").length===2,"批量取件未逐台显示二维码");
+  input("统一密码（8–16 字节，建议含大小写和数字）","Changed123!",batch);
+  input("重置安全码（每行：序列号或 IP 空格 8 位安全码）","D12345678 AAAB1234\nD12345679 BBBA1234",batch);
+  await until(()=>!button("批量重置")?.disabled,"批量重置入口不可用");
+  button("批量重置")!.click();
+  await until(()=>button("确认执行"),"缺少批量重置确认");
+  button("确认执行")!.click();
+  await until(()=>document.body.innerText.includes("模拟设备拒绝"),"批量失败未回显");
+  check(writes.length===4 && writes[2].code==="AAAB1234" && writes[3].code==="BBBA1234" && writes[3].mac===second.mac,"批量匹配或执行顺序错误");
+  document.body.dataset.result="RECOVERY_PASS";
+}
+exercise().catch(error=>{document.body.dataset.result=String(error);});

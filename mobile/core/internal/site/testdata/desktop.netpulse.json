@@ -1,0 +1,169 @@
+{
+  "playbooks": [
+    {
+      "name": "现场检查",
+      "steps": [
+        "health",
+        "radar"
+      ]
+    }
+  ],
+  "schema": "netpulse.site/1",
+  "project": {
+    "id": "default",
+    "name": "默认现场",
+    "siteNote": "",
+    "createdAt": "2026-11-29 13:57:27",
+    "updatedAt": "2026-11-29 13:57:27"
+  },
+  "assets": [
+    {
+      "Device": {
+        "IP": "192.0.2.1",
+        "MAC": "",
+        "Name": "",
+        "Kind": "",
+        "Vendor": "",
+        "State": "up",
+        "Ports": [
+          {
+            "Number": 443,
+            "Protocol": "tcp",
+            "State": "open"
+          }
+        ]
+      },
+      "Name": "样例网关",
+      "Area": "机房一",
+      "Tags": "",
+      "Seen": "2026-11-29T00:00:00Z",
+      "Trusted": false,
+      "Baseline": {
+        "IP": "192.0.2.1",
+        "MAC": "",
+        "Name": "",
+        "Kind": "",
+        "Vendor": "",
+        "State": "up",
+        "Ports": [
+          {
+            "Number": 443,
+            "Protocol": "tcp",
+            "State": "open"
+          }
+        ]
+      }
+    }
+  ],
+  "snapshots": [
+    {
+      "ID": "sample",
+      "Time": "2026-11-29T00:00:00Z",
+      "Source": "local",
+      "Scope": "",
+      "Devices": [
+        {
+          "IP": "192.0.2.1",
+          "MAC": "",
+          "Name": "",
+          "Kind": "",
+          "Vendor": "",
+          "State": "up",
+          "Ports": [
+            {
+              "Number": 443,
+              "Protocol": "tcp",
+              "State": "open"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "graph": {
+    "cursor": 0,
+    "nodes": {
+      "a": {
+        "id": "a",
+        "label": "",
+        "ip": "192.0.2.1",
+        "mac": "",
+        "parent": "",
+        "evidence": "",
+        "fog": false,
+        "manual": false
+      }
+    },
+    "hints": null
+  },
+  "map": {
+    "cad": {
+      "shapes": [
+        {
+          "kind": "circle",
+          "layer": "一层",
+          "points": [
+            {
+              "x": 1,
+              "y": 2
+            }
+          ],
+          "radius": 10
+        }
+      ],
+      "hidden": [
+        "一层"
+      ]
+    },
+    "photo": "",
+    "pins": [
+      {
+        "ip": "127.0.0.1",
+        "label": "",
+        "x": 0.2,
+        "y": 0.3
+      }
+    ]
+  },
+  "health": {
+    "time": "",
+    "facts": null,
+    "latency": null,
+    "scan": ""
+  },
+  "targets": [
+    {
+      "target": "192.0.2.1",
+      "note": "网关"
+    }
+  ],
+  "history": [
+    {
+      "ID": "latency-example",
+      "Kind": "ping",
+      "Target": "192.0.2.1",
+      "State": "completed",
+      "StartedAt": "2026-11-29T00:00:00Z",
+      "FinishedAt": "2026-11-29T00:00:00Z",
+      "Stats": {
+        "sent": 1,
+        "received": 1,
+        "lost": 0,
+        "lossPercent": 0,
+        "minMs": 0,
+        "maxMs": 0,
+        "avgMs": 0,
+        "jitterMs": 0,
+        "p95Ms": 0
+      }
+    }
+  ],
+  "workspaces": null,
+  "reservations": [
+    {
+      "ip": "192.0.2.9",
+      "note": "工程宝预留",
+      "reserved": true
+    }
+  ]
+}

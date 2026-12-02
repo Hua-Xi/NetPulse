@@ -1,0 +1,542 @@
+[
+  {
+    "vendor": "华为 VRP",
+    "pattern": "MFLPVLANALARM",
+    "title": "同一个 MAC 在多个接口间来回移动",
+    "action": "核对告警中的 VLAN 和两个端口，追查下联环路。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "STP_DETECTTC",
+    "title": "收到生成树拓扑变化通知",
+    "action": "对照同时段端口起落和根桥记录。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "MSTPLOG_PROPORT_STATE_FORWARDING",
+    "title": "生成树端口进入转发",
+    "action": "核对接口角色与预期主链路。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "MSTPLOG_PROPORT_STATE_DISCARDING",
+    "title": "生成树端口停止转发业务",
+    "action": "查看该口是否为预期的备用路径。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "MSTPLOG_ROOT_CHANGE",
+    "title": "生成树根桥发生改变",
+    "action": "核对新旧根桥和优先级。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "(?:LACP|ETH_TRUNK).*MEMBER.*DOWN",
+    "title": "聚合成员口掉线",
+    "action": "对照两端成员速率、光功率和 LACP 状态。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "ETH_TRUNK",
+    "title": "链路聚合状态有更新",
+    "action": "查看成员口和对端的聚合配置。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "IFNET/\\d+/IF_STATE",
+    "title": "接口状态改变",
+    "action": "查同一端口前后两次记录和对端状态。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "IFNET/\\d+/LINK_STATE",
+    "title": "链路协议状态改变",
+    "action": "对照物理状态、封装和二层连接。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "DEVM/\\d+/hwEntityInvalid",
+    "title": "部件状态异常",
+    "action": "查看槽位和设备告警列表。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "hwOpticalInvalid",
+    "title": "光模块识别异常",
+    "action": "核对模块型号、速率和兼容清单。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "hwOpticalRxPowerLow",
+    "title": "光模块收光偏低",
+    "action": "检查两端光功率，清洁端面。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "hwOpticalTxPowerLow",
+    "title": "光模块发光偏低",
+    "action": "核对本端模块和供电。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "CPU_DEFEND",
+    "title": "控制面防护事件",
+    "action": "查报文类型和同时间流量来源。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "SECE/\\d+/PORT_ATTACK",
+    "title": "接口触发攻击防护告警",
+    "action": "查看命中报文与源端口，先判断业务是否受影响。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "OSPF/\\d+/NBR_DOWN",
+    "title": "OSPF 邻居断开",
+    "action": "核对接口状态、Hello 定时和对端日志。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "OSPF/\\d+/NBR_CHG",
+    "title": "OSPF 邻居状态改变",
+    "action": "对照邻居地址和前后状态。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "L2IFPPI/\\d+/MAC_MOVE",
+    "title": "接口学习到 MAC 移动",
+    "action": "核实移动设备、无线漫游或二层环路。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "DHCP/\\d+/IP_CONFLICT",
+    "title": "DHCP 检测到地址冲突",
+    "action": "核对地址池、静态地址及 ARP 记录。"
+  },
+  {
+    "vendor": "华为 VRP",
+    "pattern": "CONFIGCHANGE",
+    "title": "设备配置有变更记录",
+    "action": "对照变更单和配置备份。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "IFNET/\\d+/PHY_UPDOWN",
+    "title": "物理接口发生起落",
+    "action": "查看对端、线缆及模块读数。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "IFNET/\\d+/LINK_UPDOWN",
+    "title": "接口协议状态变化",
+    "action": "先看物理链路，再看聚合及接口配置。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "SHELL/\\d+/LOGIN",
+    "title": "有用户进入管理终端",
+    "action": "对照维护人员和来源地址。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "SHELL/\\d+/LOGOUT",
+    "title": "管理会话已退出",
+    "action": "确认是否为正常退出或超时。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "SHELL/\\d+/SHELL_CMD",
+    "title": "终端记录了一条操作",
+    "action": "核对维护窗口，在本机查看审计记录。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "LAGG/\\d+/LAGG_ACTIVE",
+    "title": "聚合接口选中成员",
+    "action": "检查聚合成员数和带宽。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "LAGG/\\d+/LAGG_INACTIVE",
+    "title": "聚合成员未被选中",
+    "action": "对照速率、双工与 LACP 对端标识。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "LAGG/\\d+/LAGG_OUTACTIVE",
+    "title": "成员退出聚合转发",
+    "action": "查看成员接口与对端选中状态。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "STM/\\d+/STM_DETECTED",
+    "title": "流量超过风暴控制门限",
+    "action": "查该口广播和组播包速率。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "STM/\\d+/STM_RECOVERED",
+    "title": "风暴控制事件已恢复",
+    "action": "与之前告警对照持续时间。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "MSTP/\\d+/MSTP_DETECTED_TC",
+    "title": "检测到生成树拓扑变化",
+    "action": "定位收到通知的端口与对端。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "MSTP/\\d+/MSTP_FORWARDING",
+    "title": "生成树端口开始转发",
+    "action": "确认重新收敛后路径正常。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "MSTP/\\d+/MSTP_DISCARDING",
+    "title": "生成树将端口置于丢弃状态",
+    "action": "确认是否为冗余链路正常阻塞。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "LLDP/\\d+/LLDP_CREATE_NEIGHBOR",
+    "title": "发现新的直连邻居",
+    "action": "核对设备名和物理口编号。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "LLDP/\\d+/LLDP_DELETE_NEIGHBOR",
+    "title": "邻居信息消失",
+    "action": "对照网线插拔、对端重启与 LLDP 超时。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "DEV/\\d+/BOARD_REMOVED",
+    "title": "板卡已拔出或离线",
+    "action": "查看实际槽位与维护记录。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "DEV/\\d+/FAN_FAILED",
+    "title": "设备报告风扇故障",
+    "action": "检查风扇转速和机柜温度。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "ARP/\\d+/ARP_DUPIP",
+    "title": "检测到重复 IP 地址",
+    "action": "核对该 IP 对应的 MAC 和接入口。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "IRF/\\d+/IRF_LINK_DOWN",
+    "title": "堆叠链路中断",
+    "action": "检查堆叠线、成员状态和备用路径。"
+  },
+  {
+    "vendor": "H3C Comware",
+    "pattern": "VLAN/\\d+/VLAN_CREATE",
+    "title": "设备创建了 VLAN",
+    "action": "核对变更记录和业务规划。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SPANTREE-\\d+-BLOCK_PVID",
+    "title": "两端 VLAN 标识不一致，端口被生成树阻塞",
+    "action": "核对两端 Native VLAN 与封装。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SPANTREE-\\d+-RECV_PVID_ERR",
+    "title": "收到与本口 VLAN 不匹配的 BPDU",
+    "action": "对照两端 Native VLAN。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SPANTREE-\\d+-UNBLOCK",
+    "title": "生成树解除端口阻塞",
+    "action": "确认拓扑已经稳定。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SPANTREE-\\d+-ROOTGUARD_BLOCK",
+    "title": "根桥保护阻塞了端口",
+    "action": "检查下联是否宣告更优根桥。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SPANTREE-\\d+-LOOPGUARD_BLOCK",
+    "title": "环路保护阻塞了端口",
+    "action": "查 BPDU 接收是否中断。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SPANTREE-\\d+-BPDU_GUARD",
+    "title": "边缘口收到生成树报文",
+    "action": "核对是否接入了另一台交换机。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SW_MATM-\\d+-MACFLAP_NOTIF",
+    "title": "同一 MAC 在两个端口间漂移",
+    "action": "核对链路拓扑、无线漫游和环路。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "PORT_SECURITY-\\d+-PSECURE_VIOLATION",
+    "title": "接口触发端口安全策略",
+    "action": "核对授权 MAC 和该口允许的设备数。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "PM-\\d+-ERR_DISABLE",
+    "title": "接口被保护机制停用",
+    "action": "先查具体触发原因，再安排恢复。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "PM-\\d+-ERR_RECOVER",
+    "title": "接口正在尝试从保护状态恢复",
+    "action": "观察是否再次触发同一告警。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "EC-\\d+-CANNOT_BUNDLE",
+    "title": "端口无法加入聚合组",
+    "action": "检查成员口 VLAN、速率与聚合模式。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "EC-\\d+-L3DONTBNDL",
+    "title": "三层聚合成员未能绑定",
+    "action": "核对对端聚合协商和成员类型。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "CDP-\\d+-NATIVE_VLAN_MISMATCH",
+    "title": "两端 Native VLAN 不同",
+    "action": "核对两端 Trunk 的 Native VLAN。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "CDP-\\d+-DUPLEX_MISMATCH",
+    "title": "两端双工设置不同",
+    "action": "对照接口双工和自动协商。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "LINEPROTO-\\d+-UPDOWN",
+    "title": "接口协议状态变化",
+    "action": "结合物理口状态判断影响。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "LINK-\\d+-CHANGED",
+    "title": "接口管理或链路状态变化",
+    "action": "检查是否被管理员关闭。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "LINK-\\d+-UPDOWN",
+    "title": "物理链路状态变化",
+    "action": "核对插拔、模块和对端时间。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "OSPF-\\d+-ADJCHG",
+    "title": "OSPF 邻居关系发生变化",
+    "action": "核对邻居状态和变化原因。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "BGP-\\d+-ADJCHANGE",
+    "title": "BGP 邻居关系变化",
+    "action": "核对 TCP 连接及对端日志。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SYS-\\d+-CONFIG_I",
+    "title": "运行配置被修改",
+    "action": "核对变更人员与备份。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SYS-\\d+-RESTART",
+    "title": "设备软件已重启",
+    "action": "核对重启原因与供电。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "SYS-\\d+-CPUHOG",
+    "title": "有任务占用 CPU 时间过长",
+    "action": "观察 CPU 历史与进程占用。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "ILPOWER-\\d+-IEEE_DISCONNECT",
+    "title": "PoE 受电设备已断开",
+    "action": "核对终端、网线和断电时间。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "ILPOWER-\\d+-POWER_GRANTED",
+    "title": "端口已获准供电",
+    "action": "核对端口功率和受电设备。"
+  },
+  {
+    "vendor": "Cisco IOS",
+    "pattern": "ILPOWER-\\d+-CONTROLLER_PORT_ERR",
+    "title": "端口供电控制器报错",
+    "action": "查过载、线路短路与功率预算。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "LINK/3/UPDOWN",
+    "title": "端口链路起落",
+    "action": "与对端日志对齐，核对是否频繁抖动。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "MSTP.*ROOT.*CHANG",
+    "title": "生成树根桥切换",
+    "action": "查看根桥优先级和上联路径。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "PORT_SEC",
+    "title": "端口安全策略事件",
+    "action": "检查端口授权数量与绑定 MAC。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "OSPF/ADJCHG",
+    "title": "路由邻居关系变化",
+    "action": "核对邻居地址和近期链路起落。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "POWER_SUPPLY",
+    "title": "电源模块状态有变化",
+    "action": "检查电源模块指示灯和冗余状态。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "OPTICAL",
+    "title": "光模块相关提示",
+    "action": "核对模块型号、温度和收发光功率。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "transceiver.*not supported",
+    "title": "设备报告不支持该模块",
+    "action": "核对模块兼容表。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "aggregate.*member.*down",
+    "title": "聚合成员下线",
+    "action": "查两端聚合组和成员接口。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "loopback detected",
+    "title": "检测到接口回环",
+    "action": "确认是否误接回本机或形成环路。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "storm.control",
+    "title": "设备记录风暴控制事件",
+    "action": "查端口广播、组播速率及阈值。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "port.*flapping",
+    "title": "端口反复起落",
+    "action": "对照线缆、模块和对端重启记录。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "duplicate address",
+    "title": "检测到地址重复",
+    "action": "对照地址和不同 MAC 的学习位置。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "power budget exceeded",
+    "title": "供电预算不足",
+    "action": "对照端口功率及整机电源额度。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "temperature.*(high|over)",
+    "title": "设备温度偏高",
+    "action": "查风道、风扇与进风温度。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "fan.*(fault|fail)",
+    "title": "风扇运行异常",
+    "action": "查槽位和风扇转速。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "CRC",
+    "title": "日志提到帧校验错误",
+    "action": "观察错误计数是否持续增长，再查线缆与双工。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "authentication failed",
+    "title": "身份验证失败",
+    "action": "核对账号来源、设备时间和认证服务状态。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "insufficient privilege",
+    "title": "当前用户权限不足",
+    "action": "核对操作所需角色和维护授权。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "invalid input",
+    "title": "设备不接受当前命令",
+    "action": "检查命令视图与该版本手册。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "incomplete command",
+    "title": "命令缺少必要参数",
+    "action": "查看本机手册中的完整语法。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "ambiguous command",
+    "title": "命令缩写有多种解释",
+    "action": "补全命令字再核对含义。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "interface.*administratively down",
+    "title": "端口已被配置为关闭",
+    "action": "先确认维护记录与接口用途。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "dhcp snooping",
+    "title": "日志涉及 DHCP 入站保护",
+    "action": "核对上联信任口和地址分配来源。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "packet buffer.*(full|drop)",
+    "title": "报文缓存不足或出现丢弃",
+    "action": "查端口拥塞、突发流量与出队丢包。"
+  },
+  {
+    "vendor": "锐捷 RGOS / 兼容日志",
+    "pattern": "NTP.*(unsync|lost)",
+    "title": "设备时间未同步",
+    "action": "查时间服务器可达性和时钟偏差。"
+  }
+]

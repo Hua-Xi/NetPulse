@@ -1,0 +1,33 @@
+{
+  "name": "netpulse-mobile-web",
+  "version": "1.2.4",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "dxf-parser": "1.1.2",
+    "lucide-react": "0.468.0",
+    "qrcode-generator": "1.4.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.16",
+    "@babel/preset-env": "7.29.14",
+    "@types/babel__core": "7.20.5",
+    "@types/react": "18.3.27",
+    "@types/react-dom": "18.3.7",
+    "acorn": "8.19.0",
+    "core-js": "3.51.0",
+    "esbuild": "0.25.12",
+    "postcss": "8.5.34",
+    "typescript": "5.7.3",
+    "vite": "6.4.6"
+  }
+}

@@ -1,0 +1,522 @@
+import {CameraFields} from "./CameraRecovery";
+import { useEffect, useRef, useState } from "react";
+import { Antenna, LocateFixed, Radio, RefreshCw, Search } from "lucide-react";
+import { message, native, request } from "./api";
+import { channel, channelCounts, flappingLabel, subnet } from "./field";
+import { Card, Field, Metric, Notice, Tabs, time, useJob } from "./ui";
+import type { Log } from "./ui";
+import type {
+  AP,
+  Adapter,
+  Cell,
+  Device,
+  Discovery,
+  Matrix,
+  Wifi,
+} from "./types";
+import "./ipam.css";
+
+type Observation = { ap: AP; at: string; roam: boolean };
+function WifiPanel({ masked }: { masked: boolean }) {
+  const [wifi, setWifi] = useState<Wifi | null>(null),
+    [error, setError] = useState(""),
+    [band, setBand] = useState(0),
+    [log, setLog] = useState<Observation[]>([]);
+  const last = useRef<AP | null>(null);
+  const read = () => {
+    try {
+      const w = JSON.parse(native().getWifi()) as Wifi;
+      setWifi(w);
+      setError("");
+      const ap = w.permission ? w.current : null,
+        previous = last.current;
+      if (
+        ap &&
+        (!previous || previous.bssid !== ap.bssid || previous.rssi !== ap.rssi)
+      ) {
+        const roam = !!previous && previous.bssid !== ap.bssid;
+        setLog((lines) => [{ ap, at: time(), roam }, ...lines].slice(0, 100));
+      }
+      last.current = ap;
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+  useEffect(() => {
+    read();
+    const handle = window.setInterval(read, 4000);
+    window.addEventListener("netpulse-wifi", read);
+    return () => {
+      clearInterval(handle);
+      window.removeEventListener("netpulse-wifi", read);
+    };
+  }, []);
+  function call(fn: () => void) {
+    try {
+      fn();
+      read();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const bars = channelCounts(wifi?.results || [], band === 1),
+    max = Math.max(1, ...bars.map((x) => x.count)),
+    connected = wifi?.current;
+  return (
+    <>
+      <Card title="无线信道" extra={<Antenna />}>
+        <Tabs labels={["2.4 GHz", "5 GHz"]} value={band} onChange={setBand} />
+        <div className="chart">
+          {bars.map(({ ch, count }) => (
+            <div
+              className="bar"
+              key={ch}
+              aria-label={"信道 " + ch + "，" + count + " 个热点"}
+            >
+              <small>{count || ""}</small>
+              <b style={{ height: Math.max(2, (count / max) * 68) }}></b>
+              <code>{ch}</code>
+            </div>
+          ))}
+          {!bars.length && <small>当前频段无可用观测</small>}
+        </div>
+        <small className="muted">横轴为信道，柱高为该主信道的热点数量。</small>
+        <div className="data-strip">
+          <Metric
+            label="当前 SSID"
+            value={
+              connected
+                ? masked
+                  ? "已打码"
+                  : connected.ssid || "隐藏名称"
+                : "未连接"
+            }
+          />
+          <Metric
+            label="接收信号"
+            value={connected ? connected.rssi + " dBm" : "—"}
+          />
+        </div>
+        {connected && (
+          <small className="muted">
+            {masked ? "BSSID 已打码" : connected.bssid} · 信道{" "}
+            {channel(connected.frequency) || "—"} · {connected.frequency} MHz
+          </small>
+        )}
+        {wifi && !wifi.permission && (
+          <button
+            className="primary"
+            onClick={() => call(() => native().requestWifiPermission())}
+          >
+            <LocateFixed />
+            允许位置与附近设备权限
+          </button>
+        )}
+        {wifi && !wifi.locationEnabled && (
+          <button onClick={() => call(() => native().openLocationSettings())}>
+            开启系统定位服务
+          </button>
+        )}
+        <button
+          disabled={!wifi?.permission || !wifi.locationEnabled || !wifi.enabled}
+          onClick={() => call(() => native().scanWifi())}
+        >
+          <RefreshCw size={18} />
+          刷新 Wi-Fi 扫描
+        </button>
+        <small className="muted">
+          {masked ? (wifi?.status ? "已读取无线状态" : "") : wifi?.status}
+          {wifi?.timestamp
+            ? " · " + new Date(wifi.timestamp).toLocaleTimeString()
+            : ""}
+        </small>
+        <Notice>{error && masked ? "读取失败，请检查无线状态。" : error}</Notice>
+      </Card>
+      <Card title="走动漫游日志" extra={<small>{log.length} 条</small>}>
+        {!log.length && (
+          <p className="empty">
+            连接 Wi-Fi 后，在此页走动可记录 BSSID 与信号变化。
+          </p>
+        )}
+        {log.map((l, i) => (
+          <div className="record" key={i}>
+            <div>
+              <b>
+                {l.roam ? "漫游切换" : "信号采样"} · {l.ap.rssi} dBm
+              </b>
+              <small>{masked ? "BSSID 已打码" : l.ap.bssid}</small>
+            </div>
+            <code>{l.at}</code>
+          </div>
+        ))}
+      </Card>
+    </>
+  );
+}
+const online = (d: Device) =>
+  ["up", "online", "alive", "在线"].indexOf(d.state) >= 0;
+const flapping = (d: Device) => d.state === "flapping";
+function Scanner({
+  masked,
+  adapter,
+  log,
+  onProbe,
+  onBatch,
+  onCameras,
+  onRecovery,
+}: {
+  masked: boolean;
+  adapter?: Adapter;
+  log: Log;
+  onProbe: (ip: string) => void;
+  onBatch: (devices: Device[]) => void;
+  onCameras: (devices: Device[]) => void;
+  onRecovery: (devices: Device[]) => void;
+}) {
+  const [cidr, setCidr] = useState(subnet(adapter?.ip)),
+    [result, setResult] = useState<Discovery | null>(null),
+    [only, setOnly] = useState(true),
+    [picked, setPicked] = useState<string[]>([]);
+  const job = useJob();
+  async function search(multicast: boolean) {
+    await job.run(async () => {
+      setResult(null);
+      setPicked([]);
+      if (multicast) window.NetPulseNative?.enableDiscovery?.();
+      const r = await request<Discovery>(
+        multicast ? "discover" : "scan",
+        multicast ? { ip: adapter?.ip } : { cidr },
+      );
+      r.devices = r.devices || [];
+      setResult(r);
+      const count = r.devices.filter(flapping).length;
+      const summary = "在线 " + r.devices.filter(online).length + " 台"
+        + (count ? " · " + flappingLabel + " " + count + " 台" : "");
+      log(
+        multicast ? "协议发现" : "网段扫活",
+        (multicast ? adapter?.name || "本机接口" : cidr) + " · " + summary,
+        summary,
+      );
+    });
+  }
+  const marked = result?.devices.filter(d => picked.includes(d.ip)) ?? [];
+  const visible = result?.devices.filter((d) => !only || online(d) || flapping(d)) ?? [];
+  return (
+    <>
+      <Card title="扫网段找设备" extra={<Radio />}>
+        <Field label="目标 IPv4 网段（CIDR）">
+          <input
+            value={cidr}
+            type={masked ? "password" : "text"}
+            placeholder="192.168.1.0/24"
+            onChange={(e) => setCidr(e.target.value)}
+          />
+        </Field>
+        <div className="buttons">
+          <button
+            className="primary"
+            disabled={job.busy || !cidr}
+            onClick={() => search(false)}
+          >
+            <Search size={18} />
+            扫网段
+          </button>
+          <button disabled={job.busy} onClick={() => search(true)}>
+            多协议发现
+          </button>
+        </div>
+        <small className="muted">
+          协议发现使用当前接口收集 SSDP、mDNS、ONVIF、SADP 与 DHDiscover 回包。
+        </small>
+        <Notice>{job.busy ? "正在等待设备响应…" : masked && job.error ? "扫描失败，请检查接口和网段。" : job.error}</Notice>
+      </Card>
+      {result && (
+        <Card
+          title="设备列表"
+          extra={
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={only}
+                onChange={(e) => setOnly(e.target.checked)}
+              />
+              在线及待复测
+            </label>
+          }
+        >
+          {marked.length > 0 && (
+            <div className="buttons">
+              <button disabled={marked.length > 24} onClick={() => onBatch(marked)}>导入长 Ping（{marked.length}/24）</button>
+              <button onClick={() => onCameras(marked)}>送入监控施工台（{marked.length}）</button>
+              {!masked&&<button onClick={()=>onRecovery(marked)}>忘记密码向导</button>}
+            </div>
+          )}
+          {visible.map(
+            (d, i) => (
+              <div className="device" key={d.ip}>
+                <div className="row">
+                  <label className="check">
+                    <input type="checkbox" checked={picked.includes(d.ip)}
+                      onChange={e => setPicked(e.target.checked ? [...picked, d.ip] : picked.filter(ip => ip !== d.ip))} />
+                    <b>{masked ? "设备 " + (i + 1) : d.ip}</b>
+                  </label>
+                  <span className={flapping(d) ? "pill pill-warn" : "pill"}>
+                    {flapping(d) ? flappingLabel : online(d) ? "在线" : "未确认"}
+                  </span>
+                </div>
+                <small>
+                  {[!masked && d.name, !masked && d.vendor, !masked && d.mac, d.method]
+                    .filter(Boolean)
+                    .join(" · ") || "未取得设备信息"}
+                </small>
+                {!masked&&<CameraFields d={d}/>}
+                {flapping(d) && !masked && (
+                  <button onClick={() => onProbe(d.ip)}>复测此地址</button>
+                )}
+              </div>
+            ),
+          )}
+          {!visible.length && (
+            <p className="empty">没有符合条件的设备。</p>
+          )}
+          {!!result.warnings?.length && (
+            <Notice>
+              {masked ? "部分接口或协议受限" : result.warnings.join(" / ")}
+            </Notice>
+          )}
+        </Card>
+      )}
+    </>
+  );
+}
+
+const ipamLabels = { available: "可用", occupied: "占用", reserved: "预留" } as const;
+const cellStatus = (cell: Cell) => cell.reserved ? "reserved" : cell.occupied ? "occupied" : "available";
+
+function AddressEditor({
+  cell,
+  masked,
+  close,
+  save,
+}: {
+  cell: Cell;
+  masked: boolean;
+  close: () => void;
+  save: (cell: Cell) => Promise<void>;
+}) {
+  const [note, setNote] = useState(cell.note);
+  const [reserved, setReserved] = useState(cell.reserved);
+  const dialog = useRef<HTMLFormElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const job = useJob();
+  useEffect(() => {
+    const previous = document.activeElement;
+    cancel.current?.focus();
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, []);
+  const title = (masked ? "地址已打码" : cell.ip) + " · " + ipamLabels[cellStatus(cell)];
+  return (
+    <div className="ipam-shade">
+      <form
+        className="editor ipam-dialog"
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void job.run(() => save({ ...cell, note, reserved }));
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !job.busy) {
+            e.preventDefault();
+            close();
+          }
+          if (e.key !== "Tab") return;
+          const controls = dialog.current?.querySelectorAll<HTMLElement>(
+            "input:not(:disabled), button:not(:disabled)",
+          );
+          if (!controls?.length) {
+            e.preventDefault();
+            return;
+          }
+          const first = controls[0], last = controls[controls.length - 1];
+          if (document.activeElement === (e.shiftKey ? first : last)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+          }
+        }}
+      >
+        <h3>{title}</h3>
+        <Field label="地址备注">
+          <input
+            type={masked ? "password" : "text"}
+            maxLength={512}
+            value={note}
+            disabled={job.busy}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={reserved}
+            disabled={job.busy}
+            onChange={(e) => setReserved(e.target.checked)}
+          />
+          预留地址
+        </label>
+        <Notice>
+          {job.error && masked ? "保存失败，请检查备注后重试。" : job.error}
+        </Notice>
+        <div className="buttons">
+          <button ref={cancel} type="button" disabled={job.busy} onClick={close}>
+            取消
+          </button>
+          <button className="primary" type="submit" disabled={job.busy}>
+            {job.busy ? "正在保存…" : "保存"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function IPAM({ masked, adapter }: { masked: boolean; adapter?: Adapter }) {
+  const [cidr, setCidr] = useState(subnet(adapter?.ip)),
+    [matrix, setMatrix] = useState<Matrix | null>(null),
+    [selected, setSelected] = useState<Cell | null>(null),
+    [scanNotice, setScanNotice] = useState("");
+  const job = useJob();
+  async function refresh(scope: string) {
+    setMatrix(await request<Matrix>("ipam?cidr=" + encodeURIComponent(scope)));
+  }
+  function scan() {
+    void job.run(async () => {
+      const scope = cidr.trim();
+      setScanNotice("");
+      if (!scope.endsWith("/24")) throw Error("请输入 IPv4 /24 网段");
+      setScanNotice("正在读取现场快照…");
+      try {
+        await refresh(scope);
+      } catch {
+        // The scan validates the address and can still run if the cached read fails.
+      }
+      setScanNotice("正在扫描当前网段，完成后会刷新矩阵…");
+      try {
+        const result = await request<Discovery>("scan", { cidr: scope });
+        const devices = result.devices || [];
+        const summary = "本次扫描确认在线 " + devices.filter(online).length + " 台。";
+        const warnings = masked
+          ? (result.warnings?.length ? "部分探测未完成。" : "")
+          : (result.warnings || []).join(" / ");
+        try {
+          await refresh(scope);
+          setScanNotice(summary + "已刷新 254 格。" + warnings);
+        } catch {
+          setScanNotice(summary + " 读取更新后的矩阵失败，请重试。" + warnings);
+        }
+      } catch (err) {
+        setScanNotice("");
+        throw err;
+      }
+    });
+  }
+  useEffect(() => {
+    if (cidr) void job.run(() => refresh(cidr));
+  }, []);
+  return (
+    <Card title="IPAM 地址矩阵" extra={<small>/24</small>}>
+      <Field label="IPv4 网段">
+        <input
+          type={masked ? "password" : "text"}
+          placeholder="192.168.1.0/24"
+          value={cidr}
+          disabled={job.busy}
+          onChange={(e) => {
+            setCidr(e.target.value);
+            setMatrix(null);
+            setSelected(null);
+            setScanNotice("");
+          }}
+        />
+      </Field>
+      <button className="primary" disabled={job.busy || !cidr.trim()} onClick={scan}>
+        {job.busy ? "处理中…" : "扫描并刷新 254 格"}
+      </button>
+      <Notice>{job.error ? (masked ? "操作失败，请检查输入和网络。" : job.error) : scanNotice || (job.busy && "正在读取现场快照…")}</Notice>
+      {matrix && (
+        <>
+          <div className="row">
+            <b>{matrix.used} / 254 已占用或预留</b>
+            <code>{((matrix.used / 254) * 100).toFixed(1)}%</code>
+          </div>
+          {matrix.warning && (
+            <Notice>地址使用率已达 85%，请检查可用余量。</Notice>
+          )}
+          <div className="legend ipam-legend">
+            {(["available", "occupied", "reserved"] as const).map(status => <span key={status}>
+              <i className={"ipam-" + status} aria-hidden="true" />{ipamLabels[status]}
+            </span>)}
+          </div>
+          <div className="cells ipam-cells">
+            {matrix.cells.map((c) => (
+              <button
+                key={c.ip}
+                disabled={job.busy}
+                onClick={() => setSelected(c)}
+                aria-haspopup="dialog"
+                aria-label={(masked ? "地址" : c.ip) + " " + ipamLabels[cellStatus(c)]}
+                className={"ipam-" + cellStatus(c)}
+              >
+                {masked ? "•" : c.ip.split(".").pop()}
+                {c.note ? "·" : ""}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {selected && (
+        <AddressEditor
+          cell={selected}
+          masked={masked}
+          close={() => setSelected(null)}
+          save={async ({ ip, note, reserved }) => {
+            await request("reservation", { ip, note, reserved });
+            await refresh(cidr.trim());
+            setSelected(null);
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+export default function Wireless(props: {
+  masked: boolean;
+  adapter?: Adapter;
+  log: Log;
+  onProbe: (ip: string) => void;
+  onBatch: (devices: Device[]) => void;
+  onCameras: (devices: Device[]) => void;
+  onRecovery: (devices: Device[]) => void;
+}) {
+  const [tab, setTab] = useState(0);
+  return (
+    <>
+      <Tabs
+        labels={["无线信道", "设备扫描", "IPAM"]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === 0 ? (
+        <WifiPanel masked={props.masked} />
+      ) : tab === 1 ? (
+        <Scanner {...props} />
+      ) : (
+        <IPAM {...props} />
+      )}
+    </>
+  );
+}
