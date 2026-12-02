@@ -55,6 +55,8 @@ import { api } from "./format";
 import { TableLinks } from "./TableLinks";
 import type { Mode } from "./types";
 
+import type { RecoveryOrigin } from "./CameraRecovery";
+const CameraRecovery = lazy(() => import("./CameraRecovery").then(({ CameraRecovery }) => ({ default: CameraRecovery })));
 const NetworkTool = lazy(() => import("./NetworkTools").then(({ NetworkTool }) => ({ default: NetworkTool })));
 
 const toolNames = {
@@ -135,19 +137,35 @@ function Shell() {
         (["ping", "mtr"].includes(mode) ? m.config.target : ""),
     };
   const ctx = last.current;
+  const [preferredAdapterID, setPreferredAdapterID] = useState("");
+  const [treeInterface, setTreeInterface] = useState<number>();
+  const openAPIPATree = (index: number) => {
+    setTreeInterface(index);
+    go("branchTree", "169.254 自动地址排查");
+  };
   const [destination, navigateTab]=useState({tab:"",seq:0});
+  const [recoveryOrigin, setRecoveryOrigin] = useState<RecoveryOrigin>();
+  const [returnPage, setReturnPage] = useState<{page: Mode; tab: string}>({page: "home", tab: ""});
+  const standalone = mode === "recovery" || mode === "branchTree";
+  useEffect(() => {
+    if (mode !== "recovery") setRecoveryOrigin(undefined);
+  }, [mode]);
   function go(k: Mode, tab="") {
-    navigateTab(v=>({tab,seq:v.seq+1}));
-    m.setMode(k);
-    m.setAssistantOpen(false);
-    setCompact(false);
-    setSearch(false);
+    void m.setMode(k, () => {
+      if ((k === "recovery" || k === "branchTree") && !standalone) {
+        setReturnPage({page: mode, tab: destination.tab});
+      }
+      navigateTab(v=>({tab,seq:v.seq+1}));
+      m.setAssistantOpen(false);
+      setCompact(false);
+      setSearch(false);
+    });
   }
   useEffect(() => {
     function receive(e: Event) {
       const dest = (e as CustomEvent<string>).detail;
       if (dest === "camera") go("cctv", "batch");
-      if (dest === "recovery") go("cctv","batch");
+      if (dest === "recovery") go("recovery");
       if (dest === "monitor") go("monitor");
     }
     function handoff(e:Event){const text=(e as CustomEvent<string>).detail;if(typeof text==="string"){setDraft({text,seq:Date.now()});go("ai")}}
@@ -366,11 +384,12 @@ function Shell() {
           </header>
           <section className="content">
             <div className="content-inner" key={mode}>
-              {r.group === "toolbox" && mode !== "toolbox" && (
+              {r.group === "toolbox" && mode !== "toolbox" && !standalone && (
                 <button className="back-tool" onClick={() => go("toolbox")}>
                   ← 返回运维工具箱
                 </button>
               )}
+              {standalone && <button className="back-tool" onClick={() => go(returnPage.page, returnPage.tab)}>← 返回{routes[returnPage.page].title}</button>}
               {(mode==="printer" || mode==="office") && <button className="back-tool" onClick={()=>go("home")}>← 回首页选症状</button>}
               <div className="page-heading">
                 <div>
@@ -389,7 +408,7 @@ function Shell() {
                       "history",
                     ] as Mode[]
                   ).includes(mode) && <PageActions model={m} />}
-                  {!["home", "ai", "toolbox"].includes(mode) && (
+                  {!standalone && !["home", "ai", "toolbox"].includes(mode) && (
                     <>
                       <button
                         title="复制标准诊断包（Markdown）"
@@ -434,6 +453,7 @@ function Shell() {
               {mode === "home" && (
                 <Home
                   heal={<HealPanel/>}
+                  preferredAdapterID={preferredAdapterID} openAPIPATree={openAPIPATree}
                   askAgent={text=>{setDraft({text,seq:Date.now(),home:true});go("ai")}}
                   env={m.environment}
                   go={go}
@@ -486,8 +506,8 @@ function Shell() {
               {(mode === "remote" ||
                 mode === "morse" ||
                 mode === "selfcheck" ||
-                mode === "playbook") && (
-                <FieldKit key={mode} mode={mode} masked={shareMask} openSelfcheck={()=>go("selfcheck")} openHandover={()=>go("handover")} />
+                mode === "playbook" || mode === "branchTree") && (
+                <FieldKit key={mode} mode={mode} initialTree={mode === "branchTree" ? destination.tab : ""} initialIndex={destination.tab === "169.254 自动地址排查" ? treeInterface : undefined} openTreeLink={name => go("lanlink", name)} masked={shareMask} openSelfcheck={()=>go("selfcheck")} openHandover={()=>go("handover")} />
               )}
               {mode === "matrix" && <MatrixPage analyze={analyze} />}
               {mode === "baseline" && <BaselinePage />}
@@ -529,23 +549,30 @@ function Shell() {
               {(mode === "perf" || mode === "traffic" || mode === "cctv") && (
                 <Suspense fallback={<p role="status">正在加载本地诊断工具…</p>}>
                   <NetworkTool destination={destination} masked={shareMask}
+                    openRecovery={origin => {
+                      go("recovery");
+                      setReturnPage({page: "cctv", tab: "batch"});
+                      setRecoveryOrigin(origin);
+                    }}
                     key={mode}
                     mode={mode}
                     command={m.setOperationCommand}
                   />
                 </Suspense>
               )}
+              {mode === "recovery" && <Suspense fallback={<p role="status">正在打开忘记密码…</p>}><CameraRecovery origin={recoveryOrigin} /></Suspense>}
               {mode === "cable" && <CableLocator seed={wireIP} />}
               {mode === "blame" && <BlamePage notify={m.notify} />}
               {mode === "capture" && <CapturePage />}
               {mode === "switchcli" && <SwitchPage />}
-              {mode === "lanlink" && <LanLinkPanel masked={shareMask}/>}
+              {mode === "lanlink" && <LanLinkPanel initialTree={destination.tab} masked={shareMask}/>}
               {mode === "fieldserv" && <FieldServices />}
               {mode === "blackbox" && <Blackbox />}
               {mode === "about" && <About />}
               {mode === "toolbox" && <ToolHub go={go} />}
               {mode === "netcard" && (
-                <NetcardPage masked={shareMask}
+                <NetcardPage masked={shareMask} preferredAdapterID={preferredAdapterID}
+                  onAdapterPicked={setPreferredAdapterID} openTree={openAPIPATree}
                   prefill={m.nicDraft}
                   consume={() => m.setNicDraft(undefined)}
                 />

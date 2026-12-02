@@ -1,5 +1,6 @@
 import { cleanTarget } from "./targets";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { usePageExit } from "./Dialog";
 import type {
   Mode,
   Environment,
@@ -11,8 +12,16 @@ import { api, initial, emptyStats, errorText } from "./format";
 import { assistant } from "./Assistant";
 import { restoreProbe, rememberProbe } from "./preferences";
 export function useWorkbench() {
-  const [mode, setMode] = useState<Mode>("home");
-  const [version, setVersion] = useState("1.0.5");
+  const [mode, updateMode] = useState<Mode>("home");
+  const activePage = useRef(mode);
+  const exit = usePageExit();
+  const setMode = useCallback(async (next: Mode, onEnter?: () => void) => {
+    if (next !== activePage.current && exit?.current && !(await exit.current())) return;
+    activePage.current = next;
+    updateMode(next);
+    onEnter?.();
+  }, [exit]);
+  const [version, setVersion] = useState("1.0.6");
   const [config, setConfig] = useState<ProbeConfig>(() =>
     restoreProbe(initial),
   );
@@ -24,12 +33,12 @@ export function useWorkbench() {
   const [wakeMAC, setWakeMAC] = useState("");
   useEffect(() => {
     const select = (e: Event) => {
-      setWakeMAC(String((e as CustomEvent).detail));
-      setMode("wol");
+      const mac = String((e as CustomEvent).detail);
+      void setMode("wol", () => setWakeMAC(mac));
     };
     window.addEventListener("netpulse:select-wol", select);
     return () => window.removeEventListener("netpulse:select-wol", select);
-  }, []);
+  }, [setMode]);
   const [prefill, setPrefill] = useState<{ page: Mode; target: string }>();
   const [tunnel, setTunnel] = useState("");
   const [maxHops, setMaxHops] = useState(30);
@@ -253,11 +262,11 @@ export function useWorkbench() {
     setHistoryBusy(true);
     try {
       const s = await api.GetHistory(id);
-      setSelected(s);
-      setMode(
+      await setMode(
         (["ping", "mtr", "mtu", "size", "sweep"].includes(s.kind)
           ? s.kind
           : "ping") as Mode,
+        () => setSelected(s),
       );
     } catch (e) {
       notify(errorText(e));

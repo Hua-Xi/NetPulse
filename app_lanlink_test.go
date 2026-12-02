@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"netpulse/internal/lanlink"
+	"netpulse/internal/playbook"
 	"netpulse/internal/projectio"
 	"netpulse/internal/storage"
 	"os"
@@ -50,6 +51,26 @@ func TestLinkCurrentSiteAndInboxImport(t *testing.T) {
 		return res
 	}
 	token := send("POST", "pair", h.Status().PIN, "", "").Body.String()
+	raw := `{"schema":"netpulse.playbook/2","name":"现场分支交接","start":"check","nodes":[{"id":"check","type":"probe","action":"health","title":"测现场","routes":[{"status":"red","next":"repair"},{"next":"ok"}]},{"id":"repair","type":"ending","title":"处理","steps":["核查接线"]},{"id":"ok","type":"ending","title":"完成","steps":["保存检测结果"]}]}`
+	name, err := a.SaveBranchDraft(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.PublishLANLink("playbook", name); err != nil {
+		t.Fatal(err)
+	}
+	download := send("GET", "playbook", "", token, "")
+	if download.Code != http.StatusOK || download.Header().Get("ETag") == "" {
+		t.Fatal(download.Code, download.Body)
+	}
+	published, err := playbook.ParseTree(download.Body.Bytes())
+	if err != nil || published.Schema != "netpulse.playbook/2" || published.Name != name {
+		t.Fatal(published, err)
+	}
+	result, err := published.Nodes[0].Follow("red", "连接失败")
+	if err != nil || result.Next != "repair" {
+		t.Fatal(result, err)
+	}
 	var p projectio.Package
 	res := send("GET", "site", "", token, "")
 	if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &p) != nil || p.Project.ID != "default" {

@@ -44,23 +44,24 @@ type DNSSetting struct {
 	Servers []string `json:"servers"`
 }
 type Adapter struct {
-	BadNeighbors  []string     `json:"badNeighbors,omitempty"`
-	DNSSettings   []DNSSetting `json:"dnsSettings,omitempty"`
-	Index         int          `json:"index"`
-	ID            string       `json:"id"`
-	Name          string       `json:"name"`
-	MAC           string       `json:"mac"`
-	Status        string       `json:"status"`
-	SpeedMbps     float64      `json:"speedMbps"`
-	Duplex        string       `json:"duplex"`
-	Wired         bool         `json:"wired"`
-	DHCP          bool         `json:"dhcp"`
-	IPv4          bool         `json:"ipv4"`
-	Addresses     []Address    `json:"addresses"`
-	Metrics       []Metric     `json:"metrics"`
-	Gateways      []Route      `json:"gateways"`
-	DNS           []string     `json:"dns"`
-	LiveAddresses []string     `json:"liveAddresses"`
+	IPv4Evidence  []IPv4Evidence `json:"ipv4Evidence,omitempty"`
+	BadNeighbors  []string       `json:"badNeighbors,omitempty"`
+	DNSSettings   []DNSSetting   `json:"dnsSettings,omitempty"`
+	Index         int            `json:"index"`
+	ID            string         `json:"id"`
+	Name          string         `json:"name"`
+	MAC           string         `json:"mac"`
+	Status        string         `json:"status"`
+	SpeedMbps     float64        `json:"speedMbps"`
+	Duplex        string         `json:"duplex"`
+	Wired         bool           `json:"wired"`
+	DHCP          bool           `json:"dhcp"`
+	IPv4          bool           `json:"ipv4"`
+	Addresses     []Address      `json:"addresses"`
+	Metrics       []Metric       `json:"metrics"`
+	Gateways      []Route        `json:"gateways"`
+	DNS           []string       `json:"dns"`
+	LiveAddresses []string       `json:"liveAddresses"`
 }
 type Inventory struct {
 	Admin    bool      `json:"admin"`

@@ -9,16 +9,38 @@ const devices = [cameraA, cameraB, { ...cameraA, protocol: "DHIP", serial: "OTHE
 const form = `import React, {useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {HikReceiptList} from '/src/HikReceiptList.tsx';
+import {HikRecoveryBatch} from '/src/HikRecoveryBatch.tsx';
+import {DecisionProvider} from '/src/Dialog.tsx';
 function TestForm() {
   const [devices,setDevices] = useState(${JSON.stringify(devices)});
   return <><HikReceiptList candidates={devices} onApply={(row,code,password) => window.chosen.push([row.serial,code,password || null])}/>
     <button onClick={()=>setDevices(rows=>rows.slice(1))}>更新设备</button></>;
 }
 window.chosen=[];
-createRoot(document.getElementById('app')).render(<TestForm/>);`;
+const batchDevices = ${JSON.stringify([cameraA, {...cameraB, ip:cameraA.ip}])}.map(d => ({...d, details:{activation:"true"}}));
+function Batch() {
+  const [stored,setStored] = useState([]);
+  const [busy,setBusy] = useState(false);
+  return <DecisionProvider><fieldset disabled={busy}><HikRecoveryBatch candidates={batchDevices} nic={1} busy={busy} setBusy={setBusy}
+    invalidate={d=>setStored(s=>s.filter(i=>i.serial!==d.serial))} stored={stored} store={r=>setStored(s=>[...s,r])}
+    showQR={(_,raw)=>window.viewed=raw}/></fieldset></DecisionProvider>;
+}
+window.resets = [];
+window.go={main:{App:{
+  CameraSADPResetActivated:async(index,mac,ip,serial,code,password)=>{
+    window.resets.push([mac,serial,code]);
+    if(serial===batchDevices[0].serial)throw Error("结果待核对：已发出请求，未收到明确回执");
+    return "";
+  },
+  InspectCameraSADP:async(_,mac)=>({serial:batchDevices.find(d=>d.mac===mac).serial}),
+  CameraSADPRequest:async(_,mac)=>({qrText:"fixture-"+mac,filename400:"fixture.xml"}),
+  SaveHik400Requests:async files=>{window.archive=files;return "fixture.zip"},
+}}};
+createRoot(document.getElementById('app')).render(location.pathname.endsWith("/batch") ? <Batch/> : <TestForm/>);`;
 const server = await createServer({
   logLevel: "error",
-  server: { host: "127.0.0.1", port: 0 },
+  cacheDir: "node_modules/.vite-hik-receipts",
+  server: { host: "127.0.0.1", port: 0, hmr: false },
   plugins: [{
     name: "test-hik-receipt-entry",
     configureServer(s) {
@@ -36,10 +58,10 @@ try {
   const {matchHikReceipts: match, validHikResetPassword: validPassword} = await server.ssrLoadModule("/src/HikReceiptList.tsx");
   for (const valid of ["12345678", "安".repeat(5), "🎥".repeat(4), "a".repeat(16)]) assert(validPassword(valid));
   for (const invalid of ["a".repeat(7), "a".repeat(17), "安".repeat(6), "abcde\u0085xyz", "abcde\ud800xyz", "abcde\nxyz"]) assert(!validPassword(invalid));
-  const valid = "TEST-SERIAL-A 00070000\r\n\n192.0.2.2\t00070001";
+  const valid = "TEST-SERIAL-A G0c700aB\r\n\n192.0.2.2\t00070001";
   const result = match(valid, devices);
   assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.matches, [{device:cameraA, code:"00070000", line:1},{device:cameraB, code:"00070001", line:3}]);
+  assert.deepEqual(result.matches, [{device:cameraA, code:"G0c700aB", line:1},{device:cameraB, code:"00070001", line:3}]);
   for (const [text, rows, message] of [
     [valid + "\n192.0.2.1 99990000", devices, /第 4 行.*第 1 行/],
     ["192.0.2.1 00070000\n192.0.2.1 00070000", devices, /第 2 行.*第 1 行/],
@@ -49,9 +71,9 @@ try {
     ["192.0.2.1 00070000", [{...cameraA,mac:""}], /缺少序列号/],
     ["OTHER 00070000", devices, /没有匹配/],
     ["192.0.2. 00070000", devices, /没有匹配/],
-    ["TEST-SERIAL-A 999900000", devices, /8 位数字/],
-    ["TEST-SERIAL-A ９９９９００００", devices, /8 位数字/],
-    ["TEST-SERIAL-A 00070000 trailing", devices, /8 位数字/],
+    ["TEST-SERIAL-A 999900000", devices, /半角英文字母或数字/],
+    ["TEST-SERIAL-A ９９９９００００", devices, /半角英文字母或数字/],
+    ["TEST-SERIAL-A 00070000 trailing", devices, /半角英文字母或数字/],
     [" ", devices, /请先粘贴/],
   ]) {
     const invalid = match(text, rows);
@@ -65,6 +87,7 @@ try {
       ? { executablePath: process.env.NETPULSE_TEST_BROWSER, headless: true }
       : { channel: "msedge", headless: true });
     const page = await browser.newPage();
+    page.on("pageerror", error => console.error(error.message));
     page.setDefaultTimeout(8000);
     await page.goto(server.resolvedUrls.local[0] + "receipt-form");
     await page.locator("summary").click();
@@ -98,7 +121,7 @@ try {
     await fillRow.click();
     await fillRow.click();
     assert.deepEqual((await page.evaluate(()=>window.chosen)).slice(-2),
-      [["TEST-SERIAL-A","00070000",shared],["TEST-SERIAL-B","00070001",shared]]);
+      [["TEST-SERIAL-A","G0c700aB",shared],["TEST-SERIAL-B","00070001",shared]]);
     assert.equal(await page.locator("input[type=password]").count(), 0);
     await page.locator("textarea").fill(valid);
     await page.getByRole("button", {name:"匹配当前设备"}).click();
@@ -110,6 +133,35 @@ try {
     await page.getByRole("button", {name:"更新设备"}).click();
     await page.locator("summary").click();
     assert.equal(await page.getByRole("button", {name:"填入此设备"}).count(), 0);
+    await page.goto(server.resolvedUrls.local[0] + "receipt-form/batch");
+    await page.getByText("海康批量激活 / 重置", {exact:true}).click();
+    for (const row of [cameraA,cameraB]) await page.getByRole("checkbox", {name:new RegExp(row.serial)}).check();
+    const text = page.getByLabel("粘贴安全码清单", {exact:false});
+    const fill = page.getByRole("button", {name:"填入已勾选设备"});
+    await text.fill("192.0.2.1 12Ab34Cd");
+    await fill.click();
+    await page.getByText(/设备标识有歧义/).waitFor();
+    await page.getByRole("button",{name:"获取所选设备二维码并导出 ZIP"}).click();
+    await page.getByRole("button",{name:"确认执行"}).click();
+    await page.getByText(/2 份申请已保存为 ZIP/).waitFor();
+    assert.equal(await page.getByRole("button",{name:"查看此设备二维码"}).count(),2);
+    assert.deepEqual(await page.evaluate(()=>window.archive.map(r=>r.serial)), [cameraA.serial,cameraB.serial]);
+    await text.fill("TEST-SERIAL-A 12Ab34Cd\nTEST-SERIAL-B d4b6e84a");
+    await fill.click();
+    await page.getByLabel("本批新密码（8–16 字节）",{exact:true}).fill("Test!Secure9");
+    await page.getByLabel("再次输入本批新密码",{exact:true}).fill("Test!Secure9");
+    const submit = page.getByRole("button",{name:"提交所选设备重置"});
+    await submit.click();
+    await page.getByRole("button",{name:"取消",exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>window.resets), []);
+    await submit.click();
+    await page.getByRole("button",{name:"确认执行"}).click();
+    await page.getByText(/结果待核对：已发出请求/).waitFor();
+    await page.getByText("已受理，请用新密码登录核对。").waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.resets), [
+      [cameraA.mac,cameraA.serial,"12Ab34Cd"],[cameraB.mac,cameraB.serial,"d4b6e84a"],
+    ]);
+    assert(await submit.isDisabled());
   }
 } finally {
   await browser?.close();

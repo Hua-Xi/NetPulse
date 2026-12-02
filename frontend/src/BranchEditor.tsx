@@ -1,7 +1,7 @@
 import { TreeMap } from "./TreeMap";
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
-import { useDecision } from "./Dialog";
+import { useDecision, usePageExit } from "./Dialog";
 
 export const tools: Record<string, string> = {
   health: "五步体检",
@@ -109,7 +109,7 @@ export function BranchEditor({
   target: string;
   index: number;
   builtin: boolean;
-  onSaved: (name: string) => void;
+  onSaved: (name: string) => Promise<void>;
   onClose: () => void;
 }) {
   const ask = useDecision();
@@ -128,13 +128,28 @@ export function BranchEditor({
       nodes: [start, end],
     };
   });
+  const [initialDraft] = useState(draft);
   const [results, setResults] = useState<
     Record<string, { status: string; text: string }>
   >({});
   const [message, say] = useState(""),
-    [busy, lock] = useState(false),
-    [kind, choose] = useState("probe");
-  const [after, setAfter] = useState(draft.start);
+    [busy, lock] = useState(false);
+  const exit = usePageExit();
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft);
+  const confirmLeave = useCallback(async () => !busy && (!dirty || await ask(
+    "排障树有未保存的修改。要放弃这些修改并离开吗？",
+    { cancel: "继续编辑", confirm: "放弃修改并离开" },
+  )), [ask, busy, dirty]);
+  useLayoutEffect(() => {
+    if (!exit || (!dirty && !busy)) return;
+    exit.current = confirmLeave;
+    return () => {
+      if (exit.current === confirmLeave) exit.current = null;
+    };
+  }, [exit, dirty, busy, confirmLeave]);
+  const [selected, select] = useState(draft.start || draft.nodes[0]?.id || "");
+  const cardIndex = draft.nodes.findIndex(n => n.id === selected);
+  const card = draft.nodes[cardIndex];
   function change(id: string, patch: Partial<Card>) {
     set((d) => ({
       ...d,
@@ -146,10 +161,8 @@ export function BranchEditor({
       return next;
     });
   }
-  function insert(selectedKind = kind) {
-    const parent =
-      draft.nodes.find((n) => n.id === after) ||
-      draft.nodes.find((n) => n.type === "probe");
+  function insert(selectedKind: string) {
+    const parent = card;
     const next =
       parent?.routes?.at(-1)?.next || parent?.choices?.[0]?.next || "";
     const cardType = selectedKind === "ai" ? "ending" : selectedKind;
@@ -183,8 +196,21 @@ export function BranchEditor({
       return n;
     });
     nodes.splice(nodes.findIndex((n) => n.id === parent?.id) + 1, 0, added);
-    set({ ...draft, nodes });
-    if (cardType !== "ending") setAfter(added.id);
+    set({ ...draft, nodes, start: draft.start || (cardType === "probe" ? added.id : "") });
+    select(added.id);
+  }
+  async function removeCard(n: Card) {
+    if (draft.nodes.length < 2 || !(await ask("删除卡片「" + n.title + "」并清空其他步骤指向它的跳转？"))) return;
+    const nodes = draft.nodes.filter(v => v.id !== n.id).map(v => {
+      const updated = { ...v };
+      if (v.routes) updated.routes = v.routes.map(r => r.next === n.id ? { ...r, next: "" } : r);
+      if (v.choices) updated.choices = v.choices.map(c => c.next === n.id ? { ...c, next: "" } : c);
+      return updated;
+    });
+    const start = draft.start === n.id ? nodes.find(v => v.type === "probe")?.id || "" : draft.start;
+    set({ ...draft, nodes, start });
+    select(start || nodes[0].id);
+    say(start ? "已删除卡片，请检查受影响分支的去向。" : "已删除起点，请添加一张自动检查卡作为新起点。");
   }
   const move = (i: number, offset: number) =>
     set((d) => {
@@ -240,34 +266,278 @@ export function BranchEditor({
       const name = await api.SaveBranchDraft(
         JSON.stringify({ ...draft, schema: "netpulse.playbook/2" }),
       );
-      onSaved(name);
+      await onSaved(name);
     } catch (e) {
       say(String(e));
     } finally {
       lock(false);
     }
   }
+  async function closeEditor() {
+    if (await confirmLeave()) onClose();
+  }
+  function renderCard(n: Card, i: number) {
+    const routes = n.routes || [],
+      choices = n.choices || [];
+    const setRoute = (j: number, patch: Partial<Route>) =>
+      change(n.id, {
+        routes: routes.map((r, k) => (k === j ? { ...r, ...patch } : r)),
+      });
+    return (
+      <article
+        key={n.id}
+        className="branch-card"
+        data-kind={n.ai_handoff ? "ai" : n.type}
+      >
+        <strong>
+          {n.type === "probe" ? "◉" : n.type === "choice" ? "◆" : "✓"}{" "}
+          {i + 1} · {types[n.type]}
+        </strong>
+        <label>
+          卡片标题
+          <input
+            value={n.title}
+            onChange={(e) => change(n.id, { title: e.target.value })}
+          />
+        </label>
+        <div className="tree-actions">
+          <button disabled={!i} onClick={() => move(i, -1)}>
+            上移
+          </button>
+          <button
+            disabled={i === draft.nodes.length - 1}
+            onClick={() => move(i, 1)}
+          >
+            下移
+          </button>
+          <button
+            disabled={draft.nodes.length <= 1}
+            onClick={() => void removeCard(n)}
+          >
+            删除卡片
+          </button>
+        </div>
+        {n.type === "probe" && (
+          <>
+            <label>
+              检查工具
+              <select
+                value={n.action}
+                onChange={(e) =>
+                  change(n.id, { action: e.target.value, params: {} })
+                }
+              >
+                {Object.entries(tools).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {[
+              ...(fields[n.action || ""] || []),
+              ["timeoutSec", "最长等待（秒）"],
+              ["note", "现场备注"],
+            ].map(([key, title]) => {
+              const numeric = [
+                "size",
+                "port",
+                "expectStatus",
+                "timeoutSec",
+              ].includes(key);
+              return (
+                <label key={key}>
+                  {title}
+                  <input
+                    type={numeric ? "number" : "text"}
+                    value={n.params?.[key] ?? ""}
+                    onChange={(e) => {
+                      const params = { ...n.params };
+                      if (e.target.value)
+                        params[key] = numeric
+                          ? Number(e.target.value)
+                          : e.target.value;
+                      else delete params[key];
+                      change(n.id, { params });
+                    }}
+                  />
+                </label>
+              );
+            })}
+            <button onClick={() => void run(n)}>只试跑这一步</button>
+            {results[n.id] && (
+              <span
+                className="card-result"
+                data-status={results[n.id].status}
+              >
+                {results[n.id].status === "green"
+                  ? "● 通过"
+                  : results[n.id].status === "red"
+                    ? "● 异常"
+                    : "● 留意"}{" "}
+                · {results[n.id].text}
+              </span>
+            )}
+            {routes.map((r, j) => (
+              <div className="branch-rule" key={j}>
+                <span className="branch-badge" data-status={r.status}>
+                  {j === routes.length - 1
+                    ? "以上都不符合时（默认下一步）"
+                    : r.status === "red"
+                      ? "异常时"
+                      : r.status === "green"
+                        ? "正常时"
+                        : r.status === "yellow"
+                          ? "需留意"
+                          : "文字匹配"}
+                </span>
+                {j === routes.length - 1 ? (
+                  <span>走到</span>
+                ) : (
+                  <>
+                    <select
+                      aria-label="观测状态"
+                      value={r.status || ""}
+                      onChange={(e) =>
+                        setRoute(j, { status: e.target.value })
+                      }
+                    >
+                      <option value="">任意状态</option>
+                      <option value="green">绿 · 正常</option>
+                      <option value="yellow">黄 · 留意</option>
+                      <option value="red">红 · 异常</option>
+                    </select>
+                    <input
+                      aria-label="证据匹配表达式"
+                      placeholder="结果包含关键词（可留空）"
+                      value={r.match || ""}
+                      onChange={(e) =>
+                        setRoute(j, { match: e.target.value })
+                      }
+                    />
+                    <button
+                      onClick={() =>
+                        change(n.id, {
+                          routes: routes.filter((_, k) => j !== k),
+                        })
+                      }
+                    >
+                      删除规则
+                    </button>
+                  </>
+                )}
+                {destination(n.id, r.next, (v) =>
+                  setRoute(j, { next: v }),
+                )}
+              </div>
+            ))}
+            <button
+              disabled={routes.length >= 8}
+              onClick={() =>
+                change(n.id, {
+                  routes: [
+                    ...routes.slice(0, -1),
+                    { status: "red", next: "" },
+                    routes[routes.length - 1],
+                  ],
+                })
+              }
+            >
+              添加分支规则
+            </button>
+          </>
+        )}
+        {n.type === "choice" && (
+          <>
+            <label>
+              现场怎么做
+              <textarea
+                value={n.instructions || ""}
+                onChange={(e) =>
+                  change(n.id, { instructions: e.target.value })
+                }
+              />
+            </label>
+            {choices.map((c, j) => (
+              <div className="branch-rule" key={j}>
+                <input
+                  aria-label="选项文字"
+                  value={c.label}
+                  onChange={(e) =>
+                    change(n.id, {
+                      choices: choices.map((v, k) =>
+                        k === j ? { ...v, label: e.target.value } : v,
+                      ),
+                    })
+                  }
+                />
+                {destination(n.id, c.next, (id) =>
+                  change(n.id, {
+                    choices: choices.map((v, k) =>
+                      k === j ? { ...v, next: id } : v,
+                    ),
+                  }),
+                )}
+                <button
+                  disabled={choices.length <= 2}
+                  onClick={() =>
+                    change(n.id, {
+                      choices: choices.filter((_, k) => k !== j),
+                    })
+                  }
+                >
+                  删除选项
+                </button>
+              </div>
+            ))}
+            <button
+              disabled={choices.length >= 6}
+              onClick={() =>
+                change(n.id, {
+                  choices: [...choices, { label: "其他情况", next: "" }],
+                })
+              }
+            >
+              添加现场选项
+            </button>
+          </>
+        )}
+        {n.type === "ending" && (
+          <>
+            <label>
+              维修清单（每行一步）
+              <textarea
+                value={n.steps?.join("\n") || ""}
+                onChange={(e) =>
+                  change(n.id, { steps: e.target.value.split("\n") })
+                }
+              />
+            </label>
+            <label className="branch-checkbox">
+              <input
+                type="checkbox"
+                checked={!!n.ai_handoff}
+                onChange={(e) =>
+                  change(n.id, { ai_handoff: e.target.checked })
+                }
+              />
+              提供 AI 会诊入口
+            </label>
+          </>
+        )}
+      </article>
+    );
+  }
   return (
     <section className="branch-editor">
+      <div className="tree-actions">
+        <h3>编辑排障树</h3>
+        <button className="primary" disabled={busy} onClick={() => void save()}>保存剧本</button>
+        <button disabled={busy} onClick={() => void closeEditor()}>关闭编辑</button>
+      </div>
+      {message && <p role="status">{message}</p>}
       <fieldset disabled={busy}>
         <legend>编排检查步骤</legend>
-        <div className="branch-palette" aria-label="积木工具栏">
-          {[
-            ["probe", "◉ 自动检查"],
-            ["choice", "◆ 现场观察"],
-            ["ending", "✓ 维修结论"],
-            ["ai", "✨ AI 会诊"],
-          ].map(([kind, label]) => (
-            <button
-              key={kind}
-              data-kind={kind}
-              disabled={draft.nodes.length >= 48}
-              onClick={() => insert(kind)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
         <label>
           剧本名称
           <input
@@ -282,6 +552,7 @@ export function BranchEditor({
             value={draft.start}
             onChange={(e) => set({ ...draft, start: e.target.value })}
           >
+            {!draft.start && <option value="">请添加自动检查起点</option>}
             {draft.nodes
               .filter((n) => n.type === "probe")
               .map((n) => (
@@ -291,313 +562,29 @@ export function BranchEditor({
               ))}
           </select>
         </label>
-        {draft.nodes.map((n, i) => {
-          const routes = n.routes || [],
-            choices = n.choices || [];
-          const setRoute = (j: number, patch: Partial<Route>) =>
-            change(n.id, {
-              routes: routes.map((r, k) => (k === j ? { ...r, ...patch } : r)),
-            });
-          return (
-            <article
-              key={n.id}
-              className="branch-card"
-              data-kind={n.ai_handoff ? "ai" : n.type}
-            >
-              <strong>
-                {n.type === "probe" ? "◉" : n.type === "choice" ? "◆" : "✓"}{" "}
-                {i + 1} · {types[n.type]}
-              </strong>
-              <label>
-                卡片标题
-                <input
-                  value={n.title}
-                  onChange={(e) => change(n.id, { title: e.target.value })}
-                />
-              </label>
-              <div className="tree-actions">
-                <button disabled={!i} onClick={() => move(i, -1)}>
-                  上移
-                </button>
-                <button
-                  disabled={i === draft.nodes.length - 1}
-                  onClick={() => move(i, 1)}
-                >
-                  下移
-                </button>
-                <button
-                  disabled={draft.nodes.length <= 1}
-                  onClick={() =>
-                    set({
-                      ...draft,
-                      nodes: draft.nodes.filter((v) => v.id !== n.id),
-                      start:
-                        draft.start === n.id
-                          ? draft.nodes.find(
-                              (v) => v.type === "probe" && v.id !== n.id,
-                            )?.id || ""
-                          : draft.start,
-                    })
-                  }
-                >
-                  删除卡片
-                </button>
-              </div>
-              {n.type === "probe" && (
-                <>
-                  <label>
-                    检查工具
-                    <select
-                      value={n.action}
-                      onChange={(e) =>
-                        change(n.id, { action: e.target.value, params: {} })
-                      }
-                    >
-                      {Object.entries(tools).map(([id, label]) => (
-                        <option key={id} value={id}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {[
-                    ...(fields[n.action || ""] || []),
-                    ["timeoutSec", "最长等待（秒）"],
-                    ["note", "现场备注"],
-                  ].map(([key, title]) => {
-                    const numeric = [
-                      "size",
-                      "port",
-                      "expectStatus",
-                      "timeoutSec",
-                    ].includes(key);
-                    return (
-                      <label key={key}>
-                        {title}
-                        <input
-                          type={numeric ? "number" : "text"}
-                          value={n.params?.[key] ?? ""}
-                          onChange={(e) => {
-                            const params = { ...n.params };
-                            if (e.target.value)
-                              params[key] = numeric
-                                ? Number(e.target.value)
-                                : e.target.value;
-                            else delete params[key];
-                            change(n.id, { params });
-                          }}
-                        />
-                      </label>
-                    );
-                  })}
-                  <button onClick={() => void run(n)}>只试跑这一步</button>
-                  {results[n.id] && (
-                    <span
-                      className="card-result"
-                      data-status={results[n.id].status}
-                    >
-                      {results[n.id].status === "green"
-                        ? "● 通过"
-                        : results[n.id].status === "red"
-                          ? "● 异常"
-                          : "● 留意"}{" "}
-                      · {results[n.id].text}
-                    </span>
-                  )}
-                  {routes.map((r, j) => (
-                    <div className="branch-rule" key={j}>
-                      <span className="branch-badge" data-status={r.status}>
-                        {j === routes.length - 1
-                          ? "以上都不符合时（默认下一步）"
-                          : r.status === "red"
-                            ? "异常时"
-                            : r.status === "green"
-                              ? "正常时"
-                              : r.status === "yellow"
-                                ? "需留意"
-                                : "文字匹配"}
-                      </span>
-                      {j === routes.length - 1 ? (
-                        <span>走到</span>
-                      ) : (
-                        <>
-                          <select
-                            aria-label="观测状态"
-                            value={r.status || ""}
-                            onChange={(e) =>
-                              setRoute(j, { status: e.target.value })
-                            }
-                          >
-                            <option value="">任意状态</option>
-                            <option value="green">绿 · 正常</option>
-                            <option value="yellow">黄 · 留意</option>
-                            <option value="red">红 · 异常</option>
-                          </select>
-                          <input
-                            aria-label="证据匹配表达式"
-                            placeholder="结果包含关键词（可留空）"
-                            value={r.match || ""}
-                            onChange={(e) =>
-                              setRoute(j, { match: e.target.value })
-                            }
-                          />
-                          <button
-                            onClick={() =>
-                              change(n.id, {
-                                routes: routes.filter((_, k) => j !== k),
-                              })
-                            }
-                          >
-                            删除规则
-                          </button>
-                        </>
-                      )}
-                      {destination(n.id, r.next, (v) =>
-                        setRoute(j, { next: v }),
-                      )}
-                    </div>
-                  ))}
-                  <button
-                    disabled={routes.length >= 8}
-                    onClick={() =>
-                      change(n.id, {
-                        routes: [
-                          ...routes.slice(0, -1),
-                          { status: "red", next: "" },
-                          routes[routes.length - 1],
-                        ],
-                      })
-                    }
-                  >
-                    添加分支规则
-                  </button>
-                </>
-              )}
-              {n.type === "choice" && (
-                <>
-                  <label>
-                    现场怎么做
-                    <textarea
-                      value={n.instructions || ""}
-                      onChange={(e) =>
-                        change(n.id, { instructions: e.target.value })
-                      }
-                    />
-                  </label>
-                  {choices.map((c, j) => (
-                    <div className="branch-rule" key={j}>
-                      <input
-                        aria-label="选项文字"
-                        value={c.label}
-                        onChange={(e) =>
-                          change(n.id, {
-                            choices: choices.map((v, k) =>
-                              k === j ? { ...v, label: e.target.value } : v,
-                            ),
-                          })
-                        }
-                      />
-                      {destination(n.id, c.next, (id) =>
-                        change(n.id, {
-                          choices: choices.map((v, k) =>
-                            k === j ? { ...v, next: id } : v,
-                          ),
-                        }),
-                      )}
-                      <button
-                        disabled={choices.length <= 2}
-                        onClick={() =>
-                          change(n.id, {
-                            choices: choices.filter((_, k) => k !== j),
-                          })
-                        }
-                      >
-                        删除选项
-                      </button>
-                    </div>
-                  ))}
-                  <button
-                    disabled={choices.length >= 6}
-                    onClick={() =>
-                      change(n.id, {
-                        choices: [...choices, { label: "其他情况", next: "" }],
-                      })
-                    }
-                  >
-                    添加现场选项
-                  </button>
-                </>
-              )}
-              {n.type === "ending" && (
-                <>
-                  <label>
-                    维修清单（每行一步）
-                    <textarea
-                      value={n.steps?.join("\n") || ""}
-                      onChange={(e) =>
-                        change(n.id, { steps: e.target.value.split("\n") })
-                      }
-                    />
-                  </label>
-                  <label className="branch-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={!!n.ai_handoff}
-                      onChange={(e) =>
-                        change(n.id, { ai_handoff: e.target.checked })
-                      }
-                    />
-                    提供 AI 会诊入口
-                  </label>
-                </>
-              )}
-            </article>
-          );
-        })}
-        <div className="tree-actions">
-          <label>
-            插在哪一步后面
-            <select value={after} onChange={(e) => setAfter(e.target.value)}>
-              {draft.nodes
-                .filter((n) => n.type !== "ending")
-                .map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.title} · {types[n.type]}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <select
-            aria-label="添加的卡片类型"
-            value={kind}
-            onChange={(e) => choose(e.target.value)}
-          >
-            {Object.entries(types).map(([id, label]) => (
-              <option key={id} value={id}>
+        <TreeMap tree={draft} mode="edit" current={selected} onSelect={select} busy={busy} />
+        <div>
+          <strong>添加卡片</strong>
+          <div className="branch-palette" aria-label="积木工具栏">
+            {[
+              ["probe", "◉ 自动检查"],
+              ["choice", "◆ 现场观察"],
+              ["ending", "✓ 维修结论"],
+              ["ai", "✨ AI 会诊"],
+            ].map(([kind, label]) => (
+              <button
+                key={kind}
+                data-kind={kind}
+                disabled={draft.nodes.length >= 48}
+                onClick={() => insert(kind)}
+              >
                 {label}
-              </option>
+              </button>
             ))}
-          </select>
-          <button disabled={draft.nodes.length >= 48} onClick={() => insert()}>
-            + 添加一步
-          </button>
-          <button className="primary" onClick={() => void save()}>
-            保存剧本
-          </button>
-          <button onClick={onClose}>关闭编辑</button>
+          </div>
         </div>
+        {card && renderCard(card, cardIndex)}
       </fieldset>
-      <p role="status">{message}</p>
-      <details>
-        <summary>预览当前路线</summary>
-        <TreeMap
-          tree={draft}
-          current=""
-          visited={[]}
-          busy={false}
-          onRewind={() => {}}
-        />
-      </details>
     </section>
   );
 }

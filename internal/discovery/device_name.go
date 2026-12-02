@@ -33,6 +33,9 @@ func cleanDevice(d Device) (Device, bool) {
 	if ServiceName(d.Model) && d.MAC == "" && len(d.Protocols) == 1 && strings.EqualFold(d.Protocols[0], "mDNS") {
 		return Device{}, false
 	}
+	if normalized := mac(d.MAC); normalized != "" {
+		d.MAC = normalized
+	}
 	d.Model = CleanDeviceName(d.Model)
 	return d, true
 }

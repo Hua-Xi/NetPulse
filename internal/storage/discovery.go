@@ -31,8 +31,16 @@ func (s *Store) SaveDiscovery(ctx context.Context, r discovery.Result) (discover
 	k := discoveryKey(r.Index)
 	var total discovery.Result
 	report := scanner.Report{ID: fmt.Sprintf("l2-%x", sha256.Sum256([]byte(k+r.At))), Scope: k, Time: r.At, Source: "工程宝二层发现", Hosts: []scanner.Host{}}
+	report.ArrivalScope = r.BatchScope
+	if r.BatchScope != "" {
+		r.BatchID = report.ID
+		r.CurrentDevices = append([]discovery.Device{}, r.Devices...)
+	}
 	for _, d := range r.Devices {
-		report.Hosts = append(report.Hosts, scanner.Host{Address: d.IP, MAC: d.MAC, Name: d.Model, Vendor: d.Vendor, State: "up", Kind: strings.Join(d.Protocols, " / "), Discovery: d.Port})
+		if len(d.Protocols) != 1 || d.Protocols[0] != "ARP" {
+			report.ArrivalRows = append(report.ArrivalRows, discovery.DeviceIdentity(d))
+		}
+		report.Hosts = append(report.Hosts, scanner.Host{Address: d.IP, MAC: d.MAC, Name: d.Model, Vendor: d.Vendor, State: "up", Kind: strings.Join(d.Protocols, " / "), Discovery: d.Port, Camera: &d, Services: []scanner.Service{}})
 	}
 	err := s.saveScan(ctx, report, func(tx *sql.Tx) error {
 		var b []byte

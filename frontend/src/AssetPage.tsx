@@ -1,3 +1,5 @@
+import { conflictingIPs, rowKey, useScanArrivals } from "./scanArrivals";
+import { RosterPanel } from "./RosterPanel";
 import {CameraTable,useCameraFilter,type CameraDetails} from "./CameraFields";
 import { RoleBadge } from "./CanvasTools";
 import { useEffect, useMemo, useState } from "react";
@@ -30,6 +32,7 @@ type Service = {
 type Host = {
   camera?:CameraDetails;
   cameraConflict?:boolean;
+  cameraIdentities?:CameraDetails[];
   os?: string;
   evidence?: { id: string; output: string }[];
   route?: { ttl: number; ip: string; rtt: string }[];
@@ -49,7 +52,7 @@ type Host = {
     count: number;
   }[];
 };
-type Report = { id: string; source: string; time: string; hosts: Host[] };
+type Report = { arrivalScope?:string; id: string; source: string; time: string; hosts: Host[] };
 type Listing = {
   id: string;
   source: string;
@@ -217,7 +220,7 @@ export function AssetPage({
       groupedView
         ? []
         : activeReport?.hosts.flatMap((h) =>
-            h.services.length
+            (h.services?.length || 0)
               ? h.services.map((s) => ({ h, s: s as Service | undefined }))
               : [{ h, s: undefined }],
           ) || [],
@@ -563,12 +566,16 @@ export function AssetPage({
               {activeReport.hosts.reduce(
                 (n, h) =>
                   n +
-                  h.services.length +
+                  (h.services?.length || 0) +
                   (h.groups || []).reduce((m, g) => m + g.count, 0),
                 0,
               )}{" "}
               条服务记录
             </p>
+            <RosterPanel key={activeReport.id} observedAt={activeReport.time} devices={physicalHosts(activeReport.hosts)
+              .filter(h => (h.state === "up" || h.state === "online") && (!h.cameraConflict || h.camera))
+              .map(h => ({ip:h.address, mac:h.mac || h.camera?.mac, serial:h.camera?.serial, conflictingSerials:h.camera?.conflictingSerials, model:h.camera?.model, name:h.name}))} />
+            {activeReport.source === "实时网段与端口扫描" && !activeReport.arrivalScope && <p className="subtle">本次报告缺少可比对的单网卡完整观测。可在工程宝发现中选择网卡、复扫并记录基线。</p>}
             {delta && (
               <details>
                 <summary>
@@ -578,7 +585,7 @@ export function AssetPage({
               </details>
             )}
             {groupedView ? (
-              <HostList hosts={activeReport.hosts} />
+              <HostList hosts={activeReport.hosts} reportID={activeReport.arrivalScope ? activeReport.id : undefined} />
             ) : (
               <div className="table-scroll">
                 <table>
@@ -694,7 +701,26 @@ export function matchesHostFilter(h: Host, filter: string) {
     default: return hostStateLabel(h.state) === filter;
   }
 }
-export function HostList({ hosts }: { hosts: Host[] }) {
+export function physicalHosts(hosts: Host[]): Host[] {
+  return hosts.flatMap(h => {
+    if (!h.cameraIdentities?.length) return [h];
+    const rows:Host[] = h.cameraIdentities.map(d=>({
+      address:h.address,mac:d.mac,name:d.model,vendor:d.vendor,kind:"摄像头 / 录像机",state:"up",
+      services:[],camera:d,cameraConflict:true,discovery:(d.protocols||[]).join(" / ")+" 设备发现应答"
+    }));
+    if (h.services?.length || h.groups?.length || h.route?.length || h.evidence?.length || h.state==="up") {
+      rows.push({...h,camera:undefined,cameraIdentities:undefined,mac:undefined,name:"地址应答（设备归属待核对）"});
+    }
+    return rows;
+  });
+}
+export function HostList({ hosts:source, reportID }: { hosts: Host[]; reportID?:string }) {
+  const hosts=useMemo(()=>physicalHosts(source),[source]);
+  const arrivals=useScanArrivals(reportID);
+  const hostIdentity=(h:Host)=>({ip:h.address,mac:h.mac||h.camera?.mac,serial:h.camera?.serial});
+  const hostKey=(h:Host)=>rowKey(hostIdentity(h));
+  const conflicts=conflictingIPs(hosts.map(hostIdentity));
+
   const [page, setPage] = useState(0),
     [expanded, setExpanded] = useState("");
   useEffect(() => {
@@ -705,10 +731,10 @@ export function HostList({ hosts }: { hosts: Host[] }) {
 
   const metadata=(h:Host)=>h.camera||{ip:h.address,vendor:h.vendor};
   const cameraFilter=useCameraFilter(hosts.map(metadata));
-  const filtered = hosts.filter((h) => matchesHostFilter(h, filter)&&cameraFilter.matches(metadata(h)));
-  const picker = useDevicePicker(filtered.map(h => ({ip:h.address,mac:h.mac||h.camera?.mac,vendor:h.camera?.vendor||h.vendor,name:h.name,details:h.camera,conflict:h.cameraConflict,hints:[h.kind,...(h.camera?.protocols||[]),...(h.services || []).filter(s => s.state === "open").map(s => s.port === 554 ? "RTSP" : "")].join(" ")})));
-  const visibleHosts = picker.cameraOnly ? filtered.filter(h => picker.allowed.has(h.address)) : filtered;
-  useEffect(() => setPage(0),[picker.cameraOnly,cameraFilter.vendor,cameraFilter.state]);
+  const filtered = hosts.filter((h) => matchesHostFilter(h, filter)&&cameraFilter.matches(metadata(h))&&arrivals.matches(hostIdentity(h)));
+  const picker = useDevicePicker(filtered.map(h => ({ip:h.address,mac:h.mac||h.camera?.mac,vendor:h.camera?.vendor||h.vendor,name:h.name,details:h.camera,conflict:h.cameraConflict,hints:[h.kind,...(h.camera?.protocols||[]),...(h.services || []).filter(s => s.state === "open").map(s => s.port === 554 ? "RTSP" : "")].join(" ")})),conflicts,reportID);
+  const visibleHosts = picker.cameraOnly ? filtered.filter(h => picker.allowed.has(hostKey(h))) : filtered;
+  useEffect(() => setPage(0),[picker.cameraOnly,cameraFilter.vendor,cameraFilter.state,arrivals.only]);
   return (
     <div className="live-hosts">
       {["仅在线", "有开放端口", "疑似休眠/抖动", "仅见 ARP 缓存", "无响应", "全部"].map((k) => (
@@ -723,19 +749,21 @@ export function HostList({ hosts }: { hosts: Host[] }) {
           {k}（{hosts.filter((h) => matchesHostFilter(h, k)).length}）
         </button>
       ))}
-      {cameraFilter.controls}{picker.controls}
+      {arrivals.controls}{cameraFilter.controls}{picker.controls}
       <CameraTable devices={visibleHosts.slice(page*40,page*40+40).flatMap(h=>h.camera?[h.camera]:[])}/>
       {visibleHosts.slice(page * 40, page * 40 + 40).map((h) => (
         <details
-          key={h.address}
-          open={expanded === h.address}
+          key={hostKey(h)}
+          open={expanded === hostKey(h)}
           onToggle={(e) => {
-            if (e.currentTarget.open) setExpanded(h.address);
-            else setExpanded((old) => (old === h.address ? "" : old));
+            if (e.currentTarget.open) setExpanded(hostKey(h));
+            else setExpanded((old) => (old === hostKey(h) ? "" : old));
           }}
         >
           <summary>
-            {picker.checkbox(h.address)} <strong>{h.address}</strong> ·{" "}
+            {picker.checkbox({ip:h.address,mac:h.mac,details:h.camera})} <strong>{h.address}</strong>
+            {arrivals.label(hostIdentity(h)) && <strong className="arrival-label">{arrivals.label(hostIdentity(h))}</strong>}
+            {h.cameraConflict && <strong className="ip-conflict">同 IP · {h.mac || "身份待核对"} {h.camera?.serial}</strong>} ·{" "}
             {hostStateLabel(h.state)} ·{" "}
             {h.kind && (
               <RoleBadge value={[h.kind, h.name, h.vendor].join(" ")} />
@@ -744,9 +772,9 @@ export function HostList({ hosts }: { hosts: Host[] }) {
             {(h.services || [])
               .filter((s) => s.state === "open")
               .map((s) => s.port)
-              .join("、") || "未发现开放端口"}
+              .join("、") || (h.cameraConflict && h.camera ? "端口归属待核对" : "未发现开放端口")}
           </summary>
-          {expanded === h.address && (
+          {expanded === hostKey(h) && (
             <>
               <p className="subtle">
                 {h.discovery} {h.mac} {h.os}{" "}
@@ -755,7 +783,7 @@ export function HostList({ hosts }: { hosts: Host[] }) {
                   ?.map((v) => v.ttl + " " + v.ip + " " + v.rtt + " ms")
                   .join(" → ")}
               </p>
-              <HostPorts host={h} />
+              {h.cameraConflict && h.camera ? <p>端口归属待核对</p> : <HostPorts host={h} />}
             </>
           )}
         </details>
@@ -801,7 +829,7 @@ function Pager({
 }
 function HostPorts({ host: h }: { host: Host }) {
   const [page, setPage] = useState(0);
-  if (!h.services.length && !h.groups?.length)
+  if (!h.services?.length && !h.groups?.length)
     return <p className="subtle">无服务端口记录</p>;
   return (
     <div className="table-scroll">

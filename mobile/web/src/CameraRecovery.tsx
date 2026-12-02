@@ -1,5 +1,7 @@
 import {DeviceRecoveryQR,RecoveryMaterials,SADPRecoveryRequest,type SADPReply} from "./HikRecovery";
 import {SADP400Buttons,SADPBatch,SADPSingleReset} from "./SADPWrite";
+import {deviceKey,hasIPConflict,ambiguousIdentity,normalizedMAC} from "./deviceIdentity";
+import {SharedXMLPreview,type SharedXML} from "./SharedRecoveryXML";
 import {sadpMAC} from "./sadpRecovery";
 import {useEffect,useRef,useState} from "react";
 import qrCode from "qrcode-generator";
@@ -28,41 +30,56 @@ function makeQR(text:string) {
   for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*px,(y+4)*px,px,px);
   return cvs.toDataURL("image/png");
 }
-function deviceID(d:Device) {
-  return JSON.stringify([d.ip,d.mac || "",d.serial || ""]);
+function recoveryDevices(all:Device[]) {
+  const rows:Device[]=[], seen=new Set<string>();
+  for(const d of all) {
+    const key=deviceKey(d);
+    if(seen.has(key)) continue;
+    seen.add(key);
+    rows.push({...d,mac:normalizedMAC(d.mac)||d.mac,ipConflict:hasIPConflict(d,all),identityAmbiguous:ambiguousIdentity(d,all)});
+  }
+  return rows;
 }
-export function recoveryNetworkKey(adapter?: Adapter) {
-  return JSON.stringify([adapter?.name,adapter?.ip,adapter?.networkId,adapter?.prefix]);
+export function recoveryNetworkKey(adapter?:Adapter) {
+  return JSON.stringify([adapter?.name,adapter?.ip,adapter?.networkId,adapter?.prefix,adapter?.gateway,adapter?.transport]);
 }
-type RecoveryProps = {adapter?:Adapter;incoming:Device[];masked:boolean};
-export default function CameraRecovery({adapter,incoming,masked}: RecoveryProps) {
+type RecoveryProps = {adapter?:Adapter;incoming:Device[];masked:boolean;sharedXML?:SharedXML;dismissSharedXML?:()=>void};
+export default function CameraRecovery({adapter,incoming,masked,sharedXML,dismissSharedXML}:RecoveryProps) {
   if (masked) return <Notice>关闭外发打码后可查看设备恢复指引。</Notice>;
-  return <RecoverySession key={JSON.stringify([recoveryNetworkKey(adapter),incoming.map(deviceID)])}
-    adapter={adapter} incoming={incoming}/>;
+  return <RecoverySession key={JSON.stringify([recoveryNetworkKey(adapter),incoming.map(d=>[deviceKey(d),d.serial,d.ipConflict,d.identityAmbiguous])])}
+    adapter={adapter} incoming={incoming} sharedXML={sharedXML} dismissSharedXML={dismissSharedXML}/>;
 }
-function RecoverySession({adapter,incoming}: Omit<RecoveryProps,"masked">) {
-  const [devices,setDevices]=useState(incoming);
-  const [selected,setSelected]=useState(incoming[0] ? deviceID(incoming[0]) : "");
+function RecoverySession({adapter,incoming,sharedXML,dismissSharedXML}: Omit<RecoveryProps,"masked">) {
+  const [devices,setDevices]=useState(()=>recoveryDevices(incoming));
+  const [selected,setSelected]=useState(incoming.length===1 ? deviceKey(incoming[0]) : "");
   const [manualBrand,setManualBrand]=useState<RecoveryBrand | "">("");
   const [discoveryNote,setDiscoveryNote]=useState("");
-  const target=devices.find(d=>deviceID(d)===selected);
+  const [verified,setVerified]=useState(true);
+  const target=devices.find(d=>deviceKey(d)===selected);
   const detected=recoveryBrand(target), vendor=manualBrand || detected;
-  const hikvision=devices.filter((device,i)=>recoveryBrand(device)==="hikvision" && !!sadpMAC(device) &&
+  const hikvision=devices.filter((device,i)=>recoveryBrand(device)==="hikvision" && !device.identityAmbiguous && !!sadpMAC(device) &&
     devices.findIndex(other=>recoveryBrand(other)==="hikvision" && sadpMAC(other)===sadpMAC(device))===i);
   const job=useJob();
   return <>
+    {sharedXML && dismissSharedXML && <SharedXMLPreview file={sharedXML} devices={verified?devices:[]} onSelect={d=>{setSelected(deviceKey(d));setManualBrand("");}} onDismiss={dismissSharedXML}/>}
     <Card title="第 1 步 · 选设备">
       <button disabled={!adapter||job.busy} onClick={()=>void job.run(async()=>{
-        setDevices([]);setSelected("");setManualBrand("");setDiscoveryNote("");
+        setVerified(false);setManualBrand("");setDiscoveryNote("");
         native().enableDiscovery?.();
         const result=await request<Discovery>("discover",{ip:adapter?.ip,adapter:adapter?.name});
-        const list=(result.devices||[]).filter(d=>d.method.includes("SADP")||d.method.includes("DHIP")||d.method.includes("ONVIF") || (!!recoveryBrand(d) && /IPC|NVR|DVRIP|Xiongmai|Uniview|摄像|录像|camera/i.test(d.method+" "+d.name)));
-        setDevices(list);setSelected(list[0] ? deviceID(list[0]) : "");
-        if(!list.length)setDiscoveryNote("当前网卡未发现可选摄像头。");
+        const list=recoveryDevices(result.devices||[]).filter(d=>d.method.includes("SADP")||d.method.includes("DHIP")||d.method.includes("ONVIF") || (!!recoveryBrand(d) && /IPC|NVR|DVRIP|Xiongmai|Uniview|摄像|录像|camera/i.test(d.method+" "+d.name)));
+        if(!list.length && devices.length) {
+          setDiscoveryNote("本轮未收到摄像头应答，保留上次结果供核对。请重新发现后再操作设备。");
+          return;
+        }
+        setDevices(list);setVerified(true);
+        setSelected(previous=>list.some(d=>deviceKey(d)===previous) ? previous : list.length===1 ? deviceKey(list[0]) : "");
+        if(!list.length)setDiscoveryNote("当前网卡未收到可选摄像头的应答。");
+        else if(list.length>1)setDiscoveryNote("请按型号、MAC 和机身序列号核对要找回的设备。");
       })}>发现摄像头</button>
       {adapter && <small> {adapter.name} · {adapter.ip}</small>}
       <Field label="设备"><select value={selected} onChange={e=>{setSelected(e.target.value);setManualBrand("");}}>
-        <option value="">请选择</option>{devices.map(d=><option key={deviceID(d)} value={deviceID(d)}>{d.ip} · {d.name||d.vendor}{d.mac && " · "+d.mac}</option>)}
+        <option value="">请选择</option>{devices.map(d=><option key={deviceKey(d)} value={deviceKey(d)}>{d.ip} · {d.name||d.vendor}{d.mac && " · "+d.mac}{d.serial && " · "+d.serial}</option>)}
       </select></Field>
       {target && <dl className="camera-fields">
         {[["型号",target.name],["IP",target.ip],["MAC",target.mac],["序列号",target.serial],
@@ -72,11 +89,14 @@ function RecoverySession({adapter,incoming}: Omit<RecoveryProps,"masked">) {
       {!detected && <Field label="机身品牌"><select value={manualBrand} onChange={e=>setManualBrand(e.target.value as RecoveryBrand|"")}>
         <option value="">请选择品牌</option>{(Object.keys(recoveryBrands) as RecoveryBrand[]).map(key=><option key={key} value={key}>{recoveryBrands[key].name}</option>)}
       </select></Field>}
+      {target?.ipConflict && <Notice>发现相同 IP 的设备，请核对上方 MAC 和完整序列号。使用 IP 登录的功能已暂停。</Notice>}
+      {target?.identityAmbiguous && <Notice>设备身份尚未确认，请在当前网卡重新发现并核对机身标识后再操作。</Notice>}
+      {!verified && devices.length>0 && <Notice>上次发现的设备仅供核对，等待本次发现确认。</Notice>}
       <Notice>{job.error||discoveryNote}</Notice>
     </Card>
-    {adapter && <SADPBatch key={JSON.stringify(hikvision.map(deviceID))} adapter={adapter} devices={hikvision} qrImage={makeQR}
-      onChanged={device=>setDevices(previous=>previous.map(d=>sadpMAC(d)===sadpMAC(device)?{...d,activated:"true"}:d))}/>}
-    {vendor && <RecoveryActions key={JSON.stringify([selected,vendor])} adapter={adapter} target={target} vendor={vendor}/>}
+    {adapter && verified && <SADPBatch key={JSON.stringify(hikvision.map(deviceKey))} adapter={adapter} devices={hikvision} qrImage={makeQR}
+      onChanged={device=>setDevices(previous=>previous.map(d=>deviceKey(d)===deviceKey(device)?{...d,activated:"true"}:d))}/>}
+    {verified && vendor && <RecoveryActions key={JSON.stringify([selected,vendor])} adapter={adapter} target={target} vendor={vendor}/>}
   </>;
 }
 type QRResult = {label:string; image:string; wire?:SADPReply};
@@ -97,9 +117,9 @@ function RecoveryActions({adapter,target,vendor}: {
     return ++generation.current;
   }
   function show(requestId:number, label:string, text:string, wire?:SADPReply) {
-    if (requestId !== generation.current) return;
+    if (requestId !== generation.current) return false;
     setQR({label,image:makeQR(text),wire});
-    setNote("");
+    setNote("");return true;
   }
   useEffect(()=>{
     const saved=(e:Event)=>{
@@ -128,22 +148,22 @@ function RecoveryActions({adapter,target,vendor}: {
     </>;
   }
   return <>
-    <Card title={vendor==="hikvision" ? "第 2 步 · 一键获取重置二维码" : "第 2 步 · 按品牌申请重置"}>
-      {vendor==="hikvision" ? target ? <SADPRecoveryRequest device={target} adapter={adapter} ready={!!qr?.wire}
+    <Card title={vendor==="hikvision" ? "第 2 步 · 获取重置材料" : "第 2 步 · 按品牌申请重置"}>
+      {vendor==="hikvision" ? target ? <SADPRecoveryRequest device={target} adapter={adapter} current={qr?.wire} ambiguous={target.identityAmbiguous}
         begin={begin} show={(id,r)=>show(id,"设备重置二维码",r.qrText,r)}/> : <p>请先选择设备。</p>
         : <><p>{brand.guide}</p><button className="primary" onClick={()=>native().openCameraHelp?.(vendor)}>打开官方指引</button></>}
     </Card>
     {qr?.wire && <div ref={wireResult}><Card title="第 3 步 · 保存并扫码">
       {resultView(qr)}
-      <SADP400Buttons file={qr.wire.xml400}/>
-      {adapter&&target&&<SADPSingleReset device={target} adapter={adapter}/>}
+      <SADP400Buttons reply={qr.wire} serial={target?.serial} shareOnly/>
+      {adapter&&target&&!target.identityAmbiguous&&<SADPSingleReset device={target} adapter={adapter}/>}
     </Card></div>}
     <details><summary>更多找回方式（XML / 电脑直传 / 手工原文）</summary>
       <div className="buttons">
         {vendor==="hikvision" && <button onClick={()=>native().openCameraHelp?.(vendor)}>打开官方指引</button>}
         <button onClick={()=>void job.run(async()=>{show(begin(),"官方支持页面二维码",brand.url);})}>生成官方入口二维码</button>
       </div>
-      {vendor==="hikvision" && target && <DeviceRecoveryQR device={target} begin={begin} show={(id,value)=>show(id,"设备返回的恢复邮箱二维码",value)}/>}
+      {vendor==="hikvision" && target && !target.ipConflict && !target.identityAmbiguous && <DeviceRecoveryQR device={target} begin={begin} show={(id,value)=>show(id,"设备返回的恢复邮箱二维码",value)}/>}
       <Field label={textCode ? "原厂找回窗口显示的安全码" : "原厂工具提供的二维码原文（选填）"}>
         <textarea value={officialCode} maxLength={1000} onChange={e=>{setOfficialCode(e.target.value);begin();}}/>
       </Field>

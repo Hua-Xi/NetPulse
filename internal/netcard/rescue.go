@@ -99,8 +99,12 @@ func (s *Service) RescueState(ctx context.Context, catalog *storage.Store, index
 }
 
 func loadAliases(ctx context.Context, catalog *storage.Store, exec rescueExecutor, a Adapter) ([]ownedAlias, error) {
+	return loadOwnedAliases(ctx, catalog, exec, a, "rescue-alias-v1")
+}
+
+func loadOwnedAliases(ctx context.Context, catalog *storage.Store, exec rescueExecutor, a Adapter, kind string) ([]ownedAlias, error) {
 	var stored []ownedAlias
-	err := catalog.Document(ctx, "rescue-alias-v1", a.ID, &stored)
+	err := catalog.Document(ctx, kind, a.ID, &stored)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("无法读取辅助 IP 记录：%w", err)
 	}

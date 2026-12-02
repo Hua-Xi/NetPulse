@@ -1,15 +1,20 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import "./cctv.css";
 
 export default function Confirmation({
   title,
   children,
   cancel,
   submit,
+  cancelLabel = "取消",
+  submitLabel = "确认执行",
 }: {
   title: string;
   children: ReactNode;
   cancel: () => void;
   submit: () => void;
+  cancelLabel?: string;
+  submitLabel?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const cancelRef = useRef(cancel);
@@ -51,8 +56,8 @@ export default function Confirmation({
         <h3>{title}</h3>
         {children}
         <div className="cctv-wrap">
-          <button onClick={cancel}>取消</button>
-          <button onClick={submit}>确认执行</button>
+          <button onClick={cancel}>{cancelLabel}</button>
+          <button onClick={submit}>{submitLabel}</button>
         </div>
       </div>
     </div>

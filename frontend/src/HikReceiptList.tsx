@@ -9,6 +9,13 @@ type Props = {
   onApply: (device: Candidate, code: string, commonPassword?: string) => void;
 };
 
+export const validHikCode = (value: string) => value.length === 8 && /^[A-Za-z0-9]{8}$/.test(value);
+
+export function recoveryRowKey(d: Candidate) {
+  const mac = (d.mac || "").toLowerCase().replace(/[:-]/g, "");
+  return [d.index, d.ip, mac || d.serial].join("|");
+}
+
 export function validHikResetPassword(password: string) {
   const size = new TextEncoder().encode(password).length;
   return size >= 8 && size <= 16 && !/[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u.test(password);
@@ -32,12 +39,12 @@ export function matchHikReceipts(text: string, candidates: Candidate[]) {
     const line = i + 1;
     const fields = raw.trim();
     if (!fields) return;
-    const parts = /^(\S+)\s+([0-9]{8})$/.exec(fields);
+    const parts = /^(\S+)\s+([A-Za-z0-9]{8})$/.exec(fields);
     const rows = parts && identifiers.get(parts[1]);
     let issue = "";
-    if (!parts) issue = "应填写完整序列号或 IP，空格后填 8 位数字安全码。";
+    if (!parts) issue = "应填写完整序列号或 IP，空格后填 8 位半角英文字母或数字安全码。";
     else if (!rows?.length) issue = "当前设备列表没有匹配的海康设备。";
-    else if (rows.length > 1) issue = "匹配到多台设备，请核对网卡及设备标识。";
+    else if (rows.length > 1) issue = "匹配到多台设备，设备标识有歧义。请核对网卡并使用唯一完整序列号。";
     else {
       const device = rows[0];
       const previous = firstLine.get(device);

@@ -1,8 +1,13 @@
+import { apipaTreeName, dhcpObservation } from "./apipaModel";
 import {actionNames,escapeKeyword,labels,needsTarget,numeric,paramKeys,readKeyword,rootActions,snmpActions} from "./playbookCards";
 import type {Params} from "./playbookCards";
 import "./playbook-cards.css";
-import type { Adapter, Wifi } from "./types";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {currentOriginTrees, loadLibrary, mergeLibrary, migratePlaybooks, playbookKey as cacheKey} from "./playbookLibrary";
+import {makeResume,readResume,parseResumeJSON,safeEvidence} from "./playbookResume";
+import type {ResumeStep,ResumeCard,ResumeDevice} from "./playbookResume";
+import type { Adapter, Device, Wifi } from "./types";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Confirmation from "./Confirmation";
 import { TreeMap } from "./TreeMap";
 import { message, native, request } from "./api";
 import { Card, Field, Notice, useJob } from "./ui";
@@ -11,7 +16,7 @@ type Route = { status?: string; match?: string; next: string };
 type Choice = { label: string; next: string };
 export type Node = { id: string; type: "probe" | "choice" | "ending"; title: string; action?: string; routes?: Route[]; choices?: Choice[]; steps?: string[];params?:Params;instructions?:string;ai_handoff?:boolean };
 export type Tree = { schema: "netpulse.playbook/1" | "netpulse.playbook/2"; name: string; start: string; nodes: Node[] };
-type Step = { next: string; status: string; evidence: string };
+type Step = ResumeStep;
 type TrialInputs = { community: string; user: string; password: string; vendor: string; scope: string };
 type Observation = Omit<Step, "next"> & {blocked?: boolean};
 type Measure = (node: Node, first: boolean, trial?: TrialInputs) => Promise<Observation>;
@@ -34,8 +39,7 @@ function editorType(node: Node) {
 function nodeOptionLabel(node: Node, index: number) {
   return `${index + 1} · [${nodeTypeLabels[editorType(node)]}] ${node.title || "未命名节点"}`;
 }
-const cacheKey = "netpulse.branch-trees";
-type RunState = { selected: number; history: Step[]; evidence: string; status: string; target: string };
+type RunState = { name?: string; pendingAt?:string; observation?:string; device?:ResumeDevice|null; selected: number; history: Step[]; evidence: string; status: string; target: string };
 function readRun(siteId: string): RunState {
   try {
     const raw=sessionStorage.getItem(cacheKey+"."+siteId);
@@ -43,26 +47,38 @@ function readRun(siteId: string): RunState {
   } catch { /* The workbench can still run without browser storage. */ }
   return {selected:0,history:[],evidence:"",status:"yellow",target:""};
 }
-function stored(): Tree[] {
-  try { return JSON.parse(localStorage.getItem(cacheKey) || "[]"); } catch { return []; }
-}
-export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, onEditingChange}: {onEditingChange?: (active:boolean)=>void; siteId: string; onRoot?:()=>void; adapter?: Adapter; onAI: (text: string) => void; onComputer: (json:string) => void}) {
+export default function BranchTree({selectedDevice,initialTreeName,apipaStale=false,maskInterface=false,onAI, onComputer, onRoot, adapter, siteId, onEditingChange}: {selectedDevice?:Device; initialTreeName?:string; apipaStale?:boolean; maskInterface?:boolean; onEditingChange?: (active:boolean)=>void; siteId: string; onRoot?:()=>void; adapter?: Adapter; onAI: (text: string) => void; onComputer: (json:string) => void}) {
   const [builtins,setBuiltins] = useState<Tree[]>([]);
-  const [custom,setCustom] = useState(stored);
+  const [custom,setCustom] = useState<Tree[]>([]);
   const [initial] = useState(()=>readRun(siteId));
   const [selected,choose] = useState(initial.selected);
-  const tree = [...builtins,...custom][selected];
+  const library = [...builtins,...custom];
+  const [treeReady,setTreeReady] = useState(false);
+  const tree = treeReady ? library[selected] : undefined;
+  const on169 = tree?.name === apipaTreeName;
+  const entryChosen = useRef(false);
   const [history,setHistory] = useState<Step[]>(initial.history);
   const [evidence,setEvidence] = useState(initial.evidence);
   const [status,setStatus] = useState(initial.status);
   const [target,setTarget] = useState(initial.target);
+  const [pendingAt,setPendingAt] = useState(initial.pendingAt||"");
+  const [observation,setObservation] = useState(initial.observation||"");
+  const [recordedDevice,setRecordedDevice] = useState<ResumeDevice|null>(initial.device||null);
+  const [incoming,setIncoming] = useState<ResumeCard|null>(null);
+  function snapshot():ResumeDevice|null {
+    if(selectedDevice) return {ip:selectedDevice.ip,mac:selectedDevice.mac||"",serial:selectedDevice.serial||"",
+      model:selectedDevice.name||"",adapter:adapter?.name||""};
+    const ip=target.trim();
+    return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && ip.split(".").every(o=>+o<=255)
+      ? {ip,mac:"",serial:"",model:"",adapter:adapter?.name||""} : null;
+  }
   const [port,setPort] = useState("443");
   const [community,setCommunity] = useState("");
   const [user,setUser]=useState(""),[password,setPassword]=useState(""),[vendor,setVendor]=useState("hikvision");
   const [scope,setScope]=useState("");
   const runID=useRef(0);
   useEffect(()=>()=>{runID.current++;},[]);
-  const [editing,setEditing] = useState<{tree: Tree; isNew: boolean} | null>(null);
+  const [editing,setEditing] = useState<{tree: Tree; isNew: boolean; original?:Tree} | null>(null);
   const isEditing = editing !== null;
   const runScroll = useRef<number|null>(null);
   useLayoutEffect(()=>{
@@ -78,17 +94,54 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
       return ()=>window.cancelAnimationFrame(frame);
     }
   },[isEditing,onEditingChange]);
+  useEffect(()=>{
+    if(!initialTreeName || !builtins.length || entryChosen.current)return;
+    entryChosen.current=true;
+    const index=builtins.map(t=>t.name).indexOf(initialTreeName);
+    if(index>=0){select(index);setTarget("");}
+    else setNote("此版本未安装指定的排障树，请重新选择。");
+  },[initialTreeName,builtins]);
+  useEffect(()=>{if(apipaStale)runID.current++;},[apipaStale]);
   function beginEditing(tree: Tree,isNew: boolean) {
     runScroll.current = window.pageYOffset || 0;
-    setEditing({tree,isNew});
+    setEditing({tree,isNew,original:isNew?undefined:custom.filter(t=>t.name===tree.name)[0]});
   }
   const [raw,setRaw] = useState("");
   const [note,setNote] = useState("");
   const job = useJob();
   useEffect(()=>{
-    try { sessionStorage.setItem(cacheKey+"."+siteId,JSON.stringify({selected,history,evidence,status,target})); } catch { /* Keep the current run in memory. */ }
-  },[siteId,selected,history,evidence,status,target]);
-  useEffect(()=> { void job.run(async()=>setBuiltins(await request<Tree[]>("trees"))); },[]);
+    if (!tree) return;
+    try { sessionStorage.setItem(cacheKey+"."+siteId,JSON.stringify({selected,name:tree.name,history,evidence:safeEvidence(evidence,[password,community]),status,target,pendingAt,observation:safeEvidence(observation,[password,community]),device:recordedDevice})); } catch { /* Keep the current run in memory. */ }
+  },[siteId,tree,selected,history,evidence,status,target,pendingAt,observation,recordedDevice]);
+  useEffect(()=>{
+    let live=true, first=true, queue=Promise.resolve();
+    async function refresh(){
+      const list=await request<Tree[]>("trees");
+      let previous:Tree[]=[];
+      try{previous=currentOriginTrees();}catch{/* Migration reports the damaged source. */}
+      let saved:Tree[]=[];
+      try{
+        const result=await migratePlaybooks();
+        saved=result.trees;
+        if(live&&result.issues.length)setNote(result.issues.join("\n"));
+      }catch(error){
+        if(live)setNote(message(error));
+        try{saved=await loadLibrary();}catch{/* Built-in guides are still available. */}
+      }
+      if(!live)return;
+      if(first && !initialTreeName){
+        // In 1.2.5 three built-ins preceded the user's own trees.
+        const name=initial.name || (initial.selected>=3 ? previous[initial.selected-3]?.name : "");
+        const idx=name ? list.concat(saved).map(t=>t.name).indexOf(name) : initial.selected;
+        if(idx<0||idx>=list.length+saved.length || (!name&&initial.selected>=3))select(0);else choose(idx);
+      }
+      first=false;setCustom(saved);setBuiltins(list);setTreeReady(true);
+    }
+    const refreshLater=()=>{queue=queue.then(refresh).catch(error=>{if(live)setNote(message(error));});};
+    window.addEventListener("netpulse-legacy-playbooks",refreshLater);
+    refreshLater();
+    return ()=>{live=false;window.removeEventListener("netpulse-legacy-playbooks",refreshLater);};
+  },[]);
   useEffect(()=>{
     const fn = (event: Event) => setRaw(String((event as CustomEvent).detail));
     window.addEventListener("netpulse-playbook",fn);
@@ -100,60 +153,106 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
       const files=JSON.parse(String((event as CustomEvent).detail));
       const result=await request<{trees:Tree[]|null;issues:string[]|null}>("trees/import-files",files);
       if (!active) return;
-      const next=stored(), issues=result.issues||[];
-      const names=new Set(builtins.concat(next).map(t=>t.name));
-      const first=next.length;
-      for(const tree of result.trees||[]) {
-        if(names.has(tree.name)) { issues.push(tree.name+"：已有同名剧本，已跳过");continue; }
-        names.add(tree.name);next.push(tree);
-      }
-      const count=next.length-first;
-      if(count) {
-        localStorage.setItem(cacheKey,JSON.stringify(next));
-        setCustom(next);select(builtins.length+first);
-      }
-      setNote(["已导入 "+count+" 个剧本。",...issues].join("\n"));
+      const saved=await mergeLibrary(result.trees||[],builtins);
+      if(!active)return;
+      setCustom(saved.trees);
+      if(saved.names.length)select(builtins.length+saved.trees.map(t=>t.name).indexOf(saved.names[0]));
+      const issues=(result.issues||[]).concat(saved.issues);
+      if(saved.duplicates)issues.push("已有同名剧本且内容一致，已跳过 "+saved.duplicates+" 个");
+      setNote(["已导入 "+saved.names.length+" 个剧本。",...issues].join("\n"));
     });
     window.addEventListener("netpulse-playbook-files",receive);
     return ()=>{active=false;window.removeEventListener("netpulse-playbook-files",receive);};
   },[builtins,siteId]);
   function select(index: number) {
-    choose(index); setHistory([]); setEvidence(""); setStatus("yellow");
+    runID.current++;choose(index); setHistory([]); setEvidence(""); setStatus("yellow");
+    setPendingAt(""); setRecordedDevice(null); setObservation(""); setIncoming(null);
   }
-  async function save(candidate: unknown) {
+  async function save(candidate: unknown, original?:Tree) {
     const validated = await request<Tree>("trees/validate",candidate);
-    if (builtins.some(t=>t.name===validated.name)) throw Error("请为内置剧本的副本改名");
-    const next = custom.filter(t=>t.name!==validated.name).concat(validated);
-    localStorage.setItem(cacheKey,JSON.stringify(next));
-    setCustom(next); select(builtins.length+next.length-1); setEditing(null); setRaw(""); setNote("排障树已保存。");
+    const saved=await mergeLibrary([validated],builtins,original?.name===validated.name ? original : undefined);
+    if(saved.issues.length)throw Error(saved.issues.join("\n"));
+    const name=saved.names[0]||saved.matches[0]||validated.name;
+    const idx=builtins.concat(saved.trees).map(t=>t.name).indexOf(name);
+    if(idx<0)throw Error("未能从剧本库回读此剧本，请重新打开核对");
+    setCustom(saved.trees);select(idx);setEditing(null);setRaw("");
+    setNote(saved.duplicates?"剧本库已有相同内容。":(name===validated.name?"排障树已保存。":"同名剧本已保留，新内容已保存为「"+name+"」。"));
   }
   const trail = tree ? [tree.start,...history.map(h=>h.next)] : [];
   const node = tree?.nodes.filter(n=>n.id===trail[trail.length-1])[0];
   const byID = (id: string) => tree?.nodes.find(n=>n.id===id)?.title || "节点不可用";
-  function follow(step: Step) {
-    setHistory(previous => previous.concat(step)); setEvidence(""); setStatus("yellow"); setCommunity(""); setPassword(""); setScope("");
+  function follow(step: Step, at=new Date().toISOString()) {
+    if (!recordedDevice) setRecordedDevice(snapshot());
+    setPendingAt("");setObservation("");
+    setHistory(previous => previous.concat({...step,at,evidence:safeEvidence(step.evidence,[password,community])})); setEvidence(""); setStatus("yellow"); setCommunity(""); setPassword(""); setScope("");
   }
   async function followEvidence(observedStatus: string, observedEvidence: string) {
-    follow(await request<Step>("trees/follow", {tree, node:node.id, status:observedStatus, evidence:observedEvidence}));
+    follow(await request<Step>("trees/follow", {tree, node:node!.id, status:observedStatus, evidence:observedEvidence}), pendingAt || new Date().toISOString());
   }
+  async function exportResume() {
+    if (!tree||!node) return;
+    const digest=await request<string>("trees/digest",tree);
+    const card=makeResume(tree,digest,history,recordedDevice||snapshot(),{status,evidence,at:pendingAt},
+      observation||node.instructions||node.title,[password,community]);
+    const bridge=native();
+    if (!bridge.exportResume) throw Error("当前安装包缺少续查卡文件接口");
+    bridge.exportResume(JSON.stringify(card));
+  }
+  function applyResume(card:ResumeCard) {
+    const idx=library.map(t=>t.name).indexOf(card.name);
+    if(idx<0){setIncoming(null);setNote("此剧本已不可用，请重新导入对应版本。");return;}
+    runID.current++;
+    choose(idx);setHistory(card.path);setEvidence(card.pending.evidence);setStatus(card.pending.status);
+    setPendingAt(card.pending.at);setObservation(card.observation);setRecordedDevice(card.device);
+    setTarget("");setPassword("");setUser("");setCommunity("");setScope("");setPort("443");
+    setIncoming(null);setNote("已恢复续查记录，请核对当前网卡与设备后继续。");
+  }
+  const picker = useRef(false);
+  useEffect(()=>{
+    let live=true;
+    const receive=(event:Event)=>{
+      if(!picker.current) return;
+      picker.current=false;
+      void job.run(async()=>{
+        const data=parseResumeJSON(String((event as CustomEvent).detail));
+        const name=(data as {name?:unknown}|null)?.name;
+        const source=library.find(t=>t.name===name);
+        if(!source) throw Error("本机没有续查卡对应的剧本，请先导入同名同版本剧本。");
+        const digest=await request<string>("trees/digest",source);
+        if(live)setIncoming(readResume(data,source,digest));
+      });
+    };
+    window.addEventListener("netpulse-resume-file",receive);
+    return ()=>{live=false;window.removeEventListener("netpulse-resume-file",receive);};
+  },[siteId,builtins,custom]);
   function cardTarget(n:Node){return n.params?.target||target.trim();}
   async function measure(n: Node, first: boolean, trial?: TrialInputs): Promise<Observation> {
     const action = n.action || "";
     const destination = trial ? n.params?.target || "" : cardTarget(n);
     const inputs = trial || { community, user, password, vendor, scope };
     const blocked = (evidence:string)=>({status:"yellow",evidence,blocked:true});
+    if(on169 && !trial && (apipaStale || !adapter))return blocked("所选网卡已变化，请返回现场诊断重新选择接口。");
+    if(on169 && !trial && n.id==="local" && action==="health"){
+      const links=await request<{interfaces:Adapter[]}>("interfaces");
+      const live=links.interfaces.find(a=>a.name===adapter?.name && a.ip===adapter.ip && a.networkId===adapter.networkId);
+      if(!live)return blocked("未获取入口网卡，请重新选择当前接口。");
+      const networkFacts=maskInterface ? "接口及地址已打码" : live.name+" · "+live.ip+"/"+live.prefix+" · 网关 "+(live.gateway||"未获取");
+      return {status:"yellow", evidence:"已回读当前接口 · "+networkFacts+"。链路灯与 DHCP Offer 需单独核对。"};
+    }
     if(needsTarget(action)&&!destination&&!n.params?.url)return blocked("请填写这个检查的目标后继续。");
     if(snmpActions.includes(action)&&(!first||!inputs.community))return blocked("请输入当前设备的 SNMP 只读团体字后继续。");
     if(action==="nvr_check"&&(!first||!inputs.user||!inputs.password))return blocked("请输入录像机的只读账号后继续。");
     if(action==="scan"&&destination.includes("/")&&(!first||inputs.scope!==destination))
       return blocked("请在本卡确认扫描网段后继续。");
     if(rootActions.includes(action)){
+      try {
       const root=await request<{enabled:boolean}>("root/status");
       if(!root.enabled && adapter && (action==="radar" || action==="dhcp_rogue")){
         const link = {adapter:adapter.name,source:adapter.ip};
         const peer=await request<{paired:boolean;probe?:boolean;actions?:string[]}>("link",{...link,direction:"status"});
         if(!peer.paired || !peer.probe || !peer.actions?.includes(action)) {
-          return blocked("请到「同网段直传」配对已开放只读探针的电脑，然后返回此卡。");
+          const evidence="未测 · 请到「同网段直传」配对已开放只读探针的电脑，或人工核对。";
+          return on169 ? {status:"yellow",evidence} : blocked(evidence);
         }
         const result=await request<{observation:{status:string;evidence:string}}>("link",{
           ...link,direction:"probe",action,seconds:Math.max(1,Math.min(n.params?.timeoutSec||5,10))
@@ -161,16 +260,21 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
         return {status:result.observation.status,evidence:result.observation.evidence};
       }
       if(!root.enabled||!adapter)return blocked("请启用 Root 并选择现场网卡，或转交电脑、人工核对。");
-      const result=await request<{detail?:string;alerts?:string[];offers?:{server:string}[];frames?:number}|{ttl:number;address:string;received:number}[]>("root/run",
+      const result=await request<{state?:string;detail?:string;alerts?:string[];offers?:{server:string}[];frames?:number}|{ttl:number;address:string;received:number}[]>("root/run",
         {action:action==="dhcp_rogue"?"dhcp":action,adapter:adapter.name,source:adapter.ip,target:destination,seconds:Math.min(n.params?.timeoutSec||5,25),sweeps:1,maxHops:16});
       if(Array.isArray(result)){
         const hits=result.filter(h=>h.received>0);
         return {status:hits.some(h=>h.address===destination)?"green":"yellow",evidence:result.map(h=>h.ttl+" "+(h.address||"*")).join(" → ")};
       }
+      if(action==="dhcp_rogue" && on169)return dhcpObservation(result);
       const offers=result.offers||[],alerts=result.alerts||[];
       const measured=action==="radar"?result.frames:offers.length;
       const summary=action==="radar"?"观察帧："+(measured||0):(offers.length>1?"多 DHCP · ":"")+"发现 DHCP Offer："+offers.length;
       return {status:alerts.length||offers.length>1?"red":measured?"green":"yellow",evidence:[summary,...offers.map(o=>o.server),...alerts,result.detail].filter(Boolean).join(" / ")};
+      } catch(e) {
+        if(on169 && action==="dhcp_rogue")return {status:"yellow",evidence:"本轮 DHCP 未完成 · "+message(e)};
+        throw e;
+      }
     }
     if(action==="wifi_check"){
       const wifi=JSON.parse(native().getWifi()) as Wifi;
@@ -190,6 +294,7 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
     }
   }
   async function runChecks(start:Node) {
+    if(!tree)return;
     const run=++runID.current;
     let current:Node|undefined=start, first=true;
     setNote("");
@@ -197,11 +302,12 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
       setNote("正在检查 · "+current.title);
       const observed=await measure(current,first);
       if(run!==runID.current)return;
-      setStatus(observed.status);setEvidence(observed.evidence);
+      const measuredAt=new Date().toISOString();
+      setPendingAt(measuredAt);setStatus(observed.status);setEvidence(safeEvidence(observed.evidence,[password,community]));
       if(observed.blocked){setNote(observed.evidence);return;}
       const step:Step=await request<Step>("trees/follow",{tree,node:current.id,status:observed.status,evidence:observed.evidence});
       if(run!==runID.current)return;
-      follow(step);
+      follow(step,measuredAt);
       first=false;
       current=tree.nodes.find(n=>n.id===step.next);
     }
@@ -214,36 +320,56 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
   }
   if (editing !== null) {
     return <TreeEditor initial={editing.tree} isNew={editing.isNew} onCancel={()=>setEditing(null)}
-      onSave={save} measure={measure}/>;
+      onSave={candidate=>save(candidate,editing.original)} measure={measure}/>;
   }
-  return <Card title="分支排障树">
+  return <Card title="选择剧本">
+    {on169 && <p>{apipaStale ? "入口网卡已变化，请返回重新选择。" :
+      "排查接口 · "+(adapter?(maskInterface?"已打码":adapter.name+" · "+adapter.ip):"未获取")}</p>}
     <Field label="剧本"><select value={selected} disabled={job.busy} onChange={e=>select(Number(e.target.value))}>
       {[...builtins,...custom].map((t,i)=><option key={i} value={i}>{t.name}</option>)}
     </select></Field>
-    <div className="buttons">
+    <div className="buttons playbook-library-actions">
       <button disabled={job.busy} onClick={()=>beginEditing(firstTree,true)}>新建</button>
-      <button disabled={!tree||job.busy} onClick={()=>beginEditing(
+      <button disabled={!tree||job.busy} onClick={()=>tree && beginEditing(
         {...editTree(tree),name:selected<builtins.length?tree.name.slice(0,30)+"（副本）":tree.name},false)}>编辑</button>
       <button disabled={!tree} onClick={()=>native().exportPlaybook?.(JSON.stringify(tree,null,2))}>导出剧本</button>
       <button disabled={!tree} onClick={()=>native().sharePlaybook?.(JSON.stringify(tree,null,2))}>分享剧本</button>
-      <button disabled={job.busy||!builtins.length} onClick={()=>native().importPlaybook?.()}>批量导入 JSON / ZIP</button>
+      <button disabled={job.busy||!builtins.length} onClick={()=>native().importPlaybook?.()}>导入剧本</button>
     </div>
-    <details><summary>导入剧本 JSON</summary><textarea aria-label="剧本 JSON" value={raw} onChange={e=>setRaw(e.target.value)}/>
+    <p className="playbook-file-hint">可多选 JSON 或 ZIP。找不到下载的文件时，打开文件选择器的侧栏，选「内部存储 → Download」。</p>
+    <details><summary>手工粘贴剧本 JSON</summary><textarea aria-label="剧本 JSON" value={raw} onChange={e=>setRaw(e.target.value)}/>
       <button disabled={job.busy||!raw.trim()} onClick={()=>void job.run(()=>save(JSON.parse(raw.replace(/^\uFEFF/,""))))}>校验并保存</button>
     </details>
     <Notice>{(job.error||note) && <span style={{whiteSpace:"pre-line"}}>{job.error||note}</span>}</Notice>
     {node&&<>
+      <details className="run-resume">
+        <summary>排障续查卡</summary>
+        {recordedDevice && <p>记录中的设备 · {maskInterface?"已打码":[recordedDevice.ip,recordedDevice.mac,recordedDevice.serial,recordedDevice.model,recordedDevice.adapter].filter(Boolean).join(" · ")}</p>}
+        {history.length>0 && <ol>{history.map((h,i)=><li key={i}>{byID(trail[i])} · {h.at ? new Date(h.at).toLocaleString() : "时间未获取"} · {h.evidence}</li>)}</ol>}
+        <Field label="下一步观察项"><textarea maxLength={1000} value={observation} placeholder={node.instructions||node.title} onChange={e=>setObservation(e.target.value)}/></Field>
+        <div className="buttons">
+          <button disabled={job.busy} onClick={()=>void job.run(exportResume)}>导出续查卡 JSON</button>
+          <button disabled={job.busy} onClick={()=>{
+            const bridge=native();
+            if(!bridge.importResume){setNote("当前安装包缺少续查卡文件接口");return;}
+            picker.current=true;bridge.importResume();
+          }}>导入续查卡</button>
+        </div>
+      </details>
+      {incoming && <Confirmation title="恢复续查记录" cancel={()=>setIncoming(null)} submit={()=>applyResume(incoming)} submitLabel="恢复记录">
+        <p>{incoming.name} · 已走 {incoming.path.length} 步。恢复后停在「{library.find(t=>t.name===incoming.name)?.nodes.find(n=>n.id===incoming.current)?.title}」，由你决定何时继续检查。</p>
+      </Confirmation>}
       <h3>已走路径</h3>
       <div className="buttons">{trail.map((id,i)=><button key={i} disabled={i===history.length||job.busy} onClick={()=>{
-        setHistory(history.slice(0,i));setEvidence("");setStatus("yellow");
+        setHistory(history.slice(0,i));setEvidence("");setStatus("yellow");setPendingAt("");setObservation("");
       }}>{i+1} · {byID(id)}</button>)}</div>
       <details><summary>完整路径图</summary><TreeMap mode="run" tree={tree} current={node.id} visited={trail.slice(0,-1)} busy={job.busy}
-        onRewind={id=>{setHistory(history.slice(0,trail.indexOf(id)));setEvidence("");setStatus("yellow");}}/></details>
+        onRewind={id=>{setHistory(history.slice(0,trail.indexOf(id)));setEvidence("");setStatus("yellow");setPendingAt("");setObservation("");}}/></details>
       {history.length>0&&<p>上一节点 · {history[history.length-1].evidence}</p>}
       <h3>{node.title}</h3>
       {node.type==="probe"&&<>
         <p>{say(node.action||"")}</p>
-        {(needsTarget(node.action||"")||node.action==="dns_race")&&<Field label="检查目标">
+        {(needsTarget(node.action||"") && !(on169 && node.id==="local")||node.action==="dns_race")&&<Field label="检查目标">
           <input disabled={job.busy||!!node.params?.target} value={cardTarget(node)} onChange={e=>{setTarget(e.target.value);setScope("");}}
             placeholder={node.action==="dns_race"?"www.baidu.com":"网址或设备地址"}/>
         </Field>}
@@ -264,7 +390,7 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
         <Field label="观测状态"><select value={status} disabled={job.busy} onChange={e=>setStatus(e.target.value)}>
           <option value="green">正常</option><option value="yellow">待核对</option><option value="red">异常</option>
         </select></Field>
-        <Field label="现场证据"><textarea value={evidence} disabled={job.busy} onChange={e=>setEvidence(e.target.value)} placeholder="记录实测结果，或说明为什么暂未检测"/></Field>
+        <Field label="现场证据"><textarea value={evidence} disabled={job.busy} onChange={e=>{setEvidence(e.target.value);setPendingAt(e.target.value ? new Date().toISOString() : "");}} placeholder="记录实测结果，或说明为什么暂未检测"/></Field>
         <button disabled={job.busy||!evidence.trim()} onClick={()=>void job.run(()=>followEvidence(status,evidence))}>按证据进入分支</button>
       </>}
       {node.instructions&&<p className="assist-text">{node.instructions}</p>}
@@ -295,6 +421,21 @@ function TreeEditor({initial,isNew,onSave,onCancel,measure}: {
   const [editing,setEditing] = useState(initial);
   const [selectedId,setSelectedId] = useState(initial.start || initial.nodes[0]?.id || "");
   const saving = useJob();
+  const [confirmDiscard,setConfirmDiscard] = useState(false);
+  const requestExit = useCallback(()=>{
+    if (saving.busy) return;
+    if (JSON.stringify(editing)===JSON.stringify(initial)) onCancel();
+    else setConfirmDiscard(true);
+  },[editing,initial,onCancel,saving.busy]);
+  useLayoutEffect(()=>{
+    function back(event: Event) {
+      event.preventDefault();
+      if (confirmDiscard) setConfirmDiscard(false);
+      else requestExit();
+    }
+    window.addEventListener("netpulse-leave-playbook",back);
+    return ()=>window.removeEventListener("netpulse-leave-playbook",back);
+  },[confirmDiscard,requestExit]);
   const nodeIndex = editing.nodes.map(node=>node.id).indexOf(selectedId);
   const draft = editing.nodes[nodeIndex];
   const full = editing.nodes.length >= 48;
@@ -366,9 +507,13 @@ function TreeEditor({initial,isNew,onSave,onCancel,measure}: {
       <div className="tree-editor-actions">
         <button type="button" className="tree-save" disabled={saving.busy}
           onClick={()=>void saving.run(()=>onSave(editing))}>保存剧本</button>
-        <button type="button" disabled={saving.busy} onClick={onCancel}>取消</button>
+        <button type="button" disabled={saving.busy} onClick={requestExit}>取消</button>
       </div>
     </header>
+    {confirmDiscard && <Confirmation title="放弃未保存的修改？" cancelLabel="继续编辑" submitLabel="放弃修改"
+      cancel={()=>setConfirmDiscard(false)} submit={onCancel}>
+      <p>退出会丢失这次修改。要保存，请继续编辑，再点「保存剧本」。</p>
+    </Confirmation>}
     <Notice>{saving.error}</Notice>
     <fieldset className="tree-editor-body" disabled={saving.busy}>
       <div className="tree-editor-panels">

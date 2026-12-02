@@ -3,6 +3,7 @@ import "core-js/modules/es.symbol";
 import "core-js/modules/es.array.iterator";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.find";
+import "core-js/modules/es.array.find-index";
 import "core-js/modules/es.array.includes";
 import "core-js/modules/es.map";
 import "core-js/modules/es.set";

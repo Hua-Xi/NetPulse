@@ -252,9 +252,13 @@ func storeTree(ctx context.Context, db *storage.Store, raw []byte, replace bool)
 	if e != nil {
 		return t, e
 	}
+	builtins, e := playbooks.Examples.ReadDir(".")
+	if e != nil {
+		return t, e
+	}
 	for i, v := range all {
 		if v.Name == t.Name {
-			if replace && i >= 3 && db != nil {
+			if replace && i >= len(builtins) && db != nil {
 				return t, db.PutDocument(ctx, treeKind, t.Name, t)
 			}
 			return t, errors.New("已有同名剧本，请换个名字再导入")
@@ -263,7 +267,7 @@ func storeTree(ctx context.Context, db *storage.Store, raw []byte, replace bool)
 	if db == nil {
 		return t, errors.New("现场数据库不可用")
 	}
-	if len(all) >= 67 {
+	if len(all)-len(builtins) >= 64 {
 		return t, errors.New("每个现场最多保存 64 份社区剧本")
 	}
 	return t, db.PutDocument(ctx, treeKind, t.Name, t)

@@ -12,6 +12,7 @@ export type CameraDetails = {
   defaultGateway?: string;
   dhcp?: string;
   serial?: string;
+  conflictingSerials?:string[];
   firmware?: string;
   bootTime?: string;
   resetAbility?: string;
@@ -22,7 +23,7 @@ export type CameraDetails = {
 export function activation(value?: string) {
   if (/^(true|1|activated|已激活)$/i.test(value || "")) return "已激活";
   if (/^(false|0|inactive|未激活)$/i.test(value || "")) return "未激活";
-  return value || "未公布";
+  return value || "未获取";
 }
 const yesNo = (s?: string) =>
   s === "true" || s === "1" ? "是" : s === "false" || s === "0" ? "否" : s;
@@ -36,7 +37,7 @@ export function cameraColumns(d: CameraDetails) {
     ["默认网关", d.defaultGateway],
     ["DHCP", yesNo(d.dhcp)],
     ["MAC", d.mac],
-    ["序列号", d.serial],
+    ["序列号", d.conflictingSerials?.length ? "身份待核对："+d.conflictingSerials.join(" / ") : d.serial],
     ["固件", d.firmware],
     ["开机时间", d.bootTime],
     ["激活状态", activation(d.activation)],
@@ -97,7 +98,7 @@ export function CameraTable({ devices }: { devices: CameraDetails[] }) {
                   key={k}
                   className={k === "序列号" ? "camera-serial" : undefined}
                 >
-                  {v || "—"}
+                  {v || "未获取"}
                 </td>
               ))}
             </tr>

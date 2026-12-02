@@ -1,5 +1,7 @@
 import { useEffect,useState } from "react";
 import { native,request } from "./api";
+import {mergeLibrary} from "./playbookLibrary";
+import type {Tree} from "./BranchTree";
 import type { Adapter,Project } from "./types";
 import { Card,Field,Notice,useJob } from "./ui";
 type Peer = {paired:boolean; origin?:string;probe?:boolean;actions?:string[]};
@@ -9,6 +11,7 @@ import Confirmation from "./Confirmation";
 export default function LanLink({adapter,onSite,playbook}:{adapter?:Adapter;onSite:(site:Project)=>void;playbook?:string}) {
   const [origin,setOrigin]=useState(""),[pin,setPin]=useState(""),[kind,setKind]=useState("site");
   const [data,setData]=useState(""),[pending,setPending]=useState(""),[note,setNote]=useState("");
+  const [receivedTree,setReceivedTree]=useState("");
   const job=useJob();
   const [peer,setPeer]=useState<Peer>({paired:false});
   const link={adapter:adapter?.name,source:adapter?.ip};
@@ -50,6 +53,14 @@ export default function LanLink({adapter,onSite,playbook}:{adapter?:Adapter;onSi
     if(direction==="push"){setNote("电脑端已经收到文档。");return;}
     if(!reply.data)throw Error("电脑返回了空文档");
     if(kind==="site"){setPending(reply.data);return;}
+    if(kind==="playbook"){
+      setReceivedTree(reply.data);
+      const parsed=await request<{trees:Tree[]|null;issues:string[]|null}>("trees/import-files",[{name:"电脑剧本.json",data:reply.data}]);
+      if(!parsed.trees?.length || parsed.issues?.length)throw Error(parsed.issues?.join("\n")||"电脑端传回的剧本无法校验");
+      const saved=await mergeLibrary(parsed.trees,await request<Tree[]>("trees"));
+      if(saved.issues.length)throw Error(saved.issues.join("\n"));
+      setNote(saved.names.length?"已加入本机剧本库："+saved.names.join("、"):"本机剧本库已有相同内容。");return;
+    }
     native().saveFieldDocument?.(kind,reply.data,false);
     setNote("已收到并校验文档，请选择保存位置。");
   }
@@ -66,7 +77,7 @@ export default function LanLink({adapter,onSite,playbook}:{adapter?:Adapter;onSi
       <Field label="配对码"><input type="password" inputMode="numeric" maxLength={6} value={pin} onChange={e=>setPin(e.target.value)}/></Field>
       <button disabled={job.busy||!adapter||!origin||pin.length!==6} onClick={()=>void job.run(connect)}>连接电脑</button>
     </>}
-    <Field label="文档"><select value={kind} onChange={e=>{setKind(e.target.value);setData("");}}>
+    <Field label="文档"><select value={kind} onChange={e=>{setKind(e.target.value);setData("");setReceivedTree("");}}>
       <option value="site">当前现场</option><option value="playbook">排障树</option><option value="dxf">DXF 图纸</option>
     </select></Field>
     {kind!=="site"&&<button onClick={()=>native().pickLinkDocument?.()}>选择本机文件</button>}
@@ -74,6 +85,7 @@ export default function LanLink({adapter,onSite,playbook}:{adapter?:Adapter;onSi
       <button disabled={job.busy||(!peer.paired&&(!origin||pin.length!==6))||(kind!=="site"&&!data)} onClick={()=>void job.run(()=>exchange("push"))}>推送到电脑</button>
       <button disabled={job.busy||(!peer.paired&&(!origin||pin.length!==6))} onClick={()=>void job.run(()=>exchange("pull"))}>从电脑取回</button>
     </div>
+    {kind==="playbook" && receivedTree && <button onClick={()=>native().saveFieldDocument?.("playbook",receivedTree,false)}>将收到的剧本另存为 JSON</button>}
     {pending&&<Confirmation title="用收到的现场包替换当前现场？" cancel={()=>setPending("")} submit={()=>{
       const transfer=pending;setPending("");
       void job.run(async()=>{onSite(await request<Project>("link",{direction:"restore",data:transfer}));setNote("已恢复收到的现场。");});

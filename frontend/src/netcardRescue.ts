@@ -50,7 +50,14 @@ export type HostsState = {
   entries: { line: number; ip: string; names: string; enabled: boolean }[];
   canRestore: boolean;
 };
+export type EngineeringProfile = {
+  key: string; name: string; dhcp: boolean; addresses: (RescueAddress & { skip: boolean })[] | null;
+};
 export type RescueAPI = {
+  NetcardRefreshAPIPADHCP(index: number, id: string, confirmed: boolean): Promise<string>;
+  NetcardEngineeringProfiles(): Promise<EngineeringProfile[]>;
+  NetcardSaveEngineeringProfile(profile: EngineeringProfile, confirmed: boolean): Promise<void>;
+  NetcardApplyEngineeringProfile(index: number, id: string, profile: EngineeringProfile, confirmed: boolean): Promise<string>;
   NetcardRescueState(index: number, id: string): Promise<RescueState>;
   NetcardHosts(): Promise<HostsState>;
   NetcardRescue(request: RescueRequest, confirmed: boolean): Promise<void>;

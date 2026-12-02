@@ -23,7 +23,10 @@ const original: Tree = {
   ],
 };
 localStorage.setItem("netpulse.branch-trees", JSON.stringify([original]));
+let savedResume="", checkCalls=0;
 window.NetPulseNative = {
+  exportResume: (raw:string)=>{savedResume=raw;},
+  importResume: ()=>{setTimeout(()=>window.dispatchEvent(new CustomEvent("netpulse-resume-file",{detail:savedResume})),0);},
   getConnection: () => JSON.stringify({ port: location.port, token: "fixture" }),
 } as typeof window.NetPulseNative;
 
@@ -42,7 +45,9 @@ class TreeRequest {
       case "/api/trees/import-files":
         value = { trees: [original, {...original,name:"ZIP 中的剧本"}], issues: ["bad.json：无效"] };
         break;
-      case "/api/trees/check": value = { status: "green", evidence: "本步试跑成功" }; break;
+      case "/api/trees/digest": value = "a".repeat(64); break;
+      case "/api/trees/follow": value={next:"observe",status:"green",evidence:"fixture reply"}; break;
+      case "/api/trees/check": checkCalls++; value = { status: "green", evidence: "本步试跑成功" }; break;
       case "/api/trees/validate":
         submitted = JSON.parse(body!) as Tree;
         value = submitted;
@@ -120,9 +125,9 @@ async function exercise() {
   await enter("现场证据", "运行中留下的记录");
   await clickButton("编辑");
   assert(editor() && $(".tree-editor h2")?.textContent === "编辑排障树", "缺少编辑页标题");
-  for (const text of ["新建", "导出剧本", "分享剧本", "批量导入 JSON / ZIP", "运行检查"])
+  for (const text of ["新建", "导出剧本", "分享剧本", "导入剧本", "运行检查"])
     assert(!button(text), "编辑页混入运行区按钮：" + text);
-  for (const text of ["导入剧本 JSON", "已走路径", "观测状态", "现场证据"])
+  for (const text of ["手工粘贴剧本 JSON", "已走路径", "观测状态", "现场证据"])
     assert(!document.body.textContent!.includes(text), "编辑页混入运行区内容：" + text);
   assert(!$<HTMLDetailsElement>(".tree-editor-meta")?.open, "编辑已有剧本应折叠元信息");
   assert(cards().length === 4 && graphCard("检查网关")?.textContent?.includes("起点"), "流程图缺少原有节点或起点");
@@ -174,9 +179,29 @@ async function exercise() {
   await clickCard("观察端口");
   assert(destinations()[0].value !== "" && destinations()[1].value === "repair", "新下游连接到错误选项");
   await clickButton("取消");
+  assert(editor() && button("继续编辑") && button("放弃修改"), "已有修改时取消应询问是否放弃");
+  await clickButton("继续编辑");
+  assert(field("节点标题")?.value === "观察端口" && !button("放弃修改"), "继续编辑丢失了草稿");
+  function back() {
+    const event = new Event("netpulse-leave-playbook", {cancelable:true});
+    assert(!window.dispatchEvent(event), "编辑器未接管系统返回");
+    return tick();
+  }
+  await back();
+  assert(button("放弃修改"), "系统返回绕过了未保存的修改");
+  await back();
+  assert(editor() && !button("放弃修改"), "确认窗口中返回应继续编辑");
+  await back();
+  await clickButton("放弃修改");
   assert(!editor() && field("现场证据")?.value === "运行中留下的记录", "取消编辑破坏运行区状态");
   assert(JSON.stringify(JSON.parse(localStorage.getItem("netpulse.branch-trees")!)[0]) === JSON.stringify(original),
     "取消编辑改写了原剧本");
+  await clickButton("编辑");
+  await clickCard("观察链路");
+  await enter("节点标题", "临时标题");
+  await enter("节点标题", "观察链路");
+  await back();
+  assert(!editor() && !button("放弃修改"), "仅选卡或撤回所有内容修改时不应询问");
   await clickButton("新建");
   assert($<HTMLDetailsElement>(".tree-editor-meta")?.open, "新建时应展开名称和起点");
   const map = $<HTMLElement>('.tree-map[data-mode="edit"]')!;
@@ -212,6 +237,25 @@ async function exercise() {
   assert(document.body.textContent!.includes("已有同名剧本") && document.body.textContent!.includes("bad.json"),"缺少逐项结果");
   const imported:Tree[]=JSON.parse(localStorage.getItem("netpulse.branch-trees")!);
   assert(imported.filter(t=>t.name===original.name).length===1 && imported.some(t=>t.name==="ZIP 中的剧本"),"批量导入未保存或覆盖同名剧本");
+
+  // A receiver may currently be on a different page of this playbook.
+  await enter("检查目标","192.0.2.1");
+  await clickButton("运行检查");
+  await until(()=>button("有信号"),"观察节点");
+  await enter("下一步观察项","接班时检查链路灯");
+  await clickButton("导出续查卡 JSON");
+  await until(()=>savedResume,"已导出续查卡");
+  const record=JSON.parse(savedResume);
+  assert(record.current==="observe" && record.path.length===1 && record.path[0].at,"导出缺少停驻节点或测量时间");
+  const checksBeforeImport=checkCalls;
+  await clickButton("有信号");
+  await clickButton("导入续查卡");
+  await until(()=>button("恢复记录"),"导入确认");
+  await clickButton("恢复记录");
+  assert(button("有信号") && field("下一步观察项")?.value==="接班时检查链路灯","续查卡没有恢复节点或下一步观察项");
+  assert(checkCalls===checksBeforeImport,"导入续查卡触发探针");
+  await clickButton("导出续查卡 JSON");
+  await until(()=>JSON.parse(savedResume).path[0].at===record.path[0].at,"原测量时间");
 
 }
 

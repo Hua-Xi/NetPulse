@@ -37,6 +37,7 @@ type SADPWireResult struct {
 	EnabledQuestions []int        `json:"enabledQuestions"`
 	QuestionError    string       `json:"questionError,omitempty"`
 	XML400           *SADP400File `json:"xml400,omitempty"`
+	XML400Error      string       `json:"xml400Error,omitempty"`
 }
 
 func wireMAC(s string) string {
@@ -102,8 +103,8 @@ func (r wireReply) challenge() (string, error) {
 	if !strings.EqualFold(strings.TrimSpace(r.Result), "success") {
 		return "", errors.New("设备未同意返回找回申请，请核对设备状态或使用海康官方工具")
 	}
-	if len(r.Text) == 0 || len(r.Text) > 2048 || strings.ContainsAny(r.Text, "\r\n") {
-		return "", errors.New("设备返回的 EncryptString 不是完整的单行申请串")
+	if len(r.Text) < 64 || len(r.Text) > 2048 || strings.ContainsAny(r.Text, "\r\n") {
+		return "", errors.New("设备返回的 EncryptString 须为 64–2048 字节的单行 Base64 申请串")
 	}
 	if _, err := base64.StdEncoding.DecodeString(r.Text); err != nil {
 		if _, err = base64.RawStdEncoding.DecodeString(r.Text); err != nil {
@@ -304,13 +305,13 @@ type SADP400File struct {
 }
 
 var (
-	sadpSerial       = regexp.MustCompile(`^[A-Za-z0-9_-]{27}[A-Za-z0-9]{9}$`)
+	sadpSerial       = regexp.MustCompile(`^[!-~]{7,55}[A-Za-z0-9]{9}$`)
 	sadpSecurityCode = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
 )
 
 func BuildSADP400File(challenge, serial string) (*SADP400File, error) {
-	if len(challenge) != 176 || !sadpSerial.MatchString(serial) {
-		return nil, errors.New("400 XML 需要 176 字节申请串和 36 字节完整序列号")
+	if !sadpSerial.MatchString(serial) {
+		return nil, errors.New("导出 400 XML 需要完整设备序列号：16–64 位可见非空白 ASCII 字符，末 9 位为字母或数字")
 	}
 	if _, err := (wireReply{Result: "success", Text: challenge}).challenge(); err != nil {
 		return nil, err

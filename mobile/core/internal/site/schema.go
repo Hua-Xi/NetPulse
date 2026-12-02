@@ -20,6 +20,9 @@ type Asset struct {
 }
 
 type Scan struct {
+	Adapter                 string `json:"adapter,omitempty"`
+	LocalIP                 string `json:"localIP,omitempty"`
+	Complete                bool   `json:"complete,omitempty"`
 	NetworkKey              string `json:"networkKey,omitempty"`
 	ID, Time, Source, Scope string
 	Devices                 []Device

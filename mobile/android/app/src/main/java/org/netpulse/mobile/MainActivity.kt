@@ -1,5 +1,6 @@
 package org.netpulse.mobile
 
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.ClipData
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private var web: WebView? = null
     private lateinit var network: FieldNetwork
     private lateinit var core: CoreSession
+    private lateinit var legacyPlaybooks: LegacyPlaybooks
     private lateinit var fieldMedia: FieldMedia
     private lateinit var documents: DocumentTransfer
     private lateinit var serial: SerialConsole
@@ -43,6 +45,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        legacyPlaybooks = LegacyPlaybooks(this) { event("netpulse-legacy-playbooks") }
         core = CoreSession(applicationContext)
         serial = SerialConsole(applicationContext)
         vault = CredentialVault(applicationContext)
@@ -50,6 +53,7 @@ class MainActivity : ComponentActivity() {
             core.publishNetwork(snapshot) { event("netpulse-network") }
         }
         documents = DocumentTransfer(this, { core.connection }, ::script, { event("netpulse-error", it) }, ::event)
+        if (savedInstanceState?.getBoolean("shareDismissed") != true) documents.acceptSharedXml(intent)
         fieldMedia = FieldMedia(this, savedInstanceState, ::script, ::event)
         val page = SystemWebView.create(this) ?: run {
             showStatus(SystemWebView.guidance, true, "重试")
@@ -66,6 +70,30 @@ class MainActivity : ComponentActivity() {
             setSupportMultipleWindows(false)
         }
         page.webViewClient = LocalPages()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            private var waitingForPage = false
+
+            private fun systemBack() {
+                isEnabled = false
+                try { onBackPressedDispatcher.onBackPressed() } finally { isEnabled = true }
+            }
+
+            override fun handleOnBackPressed() {
+                val origin = core.connection?.origin
+                if (origin == null || page.url?.substringBefore('#') != "$origin/app/index.html") {
+                    systemBack()
+                    return
+                }
+                if (waitingForPage) return
+                waitingForPage = true
+                page.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('netpulse-hardware-back',{cancelable:true}))"
+                ) { passToSystem ->
+                    waitingForPage = false
+                    if (!closed && passToSystem != "false") systemBack()
+                }
+            }
+        })
         showStatus("正在启动本机诊断核心…", false)
         core.start({
             val live = core.connection ?: return@start
@@ -73,6 +101,14 @@ class MainActivity : ComponentActivity() {
             setContentView(page)
             core.publishNetwork(network.links()) { page.loadUrl(live.origin + "/app/index.html") }
         }, { showStatus("本机核心未能运行\n" + it, true) })
+    }
+
+    override fun onNewIntent(incoming: Intent) {
+        super.onNewIntent(incoming)
+        if (incoming.action == Intent.ACTION_SEND) {
+            setIntent(incoming)
+            documents.acceptSharedXml(incoming)
+        }
     }
 
     private fun showStatus(text: String, retry: Boolean, retryLabel: String = "重新启动") {
@@ -106,6 +142,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private inner class Bridge {
+        @JavascriptInterface fun getLegacyPlaybooks() = if (closed) "[]" else legacyPlaybooks.get()
+        @JavascriptInterface fun getLegacyPlaybookStatus() = if (closed) "" else legacyPlaybooks.status()
+        @JavascriptInterface fun ackLegacyPlaybooks() = !closed && legacyPlaybooks.acknowledge()
+
         private fun native(token: String, action: () -> JSONObject): String {
             val c = core.connection
             if (closed || c == null || token != c.token)
@@ -175,6 +215,9 @@ class MainActivity : ComponentActivity() {
                 event("netpulse-qr-image", JSONObject().put("error", "系统文件选择器不可用").toString())
             }
         }
+        @JavascriptInterface fun saveHandoverImage(png: String) = runOnUiThread {
+            if (!closed && core.connection != null) qrMedia.save(png, handover = true)
+        }
         @JavascriptInterface fun saveQrImage(png: String) = runOnUiThread { if (!closed) qrMedia.save(png) }
         @JavascriptInterface fun openCameraHelp(vendor: String) = runOnUiThread {
             val url = when(vendor) {
@@ -214,18 +257,22 @@ class MainActivity : ComponentActivity() {
             if (!closed) getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText("现场简报", value.take(32768)))
         }
+        @JavascriptInterface fun sharedRecoveryXml(token: String) = native(token) { documents.sharedXml() }
+        @JavascriptInterface fun dismissSharedXml(token: String, id: String) = native(token) { documents.dismissXml(id); ok() }
         @JavascriptInterface fun pickRecoveryXml() = runOnUiThread { if (!closed && core.connection != null) documents.pick(DocumentTransfer.RECOVERY_XML) }
         @JavascriptInterface fun saveRecoveryFile(kind: String, encoded: String, name: String) {
             if (!closed && core.connection != null && kind in setOf("recovery-xml", "recovery-png", "recovery-jpeg")) {
                 documents.fieldReport(kind, encoded, false, name)
             }
         }
-        @JavascriptInterface fun exportHikvision400(encoded: String, name: String, share: Boolean) {
+        @JavascriptInterface fun exportHikvision400(challenge: String, serial: String, share: Boolean) {
             if (!closed && core.connection != null) {
-                documents.fieldReport("hikvision-400", encoded, share, name)
+                documents.hikvision400(challenge, serial, share)
             }
         }
         @JavascriptInterface fun pickLinkDocument() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.LINK_PICK) }
+        @JavascriptInterface fun importResume() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.RESUME_IMPORT) }
+        @JavascriptInterface fun exportResume(json: String) = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.RESUME_EXPORT, json) }
         @JavascriptInterface fun importPlaybook() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.PLAYBOOK_IMPORT) }
         @JavascriptInterface fun exportPlaybook(json: String) = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.PLAYBOOK_EXPORT, json) }
         @JavascriptInterface fun sharePlaybook(json: String) {
@@ -330,10 +377,12 @@ class MainActivity : ComponentActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putBoolean("shareDismissed", documents.shareDismissed)
         fieldMedia.save(outState)
     }
     override fun onDestroy() {
         closed = true
+        legacyPlaybooks.close()
         core.close()
         network.pause()
         documents.close()

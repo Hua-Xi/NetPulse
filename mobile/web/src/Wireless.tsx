@@ -1,3 +1,5 @@
+import PowerTimerCard from "./PowerTimerCard";
+import { ScanRoster } from "./ScanRoster";
 import {CameraFields} from "./CameraRecovery";
 import { useEffect, useRef, useState } from "react";
 import { Antenna, LocateFixed, Radio, RefreshCw, Search } from "lucide-react";
@@ -15,6 +17,11 @@ import type {
   Wifi,
 } from "./types";
 import "./ipam.css";
+import OccupancyCheck from "./OccupancyCheck";
+import "./scan.css";
+import { deviceKey, ambiguousIdentity, hasIPConflict, normalizedMAC } from "./deviceIdentity";
+import { interfaceSubnet, canonicalScope, linkKey, lastObservation, expireObservation, rememberObservation, compareObservations, currentObservation,
+  deviceSummary, deviceChecks, online, flapping, type Observation as ScanObservation, type ScanReport } from "./scanObservation";
 
 type Observation = { ap: AP; at: string; roam: boolean };
 function WifiPanel({ masked }: { masked: boolean }) {
@@ -153,153 +160,217 @@ function WifiPanel({ masked }: { masked: boolean }) {
     </>
   );
 }
-const online = (d: Device) =>
-  ["up", "online", "alive", "在线"].indexOf(d.state) >= 0;
-const flapping = (d: Device) => d.state === "flapping";
-function Scanner({
-  masked,
-  adapter,
-  log,
-  onProbe,
-  onBatch,
-  onCameras,
-  onRecovery,
-}: {
-  masked: boolean;
-  adapter?: Adapter;
-  log: Log;
-  onProbe: (ip: string) => void;
-  onBatch: (devices: Device[]) => void;
-  onCameras: (devices: Device[]) => void;
-  onRecovery: (devices: Device[]) => void;
-}) {
-  const [cidr, setCidr] = useState(subnet(adapter?.ip)),
-    [result, setResult] = useState<Discovery | null>(null),
-    [only, setOnly] = useState(true),
-    [picked, setPicked] = useState<string[]>([]);
+type ScannerProps = {
+  onPin?: (d:Device) => void;
+  masked: boolean; adapter?: Adapter; siteId?: string; log: Log;
+  onProbe: (ip: string) => void; onBatch: (devices: Device[]) => void;
+  onCameras: (devices: Device[]) => void; onRecovery: (devices: Device[]) => void;
+};
+
+export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBatch, onCameras, onRecovery}: ScannerProps) {
+  const actualSubnet = interfaceSubnet(adapter);
+  const defaultTarget = adapter && adapter.prefix >= 22 ? actualSubnet : subnet(adapter?.ip);
+  const link = linkKey(siteId, adapter);
+  const [cidr, setCidr] = useState(defaultTarget);
+  const [result, setResult] = useState<ScanObservation | undefined>(() => lastObservation(siteId));
+  const [only, setOnly] = useState(true), [picked, setPicked] = useState<string[]>([]);
+  const [notice, setNotice] = useState(""), [detail, setDetail] = useState(""), [copyNote, setCopyNote] = useState("");
+  const [copiedKey, setCopiedKey] = useState("");
+  const [fresh, setFresh] = useState(false);
+  const [onlyArrivals, filterArrivals]=useState(false);
+  const [baselineBusy, setBaselineBusy]=useState(false);
+  const [baselineNote, sayBaseline]=useState("");
+  const [baselineUpdate, setBaselineUpdate]=useState<{receipt?:string;at:string}>();
+
   const job = useJob();
-  async function search(multicast: boolean) {
-    await job.run(async () => {
-      setResult(null);
-      setPicked([]);
-      if (multicast) window.NetPulseNative?.enableDiscovery?.();
-      const r = await request<Discovery>(
-        multicast ? "discover" : "scan",
-        multicast ? { ip: adapter?.ip } : { cidr },
-      );
-      r.devices = r.devices || [];
-      setResult(r);
-      const count = r.devices.filter(flapping).length;
-      const summary = "在线 " + r.devices.filter(online).length + " 台"
-        + (count ? " · " + flappingLabel + " " + count + " 台" : "");
-      log(
-        multicast ? "协议发现" : "网段扫活",
-        (multicast ? adapter?.name || "本机接口" : cidr) + " · " + summary,
-        summary,
-      );
+  const activeLink = useRef(link);
+  const generation = useRef(0);
+  if (activeLink.current !== link) { activeLink.current = link; generation.current++; }
+  useEffect(() => {
+    setCidr(defaultTarget); filterArrivals(false); sayBaseline(""); setPicked([]); setFresh(false); setNotice(""); setDetail(""); setCopyNote("");
+    return () => { generation.current++; };
+  }, [link, defaultTarget]);
+
+  const unsupportedLink = adapter?.transport === "cellular" || adapter?.transport === "vpn";
+  const ready = !!(adapter?.name && actualSubnet && adapter.ip !== "0.0.0.0" && !unsupportedLink);
+  const wrongLink = result && result.link !== link;
+  const wrongScope = result && !result.multicast && result.target !== canonicalScope(cidr);
+  const historical = !fresh || !!wrongLink || !!wrongScope || job.busy;
+  const marked = (result?.devices || []).filter(d => picked.indexOf(deviceKey(d)) >= 0);
+  const baselineAt = result && baselineUpdate?.receipt && baselineUpdate.receipt === result.receipt ? baselineUpdate.at : result?.baselineAt;
+  const labelFor=(d:Device)=>{
+    if (!baselineAt || baselineUpdate?.receipt && baselineUpdate.receipt===result?.receipt) return "";
+    return result?.arrivalLabels?.[d.ip+"|"+((!d.macFromNeighbor && normalizedMAC(d.mac)) || (d.serial || "").trim())] || "";
+  };
+  const canReview=!!result?.receipt && !wrongLink && !wrongScope && !job.busy && !!result && currentObservation(result);
+  const visible = (result?.devices || []).filter(d => (!only || online(d) || flapping(d)) && (!onlyArrivals || !baselineAt || labelFor(d)==="刚接入"));
+  async function markBaseline(){
+    if (!result || !canReview || baselineBusy) return;
+    const version=generation.current, receipt=result.receipt;
+    setBaselineBusy(true);sayBaseline("");
+    try {
+      const data=await request<{baselineAt:string}>("survey/baseline",{receipt});
+      if(version===generation.current && currentObservation(result)){
+        result.baselineAt=data.baselineAt; result.arrivalLabels={};
+        setBaselineUpdate({receipt,at:data.baselineAt});filterArrivals(false);
+      }
+    } catch(e) {if(version===generation.current) sayBaseline(message(e))}
+    finally {setBaselineBusy(false)}
+  }
+  const conflict = marked.some(d => hasIPConflict(d, result!.devices));
+  const unresolved = marked.some(d => ambiguousIdentity(d, result!.devices));
+
+  function search(multicast: boolean) {
+    if (!ready || !adapter) return;
+    const version = generation.current;
+    const before = lastObservation(siteId);
+    expireObservation(siteId);
+    const target = multicast ? actualSubnet : canonicalScope(cidr);
+    void job.run(async () => {
+      setFresh(false); setNotice(""); setDetail(""); setCopyNote("");
+      try {
+        if (multicast) window.NetPulseNative?.enableDiscovery?.();
+        sayBaseline("");
+        const body = {adapter: adapter.name, ip: adapter.ip};
+        const report = await request<ScanReport>(multicast ? "discover" : "scan", multicast ? body : {...body, cidr: target});
+        if (generation.current !== version) return;
+        if (report.adapter && report.adapter !== adapter.name || report.ip && report.ip !== adapter.ip)
+          throw Error("扫描返回的接口已变化，请选择当前网卡重新扫描。");
+        const next: ScanObservation = {
+          receipt:report.receipt, baselineAt:report.baselineAt, arrivalLabels:report.arrivalLabels,
+          site: siteId, link, adapter: report.adapter || adapter.name, ip: report.ip || adapter.ip,
+          target: multicast ? actualSubnet : (report.scope || target), multicast, at: Date.now(),
+          devices: report.devices || [], warnings: report.warnings || [],
+          completed: report.completed !== false
+        };
+        next.changes = next.completed ? (compareObservations(before, next) || report.changes) : undefined;
+        const noReplies = multicast && !next.devices.length;
+        const arrivalCount=Object.values(next.arrivalLabels || {}).filter(v=>v==="刚接入").length;
+        const changed = next.baselineAt ? " 相对所记基线，新接入 "+arrivalCount+" 台。" : next.changes ? " 较上次新增 " + next.changes.added + " 台，本轮未发现 " + next.changes.missing + " 台。" : "";
+        if (!next.completed || (noReplies && result)) {
+          const why = next.completed ? "本轮扫描完成，未收到设备发现应答。" : "本轮扫描未完成。";
+          setDetail(next.warnings.join(" / "));
+          setNotice(why + (result ? "下方保留上次结果。" : "下方仅列出已取得的结果。") + changed);
+          if (!result) setResult(next);
+          return;
+        }
+        rememberObservation(next); setResult(next); setFresh(true);
+        setPicked(keys => !before || before.link !== link || before.target !== next.target || before.multicast !== multicast ? [] :
+          keys.filter(key => next.devices.some(d => deviceKey(d) === key && online(d))));
+        const count = next.devices.filter(online).length;
+        const unstable = next.devices.filter(flapping).length;
+        const summary = noReplies ? "扫描完成，未收到设备发现应答。" :
+          (multicast ? "收到 " + count + " 台设备的发现应答。" + (count && next.devices.every(d => !d.managementCheck) ? "管理端口待核对。" : "") :
+           count ? "有 " + count + " 台设备回应扫活。" : "网段扫描完成，未确认有设备回应。") +
+          (unstable ? " " + unstable + " 台待复测。" : "");
+        setNotice(summary + changed);
+        log(multicast ? "协议发现" : "网段扫活", adapter.name + " · " + target + " · " + summary, summary);
+      } catch (e) {
+        if (generation.current !== version) return;
+        const detail = message(e);
+        const timeout = /超时|时间到|timeout|deadline/i.test(detail);
+        setNotice((timeout ? "本轮扫描超时。" : "本轮扫描失败。") + (result ? "下方保留上次结果。" : ""));
+        setDetail(detail);
+      }
     });
   }
-  const marked = result?.devices.filter(d => picked.includes(d.ip)) ?? [];
-  const visible = result?.devices.filter((d) => !only || online(d) || flapping(d)) ?? [];
-  return (
-    <>
-      <Card title="扫网段找设备" extra={<Radio />}>
-        <Field label="目标 IPv4 网段（CIDR）">
-          <input
-            value={cidr}
-            type={masked ? "password" : "text"}
-            placeholder="192.168.1.0/24"
-            onChange={(e) => setCidr(e.target.value)}
-          />
-        </Field>
-        <div className="buttons">
-          <button
-            className="primary"
-            disabled={job.busy || !cidr}
-            onClick={() => search(false)}
-          >
-            <Search size={18} />
-            扫网段
-          </button>
-          <button disabled={job.busy} onClick={() => search(true)}>
-            多协议发现
-          </button>
-        </div>
-        <small className="muted">
-          协议发现使用当前接口收集 SSDP、mDNS、ONVIF、SADP 与 DHDiscover 回包。
-        </small>
-        <Notice>{job.busy ? "正在等待设备响应…" : masked && job.error ? "扫描失败，请检查接口和网段。" : job.error}</Notice>
-      </Card>
-      {result && (
-        <Card
-          title="设备列表"
-          extra={
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={only}
-                onChange={(e) => setOnly(e.target.checked)}
-              />
-              在线及待复测
-            </label>
-          }
-        >
-          {marked.length > 0 && (
-            <div className="buttons">
-              <button disabled={marked.length > 24} onClick={() => onBatch(marked)}>导入长 Ping（{marked.length}/24）</button>
-              <button onClick={() => onCameras(marked)}>送入监控施工台（{marked.length}）</button>
-              {!masked&&<button onClick={()=>onRecovery(marked)}>忘记密码向导</button>}
-            </div>
-          )}
-          {visible.map(
-            (d, i) => (
-              <div className="device" key={d.ip}>
-                <div className="row">
-                  <label className="check">
-                    <input type="checkbox" checked={picked.includes(d.ip)}
-                      onChange={e => setPicked(e.target.checked ? [...picked, d.ip] : picked.filter(ip => ip !== d.ip))} />
-                    <b>{masked ? "设备 " + (i + 1) : d.ip}</b>
-                  </label>
-                  <span className={flapping(d) ? "pill pill-warn" : "pill"}>
-                    {flapping(d) ? flappingLabel : online(d) ? "在线" : "未确认"}
-                  </span>
-                </div>
-                <small>
-                  {[!masked && d.name, !masked && d.vendor, !masked && d.mac, d.method]
-                    .filter(Boolean)
-                    .join(" · ") || "未取得设备信息"}
-                </small>
-                {!masked&&<CameraFields d={d}/>}
-                {flapping(d) && !masked && (
-                  <button onClick={() => onProbe(d.ip)}>复测此地址</button>
-                )}
-              </div>
-            ),
-          )}
-          {!visible.length && (
-            <p className="empty">没有符合条件的设备。</p>
-          )}
-          {!!result.warnings?.length && (
-            <Notice>
-              {masked ? "部分接口或协议受限" : result.warnings.join(" / ")}
-            </Notice>
-          )}
-        </Card>
-      )}
-    </>
-  );
+  function describeScope(name: string, ip: string, target: string) {
+    return masked ? "网卡与地址已打码" : [name, ip, target].filter(Boolean).join(" · ");
+  }
+  function toggle(key: string, selected: boolean) {
+    setPicked(keys => selected ? keys.concat(key) : keys.filter(k => k !== key));
+  }
+  return <>
+    <Card title="扫网段找设备" extra={<Radio/>}>
+      <div className="scan-scope">
+        <b>{!adapter?.name ? "未选择网卡" : unsupportedLink ? "请选择现场 Wi-Fi 或有线网卡" : !ready ? "网卡未取得 IPv4 地址" : "本次使用的网卡"}</b>
+        <small>{ready && adapter ? describeScope(adapter.name, adapter.ip, actualSubnet) :
+          adapter?.name ? (masked ? "当前网卡" : adapter.name) + (unsupportedLink ? " · 在「现场诊断」切换网卡。" : " · 请检查网线或 Wi-Fi 的地址分配。") :
+          "请先连接现场网络，在「现场诊断」选择网卡。"}</small>
+      </div>
+      <Field label="目标 IPv4 网段（CIDR）">
+        <input value={cidr} type={masked ? "password" : "text"} disabled={job.busy} placeholder="192.168.1.0/24"
+          onChange={e => { setCidr(e.target.value); setPicked([]); setCopyNote(""); }}/>
+      </Field>
+      <div className="buttons">
+        <button className="primary" disabled={!ready || job.busy || !cidr.trim()} onClick={() => search(false)}>
+          <Search size={18}/>扫网段
+        </button>
+        <button disabled={!ready || job.busy} onClick={() => search(true)}>多协议发现</button>
+      </div>
+      <Notice>{job.busy ? "正在等待设备响应…" : notice + (!masked && detail ? " " + detail : "")}</Notice>
+    </Card>
+    {result && <Card title="设备列表" extra={<label className="check">
+      <input type="checkbox" checked={only} onChange={e => setOnly(e.target.checked)}/>在线及待复测
+    </label>}>
+      <div className="scan-scope">
+        <b>{wrongLink ? "其他网卡或网络的上次结果" : historical ? "上次或未完成的扫描结果" : "本轮扫描结果"}</b>
+        <small>{new Date(result.at).toLocaleString()} · {describeScope(result.adapter, result.ip, result.target)}</small>
+        {wrongLink || wrongScope ? <small>当前接口或目标网段已变化，重新扫描后可选择设备。</small> : null}
+      </div>
+      {result.receipt && <div className="scan-baseline">
+        <div className="buttons"><button disabled={!canReview || baselineBusy} onClick={()=>void markBaseline()}>记为当前基线</button>
+          <label className="check"><input type="checkbox" checked={!!baselineAt && onlyArrivals} disabled={!baselineAt}
+            onChange={e=>filterArrivals(e.target.checked)}/>只看刚接入设备</label></div>
+        {baselineAt && <small>基线时间 {new Date(baselineAt).toLocaleString()}</small>}
+        <Notice>{baselineNote}</Notice>
+      </div>}
+      {result.receipt && <ScanRoster key={result.receipt} observation={result} current={canReview} masked={masked}/>}
+      {marked.length > 0 && <div className="buttons">
+        <button disabled={historical || conflict || marked.length > 24} onClick={() => onBatch(marked)}>导入长 Ping（{marked.length}/24）</button>
+        <button disabled={historical || conflict} onClick={() => onCameras(marked)}>送入监控施工台（{marked.length}）</button>
+        {!masked && <button disabled={historical} onClick={() => onRecovery(marked.map(d => ({...d,
+          ipConflict: hasIPConflict(d, result.devices), identityAmbiguous: ambiguousIdentity(d, result.devices)})))}>忘记密码向导</button>}
+      </div>}
+      {conflict && <Notice>所选地址有 IP 冲突。使用忘记密码向导时，请核对设备 MAC 和完整序列号。</Notice>}
+      {unresolved && <Notice>所选记录的设备身份仍待核实，请通过多协议发现重新确认。</Notice>}
+      {!masked && canReview && marked.length===1 && result.receipt && <PowerTimerCard
+        key={JSON.stringify([link,result.receipt,deviceKey(marked[0])])} receipt={result.receipt}
+        adapter={adapter?.name || ""} device={marked[0]} conflict={conflict || !!marked[0].identityAmbiguous}/>}
+      {visible.map((d, i) => {
+        const key = deviceKey(d);
+        const collision = hasIPConflict(d, result.devices);
+        return <div className="device" key={key}>
+          <div className="row">
+            <label className="check"><input type="checkbox" disabled={historical} checked={picked.indexOf(key) >= 0}
+              aria-label={masked ? "选择设备 " + (i + 1) : "选择 " + [d.ip, d.name, d.mac, d.serial].filter(Boolean).join(" · ")}
+              onChange={e => toggle(key, e.target.checked)}/><b>{masked ? "设备 " + (i + 1) : d.ip}</b></label>
+            <span className={collision || flapping(d) ? "pill pill-warn" : "pill"}>
+              {collision ? "IP 冲突" : flapping(d) ? flappingLabel : online(d) ? "在线" : "未确认"}</span>
+          </div>
+          {labelFor(d) && <strong className="pill">{labelFor(d)}</strong>}
+          <small>{[!masked && d.name, !masked && d.vendor, d.method].filter(Boolean).join(" · ") || "未取得设备信息"}</small>
+          {!masked && <>
+            {collision && (!d.name || !d.mac || !d.serial) && <small>
+              {[!d.name && "型号未提供", !d.mac && "MAC 未提供", !d.serial && "序列号未提供"].filter(Boolean).join(" · ")}
+            </small>}
+            <CameraFields d={d}/>
+            {onPin && <button disabled={historical || !online(d)} onClick={()=>onPin({...d,ipConflict:collision,identityAmbiguous:ambiguousIdentity(d,result.devices)})}>固定设备</button>}
+            <details className="scan-evidence"><summary>检测证据</summary>
+              {deviceChecks(result, d).map(([label, value]) => <small key={label}>{label} · {value}</small>)}
+            </details>
+            <button onClick={() => { setCopiedKey(key); try { native().copyText(deviceSummary(result, d, historical)); setCopyNote("已复制设备摘要。"); }
+              catch (e) { setCopyNote(message(e)); } }}>复制设备摘要</button>
+            {copiedKey === key && <Notice>{copyNote}</Notice>}
+            {flapping(d) && <button disabled={historical || collision} onClick={() => onProbe(d.ip)}>复测此地址</button>}
+          </>}
+        </div>;
+      })}
+      {!visible.length && <p className="empty">{result.devices.length ? "本轮没有符合筛选条件的设备。" : "本轮没有设备记录。"}</p>}
+      {!!result.warnings.length && <Notice>{masked ? "部分接口或协议受限" : result.warnings.join(" / ")}</Notice>}
+    </Card>}
+  </>;
 }
-
 const ipamLabels = { available: "可用", occupied: "占用", reserved: "预留" } as const;
 const cellStatus = (cell: Cell) => cell.reserved ? "reserved" : cell.occupied ? "occupied" : "available";
 
 function AddressEditor({
-  cell,
+  adapter,siteId,cell,
   masked,
   close,
   save,
 }: {
-  cell: Cell;
+  adapter?:Adapter; siteId?:string; cell: Cell;
   masked: boolean;
   close: () => void;
   save: (cell: Cell) => Promise<void>;
@@ -350,6 +421,7 @@ function AddressEditor({
         }}
       >
         <h3>{title}</h3>
+        <OccupancyCheck target={cell.ip} adapter={adapter} site={siteId} masked={masked}/>
         <Field label="地址备注">
           <input
             type={masked ? "password" : "text"}
@@ -384,7 +456,7 @@ function AddressEditor({
   );
 }
 
-function IPAM({ masked, adapter }: { masked: boolean; adapter?: Adapter }) {
+function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter; siteId?:string }) {
   const [cidr, setCidr] = useState(subnet(adapter?.ip)),
     [matrix, setMatrix] = useState<Matrix | null>(null),
     [selected, setSelected] = useState<Cell | null>(null),
@@ -479,7 +551,7 @@ function IPAM({ masked, adapter }: { masked: boolean; adapter?: Adapter }) {
         </>
       )}
       {selected && (
-        <AddressEditor
+        <AddressEditor adapter={adapter} siteId={siteId}
           cell={selected}
           masked={masked}
           close={() => setSelected(null)}
@@ -494,7 +566,9 @@ function IPAM({ masked, adapter }: { masked: boolean; adapter?: Adapter }) {
   );
 }
 export default function Wireless(props: {
+  onPin?: (d:Device) => void;
   masked: boolean;
+  siteId?: string;
   adapter?: Adapter;
   log: Log;
   onProbe: (ip: string) => void;

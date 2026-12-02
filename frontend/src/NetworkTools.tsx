@@ -1,3 +1,4 @@
+import type { RecoveryOrigin } from "./CameraRecovery";
 import {SessionBench} from "./SessionBench";
 import {BroadbandPanel} from "./InternetChecks";
 import { CameraPlanning, CameraEvidencePanel } from "./CameraPlanning";
@@ -706,11 +707,11 @@ function CameraPage({ command }: { command: Command }) {
   );
 }
 export function NetworkTool({
-  masked,destination,
+  masked,destination,openRecovery,
   mode,
   command,
 }: {
-  mode: Mode; masked:boolean; destination:{tab:string;seq:number};
+  mode: Mode; masked:boolean; openRecovery: (origin?: RecoveryOrigin) => void; destination:{tab:string;seq:number};
   command: Command;
 }) {
   const [tab, setTab] = useState(destination.tab||"audit");
@@ -742,7 +743,7 @@ export function NetworkTool({
       ) : tab==="nvr"? <NVRPanel/> : tab === "audit" ? (
         <><CameraPage command={command}/><CameraEvidencePanel/><CameraPlanning/></>
       ) : (
-        <CameraConsole wall={tab === "wall"} />
+        <CameraConsole wall={tab === "wall"} openRecovery={openRecovery} />
       )}
     </section>
   );

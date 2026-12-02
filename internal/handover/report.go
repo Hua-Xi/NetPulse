@@ -22,13 +22,16 @@ import (
 )
 
 type Asset struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	IP    string `json:"ip"`
-	MAC   string `json:"mac"`
-	Port  string `json:"port"`
-	Area  string `json:"area"`
-	State string `json:"state"`
+	Serial string `json:"serial,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Spot   string `json:"spot,omitempty"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	IP     string `json:"ip"`
+	MAC    string `json:"mac"`
+	Port   string `json:"port"`
+	Area   string `json:"area"`
+	State  string `json:"state"`
 }
 type Comparison struct {
 	IP     string `json:"ip"`
@@ -93,7 +96,7 @@ func assets(ctx context.Context, db *storage.Store) ([]Asset, error) {
 		if err := db.Document(ctx, "ipam", a.String(), &note); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		rows = append(rows, Asset{fmt.Sprintf("NP-%X", id[:6]), safe(name), a.String(), safe(v.Last.MAC), safe(note.Note), safe(v.Area), state(v.Last.State)})
+		rows = append(rows, Asset{ID: fmt.Sprintf("NP-%X", id[:6]), Name: safe(name), IP: a.String(), MAC: safe(v.Last.MAC), Port: safe(note.Note), Area: safe(v.Area), State: state(v.Last.State), Serial: safe(v.Serial), Model: safe(v.Model), Spot: safe(v.Spot)})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].IP < rows[j].IP })
 	return rows, nil

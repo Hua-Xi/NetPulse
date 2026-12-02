@@ -15,6 +15,7 @@ import {handover} from '../models';
 import {envcheck} from '../models';
 import {scanner} from '../models';
 import {baseline} from '../models';
+import {roster} from '../models';
 import {storage} from '../models';
 import {autoheal} from '../models';
 import {discovery} from '../models';
@@ -136,6 +137,8 @@ export function CameraSADPRequest(arg1:number,arg2:string,arg3:string,arg4:strin
 
 export function CameraSADPReset(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<string>;
 
+export function CameraSADPResetActivated(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<string>;
+
 export function CameraSADPSDKRequest(arg1:number,arg2:string,arg3:string,arg4:string):Promise<cctvprov.SADPMaterial>;
 
 export function CameraSiteInfo(arg1:string):Promise<main.CameraSite>;
@@ -163,6 +166,8 @@ export function CompareConfigs(arg1:string,arg2:string):Promise<switchcli.Config
 export function CompareDNS(arg1:string):Promise<Array<speedtest.DNSResult>>;
 
 export function CompareHealth():Promise<baseline.Diff>;
+
+export function ComparePointRoster(arg1:string,arg2:Array<roster.Device>,arg3:string):Promise<roster.Result>;
 
 export function ConfigBackups():Promise<Array<main.ConfigBackup>>;
 
@@ -322,9 +327,13 @@ export function MonitorView(arg1:number):Promise<monitor.View>;
 
 export function MountNode(arg1:string,arg2:string):Promise<void>;
 
+export function NetcardApplyEngineeringProfile(arg1:number,arg2:string,arg3:netcard.EngineeringProfile,arg4:boolean):Promise<string>;
+
 export function NetcardBackups():Promise<Array<netcard.Backup>>;
 
 export function NetcardChange(arg1:netcard.Change,arg2:boolean):Promise<netcard.Backup>;
+
+export function NetcardEngineeringProfiles():Promise<Array<netcard.EngineeringProfile>>;
 
 export function NetcardGuardStatus():Promise<netcard.GuardStatus>;
 
@@ -334,9 +343,13 @@ export function NetcardInventory():Promise<netcard.Inventory>;
 
 export function NetcardProfiles():Promise<Array<netcard.Profile>>;
 
+export function NetcardRefreshAPIPADHCP(arg1:number,arg2:string,arg3:boolean):Promise<string>;
+
 export function NetcardRescue(arg1:netcard.RescueRequest,arg2:boolean):Promise<void>;
 
 export function NetcardRescueState(arg1:number,arg2:string):Promise<netcard.RescueState>;
+
+export function NetcardSaveEngineeringProfile(arg1:netcard.EngineeringProfile,arg2:boolean):Promise<void>;
 
 export function NetcardSaveProfile(arg1:netcard.Profile):Promise<void>;
 
@@ -464,6 +477,8 @@ export function SavePhotoMap(arg1:topology.Map):Promise<void>;
 
 export function SavePlaybook(arg1:playbook.Book):Promise<void>;
 
+export function SavePointLedger(arg1:Array<storage.PointEntry>,arg2:string):Promise<void>;
+
 export function SaveRecoveryRequests(arg1:Array<main.CameraRecoveryFile>):Promise<string>;
 
 export function SaveResultPNG(arg1:string):Promise<string>;
@@ -475,6 +490,8 @@ export function SaveSessionBaseline(arg1:string,arg2:string,arg3:number):Promise
 export function SaveVendorRecoveryMaterial(arg1:string,arg2:string,arg3:main.VendorRecoveryMaterial):Promise<string>;
 
 export function SaveWorkspace(arg1:monitor.Workspace):Promise<void>;
+
+export function ScanArrivalView(arg1:string,arg2:boolean):Promise<discovery.ArrivalView>;
 
 export function ScanHistoryPage(arg1:number):Promise<Array<storage.ScanRecord>>;
 

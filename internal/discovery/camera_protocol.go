@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -145,6 +146,17 @@ func scalar(raw json.RawMessage) string {
 }
 
 func retainCameraFields(d *Device, old Device) {
+	if len(d.ConflictingSerials) > 0 || len(old.ConflictingSerials) > 0 || d.Serial != "" && old.Serial != "" && d.Serial != old.Serial {
+		values := append([]string{}, d.ConflictingSerials...)
+		for _, v := range append(append([]string{}, old.ConflictingSerials...), old.Serial, d.Serial) {
+			if v != "" && !slices.Contains(values, v) && len(values) < 16 {
+				values = append(values, v)
+			}
+		}
+		slices.Sort(values)
+		d.ConflictingSerials = values
+		d.Serial, old.Serial = "", ""
+	}
 	for _, pair := range [][2]*string{{&d.Serial, &old.Serial}, {&d.Firmware, &old.Firmware}, {&d.HTTPPort, &old.HTTPPort}, {&d.SDKPort, &old.SDKPort}, {&d.DefaultGateway, &old.DefaultGateway}, {&d.DHCP, &old.DHCP}, {&d.BootTime, &old.BootTime}, {&d.ResetAbility, &old.ResetAbility}} {
 		if *pair[0] == "" {
 			*pair[0] = *pair[1]

@@ -18,6 +18,7 @@ type Note struct {
 	Reserved bool   `json:"reserved"`
 }
 type Cell struct {
+	Ledger []storage.PointEntry `json:"ledger,omitempty"`
 	Note
 	Status   string `json:"status"`
 	MAC      string `json:"mac"`
@@ -80,6 +81,11 @@ func Build(raw, gw string, assets []inventory.Asset, reports []scanner.Report, a
 	}
 	for _, a := range assets {
 		if c := find(a.Last.Address); c != nil {
+			if a.Spot != "" || a.Serial != "" || a.Model != "" {
+				entry := storage.PointEntry{Spot: a.Spot}
+				entry.IP, entry.MAC, entry.Serial, entry.Model, entry.Name = a.Last.Address, a.Last.MAC, a.Serial, a.Model, a.Name
+				c.Ledger = append(c.Ledger, entry)
+			}
 			c.Name = a.Name
 			c.MAC = mac(a.Last.MAC)
 			c.Status = "historical"
@@ -163,7 +169,13 @@ func Build(raw, gw string, assets []inventory.Asset, reports []scanner.Report, a
 		c.Status = "gateway"
 		c.Evidence = "当前默认网关"
 	}
-	for _, c := range m.Cells {
+	for i := range m.Cells {
+		c := &m.Cells[i]
+		if len(c.Ledger) > 1 {
+			c.Status = "conflict"
+			c.MAC = ""
+			c.Evidence = "此地址登记了多台设备，请按 MAC 与完整序列号核对"
+		}
 		if c.Status != "free" {
 			m.Used++
 		}

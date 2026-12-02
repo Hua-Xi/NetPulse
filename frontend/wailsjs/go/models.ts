@@ -1371,6 +1371,22 @@ export namespace discovery {
 	        this.prefixes = source["prefixes"];
 	    }
 	}
+	export class ArrivalView {
+	    available: boolean;
+	    baselineAt?: string;
+	    labels?: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new ArrivalView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.available = source["available"];
+	        this.baselineAt = source["baselineAt"];
+	        this.labels = source["labels"];
+	    }
+	}
 	export class Config {
 	    neighbors?: boolean;
 	    index: number;
@@ -1392,6 +1408,7 @@ export namespace discovery {
 	    }
 	}
 	export class Device {
+	    conflictingSerials?: string[];
 	    serial?: string;
 	    firmware?: string;
 	    httpPort?: string;
@@ -1420,6 +1437,7 @@ export namespace discovery {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.conflictingSerials = source["conflictingSerials"];
 	        this.serial = source["serial"];
 	        this.firmware = source["firmware"];
 	        this.httpPort = source["httpPort"];
@@ -1443,7 +1461,28 @@ export namespace discovery {
 	        this.port = source["port"];
 	    }
 	}
+	export class Identity {
+	    conflict?: boolean;
+	    ip: string;
+	    mac?: string;
+	    serial?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Identity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.conflict = source["conflict"];
+	        this.ip = source["ip"];
+	        this.mac = source["mac"];
+	        this.serial = source["serial"];
+	    }
+	}
 	export class Result {
+	    batchID?: string;
+	    batchScope?: string;
+	    currentDevices: Device[];
 	    rounds: number;
 	    index: number;
 	    devices: Device[];
@@ -1457,6 +1496,9 @@ export namespace discovery {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.batchID = source["batchID"];
+	        this.batchScope = source["batchScope"];
+	        this.currentDevices = this.convertValues(source["currentDevices"], Device);
 	        this.rounds = source["rounds"];
 	        this.index = source["index"];
 	        this.devices = this.convertValues(source["devices"], Device);
@@ -2143,6 +2185,9 @@ export namespace ghostloss {
 export namespace handover {
 	
 	export class Asset {
+	    serial?: string;
+	    model?: string;
+	    spot?: string;
 	    id: string;
 	    name: string;
 	    ip: string;
@@ -2157,6 +2202,9 @@ export namespace handover {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.serial = source["serial"];
+	        this.model = source["model"];
+	        this.spot = source["spot"];
 	        this.id = source["id"];
 	        this.name = source["name"];
 	        this.ip = source["ip"];
@@ -2377,6 +2425,9 @@ export namespace health {
 export namespace inventory {
 	
 	export class Asset {
+	    serial?: string;
+	    model?: string;
+	    spot?: string;
 	    networkKey?: string;
 	    key: string;
 	    name: string;
@@ -2393,6 +2444,9 @@ export namespace inventory {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.serial = source["serial"];
+	        this.model = source["model"];
+	        this.spot = source["spot"];
 	        this.networkKey = source["networkKey"];
 	        this.key = source["key"];
 	        this.name = source["name"];
@@ -2675,6 +2729,7 @@ export namespace inventory {
 export namespace ipam {
 	
 	export class Cell {
+	    ledger?: storage.PointEntry[];
 	    ip: string;
 	    note: string;
 	    reserved: boolean;
@@ -2690,6 +2745,7 @@ export namespace ipam {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ledger = this.convertValues(source["ledger"], storage.PointEntry);
 	        this.ip = source["ip"];
 	        this.note = source["note"];
 	        this.reserved = source["reserved"];
@@ -2699,6 +2755,24 @@ export namespace ipam {
 	        this.seen = source["seen"];
 	        this.evidence = source["evidence"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class Matrix {
 	    cidr: string;
@@ -4215,7 +4289,30 @@ export namespace netcard {
 	        this.servers = source["servers"];
 	    }
 	}
+	export class IPv4Evidence {
+	    ip: string;
+	    prefix: number;
+	    prefixOrigin: string;
+	    suffixOrigin: string;
+	    addressState: string;
+	    classification: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new IPv4Evidence(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.prefix = source["prefix"];
+	        this.prefixOrigin = source["prefixOrigin"];
+	        this.suffixOrigin = source["suffixOrigin"];
+	        this.addressState = source["addressState"];
+	        this.classification = source["classification"];
+	    }
+	}
 	export class Adapter {
+	    ipv4Evidence?: IPv4Evidence[];
 	    badNeighbors?: string[];
 	    dnsSettings?: DNSSetting[];
 	    index: number;
@@ -4240,6 +4337,7 @@ export namespace netcard {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ipv4Evidence = this.convertValues(source["ipv4Evidence"], IPv4Evidence);
 	        this.badNeighbors = source["badNeighbors"];
 	        this.dnsSettings = this.convertValues(source["dnsSettings"], DNSSetting);
 	        this.index = source["index"];
@@ -4401,6 +4499,42 @@ export namespace netcard {
 		}
 	}
 	
+	export class EngineeringProfile {
+	    key: string;
+	    name: string;
+	    dhcp: boolean;
+	    addresses: Address[];
+	
+	    static createFrom(source: any = {}) {
+	        return new EngineeringProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.name = source["name"];
+	        this.dhcp = source["dhcp"];
+	        this.addresses = this.convertValues(source["addresses"], Address);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class GuardStatus {
 	    backupId: string;
 	    adapter: string;
@@ -4473,6 +4607,7 @@ export namespace netcard {
 		    return a;
 		}
 	}
+	
 	export class Inventory {
 	    admin: boolean;
 	    adapters: Adapter[];
@@ -5618,6 +5753,89 @@ export namespace remote {
 
 }
 
+export namespace roster {
+	
+	export class Device {
+	    conflictingSerials?: string[];
+	    ip: string;
+	    mac: string;
+	    serial: string;
+	    model: string;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Device(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.conflictingSerials = source["conflictingSerials"];
+	        this.ip = source["ip"];
+	        this.mac = source["mac"];
+	        this.serial = source["serial"];
+	        this.model = source["model"];
+	        this.name = source["name"];
+	    }
+	}
+	export class Row {
+	    ip: string;
+	    serial: string;
+	    name: string;
+	    lookup?: string;
+	    state: string;
+	    deviceIndex: number;
+	    media: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Row(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.serial = source["serial"];
+	        this.name = source["name"];
+	        this.lookup = source["lookup"];
+	        this.state = source["state"];
+	        this.deviceIndex = source["deviceIndex"];
+	        this.media = source["media"];
+	    }
+	}
+	export class Result {
+	    rows: Row[];
+	    extra: number[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Result(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rows = this.convertValues(source["rows"], Row);
+	        this.extra = source["extra"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace scanner {
 	
 	export class BatchConfig {
@@ -5793,6 +6011,7 @@ export namespace scanner {
 	    }
 	}
 	export class Host {
+	    cameraIdentities?: discovery.Device[];
 	    cameraConflict?: boolean;
 	    camera?: discovery.Device;
 	    evidence?: Evidence[];
@@ -5814,6 +6033,7 @@ export namespace scanner {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cameraIdentities = this.convertValues(source["cameraIdentities"], discovery.Device);
 	        this.cameraConflict = source["cameraConflict"];
 	        this.camera = this.convertValues(source["camera"], discovery.Device);
 	        this.evidence = this.convertValues(source["evidence"], Evidence);
@@ -5890,6 +6110,8 @@ export namespace scanner {
 	    }
 	}
 	export class Report {
+	    arrivalScope?: string;
+	    arrivalRows?: discovery.Identity[];
 	    networkKey?: string;
 	    scope?: string;
 	    elapsedSeconds: number;
@@ -5905,6 +6127,8 @@ export namespace scanner {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.arrivalScope = source["arrivalScope"];
+	        this.arrivalRows = this.convertValues(source["arrivalRows"], discovery.Identity);
 	        this.networkKey = source["networkKey"];
 	        this.scope = source["scope"];
 	        this.elapsedSeconds = source["elapsedSeconds"];
@@ -6652,6 +6876,30 @@ export namespace storage {
 	        this.plan = source["plan"];
 	        this.report = source["report"];
 	        this.message = source["message"];
+	    }
+	}
+	export class PointEntry {
+	    conflictingSerials?: string[];
+	    ip: string;
+	    mac: string;
+	    serial: string;
+	    model: string;
+	    name: string;
+	    spot: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PointEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.conflictingSerials = source["conflictingSerials"];
+	        this.ip = source["ip"];
+	        this.mac = source["mac"];
+	        this.serial = source["serial"];
+	        this.model = source["model"];
+	        this.name = source["name"];
+	        this.spot = source["spot"];
 	    }
 	}
 	export class Project {

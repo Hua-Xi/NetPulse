@@ -9,7 +9,7 @@ import (
 func TestBranchBindingsRejectUnknownAndScopeExpressions(t *testing.T) {
 	a := &App{ctx: context.Background()}
 	trees, e := a.BranchTrees()
-	if e != nil || len(trees) != 3 {
+	if e != nil || len(trees) != 4 {
 		t.Fatalf("builtins: %v", e)
 	}
 	if _, e = a.RunBranchProbe(trees[0].Name, "dual", "", 0); e == nil {

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -24,7 +25,9 @@ import (
 
 // ErrSADPResetUnconfirmed means the write was sent but its outcome is unknown.
 // Sending a second write automatically could consume an already used recovery code.
-var ErrSADPResetUnconfirmed = errors.New("重置请求已发出，尚未确认是否生效。请先用新密码核对登录结果，避免重复提交")
+var ErrSADPResetUnconfirmed = errors.New("结果待核对：重置请求已发出，未收到明确回执。请先用新密码核对登录结果，避免重复提交")
+
+var officialResetCode = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
 
 func validateResetSelection(index int, mac, ip, serial, securityCode, password string) error {
 	addr, err := netip.ParseAddr(ip)
@@ -34,8 +37,8 @@ func validateResetSelection(index int, mac, ip, serial, securityCode, password s
 	if strings.TrimSpace(serial) == "" || checkRequestSerial(serial, serial) != nil {
 		return errors.New("请重新发现并选择有完整序列号的设备")
 	}
-	if len(securityCode) != 8 || strings.IndexFunc(securityCode, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
-		return errors.New("请输入这台设备的 8 位数字官方安全码")
+	if !officialResetCode.MatchString(securityCode) {
+		return errors.New("请输入这台设备的 8 位半角英文字母或数字官方安全码")
 	}
 	if len(password) < 8 || len(password) > 16 || !utf8.ValidString(password) || strings.IndexFunc(password, unicode.IsControl) >= 0 {
 		return errors.New("新密码须为 8–16 字节，且不得包含控制字符")
@@ -46,6 +49,15 @@ func validateResetSelection(index int, mac, ip, serial, securityCode, password s
 // ResetSADPPassword submits a single device-issued recovery code to the selected
 // camera. The device verifies the code. No challenge is renewed during reset.
 func ResetSADPPassword(ctx context.Context, index int, mac, ip, serial, securityCode, password string) error {
+	return resetSelectedPassword(ctx, index, mac, ip, serial, securityCode, password, false)
+}
+
+// ResetActivatedSADPPassword requires a fresh explicit activation state for a batch row.
+func ResetActivatedSADPPassword(ctx context.Context, index int, mac, ip, serial, securityCode, password string) error {
+	return resetSelectedPassword(ctx, index, mac, ip, serial, securityCode, password, true)
+}
+
+func resetSelectedPassword(ctx context.Context, index int, mac, ip, serial, securityCode, password string, requireActive bool) error {
 	if err := validateResetSelection(index, mac, ip, serial, securityCode, password); err != nil {
 		return err
 	}
@@ -66,7 +78,7 @@ func ResetSADPPassword(ctx context.Context, index int, mac, ip, serial, security
 		return fmt.Errorf("所选网卡无法监听 SADP 组播端口 37020：%w", err)
 	}
 	defer socket.Close()
-	return exchangeSADPReset(ctx, socket, index, source, group, wireMAC(mac), net.ParseIP(ip), serial, securityCode, password)
+	return exchangeSADPReset(ctx, socket, index, source, group, wireMAC(mac), net.ParseIP(ip), serial, securityCode, password, requireActive)
 }
 
 type sadpResetProbe struct {
@@ -146,7 +158,7 @@ func (p resetPeer) roundTrip(ctx context.Context, q sadpResetProbe) (wireReply, 
 	}
 }
 
-func exchangeSADPReset(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string, peer net.IP, serial, securityCode, password string) error {
+func exchangeSADPReset(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string, peer net.IP, serial, securityCode, password string, requireActive bool) error {
 	device := resetPeer{conn: conn, index: index, src: source, group: group, mac: mac, ip: peer}
 	inquiry, _, err := device.roundTrip(ctx, sadpResetProbe{Command: "inquiry"})
 	if err != nil {
@@ -157,6 +169,10 @@ func exchangeSADPReset(ctx context.Context, conn *wireSocket, index int, source 
 	}
 	if err := checkRequestSerial(inquiry.Serial, serial); err != nil {
 		return err
+	}
+
+	if requireActive && !strings.EqualFold(strings.TrimSpace(inquiry.Activated), "true") {
+		return errors.New("已跳过：设备本轮没有明确报告已激活，请重新扫描核对")
 	}
 
 	privateKey, err := rsa.GenerateKey(rand.Reader, 1024) // The device's exchange format requires RSA-1024.
@@ -183,7 +199,7 @@ func exchangeSADPReset(ctx context.Context, conn *wireSocket, index int, source 
 		}
 		return err
 	}
-	switch strings.ToLower(strings.TrimSpace(response.Result)) {
+	switch strings.TrimSpace(response.Result) {
 	case "success":
 		return nil
 	case "failed", "failure", "denied", "refused", "forbidden":

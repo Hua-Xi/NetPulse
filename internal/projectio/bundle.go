@@ -58,6 +58,9 @@ func (d Device) host() (scanner.Host, error) {
 }
 
 type Asset struct {
+	Serial                 string `json:"serial,omitempty"`
+	Model                  string `json:"model,omitempty"`
+	Spot                   string `json:"spot,omitempty"`
 	NetworkKey             string `json:"networkKey,omitempty"`
 	Device                 Device
 	Name, Area, Tags, Seen string
@@ -135,7 +138,7 @@ func exportFrom(ctx context.Context, s *storage.Store, p storage.Project) ([]byt
 		return nil, e
 	}
 	for _, a := range aa {
-		x := Asset{NetworkKey: a.NetworkKey, Device: device(a.Last), Name: a.Name, Area: a.Area, Tags: a.Tags, Trusted: a.Trusted, Seen: a.Seen}
+		x := Asset{Serial: a.Serial, Model: a.Model, Spot: a.Spot, NetworkKey: a.NetworkKey, Device: device(a.Last), Name: a.Name, Area: a.Area, Tags: a.Tags, Trusted: a.Trusted, Seen: a.Seen}
 		if a.Baseline != nil {
 			d := device(*a.Baseline)
 			x.Baseline = &d
@@ -299,7 +302,7 @@ func Import(ctx context.Context, c *storage.Store, root string, r io.Reader) (st
 			if e != nil {
 				return e
 			}
-			v := inventory.Asset{NetworkKey: a.NetworkKey, Key: inventory.Key(h), Name: a.Name, Area: a.Area, Tags: a.Tags, Seen: a.Seen, Last: h, Trusted: a.Trusted}
+			v := inventory.Asset{Serial: a.Serial, Model: a.Model, Spot: a.Spot, NetworkKey: a.NetworkKey, Key: inventory.Key(h), Name: a.Name, Area: a.Area, Tags: a.Tags, Seen: a.Seen, Last: h, Trusted: a.Trusted}
 			if a.Baseline != nil {
 				d, e := a.Baseline.host()
 				if e != nil {

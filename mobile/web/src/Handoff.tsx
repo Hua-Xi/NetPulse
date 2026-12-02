@@ -10,18 +10,20 @@ import {
 } from "lucide-react";
 import { native, request } from "./api";
 import { brief, helpBrief, encodedSize, maxBytes } from "./field";
-import type { Project, Report } from "./types";
+import { HandoverPicture } from "./HandoverPicture";
+import type { Adapter, Project, Report } from "./types";
 import { Card, Field, Notice, useJob } from "./ui";
 import license from "../LICENSE.txt?raw";
 import notices from "../THIRD-PARTY.txt?raw";
 
 export function Handoff({
-  site,
+  site, adapter,
   masked,
   reports,
   save,
 }: {
   site: Project | null;
+  adapter?: Adapter;
   masked: boolean;
   reports: Report[];
   save: (s: Project, imported: boolean) => void;
@@ -55,7 +57,7 @@ export function Handoff({
     window.addEventListener("netpulse-import", stage);
     return () => window.removeEventListener("netpulse-import", stage);
   }, []);
-  const summary = brief("", true, reports);
+  const summary = brief("", true, reports.slice(-12));
   return (
     <>
       <Card title="当前现场" extra={<FolderCog />}>
@@ -103,6 +105,7 @@ export function Handoff({
           </form>
         )}
       </Card>
+      {site && <HandoverPicture key={site.id || site.name} site={site} adapter={adapter} masked={masked} reports={reports}/>}
       <Card title="微信群聊简报" extra={<ClipboardList />}>
         <pre className="brief">{summary}</pre>
         <button

@@ -20,7 +20,11 @@ internal class QrMedia(private val activity: MainActivity, private val event: (S
         private const val limit = 2048
     }
     private val worker = Executors.newSingleThreadExecutor()
-    private var pending: ByteArray? = null
+    private data class Output(val bytes: ByteArray, val handover: Boolean) {
+        val eventName get() = if (handover) "netpulse-handover-saved" else "netpulse-qr-saved"
+        val title get() = if (handover) "现场交差图" else "二维码"
+    }
+    private var pending: Output? = null
 
     fun read(uri: Uri?) {
         if (uri?.scheme != "content") return
@@ -65,32 +69,35 @@ internal class QrMedia(private val activity: MainActivity, private val event: (S
         }
     }
 
-    fun save(encoded: String) {
+    fun save(encoded: String, handover: Boolean = false) {
         val bytes = runCatching {
-            require(encoded.length <= 1024 * 1024)
+            require(encoded.length <= (if (handover) 16 * 1024 * 1024 else 1024 * 1024))
             Base64.decode(encoded.removePrefix("data:image/png;base64,"), Base64.NO_WRAP).also {
-                require(it.size > 8 && it.take(4).map(Byte::toInt) == listOf(-119, 80, 78, 71))
+                require(it.size >= 33 && it.copyOfRange(0, 8).contentEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)))
             }
         }.getOrElse {
-            event("netpulse-qr-saved", "二维码图片格式无效")
+            event(if (handover) "netpulse-handover-saved" else "netpulse-qr-saved", "图片格式无效或过大")
             return
         }
+        val output = Output(bytes, handover)
+        if (pending != null) { event(output.eventName, "请先完成当前相册权限请求"); return }
         if (Build.VERSION.SDK_INT <= 28 && activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            pending = bytes
+            pending = output
             activity.requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), PermissionCode)
-        } else write(bytes)
+        } else write(output)
     }
 
     fun permission(granted: Boolean) {
-        val bytes = pending ?: return
+        val output = pending ?: return
         pending = null
-        if (granted) write(bytes) else event("netpulse-qr-saved", "未授权保存照片")
+        if (granted) write(output) else event(output.eventName, "未授权保存照片")
     }
 
-    private fun write(bytes: ByteArray) {
+    private fun write(output: Output) {
+        val bytes = output.bytes
         worker.execute {
             val ok = runCatching {
-                val name = "NetPulse-QR-" + System.currentTimeMillis() + ".png"
+                val name = (if (output.handover) "NetPulse-现场交差图-" else "NetPulse-QR-") + System.currentTimeMillis() + ".png"
                 if (Build.VERSION.SDK_INT >= 29) {
                     val resolver = activity.contentResolver
                     val values = ContentValues().apply {
@@ -112,11 +119,11 @@ internal class QrMedia(private val activity: MainActivity, private val event: (S
                     val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "NetPulse")
                     check(dir.isDirectory || dir.mkdirs())
                     val f = File(dir, name)
-                    f.writeBytes(bytes)
+                    try { f.writeBytes(bytes) } catch (e: Exception) { f.delete(); throw e }
                     MediaScannerConnection.scanFile(activity, arrayOf(f.absolutePath), arrayOf("image/png"), null)
                 }
             }.isSuccess
-            event("netpulse-qr-saved", if (ok) "二维码已保存至相册" else "无法保存二维码，请检查存储权限")
+            event(output.eventName, if (ok) output.title + "已保存至相册" else "无法保存图片，请检查存储权限")
         }
     }
     fun close() { worker.shutdownNow() }

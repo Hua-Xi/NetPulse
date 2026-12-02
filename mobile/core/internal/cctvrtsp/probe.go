@@ -23,13 +23,15 @@ import (
 )
 
 type Request struct {
-	URL      string `json:"url"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Seconds  int    `json:"seconds"`
+	URL             string `json:"url"`
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+	Seconds         int    `json:"seconds"`
+	IncludeEvidence bool   `json:"includeEvidence,omitempty"`
 }
 
 type Report struct {
+	SourceIP      string  `json:"sourceIP,omitempty"`
 	FPS           float64 `json:"fps"`
 	Lost          int     `json:"lost"`
 	LossPercent   float64 `json:"lossPercent"`
@@ -57,7 +59,14 @@ func Handle(r *http.Request, path string) (any, error) {
 		if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF {
 			return nil, errors.New("RTSP 参数无效")
 		}
-		return Probe(r.Context(), in)
+		report, err := Probe(r.Context(), in)
+		if in.IncludeEvidence && err != nil && report.SourceIP != "" {
+			return struct {
+				Report
+				SampleError string `json:"sampleError"`
+			}{report, err.Error()}, nil
+		}
+		return report, err
 	}
 	return nil, nil
 }
@@ -263,7 +272,24 @@ func interleaved(s string) (byte, error) {
 	}
 	return 0, errWire
 }
-func probe(ctx context.Context, in Request, allowLoopback bool) (Report, error) {
+func probe(ctx context.Context, in Request, allowLoopback bool) (result Report, problem error) {
+	return probeOnLink(ctx, in, allowLoopback, nil, nil)
+}
+
+var ErrNotReady = errors.New("RTSP 连接失败，请检查地址与端口")
+var ErrNoFrame = errors.New("尚未收到完整视频帧")
+
+// FirstFrame uses the same authenticated video track as Probe, on a selected local IPv4.
+func FirstFrame(ctx context.Context, in Request, local netip.Addr) (time.Time, error) {
+	if !local.Is4() || in.Username == "" || in.Password == "" {
+		return time.Time{}, errors.New("请核对网卡与已授权的视频凭据")
+	}
+	var at time.Time
+	_, err := probeOnLink(ctx, in, false, &net.TCPAddr{IP: local.AsSlice()}, &at)
+	return at, err
+}
+
+func probeOnLink(ctx context.Context, in Request, allowLoopback bool, local net.Addr, first *time.Time) (result Report, problem error) {
 	u, e := target(in.URL, allowLoopback)
 	if e != nil {
 		return Report{}, e
@@ -282,11 +308,16 @@ func probe(ctx context.Context, in Request, allowLoopback bool) (Report, error) 
 		return Report{}, e
 	}
 	defer release()
-	conn, e := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp", addr(u))
+	conn, e := (&net.Dialer{Timeout: 3 * time.Second, LocalAddr: local}).DialContext(ctx, "tcp", addr(u))
 	if e != nil {
-		return Report{}, errors.New("RTSP 连接失败，请检查地址与端口")
+		return Report{}, ErrNotReady
 	}
 	defer conn.Close()
+	if in.IncludeEvidence {
+		if local, ok := conn.LocalAddr().(*net.TCPAddr); ok {
+			defer func() { result.SourceIP = local.IP.String() }()
+		}
+	}
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	p := protocol{conn: conn, br: bufio.NewReaderSize(conn, 8192), auth: auth{user: in.Username, pass: in.Password}}
@@ -340,6 +371,10 @@ func probe(ctx context.Context, in Request, allowLoopback bool) (Report, error) 
 	if e != nil {
 		return Report{}, e
 	}
+	detector := videoFrame{codec: strings.ToUpper(t.codec)}
+	if first != nil && !detector.supported() {
+		return Report{}, errors.New("该视频编码暂不能确认完整帧：" + t.codec)
+	}
 	uri, e := resolveTrack(u, r.h.Get("Content-Base"), t.control)
 	if e != nil {
 		return Report{}, e
@@ -391,19 +426,38 @@ func probe(ctx context.Context, in Request, allowLoopback bool) (Report, error) 
 			return Report{}, errWire
 		}
 		if frame[1] == channel {
+			if first != nil {
+				if detector.add(data[:n], t.pt) {
+					*first = time.Now()
+					break
+				}
+				continue
+			}
 			if e = s.add(data[:n], t.pt); e != nil {
 				return Report{}, e
 			}
 		}
 	}
 	elapsed := time.Since(start).Seconds()
-	if len(s.received) == 0 {
+	if first == nil && len(s.received) == 0 && !in.IncludeEvidence {
 		return Report{}, errors.New("取样期间没有收到视频 RTP 数据")
 	}
 	// Release stream resources without waiting behind media already buffered on TCP.
 	conn.SetWriteDeadline(time.Now().Add(150 * time.Millisecond))
 	_ = p.write("TEARDOWN", u.String(), http.Header{"Session": {session}})
-	return s.report(t.codec, elapsed), nil
+	if first != nil {
+		if first.IsZero() {
+			return Report{}, ErrNoFrame
+		}
+		return Report{}, nil
+	}
+	var report Report
+	if len(s.received) == 0 {
+		report = Report{Codec: t.codec, Transport: "RTP/TCP", SampleSeconds: elapsed}
+	} else {
+		report = s.report(t.codec, elapsed)
+	}
+	return report, nil
 }
 
 type sample struct {
@@ -413,7 +467,7 @@ type sample struct {
 	ssrc     uint32
 }
 
-func (s *sample) add(p []byte, pt int) error {
+func videoPayload(p []byte, pt int) []byte {
 	if len(p) < 12 || p[0]>>6 != 2 || int(p[1]&127) != pt {
 		return nil
 	}
@@ -436,6 +490,12 @@ func (s *sample) add(p []byte, pt int) error {
 		end -= pad
 	}
 	if h >= end {
+		return nil
+	}
+	return p[h:end]
+}
+func (s *sample) add(p []byte, pt int) error {
+	if len(videoPayload(p, pt)) == 0 {
 		return nil
 	}
 	seq := int(binary.BigEndian.Uint16(p[2:4]))

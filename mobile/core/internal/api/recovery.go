@@ -118,8 +118,9 @@ func (s *Server) localSADPRecovery(r *http.Request, read func(context.Context, *
 	if err != nil || current != link {
 		return nil, errors.New("读取期间现场网卡已切换，请重新选择摄像头")
 	}
-	if q.Serial != "" {
-		result.XML400, _ = cctv.BuildSADP400File(result.QRText, q.Serial)
+	result.XML400, err = cctv.BuildSADP400File(result.QRText, q.Serial)
+	if err != nil {
+		result.XML400Error = err.Error()
 	}
 	return result, nil
 }

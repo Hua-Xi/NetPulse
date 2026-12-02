@@ -12,27 +12,28 @@ import (
 )
 
 type Device struct {
-	Serial         string   `json:"serial,omitempty"`
-	Firmware       string   `json:"firmware,omitempty"`
-	HTTPPort       string   `json:"httpPort,omitempty"`
-	SDKPort        string   `json:"sdkPort,omitempty"`
-	DefaultGateway string   `json:"defaultGateway,omitempty"`
-	DHCP           string   `json:"dhcp,omitempty"`
-	BootTime       string   `json:"bootTime,omitempty"`
-	ResetAbility   string   `json:"resetAbility,omitempty"`
-	Gateway        bool     `json:"gateway,omitempty"`
-	Hits           int      `json:"hits"`
-	IP             string   `json:"ip"`
-	MAC            string   `json:"mac"`
-	Vendor         string   `json:"vendor"`
-	Model          string   `json:"model"`
-	Mask           string   `json:"mask"`
-	Activation     string   `json:"activation"`
-	URLs           []string `json:"urls"`
-	Protocols      []string `json:"protocols"`
-	SameSubnet     bool     `json:"sameSubnet"`
-	Interface      int      `json:"interface"`
-	Port           string   `json:"port"`
+	ConflictingSerials []string `json:"conflictingSerials,omitempty"`
+	Serial             string   `json:"serial,omitempty"`
+	Firmware           string   `json:"firmware,omitempty"`
+	HTTPPort           string   `json:"httpPort,omitempty"`
+	SDKPort            string   `json:"sdkPort,omitempty"`
+	DefaultGateway     string   `json:"defaultGateway,omitempty"`
+	DHCP               string   `json:"dhcp,omitempty"`
+	BootTime           string   `json:"bootTime,omitempty"`
+	ResetAbility       string   `json:"resetAbility,omitempty"`
+	Gateway            bool     `json:"gateway,omitempty"`
+	Hits               int      `json:"hits"`
+	IP                 string   `json:"ip"`
+	MAC                string   `json:"mac"`
+	Vendor             string   `json:"vendor"`
+	Model              string   `json:"model"`
+	Mask               string   `json:"mask"`
+	Activation         string   `json:"activation"`
+	URLs               []string `json:"urls"`
+	Protocols          []string `json:"protocols"`
+	SameSubnet         bool     `json:"sameSubnet"`
+	Interface          int      `json:"interface"`
+	Port               string   `json:"port"`
 }
 
 func textField(s string) string {

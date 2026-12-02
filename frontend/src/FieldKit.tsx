@@ -6,7 +6,7 @@ import { EventsOn } from "../wailsjs/runtime/runtime";
 import { useDecision } from "./Dialog";
 import { presentedText } from "./sharePrivacy";
 import { playbook } from "../wailsjs/go/models";
-type Tool = "remote" | "morse" | "selfcheck" | "playbook";
+type Tool = "remote" | "morse" | "selfcheck" | "playbook" | "branchTree";
 type Options = Awaited<ReturnType<typeof api.FieldOptions>>;
 const actions: Record<string, string> = {
   health: "五步体检",
@@ -92,7 +92,7 @@ export function DriverLinks({scanner = false}: {scanner?: boolean}) {
     </aside>
   );
 }
-export function FieldKit({ mode, masked, openSelfcheck, openHandover }: { mode: Tool; masked: boolean; openSelfcheck?:()=>void; openHandover?:()=>void }) {
+export function FieldKit({ mode, masked, openSelfcheck, openHandover, openTreeLink, initialTree = "", initialIndex }: { mode: Tool; masked: boolean; initialTree?:string; initialIndex?:number; openTreeLink?:(name:string)=>void; openSelfcheck?:()=>void; openHandover?:()=>void }) {
   const [options, opts] = useState<Options>(),
     [idx, ix] = useState(0),
     [source, src] = useState(""),
@@ -121,16 +121,19 @@ export function FieldKit({ mode, masked, openSelfcheck, openHandover }: { mode: 
       .then((o) => {
         if (!live || !o) return;
         opts(o);
-        const a = o.adapters?.find((a) =>
-          a.prefixes?.some((p) => p.includes(".")),
-        );
+        const available = o.adapters?.filter(a => a.prefixes?.some(p => p.includes("."))) || [];
+        const a = initialIndex ? available.find(a => a.index === initialIndex) : available[0];
         if (a) {
           ix(a.index);
           src(prefixes(a.index, o.adapters)[0] || "");
+        } else if (initialIndex) {
+          ix(0);
+          src("");
+          m("刚才所选网卡已不可用，请重新选择当前现场网卡。");
         }
       })
       .catch((e) => m(String(e)));
-    api
+    if (!initialIndex) api
       .CurrentWiFi()
       .then((l) => {
         if (live && l?.gateway) tgt(l.gateway);
@@ -139,7 +142,7 @@ export function FieldKit({ mode, masked, openSelfcheck, openHandover }: { mode: 
     return () => {
       live = false;
     };
-  }, []);
+  }, [initialIndex]);
   useEffect(() => {
     if (mode === "morse")
       return () => {
@@ -201,13 +204,16 @@ export function FieldKit({ mode, masked, openSelfcheck, openHandover }: { mode: 
           <label>
             现场网卡
             <select
+              aria-label="现场网卡"
               value={idx}
               onChange={(e) => {
                 const i = +e.target.value;
                 ix(i);
+                if (initialIndex) m("");
                 src(prefixes(i)[0] || "");
               }}
             >
+              {initialIndex && !idx ? <option value={0}>请选择现场网卡</option> : null}
               {adapters.map((a) => (
                 <option key={a.index} value={a.index}>
                   {a.name}
@@ -400,9 +406,9 @@ export function FieldKit({ mode, masked, openSelfcheck, openHandover }: { mode: 
           )}
         </>
       )}
-      {mode === "playbook" && <CommunityTree target={target} index={idx} />}
+      {mode === "branchTree" && <CommunityTree target={target} index={idx} initialTree={initialTree} awaitingAdapter={!!initialIndex && !idx} openLink={openTreeLink} />}
       {mode === "playbook" && (
-        <details className="linear-playbooks"><summary>按固定顺序检查 · 现场剧本与交付</summary>
+        <section className="linear-playbooks" aria-label="按固定顺序检查">
           <label>
             选择现场剧本
             <select
@@ -519,7 +525,7 @@ export function FieldKit({ mode, masked, openSelfcheck, openHandover }: { mode: 
             </button>
           </details>
           <button onClick={openHandover}>整理现场交付包</button>
-        </details>
+        </section>
       )}
       {msg && <p role="status">{msg}</p>}
     </section>

@@ -81,7 +81,11 @@ func aliasRow(a Adapter, x Address) (row unicastRow, err error) {
 	row.Prefix = uint8(x.Prefix)
 	row.PrefixOrigin = 1
 	row.SuffixOrigin = 1
-	row.SkipAsSource = 0
+	if x.Skip {
+		row.SkipAsSource = 1
+	} else {
+		row.SkipAsSource = 0
+	}
 	return row, nil
 }
 func (r unicastRow) stamp() uint64 {

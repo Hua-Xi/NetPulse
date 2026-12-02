@@ -130,6 +130,15 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
             }
             // Keep IPv4 first on dual-stack interfaces for IPv4-only CCTV discovery.
             val addresses = lp.linkAddresses.sortedBy { if (it.address is Inet4Address) 0 else 1 }
+            // LinkProperties scopes DHCP server information to this exact Network.
+            // Older Wi-Fi APIs report a global lease; only associate it with the
+            // active Wi-Fi and a matching, currently assigned IPv4 address.
+            val lpServer = if (Build.VERSION.SDK_INT >= 30) lp.dhcpServerAddress?.takeUnless { it.isAnyLocalAddress || it.isMulticastAddress }?.hostAddress else null
+            val lease = if (network == active && transport == "wifi") runCatching {
+                val info = wifi?.dhcpInfo
+                if (info == null || info.ipAddress == 0 || info.serverAddress == 0 ||
+                    info.leaseDuration <= 0 || wifi?.connectionInfo?.ipAddress != info.ipAddress) null else info
+            }.getOrNull() else null
             for (link in addresses) {
                 val address = link.address
                 if (address.isLoopbackAddress || address.isAnyLocalAddress) continue
@@ -141,14 +150,26 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
                     it.isDefaultRoute && hop != null && !hop.isAnyLocalAddress &&
                         ((hop is Inet4Address) == (address is Inet4Address))
                 }?.gateway
-                rows.put(JSONObject().put("name", name).put("index", index.coerceAtLeast(0)).put("ip", addressOnLink(address, name))
+                val row = JSONObject().put("name", name).put("index", index.coerceAtLeast(0)).put("ip", addressOnLink(address, name))
                     .put("prefix", link.prefixLength).put("gateway", gateway?.let { addressOnLink(it, name) } ?: "")
                     .put("transport", transport).put("networkId", network.networkHandle.toString())
-                    .put("dns", JSONArray(servers)))
+                    .put("dns", JSONArray(servers))
+                if (address is Inet4Address) {
+                    if (lpServer != null) row.put("dhcpServer", lpServer)
+                    if (lease != null && wifiIPv4(lease.ipAddress) == address.hostAddress) {
+                        val server = wifiIPv4(lease.serverAddress)
+                        if (lpServer == null || lpServer == server) {
+                            row.put("dhcpServer", server).put("leaseIP", address.hostAddress)
+                        }
+                    }
+                }
+                rows.put(row)
             }
         }
         return JSONObject().put("interfaces", rows).put("dns", JSONArray(dns.toList())).toString()
     }
+
+    private fun wifiIPv4(value: Int) = (0..3).joinToString(".") { ((value ushr (8 * it)) and 255).toString() }
 
     private fun addressOnLink(address: InetAddress, name: String): String {
         val host = address.hostAddress.orEmpty().substringBefore('%')

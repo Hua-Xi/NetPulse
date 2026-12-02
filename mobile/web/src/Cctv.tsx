@@ -1,5 +1,8 @@
+import OccupancyCheck from "./OccupancyCheck";
 import CameraReboot from "./CameraReboot";
-import {CameraFields} from "./CameraRecovery";
+import { sampleCandidate, recordMedia } from "./scanObservation";
+import {CameraFields,recoveryNetworkKey} from "./CameraRecovery";
+import {deviceKey,hasIPConflict,ambiguousIdentity} from "./deviceIdentity";
 import CameraReuse from "./CameraReuse";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Confirmation from "./Confirmation";
@@ -61,6 +64,8 @@ type Health = {
   }[];
 };
 type Rtp = {
+  sourceIP?: string;
+  sampleError?: string;
   fps: number;
   lost: number;
   lossPercent: number;
@@ -108,6 +113,7 @@ async function saveMosaic(tiles: Evidence[], allow: () => boolean) {
 }
 
 type WallProps = {
+  pinned?: Device;
   mask: boolean;
   adapter?: Adapter;
   siteId?: string;
@@ -133,6 +139,7 @@ function SiteWall({
   siteId,
   log,
   incoming,
+  pinned,
   onImported,
   onRecovery,
 }: WallProps & { siteId: string }) {
@@ -146,8 +153,17 @@ function SiteWall({
   const [frames, setFrames] = useState<Record<number, Frame>>({});
   const [blocked, setBlocked] = useState<string[]>(saved.blocked);
   const [tools, setTools] = useState<number | null>(null);
-  const [found, setFound] = useState<Device[]>([]),
-    [filter, setFilter] = useState(saved.filter);
+  const networkKey=recoveryNetworkKey(adapter);
+  const [snapshot,setSnapshot]=useState<{network:string;devices:Device[]}>();
+  const generation=useRef(0);
+  useLayoutEffect(()=>{
+    ++generation.current;
+    setSnapshot(undefined);
+    setDiscoveryNote("");
+    return ()=>{++generation.current;};
+  },[networkKey]);
+  const found=snapshot?.network===networkKey ? snapshot.devices : [];
+  const [filter, setFilter] = useState(saved.filter);
   const [position, setPosition] = useState<number | null>(null);
   const formSection = useRef<HTMLDivElement>(null);
   const address = useRef<HTMLInputElement>(null);
@@ -324,16 +340,20 @@ function SiteWall({
   }, [slots, size, running, mask]);
   async function discover() {
     await job.run(async () => {
+      const run=++generation.current;
+      setSnapshot(undefined);
       setDiscoveryNote("正在发现附近设备…");
       try {
         native().enableDiscovery?.();
         const result = await request<Discovery>("discover", {
-          ip: adapter?.ip || "",
+          ip: adapter?.ip || "",adapter:adapter?.name,
         });
-        const cameras = (result.devices || []).filter((d) =>
+        if(run!==generation.current)return;
+        const all=result.devices || [];
+        const cameras = all.filter((d) =>
           /ONVIF|SADP|DHIP/.test(d.method),
         );
-        setFound(cameras);
+        setSnapshot({network:networkKey,devices:cameras.map(d=>({...d,ipConflict:hasIPConflict(d,all),identityAmbiguous:ambiguousIdentity(d,all)}))});
         setDiscoveryNote(
           (cameras.length
             ? "发现 " + cameras.length + " 台设备，请点选要添加的摄像机。"
@@ -343,7 +363,7 @@ function SiteWall({
               : ""),
         );
       } catch (e) {
-        setDiscoveryNote(message(e));
+        if(run===generation.current)setDiscoveryNote(message(e));
       }
     });
   }
@@ -378,6 +398,14 @@ function SiteWall({
       setDiscoveryNote("该地址不在支持的局域网范围内，请手动填写设备地址。");
     }
   }
+  const previousPin = useRef<Device>();
+  useEffect(()=>{
+    if (pinned && !pinned.ipConflict && !pinned.identityAmbiguous && !mask) selectFound(pinned);
+    else if (previousPin.current) {
+      setForm(initial); setEditing(null); setDiscoveryNote("");
+    }
+    previousPin.current=pinned;
+  },[pinned,mask]);
   function reset() {
     setPosition(null);
     setForm(initial);
@@ -652,7 +680,7 @@ function SiteWall({
             )}
           </div>
           <div className="cctv-wrap">
-            <button disabled={job.busy} onClick={discover}>
+            <button disabled={!adapter?.ip||job.busy} onClick={discover}>
               发现附近设备
             </button>
           </div>
@@ -674,8 +702,9 @@ function SiteWall({
                 {found
                   .filter((d) => filter === "all" || d.method.includes(filter))
                   .map((d) => (
-                    <div key={d.ip} className="entry">
-                      <button onClick={() => selectFound(d)}>{d.ip} · {d.method}</button>
+                    <div key={deviceKey(d)} className="entry">
+                      <button disabled={d.ipConflict} onClick={() => selectFound(d)}>{d.ip} · {d.name||d.method}</button>
+                      {d.ipConflict&&<Notice>此 IP 有多台设备。请核对 MAC 和序列号后进入找回向导。</Notice>}
                       <CameraFields d={d}/>
                       {onRecovery&&<button onClick={()=>onRecovery([d])}>忘记密码向导</button>}
                     </div>
@@ -781,6 +810,7 @@ function SiteWall({
             });
           }}/>
           <Maintenance
+          adapter={adapter} siteId={siteId}
           slots={slots}
           blocked={blocked}
           onBlock={block}
@@ -843,12 +873,14 @@ function SiteWall({
 }
 
 function Maintenance({
+  adapter, siteId,
   slots,
   blocked,
   onBlock,
   onAddressChange,
   log,
 }: {
+  adapter?: Adapter; siteId: string;
   slots: Slot[];
   blocked: string[];
   onBlock: (host: string) => void;
@@ -952,6 +984,7 @@ function Maintenance({
             </select>
           </Field>
           <CameraHealth
+            adapter={adapter} siteId={siteId}
             key={slot.id}
             slot={slot}
             held={
@@ -1011,6 +1044,7 @@ function Maintenance({
               onChange={(e) => setValue(e.target.value)}
             />
           </Field>
+          {field==="ip" && <OccupancyCheck target={value} adapter={adapter} site={siteId}/>}
           <button
             disabled={
               job.busy ||
@@ -1094,11 +1128,13 @@ function Maintenance({
 }
 
 function CameraHealth({
+  adapter, siteId,
   slot,
   held,
   onBlock,
   log,
 }: {
+  adapter?: Adapter; siteId: string;
   slot: Slot;
   held: boolean;
   onBlock: (host: string) => void;
@@ -1137,12 +1173,19 @@ function CameraHealth({
           if (!/^\/(?!\/)/.test(path) || /[\s#\\]/.test(path))
             throw Error("请填写以单个 / 开头的媒体路径。");
           const url = "rtsp://" + new URL(d.url).hostname + ":" + port + path;
+          const observed = sampleCandidate(siteId, adapter, new URL(d.url).hostname);
           const r = await request<Rtp>("cctv/rtsp", {
+            includeEvidence: true,
             url,
             username: d.user,
             password: d.password,
             seconds: 3,
           });
+          if (r.sampleError) {
+            recordMedia(observed, r.sourceIP || "", "已尝试，取样未完成");
+            throw Error(r.sampleError);
+          }
+          recordMedia(observed, r.sourceIP || "", r.frames > 0 ? "收到 " + r.frames + " 帧" : "取样期间未收到媒体帧", r.frames);
           setSample(r);
           const summary =
             r.fps.toFixed(1) + " fps · RTP 缺包 " + r.lost + " 个";

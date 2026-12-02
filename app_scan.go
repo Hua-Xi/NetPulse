@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"net/netip"
 	"netpulse/internal/ai"
@@ -10,6 +12,7 @@ import (
 	"netpulse/internal/scanner"
 	"netpulse/internal/storage"
 	"os"
+	"sort"
 	"strings"
 )
 
@@ -58,9 +61,9 @@ func (a *App) runScan(ctx context.Context, live bool, measure func(context.Conte
 		e = a.store.MergeNames(ctx, &r)
 	}
 	if e == nil {
-		e = a.store.SaveScan(ctx, r)
+		_, e = a.graphUpdate(ctx, r, discovery.Result{}, false)
 		if e == nil {
-			_, e = a.graphUpdate(ctx, r, discovery.Result{}, false)
+			e = a.store.SaveScan(ctx, r)
 		}
 	}
 	return
@@ -78,42 +81,100 @@ func (a *App) live(ctx context.Context, c scanner.BatchConfig) (scanner.Report, 
 }
 func (a *App) RunLiveScan(c scanner.BatchConfig) (string, error) {
 	r, e := a.runScan(a.ctx, true, func(ctx context.Context) (scanner.Report, error) {
+		before, _ := discovery.Adapters()
 		r, e := a.scanBatch(ctx, c)
 		if e != nil {
 			return r, e
 		}
 		ads, _ := discovery.Adapters()
+		ifaces := scanInterfaces(r.Hosts, ads)
+		initial := scanInterfaces(r.Hosts, before)
 		var cameras []discovery.Device
-		for _, ad := range ads {
-			matches := false
-			for _, s := range ad.Prefixes {
-				p, e := netip.ParsePrefix(s)
-				if e != nil || p.Addr().IsLoopback() {
-					continue
-				}
-				for _, h := range r.Hosts {
-					ip, e := netip.ParseAddr(h.Address)
-					if e == nil && p.Contains(ip) {
-						matches = true
-						break
-					}
-				}
-				if matches {
-					break
-				}
+		complete := len(ifaces) == 1 && len(initial) == 1 && containsAllTargets(ifaces[0], r.Hosts) && discovery.AdapterScope(initial[0]) == discovery.AdapterScope(ifaces[0])
+		for _, ad := range ifaces {
+			rows, err := discovery.ScanCameras(ctx, ad.Index)
+			if err != nil {
+				complete = false
 			}
-			if matches {
-				rows, _ := discovery.ScanCameras(ctx, ad.Index)
-				cameras = append(cameras, rows...)
-			}
+			cameras = append(cameras, rows...)
 			if ctx.Err() != nil {
 				return r, ctx.Err()
 			}
 		}
 		mergeLiveCameras(&r, cameras)
+		if complete {
+			end, _ := discovery.Adapters()
+			if after := scanInterfaces(r.Hosts, end); len(after) == 1 && discovery.AdapterScope(after[0]) == discovery.AdapterScope(ifaces[0]) {
+				r.ArrivalScope = fmt.Sprintf("go-%x", sha256.Sum256([]byte(r.Scope+"/"+discovery.AdapterScope(ifaces[0]))))
+				for _, h := range r.Hosts {
+					if h.CameraConflict {
+						for _, d := range h.CameraIdentities {
+							r.ArrivalRows = append(r.ArrivalRows, discovery.DeviceIdentity(d))
+						}
+					} else if h.State == "up" {
+						id := discovery.Device{IP: h.Address, MAC: h.MAC}
+						if h.Camera != nil {
+							id.Serial = h.Camera.Serial
+							id.ConflictingSerials = h.Camera.ConflictingSerials
+						}
+						r.ArrivalRows = append(r.ArrivalRows, discovery.DeviceIdentity(id))
+					}
+				}
+			}
+		}
 		return r, nil
 	})
 	return r.ID, e
+}
+func containsAllTargets(ad discovery.Adapter, hosts []scanner.Host) bool {
+	var prefixes []netip.Prefix
+	for _, raw := range ad.Prefixes {
+		if p, e := netip.ParsePrefix(raw); e == nil {
+			prefixes = append(prefixes, p)
+		}
+	}
+	for _, h := range hosts {
+		ip, e := netip.ParseAddr(h.Address)
+		if e != nil {
+			return false
+		}
+		matched := false
+		for _, p := range prefixes {
+			if p.Contains(ip) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return len(hosts) > 0
+}
+func scanInterfaces(hosts []scanner.Host, adapters []discovery.Adapter) []discovery.Adapter {
+	var out []discovery.Adapter
+	for _, ad := range adapters {
+		matches := false
+		for _, raw := range ad.Prefixes {
+			p, e := netip.ParsePrefix(raw)
+			if e != nil || p.Addr().IsLoopback() {
+				continue
+			}
+			for _, h := range hosts {
+				if ip, e := netip.ParseAddr(h.Address); e == nil && p.Contains(ip) {
+					matches = true
+					break
+				}
+			}
+			if matches {
+				break
+			}
+		}
+		if matches {
+			out = append(out, ad)
+		}
+	}
+	return out
 }
 func mergeLiveCameras(r *scanner.Report, rows []discovery.Device) {
 	byIP := map[string][]discovery.Device{}
@@ -124,20 +185,30 @@ func mergeLiveCameras(r *scanner.Report, rows []discovery.Device) {
 		h := &r.Hosts[i]
 		matches := byIP[h.Address]
 		if len(matches) > 1 {
-			// Multiple adapters may observe the same subnet. Bind writes only if
-			// every matching row identifies the same physical device.
-			mac := matches[0].MAC
+			// Deduplicate repeat advertisements before judging identity.
+			matches = discovery.Merge(discovery.Result{}, discovery.Result{Devices: matches}).Devices
+		}
+		conflict := len(matches) > 1
+		if len(matches) == 1 {
+			d := matches[0]
+			hostMAC := discovery.DeviceIdentity(discovery.Device{MAC: h.MAC}).MAC
+			cameraMAC := discovery.DeviceIdentity(d).MAC
+			conflict = len(d.ConflictingSerials) > 0 || hostMAC != "" && cameraMAC != "" && hostMAC != cameraMAC
+		}
+		if conflict {
+			h.CameraConflict = true
+			h.Camera = nil
+			h.Discovery = "同一 IP 的发现身份存在冲突，请核对网卡与 MAC"
 			for _, d := range matches {
-				if mac == "" || !strings.EqualFold(mac, d.MAC) {
-					h.CameraConflict = true
-					h.Camera = nil
-					h.Discovery = "同一 IP 的发现身份存在冲突，请核对网卡与 MAC"
-					break
+				id := discovery.DeviceIdentity(d)
+				if id.MAC != "" || id.Serial != "" {
+					h.CameraIdentities = append(h.CameraIdentities, d)
 				}
 			}
-			if h.CameraConflict {
-				continue
-			}
+			sort.Slice(h.CameraIdentities, func(i, j int) bool {
+				return discovery.DeviceIdentity(h.CameraIdentities[i]).Key() < discovery.DeviceIdentity(h.CameraIdentities[j]).Key()
+			})
+			continue
 		}
 		for _, d := range matches {
 			if h.MAC != "" && d.MAC != "" && !strings.EqualFold(h.MAC, d.MAC) || (h.MAC == "" || d.MAC == "") && len(matches) != 1 {

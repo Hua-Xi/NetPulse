@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { BranchEditor } from "./BranchEditor";
@@ -5,6 +6,8 @@ import { useDecision } from "./Dialog";
 import { TreeMap } from "./TreeMap";
 import { presentedText } from "./sharePrivacy";
 
+// Keep copy/edit behavior aligned with the backend's embedded example directory.
+const builtinCount = Object.keys(import.meta.glob("../../playbooks/*.netpulse-playbook.json")).length;
 type Tree = Awaited<ReturnType<typeof api.BranchTrees>>[number];
 
 type Visit = {
@@ -27,9 +30,15 @@ const statusText: Record<string, string> = {
 export function CommunityTree({
   target,
   index,
+  openLink,
+  initialTree = "",
+  awaitingAdapter = false,
 }: {
   target: string;
   index: number;
+  initialTree?: string;
+  awaitingAdapter?: boolean;
+  openLink?: (name: string) => void;
 }) {
   const ask = useDecision();
   const [editing, edit] = useState<"new" | "copy" | null>(null);
@@ -51,7 +60,10 @@ export function CommunityTree({
         const list = await api.BranchTrees();
         if (alive) {
           setTrees(list || []);
-          select(list?.[0]?.name || "");
+          const name = initialTree || list?.[0]?.name || "";
+          const exists = list?.some(t => t.name === name);
+          select(exists ? name : "");
+          if (initialTree && !exists) setMessage("未找到指定剧本，请从列表中重新选择。");
         }
       } catch (e) {
         if (alive) setMessage(String(e));
@@ -63,7 +75,7 @@ export function CommunityTree({
       if (running.current)
         void api.StopFieldAudit("branch-playbook").catch(() => {});
     };
-  }, []);
+  }, [initialTree]);
   function reset(name: string) {
     ++token.current;
     select(name);
@@ -84,7 +96,7 @@ export function CommunityTree({
     }
   }
   async function walk(first: string, prior: Visit[], resume=false) {
-    if (!tree || running.current) return;
+    if (!tree || awaitingAdapter || running.current) return;
     const generation = ++token.current;
     running.current = true;
     setBusy(true);
@@ -193,16 +205,36 @@ export function CommunityTree({
       setMessage(String(e));
     }
   }
+  if (editing) {
+    return (
+      <section className="community-tree" aria-label="编辑排障树">
+        <BranchEditor
+          key={editing + selected}
+          source={editing === "copy" ? tree : undefined}
+          builtin={trees.slice(0, builtinCount).some((t) => t.name === selected)}
+          target={target}
+          index={index}
+          onClose={() => edit(null)}
+          onSaved={async (name) => {
+            setTrees(await api.BranchTrees());
+            reset(name);
+            edit(null);
+          }}
+        />
+      </section>
+    );
+  }
   return (
-    <section className="community-tree" aria-label="社区排障树">
+    <section className="community-tree" aria-label="分支排障树">
       <h3>选症状，自动往下查</h3>
       <label>
-        社区剧本
+        选择排障树
         <select
           disabled={busy}
           value={selected}
           onChange={(e) => reset(e.target.value)}
         >
+          {!selected && <option value="">请选择排障树</option>}
           {trees.map((t) => (
             <option key={t.name}>{t.name}</option>
           ))}
@@ -211,7 +243,7 @@ export function CommunityTree({
       <div className="tree-actions">
         <button
           className="primary"
-          disabled={busy || !tree}
+          disabled={busy || !tree || awaitingAdapter}
           onClick={() => tree && void walk(tree.start, [])}
         >
           开始自动排查
@@ -234,6 +266,9 @@ export function CommunityTree({
         >
           导出剧本
         </button>
+        {openLink && <button disabled={!tree || busy} onClick={() => openLink(selected)}>
+          通过手机直连共享剧本
+        </button>}
         <button
           disabled={!history.length || busy}
           onClick={() => void saveEvidence()}
@@ -241,21 +276,6 @@ export function CommunityTree({
           导出路径与实测记录
         </button>
       </div>
-      {editing && (
-        <BranchEditor
-          key={editing + selected}
-          source={editing === "copy" ? tree : undefined}
-          builtin={trees.slice(0, 3).some((t) => t.name === selected)}
-          target={target}
-          index={index}
-          onClose={() => edit(null)}
-          onSaved={async (name) => {
-            setTrees(await api.BranchTrees());
-            reset(name);
-            edit(null);
-          }}
-        />
-      )}
       {tree && (
         <TreeMap
           tree={tree}

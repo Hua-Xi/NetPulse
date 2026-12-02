@@ -235,7 +235,7 @@ func TestWireFailures(t *testing.T) {
 				if tc == "questions-failed" {
 					send(wireQuestions, "<Result>failed</Result>")
 				}
-				send(wireChallenge, "<Result>success</Result><EncryptString>QUJD</EncryptString>")
+				send(wireChallenge, "<Result>success</Result><EncryptString>"+strings.Repeat("QUJD", 16)+"</EncryptString>")
 			}
 			out := <-done
 			switch tc {
@@ -252,7 +252,7 @@ func TestWireFailures(t *testing.T) {
 					t.Fatalf("failure: %v", out.err)
 				}
 			default:
-				if out.err != nil || out.r.QRText != "QUJD" || out.r.QuestionsKnown || out.r.QuestionError == "" {
+				if out.err != nil || out.r.QRText != strings.Repeat("QUJD", 16) || out.r.QuestionsKnown || out.r.QuestionError == "" {
 					t.Fatalf("partial result: %#v %v", out.r, out.err)
 				}
 			}
@@ -261,25 +261,31 @@ func TestWireFailures(t *testing.T) {
 }
 
 func TestSADP400FileFormat(t *testing.T) {
-	challenge := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 130))
-	serial := strings.Repeat("A", 27) + "D12345678"
-	file, err := BuildSADP400File(challenge, serial)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if file.Name != "D12345678.xml" || len(file.Data) != 212 || string(file.Data) != challenge+serial {
-		t.Fatal("the bytes or filename do not match the 400 export")
-	}
-	for _, bad := range []string{challenge[:175], strings.Repeat("-", 176), challenge[:175] + "\n"} {
-		if _, err := BuildSADP400File(bad, serial); err == nil {
-			t.Fatal("accepted a malformed challenge")
+	const suffix = "D62346169"
+	for _, size := range []int{16, 33, 36, 38, 64} {
+		serial := "A.:" + strings.Repeat("x", size-12) + suffix
+		for _, challenge := range []string{strings.Repeat("QUJD", 16), base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 130)), strings.Repeat("QUJD", 512)} {
+			file, err := BuildSADP400File(challenge, serial)
+			if err != nil || file.Name != suffix+".xml" || !bytes.Equal(file.Data, []byte(challenge+serial)) {
+				t.Fatalf("lengths %d/%d: %v", len(challenge), len(serial), err)
+			}
 		}
 	}
-	if _, err := BuildSADP400File(challenge, serial[:35]); err == nil {
-		t.Fatal("accepted a truncated serial")
+	valid := strings.Repeat("QUJD", 16)
+	for _, bad := range []string{valid[:63], valid + "9", strings.Repeat("A", 2049), valid[:40] + "\n" + valid[40:], valid + "\r", valid[:50] + " " + valid[51:], valid[:50] + "!" + valid[51:], valid + "===A"} {
+		if _, err := BuildSADP400File(bad, strings.Repeat("A", 16)); err == nil {
+			t.Fatal("accepted malformed challenge")
+		}
+		if _, err := (wireReply{Result: "success", Text: bad}).challenge(); err == nil {
+			t.Fatal("QR accepted malformed challenge")
+		}
+	}
+	for _, bad := range []string{strings.Repeat("A", 15), strings.Repeat("A", 65), "A B...." + suffix, "A\tB...." + suffix, "AA\x7f...." + suffix, "AA\u4e2d...." + suffix, strings.Repeat("A", 15) + "_", strings.Repeat("A", 15) + "\n"} {
+		if _, err := BuildSADP400File(valid, bad); err == nil {
+			t.Fatal("accepted malformed serial", bad)
+		}
 	}
 }
-
 func TestSADPEncryptedPassword(t *testing.T) {
 	session := []byte("a1B2c3D4e5F6g7H8this-part-unused")
 	for _, password := range []string{"Demo1234", "AbCdEf0123456789"} {

@@ -194,6 +194,14 @@ func (a *App) readCameraRequest(index int, mac, ip, serial string, read func(con
 
 // CameraSADPReset submits an operator-supplied official code for one device.
 func (a *App) CameraSADPReset(index int, mac, ip, serial, securityCode, password string) (string, error) {
+	return a.resetSelectedCamera(index, mac, ip, serial, securityCode, password, cctvprov.ResetSADPPassword)
+}
+
+func (a *App) CameraSADPResetActivated(index int, mac, ip, serial, securityCode, password string) (string, error) {
+	return a.resetSelectedCamera(index, mac, ip, serial, securityCode, password, cctvprov.ResetActivatedSADPPassword)
+}
+
+func (a *App) resetSelectedCamera(index int, mac, ip, serial, securityCode, password string, reset func(context.Context, int, string, string, string, string, string) error) (string, error) {
 	ctx, end, err := a.fieldJobs.begin(a.ctx, "camera-sadp-reset")
 	if err != nil {
 		return "", err
@@ -204,7 +212,7 @@ func (a *App) CameraSADPReset(index int, mac, ip, serial, securityCode, password
 		return "", errors.New("另一项找回或重置操作正在进行，请等待结果")
 	}
 	defer a.cameraRecoveryMu.Unlock()
-	err = cctvprov.ResetSADPPassword(ctx, index, mac, ip, serial, securityCode, password)
+	err = reset(ctx, index, mac, ip, serial, securityCode, password)
 	auditErr := a.auditAction(ctx, "camera-reset-receipt", err)
 	if err == nil && auditErr != nil {
 		return "本次现场流水未保存。", nil

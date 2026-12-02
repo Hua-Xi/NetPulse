@@ -117,6 +117,7 @@ $rows=@(foreach($a in $netAdapters){
  ipv4=($v4.Count -gt 0); dhcp=($v4.Count -gt 0 -and $v4[0].Dhcp -eq 'Enabled');
  addresses=@(foreach($x in $ips | Where-Object InterfaceIndex -eq $n){if($x.PrefixOrigin -eq 'Manual'){@{ip=[string]$x.IPAddress;prefix=[int]$x.PrefixLength;skip=[bool]$x.SkipAsSource}}});
  badNeighbors=@($badNeighbors | Where-Object InterfaceIndex -eq $n | ForEach-Object { [string]$_.IPAddress });
+ ipv4Evidence=@(foreach($x in $ips | Where-Object InterfaceIndex -eq $n){@{ip=[string]$x.IPAddress;prefix=[int]$x.PrefixLength;prefixOrigin=[string]$x.PrefixOrigin;suffixOrigin=[string]$x.SuffixOrigin;addressState=[string]$x.AddressState}});
  liveAddresses=@($ips | Where-Object InterfaceIndex -eq $n | ForEach-Object { [string]$_.IPAddress });
  dnsSettings=@(foreach($d in $servers | Where-Object InterfaceIndex -eq $n){
   $family=switch([int]$d.AddressFamily){2{'IPv4'} 23{'IPv6'} default{''}}

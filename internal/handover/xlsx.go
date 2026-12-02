@@ -19,12 +19,12 @@ type sheet struct {
 }
 
 func sheets(r Report) []sheet {
-	a := sheet{"资产与点位台账", [][]string{{"资产编号", "点位名", "IP", "MAC", "所属区域", "端口备注", "状态"}}, []int{20, 28, 20, 23, 20, 36, 16}}
+	a := sheet{"资产与点位台账", [][]string{{"资产编号", "点位名", "IP", "MAC", "所属区域", "端口备注", "状态", "完整序列号", "型号", "点位备注"}}, []int{20, 28, 20, 23, 20, 36, 16, 42, 25, 36}}
 	b := sheet{"IPAM 254格分配", [][]string{{"末位", "地址", "分配状态", "MAC", "点位名", "备注"}}, []int{10, 20, 18, 23, 24, 40}}
 	c := sheet{"交换机端口与光衰PoE", [][]string{{"交换机 IP", "测量时间", "类别", "端口或索引", "指标", "读数"}}, []int{20, 28, 18, 25, 25, 28}}
 	d := sheet{"监控RTSP与NVR体检", [][]string{{"设备 IP", "测量时间", "类别", "通道或硬盘", "状态", "测量结果"}}, []int{20, 28, 16, 28, 16, 45}}
 	for _, v := range r.Assets {
-		a.rows = append(a.rows, []string{v.ID, v.Name, v.IP, v.MAC, v.Area, v.Port, v.State})
+		a.rows = append(a.rows, []string{v.ID, v.Name, v.IP, v.MAC, v.Area, v.Port, v.State, v.Serial, v.Model, v.Spot})
 	}
 	states := map[string]string{"online": "在线", "gateway": "网关", "historical": "历史占用", "conflict": "地址冲突", "reserved": "已预留", "free": "空闲候选"}
 	for i := 1; i <= 254; i++ {
@@ -44,9 +44,9 @@ func Labels(r Report) ([]byte, error) {
 	b.WriteString("\ufeff")
 	w := csv.NewWriter(&b)
 	w.UseCRLF = true
-	rows := [][]string{{"点位名", "IP", "MAC", "端口备注", "资产编号"}}
+	rows := [][]string{{"点位名", "IP", "MAC", "端口备注", "资产编号", "完整序列号", "型号", "点位备注"}}
 	for _, v := range r.Assets {
-		rows = append(rows, []string{v.Name, v.IP, v.MAC, v.Port, v.ID})
+		rows = append(rows, []string{v.Name, v.IP, v.MAC, v.Port, v.ID, v.Serial, v.Model, v.Spot})
 	}
 	for _, row := range rows {
 		for i, v := range row {

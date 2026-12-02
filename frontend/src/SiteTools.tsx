@@ -1,7 +1,7 @@
 import {currentSubnet24} from "./localNetwork";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
-import { Dialog, useDecision } from "./Dialog";
+import { Dialog, useDecision, usePageExit } from "./Dialog";
 import { presentedText } from "./sharePrivacy";
 import { Icon } from "./Icon";
 import "./sites.css";
@@ -18,6 +18,7 @@ export function SiteSelector({
     [note, m] = useState(""),
     [busy, lock] = useState(false);
   const ask = useDecision();
+  const exit = usePageExit();
   async function load() {
     const [rows, id] = await Promise.all([
       api.Projects(),
@@ -40,8 +41,9 @@ export function SiteSelector({
     }
   }
   async function switchTo(id: string) {
-    if (await ask("切换现场会关闭当前会话并重新打开窗口。确定切换？"))
-      await api.SwitchProject(id);
+    if (!(await ask("切换现场会关闭当前会话并重新打开窗口。确定切换？"))) return;
+    if (exit?.current && !(await exit.current())) return;
+    await api.SwitchProject(id);
   }
   function start(k: string) {
     const s = sites.find((v) => v.id === active);
@@ -260,7 +262,8 @@ export function IPAMPage({
           <p>
             {cell.evidence} {cell.seen}
           </p>
-          <label>
+          {cell.ledger?.map((item, i) => <p key={i}>{[item.mac, item.serial, item.model, item.spot].filter(Boolean).join(" · ")}</p>)}
+              <label>
             备注
             <input
               value={note}

@@ -42,3 +42,6 @@
   min-width: min(232px, 100%);
   width: 100%;
 }
+
+.arrival-label, .ip-conflict { display:inline-block; margin:0 .4em; padding:.1em .45em; border:1px solid currentColor; border-radius:.3em; font-size:.9em; }
+.arrival-label { color:var(--accent); }

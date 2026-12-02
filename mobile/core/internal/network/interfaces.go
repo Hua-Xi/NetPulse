@@ -16,14 +16,16 @@ import (
 )
 
 type Interface struct {
-	Index     int      `json:"index,omitempty"`
-	NetworkID string   `json:"networkId,omitempty"`
-	Name      string   `json:"name"`
-	IP        string   `json:"ip"`
-	Prefix    int      `json:"prefix"`
-	Gateway   string   `json:"gateway"`
-	Transport string   `json:"transport,omitempty"`
-	DNS       []string `json:"dns"`
+	DHCPServer string   `json:"dhcpServer,omitempty"`
+	LeaseIP    string   `json:"leaseIP,omitempty"`
+	Index      int      `json:"index,omitempty"`
+	NetworkID  string   `json:"networkId,omitempty"`
+	Name       string   `json:"name"`
+	IP         string   `json:"ip"`
+	Prefix     int      `json:"prefix"`
+	Gateway    string   `json:"gateway"`
+	Transport  string   `json:"transport,omitempty"`
+	DNS        []string `json:"dns"`
 }
 type Links struct {
 	Interfaces []Interface `json:"interfaces"`
@@ -48,6 +50,15 @@ func (n *Network) SetNative(v Links) error {
 			if _, err := netip.ParseAddr(server); err != nil {
 				return err
 			}
+		}
+		if a.DHCPServer != "" {
+			server, err := netip.ParseAddr(a.DHCPServer)
+			if err != nil || !server.Is4() || server.IsUnspecified() || server.IsMulticast() {
+				return errors.New("DHCP 服务器地址无效")
+			}
+		}
+		if a.LeaseIP != "" && (!ip.Is4() || a.LeaseIP != a.IP || a.DHCPServer == "") {
+			return errors.New("DHCP 租约与当前接口地址不符")
 		}
 		if a.Gateway != "" {
 			if _, e := netip.ParseAddr(a.Gateway); e != nil {

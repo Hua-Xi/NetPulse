@@ -10,11 +10,13 @@ android {
     namespace = "org.netpulse.mobile"
     compileSdk = 34
     defaultConfig {
-        applicationId = "org.netpulse.mobile"
+        val fieldTest = providers.gradleProperty("netpulseFieldTest").orNull == "true"
+        applicationId = if (fieldTest) "org.netpulse.mobile.fieldtest" else "org.netpulse.mobile"
+        manifestPlaceholders["netpulseAppName"] = if (fieldTest) "NetPulse 现场测试" else "NetPulse Mobile"
         minSdk = 23
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.2.4"
+        versionCode = 15
+        versionName = "1.2.6"
         ndk { abiFilters += targetAbis }
     }
     signingConfigs {

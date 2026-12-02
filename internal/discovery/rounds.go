@@ -22,9 +22,38 @@ func Merge(base, next Result) Result {
 	}
 	byMAC := map[string]int{}
 	byIP := map[string]int{}
+	ambiguous := map[string]bool{}
+	identities := map[string]Identity{}
+	for _, batch := range [][]Device{base.Devices, next.Devices} {
+		for _, d := range batch {
+			id := DeviceIdentity(d)
+			if id.IP == "" || id.MAC == "" && id.Serial == "" {
+				continue
+			}
+			known := identities[id.IP]
+			if known.MAC != "" && id.MAC != "" && known.MAC != id.MAC || known.Serial != "" && id.Serial != "" && known.Serial != id.Serial {
+				ambiguous[id.IP] = true
+			}
+			if id.MAC != "" {
+				known.MAC = id.MAC
+			}
+			if id.Serial != "" {
+				known.Serial = id.Serial
+			}
+			identities[id.IP] = known
+		}
+	}
+	bySerial := map[string]int{}
+	anonymous := map[string]int{}
 	index := func(i int, d Device) {
 		if d.MAC != "" {
 			byMAC[d.MAC] = i
+		}
+		if d.Serial != "" {
+			bySerial[d.Serial] = i
+		}
+		if d.MAC == "" && d.Serial == "" {
+			anonymous[d.IP] = i
 		}
 		if d.IP != "" {
 			byIP[d.IP] = i
@@ -40,7 +69,16 @@ func Merge(base, next Result) Result {
 			continue
 		}
 		i, ok := byMAC[d.MAC]
-		if !ok && d.IP != "" {
+		if !ok && d.Serial != "" {
+			i, ok = bySerial[d.Serial]
+			if ok && out.Devices[i].MAC != "" && d.MAC != "" && out.Devices[i].MAC != d.MAC {
+				ok = false
+			}
+		}
+		if !ok && ambiguous[d.IP] && d.MAC == "" && d.Serial == "" {
+			i, ok = anonymous[d.IP]
+		}
+		if !ok && d.IP != "" && !ambiguous[d.IP] {
 			i, ok = byIP[d.IP]
 			if ok && d.MAC != "" && out.Devices[i].MAC != "" && out.Devices[i].MAC != d.MAC {
 				ok = false

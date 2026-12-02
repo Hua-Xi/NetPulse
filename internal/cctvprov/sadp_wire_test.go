@@ -233,7 +233,7 @@ func TestWireFailures(t *testing.T) {
 				if tc == "questions-failed" {
 					send(wireQuestions, "<Result>failed</Result>")
 				}
-				send(wireChallenge, "<Result>success</Result><EncryptString>QUJD</EncryptString>")
+				send(wireChallenge, "<Result>success</Result><EncryptString>"+strings.Repeat("QUJD", 16)+"</EncryptString>")
 			}
 			out := <-done
 			switch tc {
@@ -250,7 +250,7 @@ func TestWireFailures(t *testing.T) {
 					t.Fatalf("failure: %v", out.err)
 				}
 			default:
-				if out.err != nil || out.r.QRText != "QUJD" || out.r.QuestionsKnown || out.r.QuestionError == "" {
+				if out.err != nil || out.r.QRText != strings.Repeat("QUJD", 16) || out.r.QuestionsKnown || out.r.QuestionError == "" {
 					t.Fatalf("partial result: %#v %v", out.r, out.err)
 				}
 			}
@@ -286,11 +286,11 @@ func TestWire400DocumentAndZIP(t *testing.T) {
 		}
 	}
 	for _, bad := range []Request400{
-		{Serial: first.Serial[1:], Challenge: first.Challenge},
+		{Serial: first.Serial[len(first.Serial)-15:], Challenge: first.Challenge},
 		{Serial: first.Serial[:35] + "/", Challenge: first.Challenge},
 		{Serial: "\n" + first.Serial[1:], Challenge: first.Challenge},
 		{Serial: first.Serial, Challenge: strings.Repeat("!", 176)},
-		{Serial: first.Serial, Challenge: first.Challenge[1:]},
+		{Serial: first.Serial, Challenge: first.Challenge[1:] + "!"},
 	} {
 		if _, _, err = Export400([]Request400{bad}, false); err == nil {
 			t.Fatal("接受了错误格式")
@@ -298,7 +298,35 @@ func TestWire400DocumentAndZIP(t *testing.T) {
 	}
 	collision := second
 	collision.Serial = strings.Repeat("Z", 27) + "d62346169"
-	if _, b, err := Export400([]Request400{first, collision}, true); err == nil || len(b) != 0 {
-		t.Fatal("同名 ZIP 条目未被拒绝")
+	items := []Request400{first, second, collision}
+	_, data, err := Export400(items, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err = zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil || len(z.File) != 3 {
+		t.Fatal("unexpected archive", err)
+	}
+	for i, f := range z.File {
+		item := items[i]
+		wantName := item.Serial[27:] + ".xml"
+		if i != 1 {
+			wantName = item.Serial + "/" + wantName
+		}
+		if f.Name != wantName {
+			t.Fatal(f.Name, wantName)
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(r)
+		r.Close()
+		if err != nil || string(body) != item.Challenge+item.Serial {
+			t.Fatal("altered payload")
+		}
+	}
+	if _, b, err := Export400([]Request400{first, first}, true); err == nil || len(b) != 0 {
+		t.Fatal("duplicate serial accepted")
 	}
 }

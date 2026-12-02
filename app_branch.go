@@ -147,7 +147,10 @@ func (a *App) branchMeasure(ctx context.Context, action, target string, index in
 	case "dhcp_rogue":
 		r, e := l2radar.ProbeUDP(ctx, index, 4)
 		if e != nil {
-			return "yellow", e.Error()
+			return "yellow", "DHCP Offer 未测或探针未完成：" + e.Error()
+		}
+		if r.State != "complete" {
+			return "yellow", "DHCP Offer 未测或探针未完成：" + r.Detail
 		}
 		var sources []string
 		for _, v := range r.Offers {

@@ -1,3 +1,5 @@
+import { conflictingIPs, rowKey, useScanArrivals } from "./scanArrivals";
+import { RosterPanel } from "./RosterPanel";
 import { useDevicePicker } from "./DeviceSelection";
 import {cameraColumns,useCameraFilter,type CameraDetails} from "./CameraFields";
 import { usePageEvidence } from "./evidence";
@@ -21,6 +23,9 @@ type Device = CameraDetails & {
   port: string;
 };
 type Result = {
+  batchID?: string;
+  batchScope?: string;
+  currentDevices?: Device[];
   rounds: number;
   index: number;
   at: string;
@@ -333,9 +338,13 @@ export function DiscoveryPage({
     [seconds, time] = useState(3),
     [rounds, roundCount] = useState(3),
     [msg, say] = useState("");
+  const arrivals = useScanArrivals(r?.batchID);
+  const conflicts = conflictingIPs(r?.devices || []);
+  // The accumulated table remains available. Arrival tags only describe
+  // identities in the latest completed batch.
   const filter=useCameraFilter(r?.devices||[]);
-  const visible=(r?.devices||[]).filter(filter.matches);
-  const picker = useDevicePicker(visible.map(d => ({ip:d.ip,mac:d.mac,vendor:d.vendor,name:d.model,details:d,hints:(d.protocols || []).join(" ")})));
+  const visible=(r?.devices||[]).filter(d=>filter.matches(d) && arrivals.matches(d));
+  const picker = useDevicePicker(visible.map(d => ({ip:d.ip,mac:d.mac,vendor:d.vendor,name:d.model,details:d,hints:(d.protocols || []).join(" ")})),conflicts,index+"/"+(r?.batchScope || ""));
   usePageEvidence("discovery", index);
   useEffect(() => {
     if (o?.adapters.length && !index) choose(o.adapters[0].index);
@@ -348,13 +357,13 @@ export function DiscoveryPage({
     const timer = window.setInterval(() => {
       void read()
         .then((v) => {
-          if (live && v.at) setR(v);
+          if (live && v.at) setR(last=>last?.index===v.index && last.at>v.at ? last : v);
         })
         .catch(() => {});
     }, 2000);
     read()
       .then((v) => {
-        if (live && v.at) setR(v);
+        if (live && v.at) setR(last=>last?.index===v.index && last.at>v.at ? last : v);
       })
       .catch((e) => say(String(e)));
     return () => {
@@ -421,7 +430,7 @@ export function DiscoveryPage({
           <input
             type="checkbox"
             checked={neighbors}
-            onChange={(e) => setNeighbors(e.target.checked)}
+            onChange={(e) => setNeighbors(e.target.checked)} disabled={busy}
           />
           同时读取本机 ARP / 网段探活
         </label>
@@ -499,8 +508,8 @@ export function DiscoveryPage({
       {r && (
         <>
           <p>
-            {new Date(r.at).toLocaleTimeString()} · 收到{" "}
-            {r.devices?.length || 0} 台设备的证据
+            {new Date(r.at).toLocaleTimeString()} · {r.batchID && <>本批观测 {r.currentDevices?.length || 0} 台 · </>}
+            累计 {r.devices?.length || 0} 台设备的证据
           </p>
           {r.warnings?.map((v, i) => (
             <p className="asset-note" key={i}>
@@ -510,7 +519,8 @@ export function DiscoveryPage({
           {r.networks?.length > 0 && (
             <p>非本机网段的观测地址（按 /24 汇总） · {r.networks.join("、")}</p>
           )}
-          {filter.controls}{picker.controls}
+          {r.currentDevices && <RosterPanel key={r.index} observedAt={r.at} devices={r.currentDevices} />}
+          {arrivals.controls}{filter.controls}{picker.controls}
           <div className="table-scroll device-columns">
             <table>
               <thead>
@@ -524,10 +534,12 @@ export function DiscoveryPage({
                 </tr>
               </thead>
               <tbody>
-                {visible.filter(d => !picker.cameraOnly || picker.allowed.has(d.ip)).map((d, i) => (
-                  <tr key={i}><td>{picker.checkbox(d.ip)}</td>
+                {visible.filter(d => !picker.cameraOnly || picker.allowed.has(rowKey(d))).map(d => (
+                  <tr key={rowKey(d)}><td>{picker.checkbox({ip:d.ip,mac:d.mac,details:d})}</td>
                     <td>
                       {d.ip || "未公布管理 IP"} {d.mask}
+                      {arrivals.label(d) && <strong className="arrival-label">{arrivals.label(d)}</strong>}
+                      {conflicts.has(d.ip) && <strong className="ip-conflict">同 IP · 身份冲突</strong>}
                       <div>{d.mac}</div>
                       {d.ip &&
                         (d.sameSubnet ? "与所选网卡同网段" : "非本机网段")}

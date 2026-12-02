@@ -85,6 +85,8 @@ function Firewall($add){
  else{New-NetFirewallRule @spec -DisplayName "NetPulse $preset ($($a.Name))" -Group $group | Out-Null}
 }
 switch($p.action){
+ 'engineeringStatic'{Set-NetIPInterface -InterfaceIndex $n -AddressFamily IPv4 -PolicyStore ActiveStore -Dhcp Disabled}
+ 'engineeringDHCP'{Set-NetIPInterface -InterfaceIndex $n -AddressFamily IPv4 -PolicyStore ActiveStore -Dhcp Enabled}
  'release'{DHCP 'ReleaseDHCPLease'}
  'renew'{DHCP 'RenewDHCPLease'}
  'flushDNS'{Clear-DnsClientCache}

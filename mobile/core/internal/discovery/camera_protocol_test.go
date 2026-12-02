@@ -2,7 +2,6 @@ package discovery
 
 import (
 	"encoding/binary"
-	"netpulse.mobile/internal/network"
 	"testing"
 )
 
@@ -13,7 +12,6 @@ func TestFullCameraFields(t *testing.T) {
 	frame := make([]byte, 32)
 	copy(frame[4:8], "DHIP")
 	binary.LittleEndian.PutUint32(frame[24:28], uint32(len(dhip)))
-	records := map[string]network.Device{}
 	for _, tc := range []struct {
 		protocol                        string
 		frame                           []byte
@@ -26,8 +24,9 @@ func TestFullCameraFields(t *testing.T) {
 		if len(rows) != 1 {
 			t.Fatal(tc.protocol, rows)
 		}
+		records := observations{}
 		addRecord(records, rows[0])
-		d := records["192.168.1.9"]
+		d := records.devices(nil, "")[0]
 		if d.Serial != tc.serial || d.DHCP != tc.dhcp || d.ResetAbility != tc.reset || d.Activation != tc.activation ||
 			d.HTTPPort != "8080" || d.Mask != "255.255.255.0" || d.DefaultGateway != "192.168.1.1" || d.Firmware == "" || d.BootTime == "" {
 			t.Fatalf("%s: %+v", tc.protocol, d)

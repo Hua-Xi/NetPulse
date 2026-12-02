@@ -140,11 +140,11 @@ func TestVideoProbeWithBasicChallenge(t *testing.T) {
 		_, err = c.read("TEARDOWN", address)
 		return err
 	})
-	r, err := probe(context.Background(), Request{URL: address, Username: "u", Password: "p", Seconds: 1}, true)
+	r, err := probe(context.Background(), Request{URL: address, Username: "u", Password: "p", Seconds: 1, IncludeEvidence: true}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Lost != 1 || r.Frames != 3 || r.Packets != 4 || r.LossPercent != 20 || r.FPS < 2 || r.FPS > 3.1 || r.Codec != "H264" || r.Transport != "RTP/TCP" {
+	if r.SourceIP != "127.0.0.1" || r.Lost != 1 || r.Frames != 3 || r.Packets != 4 || r.LossPercent != 20 || r.FPS < 2 || r.FPS > 3.1 || r.Codec != "H264" || r.Transport != "RTP/TCP" {
 		t.Fatalf("unexpected report %+v", r)
 	}
 }

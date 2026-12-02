@@ -7,6 +7,8 @@ export type Mode =
   | "morse"
   | "selfcheck"
   | "playbook"
+  | "branchTree"
+  | "recovery"
   | "capture"
   | "switchcli"
   | "ping"

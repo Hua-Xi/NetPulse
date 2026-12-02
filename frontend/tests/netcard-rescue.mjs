@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 export async function checkRescueInputs(load) {
+  const { APIPANotice } = await load("APIPANotice.tsx");
+  const render169 = classification => renderToStaticMarkup(createElement(APIPANotice, {
+    api: {}, admin:true, openTree:()=>{}, refresh:()=>{}, adapter:{name:"现场网卡",id:"selected",index:7,dhcp:true,ipv4:true,
+      ipv4Evidence:[{ip:"169.254.250.250",prefix:16,classification}]}
+  }));
+  for (const manual of ["engineering", "manual"]) assert.equal(render169(manual),"");
+  assert.match(render169("automatic"), /未收到路由器 DHCP 分配/);
+  assert.match(render169("unknown"), /地址来源未获取/);
+  assert.doesNotMatch(render169("unknown"), /系统自动生成/);
   const { rescueAddresses, rescueRoute } = await load("netcardRescue.ts");
   assert.deepEqual(rescueAddresses("192.168.1.250/24\n192.168.0.250/24"), [
     { ip: "192.168.1.250", prefix: 24 },
@@ -37,6 +48,24 @@ export async function checkRescueControls(page, jump) {
   const dialog = page.getByRole("dialog");
   const execute = dialog.getByRole("button", { name: "确认执行" });
   const calls = () => page.evaluate(() => window.rescueCalls || []);
+
+  const profiles = page.getByRole("region", { name: "工程网卡档案" });
+  await profiles.getByRole("button", { name: "169.254 应急直连" }).click();
+  await dialog.getByText(/169.254.250.250\/16/).waitFor();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  assert.equal(await page.evaluate(() => window.engineeringRequest), undefined);
+  await profiles.getByRole("button", { name: "169.254 应急直连" }).click();
+  await dialog.getByRole("button", { name: "确认切换" }).click();
+  await profiles.getByText("已回读 169.254.250.250/16").waitFor();
+  const request = await page.evaluate(() => window.engineeringRequest);
+  assert.deepEqual([request[0], request[1], request[2].key, request[3]], [7, "test-adapter", "direct", true]);
+  await profiles.getByText("编辑自定义客户档案", {exact:true}).click();
+  await profiles.getByLabel("档案位", {exact:true}).selectOption("site-3");
+  await profiles.getByLabel("档案名称").fill("现场三");
+  await profiles.getByLabel(/主 IPv4 和辅助 IP/).fill("192.168.1.250/24\n192.168.0.250/24");
+  await profiles.getByRole("button", { name: "保存到此档案位" }).click();
+  await dialog.getByRole("button", { name: "确认保存" }).click();
+  await profiles.getByRole("button", { name: "现场三" }).waitFor();
 
   await button("禁用网卡").click();
   await dialog.getByText(/远程桌面/).waitFor();

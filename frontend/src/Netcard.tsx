@@ -1,4 +1,6 @@
 import { SaveOffice } from "../wailsjs/go/main/App";
+import { APIPANotice } from "./APIPANotice";
+import { EngineeringProfiles } from "./EngineeringProfiles";
 import { NetcardRescue } from "./NetcardRescue";
 import { HealPanel } from "./HealPanel";
 import { RemoteGuard } from "./RemoteGuard";
@@ -6,7 +8,7 @@ import { WiFiStatus } from "./QuickHealth";
 import { Icon } from "./Icon";
 import { RestartAsAdmin } from "../wailsjs/go/main/App";
 import { Dialog } from "./Dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { advancedAPI } from "./Advanced";
 
 type Inventory = Awaited<
@@ -57,12 +59,18 @@ export function NetcardPage({
   masked=false,
   prefill,
   consume,
-}: { masked?:boolean; prefill?: import("./FieldPages").Prefill; consume?: () => void } = {}) {
+  openTree, preferredAdapterID, onAdapterPicked,
+}: { openTree?:(index:number)=>void; preferredAdapterID?:string; onAdapterPicked?:(id:string)=>void; masked?:boolean; prefill?: import("./FieldPages").Prefill; consume?: () => void } = {}) {
   const api = advancedAPI;
   const [inv, setInv] = useState<Inventory>();
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [backups, setBackups] = useState<Backup[]>([]);
   const [index, setIndex] = useState<number>();
+  const selectedID = useRef(preferredAdapterID || "");
+  function chooseIndex(next: number) {
+    selectedID.current = inv?.adapters.find(a => a.index === next)?.id || "";
+    setIndex(next);
+  }
   const [family, setFamily] = useState("IPv4");
   const [metric, setMetric] = useState(25);
   const [automatic, setAutomatic] = useState(false);
@@ -75,7 +83,7 @@ export function NetcardPage({
     if (!prefill || !inv) return;
     setTarget(prefill.ip);
     setPrefix(prefill.prefix);
-    setIndex(prefill.index);
+    chooseIndex(prefill.index);
     setNotice(
       "已从发现结果填入目标，请核对网卡与前缀。未公布掩码时须手动填写，临时配置支持 /24–/30。",
     );
@@ -94,18 +102,18 @@ export function NetcardPage({
   const [sentinel, setSentinel] =
     useState<Awaited<ReturnType<NonNullable<typeof api>["SentinelStatus"]>>>();
   const nic = inv?.adapters?.find((a) => a.index === index);
+  useEffect(() => { if (nic?.id) onAdapterPicked?.(nic.id); }, [nic?.id,onAdapterPicked]);
   const scopedBackups = backups.filter((b) => b.adapter.id === nic?.id);
   const writable = !!nic?.id && !!inv?.admin && !busy;
   async function refresh() {
     if (!api) return;
     const inventory = await api.NetcardInventory();
     setInv(inventory);
-    setIndex((v) =>
-      inventory.adapters?.some((a) => a.index === v)
-        ? v
-        : inventory.adapters?.find((a) => a.wired)?.index ||
-          inventory.adapters?.[0]?.index,
-    );
+    const chosen = selectedID.current
+      ? inventory.adapters?.find(a => a.id === selectedID.current)
+      : inventory.adapters?.find(a => a.wired) || inventory.adapters?.[0];
+    if (chosen) selectedID.current = chosen.id;
+    setIndex(chosen?.index);
     const results = await Promise.allSettled([
       api.NetcardProfiles(),
       api.NetcardBackups(),
@@ -182,6 +190,9 @@ export function NetcardPage({
   return (
     <div className="alpha-stack">
       <RemoteGuard revision={revision} refresh={refresh} />
+      {openTree && <APIPANotice api={api} adapter={nic} admin={!!inv?.admin && !busy} openTree={openTree} refresh={refresh}/>}
+      <EngineeringProfiles api={api} adapters={inv?.adapters || []} selected={nic} onSelect={next => {chooseIndex(next); setBackup("");}}
+        admin={!!inv?.admin} busy={busy} run={act} refresh={refresh}/>
       <HealPanel index={nic?.index || 0}/>
       <WiFiStatus masked={masked} />
       <Panel title="网口物理链路">
@@ -256,7 +267,7 @@ export function NetcardPage({
                         disabled={busy}
                         className={a.index === index ? "alpha-selected" : ""}
                         onClick={() => {
-                          setIndex(a.index);
+                          chooseIndex(a.index);
                           setBackup("");
                         }}
                       >
@@ -323,7 +334,7 @@ export function NetcardPage({
               disabled={busy}
               value={index ?? ""}
               onChange={(e) => {
-                setIndex(+e.target.value);
+                chooseIndex(+e.target.value);
                 setBackup("");
               }}
             >

@@ -2,6 +2,7 @@ package lanlink
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"netpulse/internal/l2radar"
@@ -45,6 +46,11 @@ func TestObservedDHCPFollowsPublishedTree(t *testing.T) {
 	r.State = "unavailable"
 	if got := assess(q.Action, r).Status; got != "yellow" {
 		t.Fatal(got)
+	}
+	r.Offers = nil
+	v = assess(q.Action, r)
+	if !strings.Contains(v.Evidence, "未完成") || strings.Contains(v.Evidence, "未收到") {
+		t.Fatalf("reported zero Offers for an incomplete observation: %+v", v)
 	}
 	q.Action = "radar"
 	if _, err := h.delegatedCard(q, treeVersion(raw)); err == nil {

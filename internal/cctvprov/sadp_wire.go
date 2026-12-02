@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -62,6 +61,7 @@ type wireReply struct {
 	Code      string   `xml:"Code"`
 	Serial    string   `xml:"DeviceSN"`
 	IP        string   `xml:"IPv4Address"`
+	Activated string   `xml:"Activated"`
 	Questions *struct {
 		Items []struct {
 			ID   int    `xml:"ID"`
@@ -98,13 +98,8 @@ func (r wireReply) challenge() (string, error) {
 	if !strings.EqualFold(strings.TrimSpace(r.Result), "success") {
 		return "", errors.New("设备未同意返回找回申请，请核对设备状态或使用海康官方工具")
 	}
-	if len(r.Text) == 0 || len(r.Text) > 2048 || strings.ContainsAny(r.Text, "\r\n") {
-		return "", errors.New("设备返回的 EncryptString 不是完整的单行申请串")
-	}
-	if _, err := base64.StdEncoding.DecodeString(r.Text); err != nil {
-		if _, err = base64.RawStdEncoding.DecodeString(r.Text); err != nil {
-			return "", errors.New("设备返回的 EncryptString 不是有效的 Base64 申请串")
-		}
+	if err := validateWireChallenge(r.Text); err != nil {
+		return "", err
 	}
 	return r.Text, nil
 }

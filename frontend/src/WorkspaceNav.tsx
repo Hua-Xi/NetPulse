@@ -1,9 +1,10 @@
+import { HomeAPIPA } from "./HomeAPIPA";
 import { QuickHealth } from "./QuickHealth";
 import { cleanTarget } from "./targets";
 import {CurrentWiFi} from "../wailsjs/go/main/App";
 import { useEffect, useState } from "react";
 import type { Mode, Environment, HistoryRecord } from "./types";
-import { groups, routes, toolGroups, searchRoutes, commandHits, type SearchDestination } from "./navigation";
+import { groups, routes, toolGroups, commandHits, type SearchDestination } from "./navigation";
 import { Icon } from "./Icon";
 import { Dialog } from "./Dialog";
 type Nav = (page: Mode) => void;
@@ -162,7 +163,7 @@ export function Overview({
 }
 export function ToolHub({ go }: { go: Nav }) {
   const [q, find] = useState("");
-  const matches = searchRoutes(q);
+  const matches = commandHits(q).map(hit => hit.page);
   return (
     <>
       <Overview title="现场工具就绪" detail="选择工具，或按名称、协议搜索" />
@@ -213,9 +214,12 @@ const symptoms: {page: Mode; title: string; detail: string; icon: string}[] = [
   {page:"printer",title:"打印机脱机 / 共享报错",detail:"看队列堵在哪，按报错找处理办法",icon:"printer"},
   {page:"office",title:"共享无权限 / 办公网玄学",detail:"查共享、网页转圈、锁屏掉线和小黄叹号",icon:"shield"},
   {page:"discovery",title:"找设备 / 摄像头没画面",detail:"查谁连着网，或打开摄像头体检和看图",icon:"radar"},
+  {page:"recovery",title:"忘记密码",detail:"选择摄像头或录像机，找回管理员密码",icon:"shield"},
+  {page:"branchTree",title:"分支排障树",detail:"根据每一步的结果继续排查，也能编辑流程",icon:"network"},
   {page:"playbook",title:"一键排障剧本 / 交差导出",detail:"按步骤检查，整理现场交付材料",icon:"history"},
 ];
 export function Home({
+  preferredAdapterID, openAPIPATree,
   heal,
   askAgent,
   env,
@@ -226,6 +230,8 @@ export function Home({
   load,
   active,
 }: {
+  preferredAdapterID?: string;
+  openAPIPATree?: (index: number) => void;
   askAgent: (text:string)=>void;
   heal?: import("react").ReactNode;
   env?: Environment;
@@ -246,7 +252,9 @@ export function Home({
   const address = draft ?? gw ?? "127.0.0.1";
   return (
     <>
-      <h2 className="section-title">你遇到了什么问题？</h2>
+      {openAPIPATree && <HomeAPIPA preferredID={preferredAdapterID} activeIndex={nic?.index} openTree={openAPIPATree}/>}
+      <div className="alpha-controls"><h2 className="section-title">你遇到了什么问题？</h2>
+        <button onClick={()=>go("netcard")}>工程网卡档案</button></div>
       <div className="quick-grid symptom-grid">
         {symptoms.map(({page, title, detail, icon}) => <button key={page} onClick={() => {
           if (page === "home") {

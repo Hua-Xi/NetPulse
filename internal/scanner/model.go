@@ -59,30 +59,33 @@ type PortGroup struct {
 	Count    int    `json:"count"`
 }
 type Host struct {
-	CameraConflict bool              `json:"cameraConflict,omitempty"`
-	Camera         *discovery.Device `json:"camera,omitempty"`
-	Evidence       []Evidence        `json:"evidence,omitempty"`
-	Route          []Hop             `json:"route,omitempty"`
-	Groups         []PortGroup       `json:"groups,omitempty"`
-	Discovery      string            `json:"discovery,omitempty"`
-	Address        string            `json:"address"`
-	Name           string            `json:"name,omitempty"`
-	MAC            string            `json:"mac,omitempty"`
-	Vendor         string            `json:"vendor,omitempty"`
-	OS             string            `json:"os,omitempty"`
-	Kind           string            `json:"kind"`
-	State          string            `json:"state"`
-	Services       []Service         `json:"services"`
+	CameraIdentities []discovery.Device `json:"cameraIdentities,omitempty"`
+	CameraConflict   bool               `json:"cameraConflict,omitempty"`
+	Camera           *discovery.Device  `json:"camera,omitempty"`
+	Evidence         []Evidence         `json:"evidence,omitempty"`
+	Route            []Hop              `json:"route,omitempty"`
+	Groups           []PortGroup        `json:"groups,omitempty"`
+	Discovery        string             `json:"discovery,omitempty"`
+	Address          string             `json:"address"`
+	Name             string             `json:"name,omitempty"`
+	MAC              string             `json:"mac,omitempty"`
+	Vendor           string             `json:"vendor,omitempty"`
+	OS               string             `json:"os,omitempty"`
+	Kind             string             `json:"kind"`
+	State            string             `json:"state"`
+	Services         []Service          `json:"services"`
 }
 type Report struct {
-	NetworkKey     string  `json:"networkKey,omitempty"`
-	Scope          string  `json:"scope,omitempty"`
-	ElapsedSeconds float64 `json:"elapsedSeconds"`
-	ObservedAt     string  `json:"observedAt,omitempty"`
-	ID             string  `json:"id"`
-	Time           string  `json:"time"`
-	Source         string  `json:"source"`
-	Hosts          []Host  `json:"hosts"`
+	ArrivalScope   string               `json:"arrivalScope,omitempty"`
+	ArrivalRows    []discovery.Identity `json:"arrivalRows,omitempty"`
+	NetworkKey     string               `json:"networkKey,omitempty"`
+	Scope          string               `json:"scope,omitempty"`
+	ElapsedSeconds float64              `json:"elapsedSeconds"`
+	ObservedAt     string               `json:"observedAt,omitempty"`
+	ID             string               `json:"id"`
+	Time           string               `json:"time"`
+	Source         string               `json:"source"`
+	Hosts          []Host               `json:"hosts"`
 }
 
 func newReport(source string) (Report, error) {

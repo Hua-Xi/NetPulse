@@ -1,3 +1,4 @@
+import { conflictingIPs, rowKey } from "./scanArrivals";
 import { useState } from "react";
 import { supportsVendorDesk } from "./vendorRecovery";
 import type {CameraDetails} from "./CameraFields";
@@ -16,8 +17,9 @@ export function takeVendorRecovery() { const rows=readBatch("vendorRecovery"); b
 export function forgetCamera(ip: string) {
   batches.set(key("camera"), readBatch("camera").filter(d => d.ip !== ip));
 }
+function pickedKey(row: PickedDevice) {return rowKey({ip:row.ip, mac:row.mac||row.details?.mac, serial:row.details?.serial})}
 export function mergeDevices(rows: PickedDevice[]) {
-  return [...new Map(rows.filter(d => d.ip).map(d => [d.ip, d])).values()];
+  return [...new Map(rows.filter(d => d.ip).map(d => [pickedKey(d), d])).values()];
 }
 export function isCamera(d: PickedDevice) {
   return /摄像|监控|录像机|海康|大华|宇视|camera|onvif|dhip|rtsp|雄迈|xiongmai|\bTDP\b|hikvision|dahua|uniview|\b(?:nvr|ipc|sadp)\b/i.test([d.name,d.vendor,d.hints].join(" "));
@@ -59,7 +61,7 @@ export function lastBatchCameras(source: CameraDetails[]): PickedDevice[] {
     macs.add(d.mac.toLowerCase().replaceAll("-", ":"));
     identities.set(d.ip, macs);
   }
-  return mergeDevices(cameras.filter(d => d.ip && !d.ip.includes(":") && (identities.get(d.ip)?.size || 0) <= 1)
+  return mergeDevices(cameras.filter(d => !d.conflictingSerials?.length && d.ip && !d.ip.includes(":") && (identities.get(d.ip)?.size || 0) <= 1)
     .map(d => toBatchCamera({ip:d.ip, details:d})));
 }
 
@@ -69,41 +71,45 @@ function transfer(dest: Destination, rows: PickedDevice[]) {
   batches.set(key(dest), dest === "camera" ? mergeDevices([...readBatch(dest),...devices]) : devices);
   window.dispatchEvent(new CustomEvent("netpulse-device-transfer", {detail: dest==="vendorRecovery"?"recovery":dest}));
 }
-export function useDevicePicker(source: PickedDevice[]) {
+export function useDevicePicker(source: PickedDevice[], knownConflicts?: Set<string>, scope = "") {
   const [cameraOnly, setCameraOnly] = useState(false);
-  const [selected, setSelected] = useState(new Set<string>());
-  const visible = mergeDevices(cameraOnly ? source.filter(isCamera) : source);
-  const allowed = new Set(visible.map(d => d.ip));
-  const rows = visible.filter(d => selected.has(d.ip));
-  function toggle(ip: string) {
-    setSelected(current => { const next = new Set(current); if (!next.delete(ip)) next.add(ip); return next; });
+  const [selection, saveSelection] = useState({scope, ids:new Set<string>()});
+  const selected = selection.scope === scope ? selection.ids : new Set<string>();
+  function setSelected(update: Set<string> | ((previous:Set<string>)=>Set<string>)) {
+    saveSelection(current => ({
+      scope, ids:typeof update==="function" ? update(current.scope===scope ? current.ids : new Set<string>()) : update
+    }));
   }
-  function checkbox(ip: string) {
-    return <input type="checkbox" aria-label={"选择设备 " + ip} disabled={!ip} checked={allowed.has(ip) && selected.has(ip)} onClick={e => e.stopPropagation()} onChange={() => toggle(ip)} />;
+  const visible = mergeDevices(cameraOnly ? source.filter(isCamera) : source);
+  const allowed = new Set(visible.map(pickedKey));
+  const rows = visible.filter(d => selected.has(pickedKey(d)));
+  function checkbox(d: PickedDevice) {
+    const id=pickedKey(d), label="选择设备 "+d.ip;
+    return <input type="checkbox" aria-label={knownConflicts?.has(d.ip)?label+" "+(d.mac||d.details?.serial||"身份待核对"):label} disabled={!d.ip} checked={allowed.has(id) && selected.has(id)} onClick={e=>e.stopPropagation()} onChange={()=>setSelected(current=>{
+      const next=new Set(current); if(!next.delete(id)) next.add(id); return next;
+    })} />;
   }
   const full = rows.length > 0 && rows.length === visible.length;
-  const cameraLimit = mergeDevices([...readBatch("camera"),...rows]).length > 128;
+  const batch=[...readBatch("camera"),...rows];
+  const cameraLimit = mergeDevices(batch).length > 128;
   const hasIPv6 = rows.some(d => d.ip.includes(":"));
-  const selectedMACs = new Map<string,Set<string>>();
-  for(const d of source){
-    if(!selected.has(d.ip)||!d.mac)continue;
-    const macs=selectedMACs.get(d.ip)||new Set<string>();
-    macs.add(d.mac.toLowerCase().replaceAll("-", ":"));selectedMACs.set(d.ip,macs);
-  }
-  const conflict = rows.some(d=>d.conflict) || [...selectedMACs.values()].some(m=>m.size>1);
+  const conflicts = knownConflicts || conflictingIPs(source);
+  const conflict = rows.some(d=>d.conflict || d.details?.conflictingSerials?.length || conflicts.has(d.ip));
+  const previousConflicts=conflictingIPs(batch);
+  const batchConflict = rows.some(d=>previousConflicts.has(d.ip));
   const controls = <div className="rel-toolbar">
     <label><input type="checkbox" checked={cameraOnly} onChange={e => setCameraOnly(e.target.checked)} />仅筛选摄像头</label>
     <label><input type="checkbox" checked={full} disabled={!visible.length} onChange={() => setSelected(full ? new Set() : new Set(allowed))} />全选筛选结果</label>
     <span>已选 {rows.length} 台</span>
-    <button disabled={!rows.length || cameraLimit || hasIPv6 || conflict} onClick={() => transfer("camera", rows)}>加入摄像头批量</button>
+    <button disabled={!rows.length || cameraLimit || hasIPv6 || conflict || batchConflict} onClick={() => transfer("camera", rows)}>加入摄像头批量</button>
     <button disabled={rows.length!==1||conflict||!rows[0].details?.mac||!rows[0].details?.protocols?.some(p=>p==="SADP"||p==="DHIP")} onClick={()=>transfer("recovery",rows)}>找回设备密码</button>
     {rows.length===1 && supportsVendorDesk(rows[0].details) && <button disabled={conflict} onClick={()=>transfer("vendorRecovery",rows)}>打开厂商找回流程</button>}
     {rows.some(d=>!supportsVendorDesk(d.details) && !d.details?.protocols?.some(p=>p==="SADP"||p==="DHIP"))&&<small>仅支持海康 SADP / 大华 DHIP 设备</small>}
-    {conflict&&<small>同一 IP 对应多个 MAC，请先核对设备再操作。</small>}
-    <button disabled={!rows.length || rows.length > 24} onClick={() => transfer("monitor", rows)}>加入批量长 Ping</button>
+    {(conflict || batchConflict)&&<small>同一 IP 对应多个 MAC，请先核对设备再操作。</small>}
+    <button disabled={!rows.length || rows.length > 24 || conflict} onClick={() => transfer("monitor", rows)}>加入批量长 Ping</button>
     {hasIPv6 && <small>摄像头批量配置使用 IPv4 地址</small>}
     {cameraLimit && <small>摄像头批量列表最多容纳 128 台</small>}
     {rows.length > 24 && <small>长 Ping 一次最多选 24 台</small>}
   </div>;
-  return {cameraOnly,allowed,checkbox,controls};
+  return {cameraOnly,allowed,checkbox,controls,rows};
 }

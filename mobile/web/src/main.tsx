@@ -1,14 +1,21 @@
+import { APIPAHome } from "./APIPA";
+import { apipaTreeName, interfaceScope, type LocalOrigin } from "./apipaModel";
+import {activePin,pinContext,type DevicePin} from "./pinnedDevice";
 import SessionBench from "./SessionBench";
 import type {SwitchLink,SwitchProposal} from "./aiSwitch";
-import CameraRecovery, {recoveryNetworkKey} from "./CameraRecovery";
+import {useSharedRecoveryXML} from "./SharedRecoveryXML";
+import CameraRecovery from "./CameraRecovery";
 import QrImage from "./QrImage";
 import RootPanel from "./RootPanel";
 import LanLink from "./LanLink";
 import BranchTree from "./BranchTree";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
+  ArrowLeft,
+  GitBranch,
+  KeyRound,
   ChartNoAxesColumnIncreasing,
   Eye,
   EyeOff,
@@ -57,7 +64,23 @@ function persist(k: string, v: string) {
 }
 const labels = ["现场诊断", "无线与扫描", "交换机 / 监控", "工具与交接"];
 const icons = [Activity, ChartNoAxesColumnIncreasing, NetworkIcon, Wrench];
+const taskNames = { "forgot-password": "忘记密码", playbooks: "分支排障树" };
+type Task = keyof typeof taskNames;
+type DeviceSelection = {context:string;devices:Device[];pinned?:boolean};
+function taskFromURL(): Task | null {
+  const hash = window.location.hash;
+  return hash === "#forgot-password" ? "forgot-password" : hash === "#playbooks" ? "playbooks" : null;
+}
+
 function App() {
+  const [pin,setPin] = useState<DevicePin>();
+  const [sharedXML,dismissSharedXML]=useSharedRecoveryXML();
+  const openedShare=useRef("");
+  const [task, setTask] = useState<Task | null>(taskFromURL);
+  const originScroll = useRef(0);
+  const originButton = useRef<HTMLElement | null>(null);
+  const backPending = useRef(false);
+  const taskTitle = useRef<HTMLHeadingElement>(null);
   const [editingPlaybook, setEditingPlaybook] = useState(false);
   const [page, setPage] = useState(0),
     [switchTab, setSwitchTab] = useState(0),
@@ -66,14 +89,13 @@ function App() {
     [lossTab, setLossTab] = useState(0),
     [layerEntry, setLayerEntry] = useState(0),
     [batchInput, setBatchInput] = useState(""),
-    [cameraImport, setCameraImport] = useState<Device[]>([]),
+    [cameraImport, setCameraImport] = useState<DeviceSelection>(),
     [wirelessTab, setWirelessTab] = useState(0),
     [switchGroup, setSwitchGroup] = useState(0),
     [fabricTab, setFabricTab] = useState(0),
-    [cameraTab, setCameraTab] = useState(0),
     [switchLink,setSwitchLink]=useState<SwitchLink>(),
     [switchProposal,setSwitchProposal]=useState<SwitchProposal>(),
-    [recoveryCandidates,setRecoveryCandidates] = useState<{network:string;devices:Device[]}>(),
+    [recoveryCandidates,setRecoveryCandidates] = useState<DeviceSelection>(),
     [toolSub, setToolSub] = useState(0),
     [aiQuestion, setAiQuestion] = useState(""),
     [transferPlaybook,setTransferPlaybook]=useState(""),
@@ -108,7 +130,10 @@ function App() {
   useEffect(() => {
     void load();
     const fn = (e: Event) => setError(String((e as CustomEvent).detail));
-    const networkChanged = () => { void refresh(); };
+    const networkChanged = () => {
+      setPin(old=>old && !old.networkId ? {...old,stale:true} : old);
+      void refresh();
+    };
     window.addEventListener("netpulse-error", fn);
     window.addEventListener("netpulse-network", networkChanged);
     return () => {
@@ -128,32 +153,117 @@ function App() {
   }, [light]);
   useEffect(() => persist("mask", String(mask)), [mask]);
   const adapter = selectFieldAdapter(network.interfaces, chosen);
+  const apipaKey = interfaceScope(adapter, project?.id || project?.name);
+  const [apipaOrigin, setAPIPAOrigin] = useState<LocalOrigin>("unknown");
+  const [verifiedScope, setVerifiedScope] = useState("");
+  const [apipaEntry, setAPIPAEntry] = useState("");
+  const [evidenceEntry, showEvidence] = useState(0);
+  const localOrigin = verifiedScope === apipaKey ? apipaOrigin : "unknown";
+  useEffect(()=>{setAPIPAOrigin("unknown");setVerifiedScope("");},[apipaKey]);
+  function confirmOrigin(v:LocalOrigin){setAPIPAOrigin(v);setVerifiedScope(apipaKey);}
+  function openAPIPATree(){if(adapter)openTask("playbooks",apipaKey);}
+  function openInterfaceEvidence(){setDiagnosticTab(0);nav(0);showEvidence(i=>i+1);}
+
+  const contextKey = pinContext(project?.id || project?.name || "",adapter);
+  const currentPin = activePin(pin,contextKey);
+  useEffect(()=>{
+    setPin(old=>old && old.context!==contextKey ? {...old,stale:true} : old);
+    setJumpTarget("");
+  },[contextKey]);
+  useEffect(()=>{setRecoveryCandidates(undefined); setCameraImport(undefined);},[contextKey]);
   const linkKey = JSON.stringify([adapter?.name, adapter?.ip, adapter?.gateway, adapter?.dns ?? network.dns]);
   const log = useCallback(
     (title: string, text: string, publicText: string) =>
       setReports((r) => [
-        ...r.slice(-11),
+        ...r,
         { title, text, publicText, at: time() },
       ]),
     [],
   );
   const save = (p: Project, imported: boolean) => {
     setProject(p);
-    if (imported) { setReports([]); setBatchInput(""); setCameraImport([]); setRecoveryCandidates(undefined); }
+    if (imported) { setPin(old=>old?{...old,stale:true}:old); setJumpTarget(""); setReports([]); setBatchInput(""); setCameraImport(undefined); setRecoveryCandidates(undefined); }
   };
   function nav(i: number) {
     setPage(i);
     window.scrollTo(0, 0);
   }
+  function openTask(name: Task, apipa = "") {
+    setAPIPAEntry(apipa);
+    if (task === name) return;
+    originScroll.current = window.pageYOffset;
+    originButton.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    window.history.pushState({ netpulseTask: name }, "", "#" + name);
+    setTask(name);
+  }
+  useEffect(()=>{
+    if(!sharedXML || editingPlaybook || openedShare.current===sharedXML.id) return;
+    openedShare.current=sharedXML.id;
+    if(task!=="forgot-password") setRecoveryCandidates(undefined);
+    openTask("forgot-password");
+  },[sharedXML,editingPlaybook]);
+  function leaveTask() {
+    if (task && !backPending.current) {
+      backPending.current = true;
+      window.history.back();
+    }
+  }
+  useEffect(() => {
+    // A link opened directly needs an in-app destination for the first Back press.
+    const initial = taskFromURL();
+    if (initial && window.history.state?.netpulseTask !== initial) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      window.history.pushState({ netpulseTask: initial }, "", "#" + initial);
+    }
+  }, []);
+  useEffect(() => {
+    const editorHandlesBack = () => task === "playbooks" &&
+      !window.dispatchEvent(new CustomEvent("netpulse-leave-playbook", { cancelable: true }));
+    const onPopState = () => {
+      backPending.current = false;
+      const next = taskFromURL();
+      if (task === next) return;
+      if (editorHandlesBack()) {
+        window.history.pushState({ netpulseTask: task }, "", "#" + task);
+        return;
+      }
+      if (!task) originScroll.current = window.pageYOffset;
+      setTask(next);
+      if (!next) window.requestAnimationFrame(() => {
+        originButton.current?.focus();
+        window.scrollTo(0, originScroll.current);
+      });
+    };
+    const onHardwareBack = (e: Event) => {
+      if (!task) return;
+      e.preventDefault();
+      if (!editorHandlesBack()) leaveTask();
+    };
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("netpulse-hardware-back", onHardwareBack);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("netpulse-hardware-back", onHardwareBack);
+    };
+  }, [task]);
+  useEffect(() => {
+    if (task) {
+      taskTitle.current?.focus();
+      window.scrollTo(0, 0);
+    }
+  }, [task]);
   const siteId = project ? project.id || "legacy." + project.name : undefined;
   const layerKey = project ? "diag." + JSON.stringify([siteId, project.createdAt || ""]) : undefined;
   function openLayer() { setJumpTarget(""); setLayerEntry(v => v + 1); setDiagnosticTab(0); nav(0); }
   function openLoss(tab: number) { setLossTab(tab); setDiagnosticTab(2); nav(0); }
   const assist = (mode: "ai" | "playbook" | "recovery" | "handover") =>
-    <Assist key={siteId} mode={mode} masked={mask} reports={reports} siteId={siteId} openTool={openTool} initialQuestion={aiQuestion} switchLink={switchLink}
+    <Assist key={siteId} mode={mode} masked={mask} reports={reports.slice(-12)} siteId={siteId} openTool={openTool} initialQuestion={aiQuestion} switchLink={switchLink}
       onSwitchProposal={proposal=>{setSwitchProposal(proposal);setSwitchGroup(0);setSwitchTab(0);nav(2);}} />;
-  function openRecovery(devices: Device[]) { setRecoveryCandidates({network:recoveryNetworkKey(adapter),devices});setSwitchGroup(2);setCameraTab(1);nav(2); }
-  function openCamera() { setSwitchGroup(2); setCameraTab(0); nav(2); }
+  function openRecovery(devices: Device[]) {
+    setRecoveryCandidates({context:contextKey,devices:devices.length?devices:currentPin?[currentPin]:[],pinned:!devices.length && !!currentPin});
+    openTask("forgot-password");
+  }
+  function openCamera() { setSwitchGroup(2); nav(2); }
   function openTool(id: string) {
     if (id === "camera") return openCamera();
     if (id === "wireless" || id === "topology") { setWirelessTab(id === "wireless" ? 0 : 1); nav(1); }
@@ -166,13 +276,23 @@ function App() {
     else { setLayerEntry(0); setDiagnosticTab(0); nav(0); }
   }
   function goTool(index: number) { setTool(index); setToolSub(0); }
+  function openTreeTool(index: number) {
+    originScroll.current = 0;
+    originButton.current = null;
+    goTool(index);
+    nav(3);
+    leaveTask();
+  }
   const fabric = (mode: "topology" | "baseline" | "trace" | "audit") =>
     <Fabric key={mode === "topology" ? siteId + JSON.stringify(network.interfaces) : siteId} mode={mode} siteId={siteId} masked={mask} onJump={jump} focusIP={mode==="topology"?focusIP:undefined} />;
   return (
-    <div className={editingPlaybook ? "playbook-workspace-editing" : undefined}>
+    <div className={editingPlaybook ? "playbook-workspace-editing" : task ? "task-page" : undefined}>
       <header>
         <div className="topbar">
-          <div className="brand" aria-label="NetPulse Mobile">
+          {task ? <div className="task-heading">
+            <button className="task-back" onClick={leaveTask}><ArrowLeft size={18}/>返回</button>
+            <h1 ref={taskTitle} tabIndex={-1}>{taskNames[task]}</h1>
+          </div> : <div className="brand" aria-label="NetPulse Mobile">
             <div className="brand-icon">
               <Activity size={23} strokeWidth={2.4} />
             </div>
@@ -180,7 +300,7 @@ function App() {
               <b>NetPulse</b>
               <span>MOBILE</span>
             </div>
-          </div>
+          </div>}
           <div className="header-actions">
             <button
               className={"bare " + (mask ? "on" : "")}
@@ -203,7 +323,13 @@ function App() {
         </div>
       </header>
       <main>
-        <div className="page-head">
+        {pin && !editingPlaybook && <section className="pinned-device" aria-label="固定设备卡">
+          <strong>{currentPin ? "固定设备" : "固定设备 · 来自上一个网络"}</strong>
+          <small>{mask ? "设备资料已打码" : [pin.adapter,pin.device.ip,pin.device.name || "型号未获取",pin.device.mac || "MAC 未获取",pin.device.serial || "序列号未获取"].join(" · ")}</small>
+          {currentPin && !mask && currentPin.ipConflict && <small>地址冲突，IP 探测结果仅归属地址。</small>}
+          <button type="button" onClick={()=>setPin(undefined)}>取消固定</button>
+        </section>}
+        {!task && <div className="page-head">
           <div>
             <div className="site">
               <MapPin size={14} />
@@ -215,21 +341,34 @@ function App() {
             <i />
             {light ? "户外模式" : "机房模式"}
           </span>
-        </div>
-        {error && (
+        </div>}
+        {!task && error && (
           <Notice>
             {mask ? "操作未完成，请重试。" : error}
             <button onClick={() => void load()}>重试连接</button>
           </Notice>
         )}
-        <RunningWork onOpen={group => {
+        <div hidden={task !== null}><RunningWork onOpen={group => {
           if (group === "batch" || group === "ghost") openLoss(group === "batch" ? 1 : 0);
           else if (group === "share") { goTool(3); nav(3); }
           else if (group === "morse") { goTool(0); nav(3); }
           else { setDiagnosticTab(group === "lan" ? 1 : 2); nav(0); }
-        }} />
-        <div className="workspace-tools">
+        }} /></div>
+        {task && <div className="workspace-tools">
+          {task === "forgot-password" ?
+            <CameraRecovery key={contextKey} sharedXML={sharedXML} dismissSharedXML={dismissSharedXML} adapter={adapter} incoming={recoveryCandidates?.context===contextKey && (!recoveryCandidates.pinned || !!currentPin) ? recoveryCandidates.devices : []} masked={mask}/> :
+            <BranchTree initialTreeName={apipaEntry ? apipaTreeName : undefined} apipaStale={!!apipaEntry && apipaEntry!==apipaKey} maskInterface={mask} selectedDevice={currentPin} onEditingChange={setEditingPlaybook} onRoot={()=>openTreeTool(7)}
+              key={siteId} siteId={siteId||"current"} adapter={adapter}
+              onAI={text=>{setAiQuestion(text);openTreeTool(1);}}
+              onComputer={json=>{setTransferPlaybook(json);openTreeTool(6);}}/>}
+        </div>}
+        <div className={task ? undefined : "workspace-tools"} hidden={task !== null}>
         {page === 0 ? <>
+          <APIPAHome adapter={adapter} masked={mask} origin={localOrigin} onTree={openAPIPATree} onEvidence={openInterfaceEvidence}/>
+          <div className="task-shortcuts" aria-label="常用入口">
+            <button onClick={()=>openRecovery([])}><KeyRound size={18}/>忘记密码</button>
+            <button onClick={()=>openTask("playbooks")}><GitBranch size={18}/>分支排障树</button>
+          </div>
           <div className="buttons symptom-quick" aria-label="按症状排查">
             <button onClick={openLayer}>网页打不开</button>
             <button onClick={openCamera}>摄像头没画面</button>
@@ -237,7 +376,7 @@ function App() {
           </div>
           <Tabs labels={["甩锅与寻线","测速与外网","幽灵丢包与黑匣子"]} value={diagnosticTab} onChange={setDiagnosticTab}/>
           {diagnosticTab === 0
-            ? <Diagnostics key={layerKey + linkKey + ":" + jumpTarget + ":" + layerEntry} layerKey={layerKey} startLayer={layerEntry > 0} initialTarget={jumpTarget} network={network} nic={adapter} choose={setChosen}
+            ? <Diagnostics pinnedTarget={currentPin?.ip} pinConflict={currentPin?.ipConflict} apipaOrigin={localOrigin} onAPIPAOrigin={confirmOrigin} onAPIPATree={openAPIPATree} evidenceEntry={evidenceEntry} key={layerKey + linkKey + ":" + (jumpTarget || currentPin?.ip || "") + ":" + layerEntry} layerKey={layerKey} startLayer={layerEntry > 0} initialTarget={jumpTarget || (!mask && !layerEntry ? currentPin?.ip : "") || ""} network={network} nic={adapter} choose={setChosen}
                 refresh={refresh} masked={mask} log={log} openCamera={openCamera} />
             : diagnosticTab === 1 ? <SpeedMeasure masked={mask}/> : <>
                 <Tabs labels={["4 点幽灵丢包", "批量长 Ping"]} value={lossTab} onChange={setLossTab}/>
@@ -245,16 +384,16 @@ function App() {
               </>}
         </> : page === 1 ? <>
           <Tabs labels={["Wi-Fi 与扫描","网络拓扑图","变动时光机"]} value={wirelessTab} onChange={setWirelessTab}/>
-          {wirelessTab === 0 ? <Wireless key={siteId} masked={mask} adapter={adapter} log={log} onProbe={(ip) => jump("probe", ip)}
+          {wirelessTab === 0 ? <Wireless onPin={d=>{if(siteId && adapter)setPin({context:contextKey,adapter:adapter.name,networkId:adapter.networkId,device:d,stale:false});}} siteId={siteId} key={siteId} masked={mask} adapter={adapter} log={log} onProbe={(ip) => jump("probe", ip)}
               onBatch={(devices) => { setBatchInput(devices.map(d => d.ip).join("\n")); openLoss(1); }}
-              onRecovery={openRecovery} onCameras={(devices) => { setCameraImport(devices); openCamera(); }}/> : fabric(wirelessTab === 1 ? "topology" : "baseline")}
+              onRecovery={openRecovery} onCameras={(devices) => { setCameraImport({context:contextKey,devices}); openCamera(); }}/> : fabric(wirelessTab === 1 ? "topology" : "baseline")}
         </> : page === 2 ? <>
           <Tabs labels={["串口与 SSH","SNMP 面板与溯源","监控墙与救砖"]} value={switchGroup} onChange={setSwitchGroup}/>
           {switchGroup === 0 ? null
            : switchGroup === 1 ? <><Tabs labels={["交换机端口","查设备接在哪"]} value={fabricTab} onChange={setFabricTab}/>
              {fabric(fabricTab === 0 ? "audit" : "trace")}</>
-           : <><Tabs labels={["监控施工台","摄像头恢复向导"]} value={cameraTab} onChange={setCameraTab}/>
-              {cameraTab === 0 ? <Cctv siteId={siteId} adapter={adapter} mask={mask} log={log} incoming={cameraImport} onRecovery={openRecovery} onImported={() => setCameraImport([])}/> : <CameraRecovery adapter={adapter} incoming={recoveryCandidates?.network===recoveryNetworkKey(adapter) ? recoveryCandidates.devices : []} masked={mask}/>}</>}
+           : <><button className="task-link" onClick={()=>openRecovery([])}><KeyRound size={16}/>忘记密码</button>
+              <Cctv key={contextKey} pinned={mask?undefined:currentPin} siteId={siteId} adapter={adapter} mask={mask} log={log} incoming={cameraImport?.context===contextKey?cameraImport.devices:undefined} onRecovery={openRecovery} onImported={() => setCameraImport(undefined)}/></>}
         </> : <>
           <div className="tool-entries"><Tabs labels={["6 合 1 小工具","AI 指挥台","安防与光纤","传文件与 SOP","交接与现场图","电脑遥控","跨端直传","设置"]}
             value={tool} onChange={goTool}/></div>
@@ -262,10 +401,11 @@ function App() {
            tool === 1 ? assist("ai") :
            tool === 2 ? <><Tabs labels={["安防算账","光纤工具"]} value={toolSub} onChange={setToolSub}/>
             {toolSub === 0 ? <Budget masked={mask} log={log}/> : <Fiber masked={mask} log={log}/>}</> :
-           tool === 3 ? <><Tabs labels={["临时传文件","排障步骤","分支排障树"]} value={toolSub} onChange={setToolSub}/>
-            {toolSub === 0 ? <FieldTools mode="share" adapter={adapter} masked={mask}/> : toolSub === 1 ? assist("playbook") : <BranchTree onEditingChange={setEditingPlaybook} onRoot={()=>goTool(7)} key={siteId} siteId={siteId||"current"} adapter={adapter} onAI={text=>{setAiQuestion(text);goTool(1);}} onComputer={json=>{setTransferPlaybook(json);goTool(6)}}/>}</> :
+           tool === 3 ? <><button className="task-link" onClick={()=>openTask("playbooks")}><GitBranch size={16}/>分支排障树</button>
+            <Tabs labels={["临时传文件","排障步骤"]} value={toolSub} onChange={setToolSub}/>
+            {toolSub === 0 ? <FieldTools mode="share" adapter={adapter} masked={mask}/> : assist("playbook")}</> :
            tool === 4 ? <><Tabs labels={["现场交接","Excel 台账","现场图"]} value={toolSub} onChange={setToolSub}/>
-            {toolSub === 0 ? <Handoff site={project} masked={mask} reports={reports} save={save}/> :
+            {toolSub === 0 ? <Handoff adapter={adapter} site={project} masked={mask} reports={reports} save={save}/> :
              toolSub === 1 ? assist("handover") : <SiteMap masked={mask} siteId={siteId} onTopology={ip=>{setFocusIP(ip);setWirelessTab(1);nav(1);}}/>}</>  : tool === 5 ? <Remote masked={mask}/> : tool === 7 ? <RootPanel adapter={adapter} masked={mask}/> : mask ? <Notice>关闭外发打码后可交换现场文档。</Notice> : <LanLink adapter={adapter} onSite={site=>save(site,true)} playbook={transferPlaybook}/>}
         </>}
         <div hidden={page!==2||switchGroup!==0}>
@@ -275,7 +415,7 @@ function App() {
         </div>
         </div>
       </main>
-      <nav aria-label="主导航">
+      {!task && <nav aria-label="主导航">
         <div>
           {labels.map((name, i) => {
             const Icon = icons[i];
@@ -291,7 +431,7 @@ function App() {
             );
           })}
         </div>
-      </nav>
+      </nav>}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import (
 
 func TestBuiltInTreesRoundTripAndEvidenceBranches(t *testing.T) {
 	trees, err := BuiltinTrees()
-	if err != nil || len(trees) != 3 {
+	if err != nil || len(trees) != 4 {
 		t.Fatalf("trees=%d: %v", len(trees), err)
 	}
 	for _, tree := range trees {

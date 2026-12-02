@@ -11,6 +11,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { build } from "esbuild";
 
 const fixtures = [
+  ["Chromium 固定卡跨 Ping、巡检及找回，切网立即隔离", "pinned-workflow-browser", "PIN_WORKFLOW_PASS"],
+  ["Chromium 单地址查占用：四种结论、网卡绑定与切目标清除旧证据", "occupancy-browser", "OCCUPANCY_PASS"],
+  ["Chromium 设备扫描：同 IP 独立勾选、复扫保留、接口隔离、摘要归属", "scan-browser", "SCAN_PASS"],
+  ["Chromium 系统分享 XML：冷暖启动、撞 IP 候选和原始字节另存", "shared-xml-browser", "SHARED_XML_PASS"],
   ["Chromium 会话诊断：开关确认、所选网卡和离线阶梯", "sessionbench-browser", "BENCH_PASS"],
   ["Chromium 海康找回：网卡、MAC、密保、二维码原文与相册", "recovery-browser", "RECOVERY_PASS"],
   ["Chromium 现场图：拍照、触控、保存、CAD 和外发巡检图", "map-browser", "MAP_PASS"],
@@ -50,6 +54,10 @@ for (const [title, fixture, expected, width = 360, height = 800] of fixtures) te
     const entry = fileURLToPath(new URL("./" + fixture + ".tsx", import.meta.url));
     const bundle = await build({
       entryPoints: [entry],
+      plugins: [{name:"vite-raw-text",setup(builder) {
+        builder.onResolve({filter:/\?raw$/}, args=>({path:path.resolve(args.resolveDir,args.path.slice(0,-4)),namespace:"raw-text"}));
+        builder.onLoad({filter:/.*/,namespace:"raw-text"}, async args=>({contents:await readFile(args.path,"utf8"),loader:"text"}));
+      }}],
       outdir: "test-assets",
       write: false,
       bundle: true,
@@ -59,11 +67,20 @@ for (const [title, fixture, expected, width = 360, height = 800] of fixtures) te
     const resources = new Map(
       bundle.outputFiles.map((f) => [path.basename(f.path), f.contents]),
     );
+    // Exercise the same offline compatibility script shipped inside the Android APK.
+    const legacyRecovery = fixture === "recovery-browser";
+    if (legacyRecovery) {
+      const compat = new URL("../../android/app/src/main/assets/www/webview-compat.js", import.meta.url);
+      resources.set("webview-compat.js", await readFile(compat));
+    }
     const server = createServer((req, res) => {
       if (req.url === "/") {
         res.setHeader("content-type", "text/html;charset=utf-8");
         res.end(
-          '<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><link rel="stylesheet" href="' + fixture + '.css"><div id="root"></div><script src="' + fixture + '.js"></script></html>',
+          '<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><link rel="stylesheet" href="' + fixture + '.css">' +
+          (legacyRecovery ? "<script>delete Array.prototype.findIndex; window.findIndexMissingAtBoot = typeof [].findIndex === 'undefined';</script>" +
+            '<script src="webview-compat.js"></script>' : '') +
+          '<div id="root"></div><script src="' + fixture + '.js"></script></html>',
         );
         return;
       }

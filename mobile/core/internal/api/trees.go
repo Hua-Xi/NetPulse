@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +28,21 @@ func (s *Server) handleTrees(r *http.Request, path string) (any, error) {
 	switch path {
 	case "trees":
 		return playbook.BuiltinTrees()
+	case "trees/library":
+		return (playbook.Library{Dir: s.store.Directory()}).List()
+	case "trees/library/merge":
+		var q struct {
+			Trees  []json.RawMessage `json:"trees"`
+			Legacy bool              `json:"legacy"`
+			Base   string            `json:"base"`
+		}
+		if err := parse(r, &q); err != nil {
+			return nil, err
+		}
+		if len(q.Trees) > playbook.MaxBundleFiles {
+			return nil, errors.New("请分批导入剧本")
+		}
+		return (playbook.Library{Dir: s.store.Directory()}).Merge(q.Trees, q.Legacy, q.Base)
 	case "trees/import-files":
 		var files []playbook.ImportFile
 		if err := parse(r, &files); err != nil {
@@ -43,6 +60,15 @@ func (s *Server) handleTrees(r *http.Request, path string) (any, error) {
 			Trees  []playbook.Tree `json:"trees"`
 			Issues []string        `json:"issues"`
 		}{trees, issues}, err
+	case "trees/digest":
+		var tree playbook.Tree
+		if err := parse(r, &tree); err != nil {
+			return nil, err
+		}
+		if err := tree.Validate(); err != nil {
+			return nil, err
+		}
+		return playbook.Digest(tree), nil
 	case "trees/validate":
 		raw, err := io.ReadAll(io.LimitReader(r.Body, playbook.MaxTreeBytes+1))
 		if err != nil {

@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 )
@@ -18,24 +17,55 @@ type Request400 struct {
 	Challenge string `json:"challenge"`
 }
 
+var reservedFolder400 = regexp.MustCompile(`(?i)^(CON|CONIN\$|CONOUT\$|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)`)
 var shortSerial400 = regexp.MustCompile("^[A-Za-z0-9]{9}$")
 
 func (r Request400) document() (string, []byte, error) {
-	if len(r.Serial) != 36 || !shortSerial400.MatchString(r.Serial[27:]) {
-		return "", nil, errors.New("需要 36 字节完整设备序列号，末尾 9 位须为字母或数字")
+	n := len(r.Serial)
+	if n < 16 || n > 64 || !shortSerial400.MatchString(r.Serial[n-9:]) {
+		return "", nil, errors.New("完整序列号须为 16–64 个可见 ASCII 字符，末尾 9 位须为英文字母或数字")
 	}
 	for _, ch := range []byte(r.Serial) {
 		if ch < 0x21 || ch > 0x7e {
 			return "", nil, errors.New("设备序列号含空白或非 ASCII 字符")
 		}
 	}
-	if len(r.Challenge) != 176 || strings.ContainsAny(r.Challenge, "\r\n") {
-		return "", nil, errors.New("设备返回的申请串不符合 176 字节格式")
+	if err := validateWireChallenge(r.Challenge); err != nil {
+		return "", nil, err
 	}
-	if _, err := base64.StdEncoding.Strict().DecodeString(r.Challenge); err != nil {
-		return "", nil, errors.New("设备申请串不是有效 Base64")
+	return r.Serial[n-9:] + ".xml", []byte(r.Challenge + r.Serial), nil
+}
+
+func validateWireChallenge(value string) error {
+	if len(value) < 64 || len(value) > 2048 || strings.ContainsAny(value, "\r\n") {
+		return errors.New("申请串须为 64–2048 字节的单行 Base64")
 	}
-	return r.Serial[27:] + ".xml", []byte(r.Challenge + r.Serial), nil
+	if _, err := base64.StdEncoding.Strict().DecodeString(value); err != nil {
+		if _, rawErr := base64.RawStdEncoding.Strict().DecodeString(value); rawErr != nil {
+			return errors.New("设备申请串不是有效 Base64")
+		}
+	}
+	return nil
+}
+
+// folder400 keeps ordinary serials readable on Windows. Escape the literal
+// '%' as well, so decoding always recovers the exact original serial.
+func folder400(serial string, caseCollision bool) string {
+	const hex = "0123456789ABCDEF"
+	reserved := reservedFolder400.MatchString(serial)
+	var b strings.Builder
+	for i := 0; i < len(serial); i++ {
+		c := serial[i]
+		doubleDot := c == '.' && (i > 0 && serial[i-1] == '.' || i+1 < len(serial) && serial[i+1] == '.')
+		if caseCollision || reserved && i == 0 || doubleDot || strings.IndexByte(`%<>:"/\|?*`, c) >= 0 {
+			b.WriteByte('%')
+			b.WriteByte(hex[c>>4])
+			b.WriteByte(hex[c&15])
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 func Export400(items []Request400, bundle bool) (string, []byte, error) {
@@ -48,24 +78,41 @@ func Export400(items []Request400, bundle bool) (string, []byte, error) {
 		}
 		return items[0].document()
 	}
-	var out bytes.Buffer
-	zw := zip.NewWriter(&out)
-	used := make(map[string]bool)
+	type document struct {
+		name   string
+		serial string
+		body   []byte
+	}
+	docs := make([]document, 0, len(items))
+	counts := map[string]int{}
+	serials := map[string]bool{}
+	foldedSerials := map[string]int{}
 	for _, item := range items {
 		name, body, err := item.document()
 		if err != nil {
 			return "", nil, err
 		}
-		key := strings.ToLower(name)
-		if used[key] {
-			return "", nil, fmt.Errorf("短序列号文件名 %s 重复，请分开保存", name)
+		serial := item.Serial
+		foldedSerials[strings.ToLower(serial)]++
+		if serials[serial] {
+			return "", nil, errors.New("完整序列号重复，请核对所选设备后导出")
 		}
-		used[key] = true
+		serials[serial] = true
+		counts[strings.ToLower(name)]++
+		docs = append(docs, document{name, item.Serial, body})
+	}
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for _, doc := range docs {
+		name := doc.name
+		if counts[strings.ToLower(name)] > 1 {
+			name = folder400(doc.serial, foldedSerials[strings.ToLower(doc.serial)] > 1) + "/" + name
+		}
 		entry, err := zw.Create(name)
 		if err != nil {
 			return "", nil, err
 		}
-		if _, err = entry.Write(body); err != nil {
+		if _, err = entry.Write(doc.body); err != nil {
 			return "", nil, err
 		}
 	}

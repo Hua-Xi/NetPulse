@@ -63,6 +63,9 @@ func (s *Store) saveScan(ctx context.Context, r scanner.Report, extra func(*sql.
 	if e = recordDiff(ctx, tx, r); e != nil {
 		return e
 	}
+	if e = advanceArrivals(ctx, tx, r); e != nil {
+		return e
+	}
 	if extra != nil {
 		if e = extra(tx); e != nil {
 			return e

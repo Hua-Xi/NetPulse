@@ -1,5 +1,8 @@
 export type Project = { id: string; name: string; siteNote: string; createdAt?: string };
 export type Adapter = {
+  index?: number;
+  dhcpServer?: string;
+  leaseIP?: string;
   name: string;
   ip: string;
   prefix: number;
@@ -22,6 +25,9 @@ export type Stage = {
   summary?: string;
 };
 export type Device = {
+  macFromNeighbor?:boolean;
+  ipConflict?: boolean;
+  identityAmbiguous?: boolean;
   managementUrl?: string;
   serial?: string;
   firmware?: string;
@@ -114,13 +120,21 @@ export type Report = {
 };
 export interface Native {
   pickRecoveryXml?(): void;
-  exportHikvision400?(base64: string, name: string, share: boolean): void;
+  sharedRecoveryXml?(token: string): string;
+  dismissSharedXml?(token: string, id: string): string;
+  exportHikvision400?(challenge: string, serial: string, share: boolean): void;
   saveRecoveryFile?(kind: string, base64: string, name: string): void;
   scanPairQr?(): void;
   pickQrImage?(): void;
+  saveHandoverImage?(png: string): void;
   saveQrImage?(png: string): void;
   openCameraHelp?(vendor: string): void;
   pickLinkDocument?(): void;
+  getLegacyPlaybooks?(): string;
+  ackLegacyPlaybooks?(): boolean;
+  getLegacyPlaybookStatus?(): string;
+  importResume?(): void;
+  exportResume?(json: string): void;
   importPlaybook?(): void;
   exportPlaybook?(json: string): void;
   sharePlaybook?(json: string): void;

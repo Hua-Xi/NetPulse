@@ -62,27 +62,32 @@ export function Dialog({
     </dialog>
   );
 }
-const Context = createContext<(message: string) => Promise<boolean>>(
+type DecisionLabels = { cancel: string; confirm: string };
+type LeaveCheck = () => Promise<boolean>;
+const PageExit = createContext<{ current: LeaveCheck | null } | null>(null);
+export const usePageExit = () => useContext(PageExit);
+const Context = createContext<(message: string, labels?: DecisionLabels) => Promise<boolean>>(
   async () => false,
 );
 export const useDecision = () => useContext(Context);
 export function DecisionProvider({ children }: { children: ReactNode }) {
-  const [question, ask] = useState("");
+  const exit = useRef<LeaveCheck | null>(null);
+  const [question, ask] = useState<{ message: string; labels?: DecisionLabels }>();
   const pending = useRef<(value: boolean) => void>();
   const decide = useCallback((v: boolean) => {
     pending.current?.(v);
     pending.current = undefined;
-    ask("");
+    ask(undefined);
   }, []);
   const request = useCallback(
-    (q: string) =>
+    (message: string, labels?: DecisionLabels) =>
       new Promise<boolean>((resolve) => {
         if (pending.current) {
           resolve(false);
           return;
         }
         pending.current = resolve;
-        ask(q);
+        ask({ message, labels });
       }),
     [],
   );
@@ -94,16 +99,16 @@ export function DecisionProvider({ children }: { children: ReactNode }) {
   );
   return (
     <Context.Provider value={request}>
-      {children}
+      <PageExit.Provider value={exit}>{children}</PageExit.Provider>
       {question && (
         <Dialog title="确认操作" close={() => decide(false)}>
-          <p>{question}</p>
+          <p>{question.message}</p>
           <footer>
             <button autoFocus onClick={() => decide(false)}>
-              取消
+              {question.labels?.cancel || "取消"}
             </button>
             <button className="button primary" onClick={() => decide(true)}>
-              确认执行
+              {question.labels?.confirm || "确认执行"}
             </button>
           </footer>
         </Dialog>

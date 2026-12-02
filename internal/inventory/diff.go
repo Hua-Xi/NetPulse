@@ -10,6 +10,9 @@ import (
 )
 
 type Asset struct {
+	Serial     string        `json:"serial,omitempty"`
+	Model      string        `json:"model,omitempty"`
+	Spot       string        `json:"spot,omitempty"`
 	NetworkKey string        `json:"networkKey,omitempty"`
 	Key        string        `json:"key"`
 	Name       string        `json:"name"`

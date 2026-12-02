@@ -1,0 +1,403 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "169.254 自动地址排查",
+  "start": "local",
+  "nodes": [
+    {
+      "id": "local",
+      "type": "probe",
+      "title": "读取系统网络体检，现场接口另行核对",
+      "action": "health",
+      "routes": [
+        {
+          "next": "link_light"
+        }
+      ]
+    },
+    {
+      "id": "link_light",
+      "type": "choice",
+      "title": "所接网口的链路灯亮吗？",
+      "instructions": "检查本机和对端同一根网线的端口。链路灯常亮或随流量闪动都可能正常。没有指示灯时查看系统的网线连接状态。",
+      "choices": [
+        {
+          "label": "灯亮，或系统显示已连接",
+          "next": "lease"
+        },
+        {
+          "label": "灯不亮，或系统显示未连接",
+          "next": "cable"
+        },
+        {
+          "label": "看不到灯，连接状态也未知",
+          "next": "lease"
+        }
+      ]
+    },
+    {
+      "id": "cable",
+      "type": "choice",
+      "title": "换线或换到已确认的端口后，链路恢复了吗？",
+      "instructions": "检查水晶头卡扣、压线与网口供电。换一根已知正常的成品线，或在允许范围内换已开通的端口，再看两端链路灯。",
+      "choices": [
+        {
+          "label": "已连接，继续检查地址",
+          "next": "lease"
+        },
+        {
+          "label": "仍无链路或暂不能核对",
+          "next": "link_pending"
+        }
+      ]
+    },
+    {
+      "id": "link_pending",
+      "type": "ending",
+      "title": "先恢复或核实物理链路",
+      "steps": [
+        "记录两端网口、链路灯、换线与换口的结果，核对端口是否启用。",
+        "链路恢复后重新运行本剧本，再核对 DHCP 租约。"
+      ]
+    },
+    {
+      "id": "lease",
+      "type": "choice",
+      "title": "重新获取地址后，所选网卡的 IPv4 是什么？",
+      "instructions": "桌面先核对当前网卡及其自动获取设置。在网卡急救台确认后依次释放、重新获取 IP，再回读 IPv4。远程连接依赖该网卡时应在现场操作。手机可重连选定网络后查看地址。",
+      "choices": [
+        {
+          "label": "已获取现场预期网段的地址",
+          "next": "restored"
+        },
+        {
+          "label": "仍为 169.254.x.x 或没有 IPv4",
+          "next": "offer_source"
+        },
+        {
+          "label": "暂未续租或无法回读",
+          "next": "offer_source"
+        }
+      ]
+    },
+    {
+      "id": "restored",
+      "type": "ending",
+      "title": "已获得预期网段的地址",
+      "steps": [
+        "记录当前网卡、IPv4、网关和获取时间。再测试网关及业务，确认地址恢复后的实际连通情况。"
+      ]
+    },
+    {
+      "id": "offer_source",
+      "type": "choice",
+      "title": "如何核对这条链路的 DHCP Offer？",
+      "instructions": "选择连接故障网段的网卡。手机无 Root 时可与同一故障网段的电脑配对并启用只读探针，也可人工核对服务器或抓包记录。",
+      "choices": [
+        {
+          "label": "运行本机或已配对电脑的 DHCP 探针",
+          "next": "offer"
+        },
+        {
+          "label": "人工核对或本次无法运行探针",
+          "next": "offer_evidence"
+        }
+      ]
+    },
+    {
+      "id": "offer",
+      "type": "probe",
+      "title": "观察 DHCP 服务器是否返回 Offer",
+      "action": "dhcp_rogue",
+      "routes": [
+        {
+          "status": "yellow",
+          "match": "^等待时间内没有收到匹配的 Offer|^本次未收到 DHCP Offer( / 等待时间内没有收到匹配的 Offer.*)?$",
+          "next": "zero_offer"
+        },
+        {
+          "status": "green",
+          "match": "^收到一台 DHCP (回包|响应)|^发现 DHCP Offer：[1-9]",
+          "next": "offer_seen"
+        },
+        {
+          "status": "red",
+          "match": "^多 DHCP (响应|· 发现 DHCP Offer：)",
+          "next": "offer_seen"
+        },
+        {
+          "next": "offer_evidence"
+        }
+      ]
+    },
+    {
+      "id": "offer_evidence",
+      "type": "choice",
+      "title": "目前有什么可核对的 DHCP 证据？",
+      "instructions": "查看本轮探针详情，或在同一接口、VLAN 和时段核对现场记录。端口占用、权限不足、未配对、取消和超时均应记为未测或未完成。",
+      "choices": [
+        {
+          "label": "完整观察期间确有 Discover，未见匹配 Offer",
+          "next": "zero_offer"
+        },
+        {
+          "label": "记录中有对应的 DHCP Offer",
+          "next": "offer_seen"
+        },
+        {
+          "label": "未测、未完成或记录不足",
+          "next": "unmeasured"
+        }
+      ]
+    },
+    {
+      "id": "unmeasured",
+      "type": "choice",
+      "title": "本轮 DHCP Offer 未测或证据不足",
+      "instructions": "记录未测原因。可请网管在相同端口或 VLAN 核对服务日志，或另用已授权电脑代测。静态对照只能补充连通性证据。",
+      "choices": [
+        {
+          "label": "有现场地址规划，做静态对照",
+          "next": "static_check"
+        },
+        {
+          "label": "暂无法配置或核对",
+          "next": "record"
+        }
+      ]
+    },
+    {
+      "id": "zero_offer",
+      "type": "choice",
+      "title": "观察期间没有匹配 Offer，接线环境是哪一种？",
+      "instructions": "记录观察接口和时长，核对现场拓扑。一次未观察到回包仍需检查发送、回程及接收条件。",
+      "choices": [
+        {
+          "label": "直连未开 DHCP 的摄像头或独立裸交换机",
+          "next": "direct"
+        },
+        {
+          "label": "监控独立 VLAN、盲口或端口用途不明",
+          "next": "vlan"
+        },
+        {
+          "label": "应由上联光猫或路由器分配地址",
+          "next": "upstream"
+        },
+        {
+          "label": "水晶头松动、接触不稳或间歇掉链",
+          "next": "wire"
+        },
+        {
+          "label": "环境仍不清楚",
+          "next": "static_check"
+        }
+      ]
+    },
+    {
+      "id": "direct",
+      "type": "choice",
+      "title": "直连设备所在网段是否提供 DHCP？",
+      "instructions": "核对摄像头的出厂地址及现场规划。独立交换机只转发二层流量。确认网段后，桌面可在当前网卡选择对应静态工程档案；无网关的直连场景用明确的设备 IP 验证。",
+      "choices": [
+        {
+          "label": "确认不提供 DHCP，按设备网段核对直连",
+          "next": "direct_end"
+        },
+        {
+          "label": "有规划网关，可做静态对照",
+          "next": "static_check"
+        },
+        {
+          "label": "仍无法核对",
+          "next": "record"
+        }
+      ]
+    },
+    {
+      "id": "direct_end",
+      "type": "ending",
+      "title": "按直连设备的地址验证",
+      "steps": [
+        "记录原配置，先查地址占用，在当前网卡使用与目标同网段的工程地址，再访问已确认的设备 IP。",
+        "记录是否实际收到设备应答。测试后恢复原网卡配置。"
+      ]
+    },
+    {
+      "id": "vlan",
+      "type": "choice",
+      "title": "监控 VLAN 或交换机端口是否接通 DHCP 路径？",
+      "instructions": "核对物理端口编号、接入 VLAN、上联允许的 VLAN、DHCP 中继及端口隔离。盲口应先与配线表核对。",
+      "choices": [
+        {
+          "label": "已核对端口，有规划网关可对照",
+          "next": "static_check"
+        },
+        {
+          "label": "端口或 VLAN 待网管确认",
+          "next": "record"
+        }
+      ]
+    },
+    {
+      "id": "upstream",
+      "type": "choice",
+      "title": "上联 DHCP 服务是否正常？",
+      "instructions": "查看光猫或路由器的供电、上联、DHCP 服务开关及日志，核对该 VLAN 是否配置地址池或中继。任何重启应先评估现场业务影响。",
+      "choices": [
+        {
+          "label": "已记录现状，做静态对照",
+          "next": "static_check"
+        },
+        {
+          "label": "暂时无法查看上联",
+          "next": "record"
+        }
+      ]
+    },
+    {
+      "id": "wire",
+      "type": "choice",
+      "title": "换线后链路和 DHCP 是否稳定？",
+      "instructions": "检查水晶头虚接、压线和线缆。用已知正常线材复测，记录端口错误计数、链路抖动和新的租约。",
+      "choices": [
+        {
+          "label": "已拿到预期网段地址",
+          "next": "restored"
+        },
+        {
+          "label": "链路已连接，仍拿不到地址",
+          "next": "static_check"
+        },
+        {
+          "label": "仍断链",
+          "next": "link_pending"
+        }
+      ]
+    },
+    {
+      "id": "offer_seen",
+      "type": "choice",
+      "title": "已看到 Offer，客户端仍无有效租约，下一步核对哪项？",
+      "instructions": "记录 Offer 的服务器、分配地址和网关。核对同一客户端的 Request、ACK 或 NAK 与租约记录；多台服务器响应也要核实是否属于现场授权配置。",
+      "choices": [
+        {
+          "label": "地址池、租约或地址冲突",
+          "next": "pool"
+        },
+        {
+          "label": "交换机 MAC 白名单或 DHCP Snooping",
+          "next": "policy"
+        },
+        {
+          "label": "客户端已启用 DHCP，怀疑本机协议栈",
+          "next": "stack"
+        },
+        {
+          "label": "暂不能查后台，先做静态对照",
+          "next": "static_check"
+        }
+      ]
+    },
+    {
+      "id": "pool",
+      "type": "choice",
+      "title": "现场地址池还有可用租约吗？",
+      "instructions": "请网管核对该网段的可用地址、租约耗尽告警、冲突与保留地址。已收到 Offer 本身不足以判定地址池已满。",
+      "choices": [
+        {
+          "label": "已记录租约证据，做静态对照",
+          "next": "static_check"
+        },
+        {
+          "label": "暂时无法查询租约",
+          "next": "record"
+        }
+      ]
+    },
+    {
+      "id": "policy",
+      "type": "choice",
+      "title": "交换机在哪一步放行或丢弃 DHCP 报文？",
+      "instructions": "请网管核对 MAC 白名单、端口准入、DHCP Snooping 信任上联及丢弃计数，按客户端 MAC 和时间与日志对应。",
+      "choices": [
+        {
+          "label": "已记录策略证据，做静态对照",
+          "next": "static_check"
+        },
+        {
+          "label": "暂时无法核对策略",
+          "next": "record"
+        }
+      ]
+    },
+    {
+      "id": "stack",
+      "type": "choice",
+      "title": "同口同线的另一台终端能正常续租吗？",
+      "instructions": "检查本机 DHCP 客户端服务和网卡配置。仅此机失败时，桌面可在网卡急救台按现场授权重置 TCP/IP 与 Winsock，并按提示重启后复测。",
+      "choices": [
+        {
+          "label": "本机已取得预期地址",
+          "next": "restored"
+        },
+        {
+          "label": "仍无租约，做静态对照",
+          "next": "static_check"
+        },
+        {
+          "label": "暂时无法复测",
+          "next": "record"
+        }
+      ]
+    },
+    {
+      "id": "static_check",
+      "type": "choice",
+      "title": "临时配置静态 IPv4 后，能从这张网卡 Ping 通规划网关吗？",
+      "instructions": "记录当前配置。根据现场规划选同网段候选 IP，先用「改 IP 前查占用」或现场台账及现场应答核对，确认可供测试后仅临时配置该地址、掩码和规划网关。用同一网卡 Ping 网关，记下收发数，测完恢复原配置。",
+      "choices": [
+        {
+          "label": "收到规划网关的 Ping 应答",
+          "next": "static_up"
+        },
+        {
+          "label": "已测试，网关无 Ping 回应",
+          "next": "static_down"
+        },
+        {
+          "label": "无可用测试地址、无规划网关或未测",
+          "next": "record"
+        }
+      ]
+    },
+    {
+      "id": "static_up",
+      "type": "ending",
+      "title": "静态地址能到网关，优先复核 DHCP 路径",
+      "steps": [
+        "记录临时地址、掩码、网关、网卡和 Ping 实测结果。",
+        "该时段静态连通支持优先核查 DHCP 服务、地址池、策略或客户端租约过程；用日志和实际报文确认具体环节。",
+        "恢复原网卡配置，再续租验证。"
+      ]
+    },
+    {
+      "id": "static_down",
+      "type": "ending",
+      "title": "静态地址也未收到网关应答，继续区分链路与配置原因",
+      "steps": [
+        "先核对测试网卡、IP、掩码、网关、地址冲突及网关是否响应 ICMP。",
+        "结合邻居表、网关服务或另一台正常终端交叉验证，再核对线缆、交换机端口、VLAN 和端口隔离。",
+        "恢复原配置并记录仍待验证的项目。"
+      ]
+    },
+    {
+      "id": "record",
+      "type": "ending",
+      "title": "保留现场证据，待条件具备再复测",
+      "steps": [
+        "记录所选网卡、IPv4、链路状态、已执行的探针、时间及日志来源。未执行的项目标注「未测」。",
+        "若调整过网卡，恢复原有地址、掩码、网关和 DNS。"
+      ]
+    }
+  ]
+}

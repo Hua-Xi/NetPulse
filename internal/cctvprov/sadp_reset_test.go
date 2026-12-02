@@ -22,7 +22,7 @@ import (
 
 const (
 	resetTestSerial  = "TEST-CAMERA-123456789"
-	resetTestCode    = "00123456"
+	resetTestCode    = "G0b3eC70"
 	resetTestSession = "102030405060708090A0B0C0D0E0F000"
 )
 
@@ -39,6 +39,9 @@ type resetTestCamera struct {
 }
 
 func startResetTest(t *testing.T, password string, timeout time.Duration) *resetTestCamera {
+	return startSelectedResetTest(t, password, timeout, false)
+}
+func startSelectedResetTest(t *testing.T, password string, timeout time.Duration, requireActive bool) *resetTestCamera {
 	t.Helper()
 	pair := newWireTestPair(t)
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -46,7 +49,7 @@ func startResetTest(t *testing.T, password string, timeout time.Duration) *reset
 	done := make(chan error, 1)
 	go func() {
 		loop := net.IPv4(127, 0, 0, 1)
-		done <- exchangeSADPReset(ctx, pair.radio, pair.nic.Index, loop, pair.group, wireTestMAC, loop, resetTestSerial, resetTestCode, password)
+		done <- exchangeSADPReset(ctx, pair.radio, pair.nic.Index, loop, pair.group, wireTestMAC, loop, resetTestSerial, resetTestCode, password, requireActive)
 	}()
 	return &resetTestCamera{pair, done, cancel, make(map[string]bool)}
 }
@@ -276,7 +279,11 @@ func TestSADPResetInputChecks(t *testing.T) {
 		{"missing serial", func(s *selection) { s.serial = "" }, false},
 		{"seven digits", func(s *selection) { s.code = "1234567" }, false},
 		{"nine digits", func(s *selection) { s.code = "123456789" }, false},
-		{"non-digit code", func(s *selection) { s.code = "AB345678" }, false},
+		{"mixed alphanumeric", func(s *selection) { s.code = "Ag3456B8" }, true},
+		{"vendor sample", func(s *selection) { s.code = "8073eccb" }, true},
+		{"full width", func(s *selection) { s.code = "１２３４５６７８" }, false},
+		{"punctuation", func(s *selection) { s.code = "G.345678" }, false},
+		{"trailing newline", func(s *selection) { s.code = "G0345678\n" }, false},
 		{"short password", func(s *selection) { s.password = "1234Ab!" }, false},
 		{"long password", func(s *selection) { s.password = "1234567890Ab!xyzw" }, false},
 		{"multibyte over limit", func(s *selection) { s.password = "中文密码一二" }, false},
@@ -289,6 +296,25 @@ func TestSADPResetInputChecks(t *testing.T) {
 			if (err == nil) != tc.ok {
 				t.Fatalf("validation mismatch: %v", err)
 			}
+		})
+	}
+}
+
+func TestBatchResetRequiresLiveActivatedState(t *testing.T) {
+	for _, state := range []string{"", "false", "unknown", "true"} {
+		t.Run("reported-"+state, func(t *testing.T) {
+			c := startSelectedResetTest(t, "GoodPass9", 2*time.Second, true)
+			q, dst := c.next(t, "inquiry")
+			c.send(t, q.Uuid, wireTestMAC, "<DeviceSN>"+resetTestSerial+"</DeviceSN><Activated>"+state+"</Activated>", dst)
+			if state == "true" {
+				q, dst = c.next(t, "exchangecode")
+				c.send(t, q.Uuid, wireTestMAC, "<Result>failed</Result>", dst)
+			}
+			err := <-c.done
+			if err == nil || strings.Contains(err.Error(), "已跳过") != (state != "true") {
+				t.Fatal("unexpected result", err)
+			}
+			c.assertQuiet(t)
 		})
 	}
 }

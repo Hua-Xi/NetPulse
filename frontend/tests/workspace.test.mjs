@@ -26,6 +26,20 @@ try {
   globalThis.window = {};
   const load = (name) => server.ssrLoadModule("/src/" + name);
   await checkRescueInputs(load);
+  const { layoutTree } = await load("TreeMap.tsx");
+  const graph = layoutTree({start:"a", nodes:[
+    {id:"a",routes:[{next:"a"},{next:"b"},{next:"b"},{next:"c"}]},
+    {id:"b",choices:[{next:"a"},{next:"c"},{next:"gone"},{next:""}]},
+    {id:"c"}, {id:"orphan",routes:[{next:"orphan"}]},
+  ]});
+  assert.deepEqual([...graph.links.get("b").keys()],["a","c"]);
+  assert.equal(graph.links.get("a").size,3);
+  assert.deepEqual([...graph.visited].sort(),["a","b","c"]);
+  assert.ok(graph.positions.get("orphan").x > graph.positions.get("c").x);
+  const noStart = layoutTree({start:"",nodes:[{id:"x"},{id:"y"}]});
+  assert.equal(noStart.visited.size,0);
+  assert.equal(noStart.positions.get("x").x,noStart.positions.get("y").x);
+  assert.ok(Number.isFinite(layoutTree({start:"",nodes:[]}).width));
   const { parseDXF, drawingImage } = await load("cad.ts");
   const ent = (type, ...pairs) => [0, type, ...pairs];
   const dxf = [
@@ -120,7 +134,7 @@ try {
   assert.equal(toolGroups.length, 4);
   assert.deepEqual(
     toolGroups.map((g) => g.items.length),
-    [7, 6, 6, 6],
+    [7, 8, 6, 6],
   );
   assert.deepEqual(toolGroups[0].items, ["netcard", "ports", "hosts", "traffic", "fieldserv", "remote", "lanlink"]);
   const { HostList, matchesHostFilter } = await load("AssetPage.tsx");
@@ -155,6 +169,7 @@ try {
     ["remote", "开启手机遥控"],
     ["morse", "开始闪灯寻线"],
     ["playbook", "一键执行剧本"],
+    ["branchTree", "新建排障树"],
     ["selfcheck", "导入远端自检 JSON"],
   ]) {
     assert.match(
@@ -215,7 +230,7 @@ try {
       map.width = 640;
       map.height = 300;
       const fixture = {
-        NetcardInventory: { admin: true, adapters: [{ index: 7, id: "test-adapter", name: "以太网", wired: true, dhcp: true, metrics: [], liveAddresses: ["192.168.1.40"] }], routes: [] },
+        NetcardInventory: { admin: true, adapters: [{ index: 7, id: "test-adapter", name: "以太网", wired: true, ipv4: true, dhcp: true, metrics: [], liveAddresses: ["192.168.1.40"] }], routes: [] },
         NetcardRescueState: { category: "Public", firewall: [], aliases: [], routes: [
           { index: 7, destination: "0.0.0.0/0", nextHop: "192.168.1.1" },
           { index: 7, destination: "192.168.20.0/24", nextHop: "192.168.1.1" },
@@ -404,7 +419,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "1.0.5",
+        GetVersion: "1.0.6",
         SocketSummary:{total:10,tcp:8,udp:2,states:{ESTABLISHED:4,LISTEN:3,TIME_WAIT:1},processes:[{name:"浏览器示例",count:4}],services:[{name:"TCP/443",count:4}],warnings:[]},
         TraceMAC:{conclusion:"落点为三楼 17 口",hops:[{switch:"192.0.2.10",port:"GE1/0/17",role:"接入口",count:1}],notes:[]},
         CompareDNS:[{source:"测试 DoH",ms:12,ips:["192.0.2.21"],note:"返回地址有差异"}],
@@ -493,6 +508,21 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if (window.apipaTree && key === "NetcardInventory") {
+                    return {admin:true,adapters:[{...fixture.NetcardInventory.adapters[0],
+                      index:12,id:"apipa-12",name:"临时网线",ipv4:true,dhcp:true,liveAddresses:["169.254.8.2"],
+                      ipv4Evidence:[{ip:"169.254.8.2",prefix:16,classification:"automatic"}]}],routes:[]};
+                  }
+                  if (window.apipaTree && key === "BranchTrees") return [...fixture.BranchTrees,window.apipaTree];
+                  if (window.apipaTree && key === "FieldOptions") return {...fixture.FieldOptions,adapters:
+                    window.missingAPIPANic ? fixture.FieldOptions.adapters : [...fixture.FieldOptions.adapters,
+                      {index:12,name:"临时网线",prefixes:["169.254.8.2/16"]}]};
+                  if (window.apipaTree && key === "RunBranchProbe") {
+                    window.apipaProbeArgs=args; return {next:"link_light",status:"yellow",evidence:"测试场景，需人工观察链路灯"};
+                  }
+                  if (key === "NetcardEngineeringProfiles") return [{key:"direct",name:"169.254 应急直连",dhcp:false,addresses:[{ip:"169.254.250.250",prefix:16,skip:false}]},...(window.savedEngineering ? [window.savedEngineering] : [])];
+                  if (key === "NetcardSaveEngineeringProfile") {window.savedEngineering=args[0];return;}
+                  if (key === "NetcardApplyEngineeringProfile") {window.engineeringRequest=args;return "已回读 169.254.250.250/16";}
                   if (key === "NetcardRescue") { (window.rescueCalls ||= []).push(args); return; }
                   if(key==="SupportSystem")return "Windows 11 (Build 26100)";
                   if(key==="AISettings"&&window.savedPreset)return {active:window.savedPreset.name,presets:[window.savedPreset]};
@@ -545,24 +575,30 @@ try {
                   if(key==="CameraSADPRequest"){
                     window.wireCalls=(window.wireCalls || 0)+1;
                     window.wireArgs=args;
-                    return {source:"wire",filename400:"D62346169.xml",qrText:"QUJD".repeat(44),questionsKnown:window.wireCalls!==3,
+                    return {source:"wire",filename400:args[3].length>=16 ? args[3].slice(-9)+".xml" : "",note400:args[3].length<16?"完整序列号过短":"",qrText:"QUJD".repeat(window.variable400 ? 16+window.wireCalls : 44),questionsKnown:window.wireCalls!==3,
                       enabledQuestions:window.wireCalls===1?[2,11]:[]};
                   }
                   if(key==="CameraSADPReset"){
                     window.resetCalls=(window.resetCalls||0)+1;
                     window.resetTarget=args.slice(0,4);
                     if(args[4]!=="01234567"||args[5]!=="Fixture!234")throw Error("测试输入不匹配");
-                    if(window.resetCalls===1)throw Error("回包超时，请先尝试使用新密码登录。");
+                    if(window.resetCalls===1)throw Error("结果待核对：回包超时，请先尝试使用新密码登录。");
                     return;
                   }
-                  if(key==="SaveHik400Requests"){window.saved400=args;return "fixture";}
+                  if(key==="SaveHik400Requests"){
+                    window.saved400=args;window.file400Calls=(window.file400Calls||0)+1;
+                    if(window.save400Mode==="error")throw Error("测试写入失败");
+                    return window.save400Mode==="cancel" ? "" : "fixture";
+                  }
                   if(key==="CameraSADPSDKRequest"){window.sdkRequests=(window.sdkRequests || 0)+1;return {source:"sdk",qrText:"TEST-ONLY-DEVICE-REQUEST"}}
                   if(key==="ReadSADPExportFolder")return {ip:args[0],serial:args[1],source:"vendor-export",payload:btoa("<Challenge>test</Challenge>")};
                   if(key==="LANLinkStatus")return {session:{peer:"192.0.2.42",pin:"testpin",origin:"http://192.0.2.1:1234",until:"2027-01-01T00:00:00Z"}};
                   if(key==="ShareRecoveryLANLink"){(window.recoveryShares ||= []).push(args[0].kind);window.sharedOrigin=[args[0].vendor,args[0].source];return}
                   if(key==="ScanRecoveryCameras"){
                     const d={ip:"192.0.2.71",mac:"02:11:22:33:44:55",model:"测试门禁机",serial:"TESTMODEL0000TEST0000ABCDEFD62346169",firmware:"test-v1",activation:"true",protocols:["SADP"]};
-                    return [{...d,index:7,protocol:"SADP",details:d}];
+                    const rows=[d];
+                    if(window.variable400) for(const len of [33,38,9]) rows.push({...d,model:"测试 "+len,ip:"192.0.2."+len,mac:"02:11:22:33:44:"+String(len).padStart(2,"0"),serial:"X".repeat(len-9)+"D62346169"});
+                    return rows.map(row=>({...row,index:7,protocol:"SADP",details:row}));
                   }
                   if(key==="InspectCameraSADP")return {message:"已匹配目标，请使用原厂 XML。",fields:["ProbeMatch/BootTime"]};
                   if(key==="DiscoveryFor")return window.discoveryStarted ? fixture.DiscoveryFor : {};
@@ -692,8 +728,13 @@ try {
     await page.getByText("码流不兼容",{exact:true}).waitFor();
     await page.getByText(/覆盖天数未提供/).waitFor();
     await page.getByRole("button",{name:"监控批量配置",exact:true}).click();
-    const recovery=page.locator("details.camera-recovery").filter({has:page.getByText("忘记密码与新机激活",{exact:true})});
-    await recovery.locator(":scope > summary").click();
+    await page.getByLabel("管理员账号",{exact:true}).fill("other-device");
+    await page.getByLabel("原密码",{exact:true}).fill("not-the-recovery-camera");
+    await page.getByRole("button",{name:"打开忘记密码",exact:true}).click();
+    await heading("忘记密码");
+    const recovery=page.locator("section.camera-recovery");
+    assert.equal(await page.getByLabel("管理员账号",{exact:true}).count(),0);
+    assert.equal(await page.getByLabel("原密码",{exact:true}).count(),0);
     await recovery.getByRole("button",{name:"扫局域网设备",exact:true}).click();
     await recovery.getByText("TESTMODEL0000TEST0000ABCDEFD62346169",{exact:true}).waitFor();
     await recovery.getByRole("button",{name:/忘记密码 · 获取/}).click();
@@ -701,7 +742,7 @@ try {
     assert.equal(await page.getByRole("dialog").count(),0);
     await recovery.getByText("查看脱敏回包结构",{exact:true}).click();
     await recovery.getByText("ProbeMatch/BootTime",{exact:true}).waitFor();
-    const wireButton = recovery.getByRole("button",{name:"免密生成设备重置二维码",exact:true});
+    const wireButton = recovery.getByRole("button",{name:"一键获取重置二维码",exact:true});
     await wireButton.click();
     const wireQR = page.getByRole("dialog",{name:"设备找回二维码"});
     await wireQR.getByText(/微信「海康威视客户服务」/).waitFor();
@@ -725,6 +766,19 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.saved400),[[{serial:"TESTMODEL0000TEST0000ABCDEFD62346169",challenge:"QUJD".repeat(44)}],false]);
     await wireQR.getByRole("button",{name:"加入本轮 ZIP"}).click();
     await wireQR.getByRole("button",{name:"关闭弹窗"}).click();
+    const xmlButton=recovery.getByRole("button",{name:"一键导出 400 XML",exact:true});
+    const inlineQR=recovery.getByRole("region",{name:"本次 400 申请二维码"});
+    const firstSaved = await page.evaluate(()=>({calls:window.file400Calls,challenge:window.saved400[0][0].challenge}));
+    for (const mode of ["cancel","ok"]) {
+      await page.evaluate(mode=>{window.save400Mode=mode},mode);
+      await xmlButton.click();
+      await inlineQR.getByText(mode==="cancel" ? /已取消保存/ : "已保存 400 申请文件。").waitFor();
+      assert.equal(await page.getByRole("dialog").count(),0);
+      assert.equal(await recovery.getByLabel("官方安全码",{exact:true}).isVisible(),true);
+      assert.equal(await page.evaluate(()=>window.wireCalls),1);
+      assert.equal(await page.evaluate(()=>window.saved400[0][0].challenge),firstSaved.challenge);
+    }
+    assert.equal(await page.evaluate(()=>window.file400Calls),firstSaved.calls+2);
     await recovery.getByRole("button",{name:"查看已存二维码"}).click();
     const savedMaterial = page.getByRole("dialog",{name:"已存的 400 申请二维码"});
     await savedMaterial.getByText("序列号 TESTMODEL0000TEST0000ABCDEFD62346169").waitFor();
@@ -739,6 +793,29 @@ try {
       await wireQR.getByText(status,{exact:true}).waitFor();
       await wireQR.getByRole("button",{name:"关闭弹窗"}).click();
     }
+    // Direct export obtains a single challenge and uses that exact challenge both for the QR and for the selected serial.
+    await page.evaluate(()=>{window.variable400=true});
+    await recovery.getByRole("button",{name:"扫局域网设备"}).click();
+    const choose400=recovery.getByLabel("发现的设备");
+    await choose400.locator("option").filter({hasText:"测试 38"}).waitFor({state:"attached"});
+    for (const [index,len,mode] of [[2,33,"ok"],[1,36,"cancel"],[3,38,"error"],[4,9,"ok"]]){
+      await choose400.selectOption({index});
+      const before=await page.evaluate(mode=>{window.save400Mode=mode;return [window.wireCalls,window.file400Calls]},mode);
+      await xmlButton.click();
+      await inlineQR.getByRole("img",{name:"设备找回二维码"}).waitFor();
+      await inlineQR.getByText(len===9 ? /400 文件暂不可导出/ : mode==="cancel" ? /已取消保存/ : mode==="error" ? /400 申请保存失败/ : "已保存 400 申请文件。").waitFor();
+      await inlineQR.getByRole("button",{name:"复制原始串",exact:true}).click();
+      await inlineQR.getByText("已复制设备返回的原始串。").waitFor();
+      const bound=await page.evaluate(()=>({read:window.wireCalls,saves:window.file400Calls,request:window.saved400,serial:window.wireArgs[3],qr:window.copiedRequest}));
+      assert.equal(bound.read,before[0]+1);assert.equal(bound.saves,before[1]+(len===9?0:1));
+      assert.equal(bound.serial.length,len);
+      if(len>=16)assert.deepEqual(bound.request,[[{serial:bound.serial,challenge:bound.qr}],false]);
+      assert.equal(await page.getByRole("dialog").count(),0);
+      assert.equal(await recovery.getByLabel("官方安全码",{exact:true}).isVisible(),true);
+    }
+    await page.evaluate(()=>{window.variable400=false;window.save400Mode="ok"});
+    await choose400.selectOption({index:1});
+    await recovery.getByRole("button",{name:"扫局域网设备",exact:true}).click();
     await recovery.getByText("备用 SDK 与原厂 XML",{exact:true}).click();
     await recovery.getByRole("button",{name:"读取海康 SDK 申请（请求串 / XML）",exact:true}).click();
     const sdkQR = page.getByRole("dialog");
@@ -758,14 +835,10 @@ try {
     await page.getByRole("dialog").getByText("已保存 PNG。",{exact:true}).waitFor();
     assert.deepEqual(await page.evaluate(()=>[window.savedQRSource,window.savedQRBytes]),["original",generated]);
     await page.getByRole("dialog").getByRole("button",{name:"关闭弹窗"}).click();
-    await page.getByLabel("管理员账号",{exact:true}).fill("other-device");
-    await page.getByLabel("原密码",{exact:true}).fill("not-the-recovery-camera");
     await recovery.getByRole("button",{name:"用此设备已保存的凭据读取邮箱二维码"}).click();
     await page.getByRole("dialog").getByText(/设备通过 ISAPI/).waitFor();
     assert.deepEqual(await page.evaluate(()=>window.recoveryLogin),{user:"",password:"",remember:false,newPassword:""});
     await page.getByRole("dialog").getByRole("button",{name:"关闭弹窗"}).click();
-    await page.getByLabel("管理员账号",{exact:true}).fill("");
-    await page.getByLabel("原密码",{exact:true}).fill("");
     await recovery.getByRole("button",{name:"从原厂导出目录读取 XML"}).click();
     await recovery.getByRole("button",{name:"共享这份 XML 给工程宝"}).click();
     const allowShare = page.getByRole("dialog",{name:"确认操作"});
@@ -789,6 +862,8 @@ try {
     };
     await fillReset();
     await resetCode.fill("ABCDEFGH");
+    assert.equal(await writePassword.isEnabled(),true);
+    await resetCode.fill("ＡBCDEFGH");
     assert.equal(await writePassword.isDisabled(),true);
     await resetCode.fill("01234567");
     await verifyPassword.fill("different");
@@ -825,7 +900,7 @@ try {
     await writePassword.click();
     await confirmReset.getByRole("button",{name:"确认执行"}).click();
     await recovery.getByText(/回包超时，请先尝试使用新密码登录/).waitFor();
-    await recovery.getByText(/D62346169 · 未确认，请核对/).waitFor();
+    await recovery.getByText(/D62346169 · 结果待核对/).waitFor();
     assert.equal(await page.evaluate(()=>window.resetCalls),1);
     assert.equal(await resetCode.inputValue(),"");
     assert.equal(await newPassword.inputValue(),"");
@@ -833,8 +908,8 @@ try {
     await fillReset();
     await writePassword.click();
     await confirmReset.getByRole("button",{name:"确认执行"}).click();
-    await recovery.getByText(/192\.0\.2\.71 已确认密码重置成功/).waitFor();
-    await recovery.getByText(/D62346169 · 设备已确认/).waitFor();
+    await recovery.getByText(/192\.0\.2\.71 已受理/).waitFor();
+    await recovery.getByText(/D62346169 · 已受理/).waitFor();
     assert.equal(await page.evaluate(()=>window.resetCalls),2);
     assert.deepEqual(await page.evaluate(()=>window.resetTarget),[7,"02:11:22:33:44:55","192.0.2.71","TESTMODEL0000TEST0000ABCDEFD62346169"]);
     assert.equal(await writePassword.isDisabled(),true);
@@ -846,7 +921,6 @@ try {
     await recovery.getByRole("button",{name:"用原厂重置串生成二维码"}).click();
     await page.getByRole("dialog").getByRole("img",{name:"设备找回二维码"}).waitFor();
     await page.getByRole("dialog").getByRole("button",{name:"关闭弹窗"}).click();
-    await recovery.locator(":scope > summary").click();
     const vendors = page.locator("details.camera-recovery").filter({has:page.getByText("大华、宇视、普联、水星及雄迈设备找回",{exact:true})});
     await vendors.locator(":scope > summary").click();
     await vendors.getByLabel("设备产品线").selectOption("dahua");
@@ -860,7 +934,8 @@ try {
     assert.equal(await vendors.getByRole("button",{name:"原样另存"}).count(),0);
     assert.equal(await vendors.getByRole("button",{name:"读取原厂二维码截图"}).count(),0);
     await vendors.getByRole("button",{name:"核对水星安全码类型"}).waitFor();
-    await vendors.locator(":scope > summary").click();
+    await jump("摄像头 RTSP 体检");
+    await page.getByRole("button",{name:"监控批量配置",exact:true}).click();
     await page.getByLabel("设备 IP",{exact:true}).fill("192.0.2.50");
     await page.getByLabel("点位名",{exact:true}).fill("南门");
     await page.getByRole("button",{name:"加入列表"}).click();
@@ -948,8 +1023,11 @@ try {
     await jump("远端自检报告");
     await page.getByRole("button",{name:"导入远端自检 JSON"}).click();
     await page.getByText("DNS 服务器 · 无响应").waitFor();
-    await jump("排障剧本");
+    await jump("分支排障树");
+    assert.equal(await page.getByRole("button",{name:"一键执行剧本"}).count(),0);
+    await page.getByRole("button",{name:"批量导入 JSON / ZIP"}).waitFor();
     await page.getByRole("button",{name:"新建排障树"}).click();
+    assert.equal(await page.getByRole("button",{name:"开始自动排查"}).count(),0);
     const editor=page.locator(".branch-editor");
     await editor.getByLabel("检查工具").selectOption("port_check");
     await editor.getByLabel("TCP 端口",{exact:true}).fill("8443");
@@ -965,8 +1043,52 @@ try {
       const style = getComputedStyle(el.closest("label"));
       return [style.flexDirection, style.alignItems];
     }), ["row", "center"]);
+    const graph = editor.locator('.tree-map[data-mode="edit"]');
+    const startCard = graph.getByRole("button",{name:"自动检查 1",exact:true});
+    await editor.getByLabel("卡片标题").fill("甲方复核");
+    assert.equal(await graph.getByRole("button",{name:"甲方复核",exact:true}).getAttribute("aria-pressed"),"true");
+    await startCard.click();
+    assert.equal(await editor.locator("article").count(),1);
+    assert.equal(await graph.locator('path[data-active="true"]').count(),2);
     assert.equal(await editor.locator("article").first().getByLabel("跳到哪一步").first().locator("option").filter({hasText:"自动检查 1"}).count(),0);
-    await editor.getByRole("button",{name:"关闭编辑"}).click();
+    await graph.getByRole("button",{name:"甲方复核"}).click();
+    await editor.getByRole("button",{name:"删除卡片"}).click();
+    await page.getByRole("dialog").getByRole("button",{name:"确认执行"}).click();
+    assert.equal(await graph.getByRole("button",{name:"甲方复核"}).count(),0);
+    assert.equal(await editor.getByLabel("跳到哪一步").first().inputValue(),"");
+    assert.equal(await graph.locator("path").count(),1);
+    await editor.locator(".branch-palette").getByRole("button",{name:"◉ 自动检查"}).click();
+    const secondProbe = graph.getByRole("button",{name:"自动检查 3",exact:true});
+    const chosenStart = await editor.getByLabel("从哪一步开始").inputValue();
+    await editor.getByLabel("跳到哪一步").selectOption(chosenStart);
+    assert.equal(await graph.getByRole("button",{name:"排查结论 2"}).getAttribute("data-orphan"),"true");
+    await startCard.click();
+    // Deleting the start chooses the remaining probe and clears its incoming route.
+    await editor.getByRole("button",{name:"删除卡片"}).click();
+    await page.getByRole("dialog").getByRole("button",{name:"确认执行"}).click();
+    assert.equal(await secondProbe.getAttribute("aria-pressed"),"true");
+    assert.match(await secondProbe.innerText(),/起点/);
+    assert.equal(await editor.getByLabel("跳到哪一步").inputValue(),"");
+    await editor.getByLabel("检查工具").selectOption("port_check");
+    await editor.getByLabel("TCP 端口",{exact:true}).fill("8443");
+    const closeEditor = editor.getByRole("button",{name:"关闭编辑"});
+    const discardDraft = page.getByRole("dialog",{name:"确认操作"});
+    const continueEditing = discardDraft.getByRole("button",{name:"继续编辑",exact:true});
+    const discardAndLeave = discardDraft.getByRole("button",{name:"放弃修改并离开",exact:true});
+    await closeEditor.click();
+    await continueEditing.click();
+    await page.getByRole("button",{name:/返回远端自检报告/}).click();
+    await continueEditing.click();
+    const navHome = page.getByRole("navigation",{name:"主导航"}).getByRole("button",{name:/首页总览/});
+    await navHome.click();
+    await continueEditing.click();
+    await page.keyboard.press("Control+k");
+    await page.getByRole("textbox",{name:"搜索功能或工具"}).fill("排障剧本");
+    await page.keyboard.press("Enter");
+    await continueEditing.click();
+    assert.equal(await editor.getByLabel("TCP 端口",{exact:true}).inputValue(),"8443");
+    await closeEditor.click();
+    await discardAndLeave.click();
     await page.getByRole("button",{name:"开始自动排查"}).click();
     await page.getByRole("button",{name:"没亮",exact:true}).click();
     await page.locator(".tree-evidence").getByText("检查跳线两头").waitFor();
@@ -975,7 +1097,17 @@ try {
     await page.getByRole("button",{name:"亮了",exact:true}).click();
     await page.locator(".tree-evidence").getByText("保存记录").waitFor();
     assert.equal(await page.locator(".tree-evidence").getByText("检查跳线两头").count(),0);
-    await page.getByText("按固定顺序检查 · 现场剧本与交付",{exact:true}).click();
+    await page.getByRole("button",{name:"编辑剧本"}).click();
+    const copyName = editor.getByLabel("剧本名称");
+    await copyName.fill("未保存的现场副本");
+    await page.getByRole("button",{name:/返回远端自检报告/}).click();
+    await continueEditing.click();
+    assert.equal(await copyName.inputValue(),"未保存的现场副本");
+    await page.getByRole("button",{name:/返回远端自检报告/}).click();
+    await discardAndLeave.click();
+    await heading("远端自检报告");
+    await jump("排障剧本");
+    assert.equal(await page.getByRole("button",{name:"新建排障树"}).count(),0);
     await page.getByRole("button",{name:"一键执行剧本"}).click();
     await page.getByRole("button",{name:"复制验收简报"}).waitFor();
     await jump("手机扫码遥控");
@@ -986,10 +1118,13 @@ try {
     assert.equal(await page.locator(".driver-links").count(),0);
     assert.equal(await page.getByLabel("快速探测目标").inputValue(),"192.0.2.1");
     assert.deepEqual((await page.locator(".quick-grid button strong").allTextContents()).slice(0,2),["上不了网 / 网页打不开","网很卡 / 偶发掉线"]);
-    assert.equal(await page.locator(".quick-grid button").count(),6);
+    const names = await page.locator(".quick-grid button strong").allTextContents();
+    assert.equal(names.length,8);
+    assert.ok(names.includes("忘记密码"));
+    assert.ok(names.includes("分支排障树"));
     const symptom=page.locator(".symptom-grid");
     const cardRows=await symptom.locator("button").evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));
-    assert.deepEqual([...new Set(cardRows)].map(y=>cardRows.filter(v=>v===y).length),[3,3]);
+    assert.deepEqual([...new Set(cardRows)].map(y=>cardRows.filter(v=>v===y).length),[3,3,2]);
     await symptom.getByRole("button",{name:/打印机脱机/}).click();
     await heading("打印机与共享急救");await page.getByText("25 条常见现象速查",{exact:true}).click();await page.getByLabel("按现象或错误码搜索").fill("0x00000709");
     await page.getByText("共享驱动核对",{exact:false}).first().waitFor();
@@ -1489,6 +1624,25 @@ try {
       const h=(await page.getByRole("button",{name,exact:true}).boundingBox()).height;
       assert(h>=36 && h<=38,name+" 高度 "+h);
     }
+    const apipaTree = JSON.parse(await readFile(new URL("../../playbooks/04-apipa-169.netpulse-playbook.json", import.meta.url), "utf8"));
+    await page.evaluate(tree => { window.apipaTree=tree; },apipaTree);
+    await jump("工程宝网卡管家");
+    // The previously selected adapter was unplugged. Choose the new physical interface explicitly.
+    await page.getByLabel("档案目标网卡").selectOption("12");
+    await page.getByRole("button",{name:"进入 169.254 排障树"}).click();
+    await page.getByLabel("选择排障树").getByRole("option",{name:apipaTree.name}).waitFor({state:"attached"});
+    assert.equal(await page.getByLabel("选择排障树").inputValue(),apipaTree.name);
+    assert.equal(await page.getByLabel("现场网卡",{exact:true}).inputValue(),"12");
+    await page.getByRole("button",{name:"开始自动排查"}).click();
+    await page.getByText("所接网口的链路灯亮吗？",{exact:true}).last().waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.apipaProbeArgs),[apipaTree.name,"local","",12]);
+    await page.evaluate(()=>{window.missingAPIPANic=true;});
+    await jump("工程宝网卡管家");
+    await page.getByRole("button",{name:"进入 169.254 排障树"}).click();
+    await page.getByText("刚才所选网卡已不可用，请重新选择当前现场网卡。").waitFor();
+    assert.equal(await page.getByRole("button",{name:"开始自动排查"}).isDisabled(),true);
+    await page.getByLabel("现场网卡",{exact:true}).selectOption("7");
+    assert.equal(await page.getByRole("button",{name:"开始自动排查"}).isEnabled(),true);
     assert.deepEqual(errors, []);
     console.log(
       "PASS Edge · themes, six navigation groups, shortcuts, home AI setup and resume, masked help, 720px layout and six form baselines",

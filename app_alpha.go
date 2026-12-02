@@ -75,10 +75,12 @@ func (a *App) ExportMonitorPNG(target int) (string, error) {
 	}
 	return path, os.Rename(staged, path)
 }
-func (a *App) NetcardInventory() (netcard.Inventory, error) { return a.netcard.Inspect(a.ctx) }
-func (a *App) NetcardProfiles() ([]netcard.Profile, error)  { return a.netcard.Profiles(a.ctx) }
-func (a *App) NetcardSaveProfile(p netcard.Profile) error   { return a.netcard.SaveProfile(a.ctx, p) }
-func (a *App) NetcardBackups() ([]netcard.Backup, error)    { return a.netcard.Backups(a.ctx) }
+func (a *App) NetcardInventory() (netcard.Inventory, error) {
+	return a.netcard.Inventory169(a.ctx, a.catalog)
+}
+func (a *App) NetcardProfiles() ([]netcard.Profile, error) { return a.netcard.Profiles(a.ctx) }
+func (a *App) NetcardSaveProfile(p netcard.Profile) error  { return a.netcard.SaveProfile(a.ctx, p) }
+func (a *App) NetcardBackups() ([]netcard.Backup, error)   { return a.netcard.Backups(a.ctx) }
 func (a *App) NetcardChange(c netcard.Change, confirmed bool) (netcard.Backup, error) {
 	b, err := a.netcard.Change(a.ctx, c, confirmed)
 	if confirmed {

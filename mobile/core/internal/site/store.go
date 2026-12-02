@@ -266,9 +266,13 @@ func (s *Store) ObserveScan(gen uint64, devices []Device, scan *Scan) error {
 				p.Scans = p.Scans[len(p.Scans)-50:]
 			}
 		}
-		byIP := map[string]int{}
-		for i, v := range p.Assets {
-			byIP[v.Device.IP] = i
+		// Keep inventory, labels, and trust attached to the observed hardware
+		// and network. An IP-only read must not update a hardware-bound asset.
+		type assetKey struct{ network, ip, mac string }
+		index := make(map[assetKey]int, len(p.Assets))
+		for i, asset := range p.Assets {
+			key := assetKey{asset.NetworkKey, asset.Device.IP, UnicastMAC(asset.Device.MAC)}
+			index[key] = i
 		}
 		seen := stamp()
 		networkKey := ""
@@ -276,12 +280,10 @@ func (s *Store) ObserveScan(gen uint64, devices []Device, scan *Scan) error {
 			networkKey = scan.NetworkKey
 		}
 		for _, d := range devices {
-			if i, found := byIP[d.IP]; found {
+			key := assetKey{networkKey, d.IP, UnicastMAC(d.MAC)}
+			if i, found := index[key]; found {
 				a := &p.Assets[i]
 				a.Seen = seen
-				if networkKey != "" {
-					a.NetworkKey = networkKey
-				}
 				a.Device.State = d.State
 				if d.Kind != "" {
 					a.Device.Kind = d.Kind
@@ -296,7 +298,7 @@ func (s *Store) ObserveScan(gen uint64, devices []Device, scan *Scan) error {
 					a.Device.Name = d.Name
 				}
 			} else {
-				byIP[d.IP] = len(p.Assets)
+				index[key] = len(p.Assets)
 				p.Assets = append(p.Assets, Asset{Device: d, Seen: seen, NetworkKey: networkKey})
 			}
 		}

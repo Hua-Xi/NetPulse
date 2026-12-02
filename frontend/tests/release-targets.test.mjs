@@ -10,7 +10,8 @@ const server = await createServer({
 try {
   globalThis.window = {};
   const { commandHits } = await server.ssrLoadModule("/src/navigation.ts");
-  assert.equal(commandHits("忘记密码")[0]?.tab, "batch");
+  assert.equal(commandHits("忘记密码")[0]?.page, "recovery");
+  assert.equal(commandHits("分支排障树")[0]?.page, "branchTree");
   const { cleanTarget, cleanTargetList, ipLabel } =
     await server.ssrLoadModule("/src/targets.ts");
   assert.equal(
@@ -52,6 +53,16 @@ try {
     assert.equal(ipLabel(ip)?.label, expected, ip);
   const {mergeDevices,isCamera,toBatchCamera,lastBatchCameras} = await server.ssrLoadModule("/src/DeviceSelection.tsx");
   assert.deepEqual(mergeDevices([{ip:""},{ip:"10.0.0.1",name:"old"},{ip:"10.0.0.1",name:"new"}]),[{ip:"10.0.0.1",name:"new"}]);
+  const { rowKey, conflictingIPs } = await server.ssrLoadModule("/src/scanArrivals.tsx");
+  const a={ip:"192.0.2.64",mac:"02-00-00-00-00-01"}, b={...a,mac:"02:00:00:00:00:02"};
+  assert.equal(rowKey(a),"192.0.2.64|02:00:00:00:00:01");
+  assert.equal(mergeDevices([a,b,{...a,mac:"02:00:00:00:00:01"}]).length,2);
+  assert.deepEqual([...conflictingIPs([a,b])],[a.ip]);
+  const {physicalHosts}=await server.ssrLoadModule("/src/AssetPage.tsx");
+  const observed=physicalHosts([{address:a.ip,state:"up",services:[{port:80,state:"open"}],cameraConflict:true,cameraIdentities:[a,b]}]);
+  assert.equal(observed.length,3);
+  assert.deepEqual(observed.map(h=>h.services.length),[0,0,1]);
+  assert.equal(observed[2].mac,undefined);
   assert.equal(isCamera({ip:"10.0.0.2",hints:"RTSP"}),true);
   assert.equal(isCamera({ip:"10.0.0.3",name:"办公电脑"}),false);
   for (const protocol of ["TDP","Xiongmai","Uniview"]) {

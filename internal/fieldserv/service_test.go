@@ -84,8 +84,15 @@ func TestHTTPInvite(t *testing.T) {
 	if b := get(base+"/files/tool.bin", 200); len(b) != 512 {
 		t.Fatal(len(b))
 	}
-	if s.State().Downloads != 2 || s.State().URL != v.URL {
-		t.Fatal(s.State())
+	// The client may finish reading the final byte before the handler records its download.
+	deadline := time.Now().Add(2 * time.Second)
+	state := s.State()
+	for state.Downloads < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		state = s.State()
+	}
+	if state.Downloads != 2 || state.URL != v.URL {
+		t.Fatal(state)
 	}
 	get(base+"/files/%2e%2e/secret", 404)
 	r, e := client.Post(base+"/files/tool.bin", "text/plain", strings.NewReader("x"))

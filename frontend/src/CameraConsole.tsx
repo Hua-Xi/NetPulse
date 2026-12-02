@@ -5,8 +5,7 @@ import { useDecision } from "./Dialog";
 import {CameraAssist, CloneFields, defaultEncoder, EncoderFields, noteCameraEndpoint} from "./CameraCare";
 import { forgetCamera, lastBatchCameras, readBatch } from "./DeviceSelection";
 import { CameraWall } from "./CameraWall";
-import { CameraRecovery } from "./CameraRecovery";
-import { VendorRecoveryDesk } from "./VendorRecoveryDesk";
+import type { RecoveryOrigin } from "./CameraRecovery";
 import "./v050.css";
 
 export type Device = cctvprov.Device;
@@ -40,17 +39,16 @@ const advice: Record<string, string> = {
   ntp: "填写现场可用的 NTP 服务器 IPv4 地址。",
 };
 
-export function CameraConsole({ wall = false }: { wall?: boolean }) {
+export function CameraConsole({ wall = false, openRecovery }: { wall?: boolean; openRecovery: (origin?: RecoveryOrigin) => void }) {
   const [oldIP,pickOld]=useState(""),[copyIP,setCopyIP]=useState(false),[link,setLink]=useState<desktop.CameraLink>();
   const [devices, setDevices] = useState<Device[]>(() => readBatch("camera").map(d => new cctvprov.Device(d)));
   const [excluded,setExcluded] = useState(new Set<string>());
   const chosen = devices.filter(d => !excluded.has(d.ip));
   const [adapters,setAdapters]=useState<discovery.Adapter[]>([]);
-  const [qrNIC,setQrNIC]=useState(0);
   const [adapterError,setAdapterError]=useState("");
   useEffect(()=>{
     let active=true;
-    api.FieldOptions().then(v=>{if(active){setAdapters(v.adapters||[]);if(v.adapters?.length===1)setQrNIC(v.adapters[0].index)}})
+    api.FieldOptions().then(v=>{if(active)setAdapters(v.adapters||[])})
       .catch(()=>{if(active)setAdapterError("读取网卡失败，请检查网线后重新打开本页。")});
     return ()=>{active=false};
   },[]);
@@ -119,6 +117,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
   }
   return (
     <div className="camera-console">
+      {!wall && <button className="back-tool" onClick={() => openRecovery(chosen.length === 1 ? {device: chosen[0], login: {user, password}} : undefined)}>打开忘记密码</button>}
       <fieldset disabled={busy}>
         <label>
           设备 IP
@@ -537,9 +536,7 @@ export function CameraConsole({ wall = false }: { wall?: boolean }) {
             ) : (
               <p>这个现场还没有下发记录。</p>
             ))}
-          <CameraRecovery key={chosen.length===1?chosen[0].ip+"|"+chosen[0].mac:"none"} device={chosen.length===1?chosen[0]:undefined} login={login}
-            adapters={adapters} nic={qrNIC} chooseNIC={setQrNIC} adapterError={adapterError}/>
-          <VendorRecoveryDesk/>
+
         </>
       )}
       {msg && <p role="status">{msg}</p>}

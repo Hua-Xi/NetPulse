@@ -48,22 +48,37 @@ func (a *App) discover(parent context.Context, c discovery.Config) (discovery.Re
 	a.scanWG.Add(1)
 	a.scanMu.Unlock()
 	defer func() { cancel(); a.scanMu.Lock(); a.discoveryCancel = nil; a.scanMu.Unlock(); a.scanWG.Done() }()
-	var total discovery.Result
-	_, err := discovery.Rounds(ctx, c, func(r discovery.Result) error {
-		v, e := a.store.SaveDiscovery(ctx, r)
-		if e != nil {
-			return e
-		}
-		total = v
-		if _, e := a.graphUpdate(ctx, scanner.Report{}, r, false); e != nil {
-			return e
-		}
-		a.scanMu.Lock()
-		a.lastDiscovery = v
-		a.scanMu.Unlock()
-		return nil
-	})
-	return total, err
+	adapters, err := discovery.Adapters()
+	if err != nil {
+		return discovery.Result{}, err
+	}
+	scope := discovery.BatchScope(c, adapters)
+	r, err := discovery.Run(ctx, c)
+	if err != nil {
+		return discovery.Result{}, err
+	}
+	adapters, err = discovery.Adapters()
+	if err != nil || scope == "" || scope != discovery.BatchScope(c, adapters) {
+		return discovery.Result{}, errors.New("发现期间网卡或网段发生变化，保留上次完整结果")
+	}
+	if len(r.Warnings) > 0 && !(len(r.Warnings) == 1 && strings.HasPrefix(r.Warnings[0], "所选网卡没有 IPv4 地址")) {
+		return discovery.Result{}, fmt.Errorf("本批发现未完成，已保留上次结果：%s", strings.Join(r.Warnings, "；"))
+	}
+	r.BatchScope = scope
+	if _, err = a.graphUpdate(ctx, scanner.Report{}, r, false); err != nil {
+		return discovery.Result{}, err
+	}
+	total, err := a.store.SaveDiscovery(ctx, r)
+	if err != nil {
+		return discovery.Result{}, err
+	}
+	a.scanMu.Lock()
+	a.lastDiscovery = total
+	a.scanMu.Unlock()
+	return total, nil
+}
+func (a *App) ScanArrivalView(id string, mark bool) (discovery.ArrivalView, error) {
+	return a.store.ScanArrivals(a.ctx, id, mark)
 }
 func (a *App) DiscoveryFor(index int) (discovery.Result, error) {
 	return a.store.DiscoveryFor(a.ctx, index)

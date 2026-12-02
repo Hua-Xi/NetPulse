@@ -3,15 +3,24 @@ import {message,native,request} from "./api";
 import Confirmation from "./Confirmation";
 import {Field,Notice,useJob} from "./ui";
 import type {Adapter,Device} from "./types";
-import {inactiveSADP,matchSADPCodes,sadpBody,sadpMAC,validSADPCode,validSADPPassword,type SADPFile,type SADPReply} from "./sadpRecovery";
+import {inactiveSADP,matchSADPCodes,sadpBody,sadpMAC,verifySADP400,validSADPCode,validSADPPassword,type SADPReply} from "./sadpRecovery";
 
-export function SADP400Buttons({file}: {file?:SADPFile}) {
-  const exportFile=native().exportHikvision400;
-  if(!file) return <small>导出 400 XML 需要设备回报匹配格式的申请串和完整序列号。</small>;
-  if(!exportFile) return <small>请使用当前版本 Android 应用保存 {file.name}。</small>;
+export function SADP400Buttons({reply, serial, shareOnly=false}: {reply:SADPReply; serial?:string; shareOnly?:boolean}) {
+  const [note,say]=useState("");
+  const file=reply.xml400;
+  if(!file) return <small>{reply.xml400Error || "导出 400 XML 需要设备回报匹配格式的申请串和完整序列号。"}</small>;
+  function send(share:boolean) {
+    try {
+      verifySADP400(reply,serial||"");
+      const bridge=native();
+      if(!bridge.exportHikvision400) throw Error("本机未提供申请文件保存入口。");
+      bridge.exportHikvision400(reply.qrText,serial!,share);
+    } catch(e) {say(message(e));}
+  }
   return <div className="buttons">
-    <button onClick={()=>native().exportHikvision400?.(file.data,file.name,false)}>导出 400 XML</button>
-    <button onClick={()=>native().exportHikvision400?.(file.data,file.name,true)}>分享 {file.name}</button>
+    {!shareOnly && <button onClick={()=>send(false)}>导出 400 XML</button>}
+    <button onClick={()=>send(true)}>分享 {file.name}</button>
+    <Notice>{note}</Notice>
   </div>;
 }
 
@@ -52,7 +61,7 @@ export function SADPSingleReset({device,adapter}: {device:Device;adapter:Adapter
 }
 
 type Operation="activate"|"reset"|"materials";
-type BatchResult={text:string;file?:SADPFile;image?:string};
+type BatchResult={text:string;reply?:SADPReply;image?:string};
 export function SADPBatch({adapter,devices,qrImage,onChanged}: {
   adapter:Adapter;devices:Device[];qrImage:(text:string)=>string;onChanged:(device:Device)=>void;
 }) {
@@ -82,7 +91,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
           const reply=await send<SADPReply>("recovery",{...body,serial:device.serial});
           if(!reply.qrText)throw Error("设备未返回可生成二维码的申请串。");
           outcome={text:reply.xml400?"二维码和 400 XML 已取得。":"二维码已取得，400 XML 格式未匹配。",
-            image:qrImage(reply.qrText),file:reply.xml400};
+            image:qrImage(reply.qrText),reply};
         }else{
           await send(operation,{...body,password,code:codes[mac]||""});
           outcome={text:operation==="activate"?"设备已确认激活。":"设备已确认密码重置。"};
@@ -102,12 +111,12 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
       return <div className="entry" key={mac}>
         <label className="check"><input type="checkbox" disabled={job.busy} checked={picked.includes(mac)}
           onChange={e=>setPicked(e.target.checked?picked.concat(mac):picked.filter(key=>key!==mac))}/>
-          {device.ip} · {device.serial||device.name||mac} {inactiveSADP(device)?"（未激活）":""}</label>
+          {device.ip} · {device.name || "设备"} · {mac} · {device.serial || "未提供序列号"} {inactiveSADP(device)?"（未激活）":""}</label>
         {result&&<><p role="status">{result.text}</p>{result.image&&<details>
           <summary>查看并保存设备材料</summary>
           <img className="field-share-qr" alt={device.ip+" 的设备重置二维码"} src={result.image}/>
           <button onClick={()=>native().saveQrImage?.(result.image!)}>保存二维码到相册</button>
-          <SADP400Buttons file={result.file}/>
+          {result.reply && <SADP400Buttons reply={result.reply} serial={device.serial}/>}
         </details>}</>}
       </div>;
     })}
@@ -126,7 +135,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
     {confirm&&<Confirmation title={confirm==="activate"?"确认批量激活":"确认批量重置摄像头密码"} cancel={()=>setConfirm(undefined)} submit={()=>{
       const action=confirm;setConfirm(undefined);void job.run(()=>run(action));
     }}>
-      <ul>{selected.map(d=><li key={sadpMAC(d)}>{d.ip} · {d.serial||d.name}</li>)}</ul>
+      <ul>{selected.map(d=><li key={sadpMAC(d)}>{d.ip} · {sadpMAC(d)} · {d.serial||d.name}</li>)}</ul>
     </Confirmation>}
   </details>;
 }

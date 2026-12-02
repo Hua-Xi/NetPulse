@@ -48,6 +48,7 @@ test("Chrome 44 离线前端以 ES5 启动，先加载本地 Polyfill 和配色�
     delete Object.values;
     delete Array.prototype.includes;
     delete Array.prototype.find;
+    delete Array.prototype.findIndex;
     delete Array.from;
     delete String.prototype.startsWith;
     delete String.prototype.endsWith;
@@ -57,6 +58,7 @@ test("Chrome 44 离线前端以 ES5 启动，先加载本地 Polyfill 和配色�
     delete Set;
     delete Symbol;
   `, context);
+  assert.equal(vm.runInContext("typeof Array.prototype.findIndex", context), "undefined");
   vm.runInContext(boot, context);
   assert.equal(vm.runInContext(`
     (function () {
@@ -74,6 +76,8 @@ test("Chrome 44 离线前端以 ES5 启动，先加载本地 Polyfill 和配色�
       var values = Array.from(new Set(Object.values(result)));
       return Object.entries(result)[0][0] === 'n' && values.includes(44) &&
         values.find(function (n) { return n === 44; }) === 44 &&
+        values.findIndex(function (n) { return n === 44; }) === 0 &&
+        values.findIndex(function (n) { return n === 45; }) === -1 &&
         'chrome44'.startsWith('chrome') && 'chrome44'.endsWith('44') &&
         'chrome44'.includes('ome') && new URL('http://127.0.0.1:8080/').port === '8080';
     })

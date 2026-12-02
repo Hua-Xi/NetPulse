@@ -1,0 +1,7 @@
+.scan-scope { padding: 8px 0; }
+.scan-scope small, .scan-evidence small { display: block; margin-top: 5px; overflow-wrap: break-word; }
+.scan-evidence { margin: 6px 0; }
+
+.scan-roster { margin: 12px 0; }
+.scan-roster > summary { padding: 8px 0; font-weight: 600; }
+.scan-roster ul { padding-left: 24px; overflow-wrap: break-word; }

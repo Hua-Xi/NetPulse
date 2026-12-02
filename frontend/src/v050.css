@@ -115,7 +115,7 @@
 
 :root[data-share-mask="on"] .recovery-qr img { visibility: hidden; }
 .camera-recovery > summary { font-weight: 650; cursor: pointer; }
-.camera-console .recovery-steps { display: grid; gap: 12px; padding: 0; border: 0; margin: 14px 0; }
+.camera-recovery .recovery-steps { display: grid; gap: 12px; padding: 0; border: 0; margin: 14px 0; }
 .recovery-steps section { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius,8px); background: var(--surface); padding: var(--pad-card); }
 .recovery-steps h3 { margin: 0 0 12px; }
 .recovery-facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap: 10px; }

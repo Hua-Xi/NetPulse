@@ -45,7 +45,7 @@ const labels: Record<Kind, string> = {
   dxf: "DXF 底图",
 };
 
-export function LanLinkPanel({ masked = false }: { masked?: boolean }) {
+export function LanLinkPanel({ masked = false, initialTree = "" }: { masked?: boolean; initialTree?: string }) {
   const api = window.go?.main?.App as unknown as LinkAPI | undefined;
   const { o, error } = useOptions();
   const ask = useDecision();
@@ -53,7 +53,7 @@ export function LanLinkPanel({ masked = false }: { masked?: boolean }) {
   const [probe, setProbe] = useState(false);
   const [view, setView] = useState<LinkView>();
   const [trees, setTrees] = useState<string[]>([]);
-  const [tree, setTree] = useState("");
+  const [tree, setTree] = useState(initialTree);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const session = view?.session;
@@ -186,7 +186,7 @@ export function LanLinkPanel({ masked = false }: { masked?: boolean }) {
                   </select>
                 </label>
                 <button
-                  disabled={busy || !trees.length}
+                  disabled={busy || !trees.includes(tree || trees[0])}
                   onClick={() => share("playbook")}
                 >
                   共享所选排障树

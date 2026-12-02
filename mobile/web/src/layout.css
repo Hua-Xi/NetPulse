@@ -826,3 +826,53 @@ summary {
 .tree-board button[aria-current=step]{box-shadow:inset 3px 0 var(--accent)}
 .tree-board small{font-size:11px}
 .tree-board span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+.task-heading,
+.task-shortcuts {
+  display: flex;
+  align-items: center;
+}
+.task-heading { min-width: 0; }
+.task-heading h1 { margin: 0; font-size: 22px; }
+.task-back { margin-right: 12px; padding: 6px 8px; }
+.task-shortcuts { margin: 0 -3px 8px; }
+.task-shortcuts button {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 3px;
+  background: var(--panel);
+  color: var(--teal);
+}
+.task-link { margin-bottom: 8px; }
+.task-page main { padding-bottom: 20px; }
+.task-page main > .workspace-tools > .card:first-child { margin-top: 0; }
+@media (max-width: 360px) {
+  .task-page .topbar { padding-left: 8px; padding-right: 8px; }
+  .task-heading h1 { font-size: 19px; }
+  .task-back { margin-right: 6px; }
+}
+
+.pinned-device {
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 6px 0 10px;
+}
+.pinned-device small { display: block; margin: 3px 0; overflow-wrap: break-word; }
+.pinned-device button { margin-top: 4px; }
+
+.handover-privacy {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 6px 0;
+  cursor: pointer;
+}
+.handover-privacy input[type="checkbox"] {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0 9px 0 0;
+  padding: 0;
+}

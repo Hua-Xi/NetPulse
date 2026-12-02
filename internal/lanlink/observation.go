@@ -46,6 +46,13 @@ func assess(action string, r l2radar.Report) playbook.Observation {
 	status := "yellow"
 	var summary []string
 	if action == "dhcp_rogue" {
+		if r.State != "complete" {
+			summary = append(summary, "DHCP Offer 未测或探针未完成")
+			if r.Detail != "" {
+				summary = append(summary, r.Detail)
+			}
+			return playbook.Observation{Status: "yellow", Evidence: strings.Join(summary, " / ")}
+		}
 		sources := make(map[string]bool)
 		for _, offer := range r.Offers {
 			if offer.Server != "" && !sources[offer.Server] {

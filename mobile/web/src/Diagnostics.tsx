@@ -1,3 +1,5 @@
+import { InterfaceEvidence } from "./APIPA";
+import type { LocalOrigin } from "./apipaModel";
 import { adapterKey } from "./field";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -45,14 +47,14 @@ function traceState(result: Probe) {
 }
 
 function Tracer({
-  host,
+  bound, host,
   port,
   masked,
   close,
   log,
   audio,
 }: {
-  host: string;
+  bound?:Adapter; host: string;
   port?: number;
   masked: boolean;
   close: () => void;
@@ -76,7 +78,7 @@ function Tracer({
     const tick = async () => {
       if (stopped) return;
       try {
-        const v = await request<Probe>("probe", { host, port }, xhr => { pending = xhr; });
+        const v = await request<Probe>("probe", { host, port,adapter:bound?.name,ip:bound?.ip,networkID:bound?.networkId }, xhr => { pending = xhr; });
         if (stopped) return;
         setResult(v);
         setCount((n) => n + 1);
@@ -173,7 +175,8 @@ function rememberLayer(key: string | undefined, saved: LastLayer) {
 }
 
 export default function Diagnostics({
-  initialTarget = "",
+  apipaOrigin="unknown", onAPIPAOrigin, onAPIPATree, evidenceEntry=0,
+  initialTarget = "", pinnedTarget,pinConflict,
   layerKey,
   startLayer = false,
   network,
@@ -184,17 +187,23 @@ export default function Diagnostics({
   masked,
   log,
 }: {
+  apipaOrigin?:LocalOrigin; onAPIPAOrigin?:(v:LocalOrigin)=>void; onAPIPATree?:()=>void; evidenceEntry?:number;
   network: Network;
   nic?: Adapter;
   choose: (v: string) => void;
   refresh: () => void;
-  initialTarget?: string;
+  initialTarget?: string; pinnedTarget?:string; pinConflict?:boolean;
   layerKey?: string;
   startLayer?: boolean;
   openCamera?: () => void;
   masked: boolean;
   log: Log;
 }) {
+  useEffect(()=>{
+    if(!evidenceEntry)return;
+    const panel=document.getElementById("apipa-interface-evidence");
+    if(panel){panel.setAttribute("open",""); panel.scrollIntoView();}
+  },[evidenceEntry]);
   const [lastLayer, setLastLayer] = useState(() => restoreLayer(layerKey));
   const [mode, setMode] = useState(initialTarget ? "quick" : startLayer || lastLayer ? "layer" : ""),
     [host, setHost] = useState(initialTarget),
@@ -301,10 +310,11 @@ export default function Diagnostics({
         return;
       }
       try {
-        const r = await request<Probe>("probe", { host: target, port: n }, track);
+        const bound = target===pinnedTarget ? nic : undefined;
+        const r = await request<Probe>("probe", { host: target, port: n, adapter:bound?.name,ip:bound?.ip,networkID:bound?.networkId }, track);
         if (!mounted.current) return;
         const isGateway = target === gateway;
-        const scopeText = isGateway ? scopeForGateway : "结果仅适用于指定的设备。";
+        const scopeText = pinConflict && target===pinnedTarget ? "该 IP 有冲突，本次应答仅归属地址，具体设备待核对。" : isGateway ? scopeForGateway : "结果仅适用于本次填写的地址。";
         setProbe(r);
         setProbedGateway(isGateway);
         setScope(scopeText);
@@ -366,6 +376,8 @@ export default function Diagnostics({
                 </button>
               </div>
             )}
+            {onAPIPATree && onAPIPAOrigin && <InterfaceEvidence adapter={nic} masked={masked} origin={apipaOrigin}
+              onTree={onAPIPATree} onOrigin={onAPIPAOrigin}/>}
             {network.interfaces.length > 1 && (
               <Field label="切换网卡">
                 <select value={nic ? adapterKey(nic) : ""} onChange={(e) => choose(e.target.value)}>
@@ -522,13 +534,13 @@ export default function Diagnostics({
             {mode === "layer" && stages[0]?.ok && stages.some(s => !s.ok) && (
               <p>手机能连到网关。网页仍打不开时，填入完整网址，再看 DNS 和网页响应结果。</p>
             )}
-            {scope && network.interfaces.length > 1 && <p className="muted">访问目标时，手机会按当前路由选择网络。</p>}
+            {scope && target!==pinnedTarget && network.interfaces.length > 1 && <p className="muted">访问目标时，手机会按当前路由选择网络。</p>}
             {stamp && <small className="muted">检测于 {stamp}</small>}
           </Card>
         </div>
       )}
       {tracing && (
-        <Tracer
+        <Tracer bound={target===pinnedTarget?nic:undefined}
           host={target}
           port={port ? Number(port) : undefined}
           masked={masked}

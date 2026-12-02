@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inactiveSADP, matchSADPCodes, sadpMAC, validSADPCode, validSADPPassword } from "../src/sadpRecovery.ts";
+import { inactiveSADP, matchSADPCodes, sadpMAC, validSADPCode, validSADPPassword, verifySADP400 } from "../src/sadpRecovery.ts";
 
 const devices = [
   {ip:"192.168.0.3",mac:"AA:BB:CC:DD:EE:10",serial:"TEST-DEVICE-D12345678",activated:"false"},
@@ -12,6 +12,7 @@ test("安全码按完整或短序列号、IP 一对一匹配",()=>{
     assert.equal(result["aa-bb-cc-dd-ee-10"],"ABcd1234");
     assert.equal(result["aa-bb-cc-dd-ee-11"],"87654321");
   }
+  assert.throws(()=>matchSADPCodes("192.168.0.3 12345678",[{...devices[0],ipConflict:true}]),/IP 有冲突/);
   assert.throws(()=>matchSADPCodes("192.168.0.77 12345678",devices),/唯一匹配/);
   assert.throws(()=>matchSADPCodes("192.168.0.3 12345678\nD12345678 12345678",devices),/重复/);
   assert.throws(()=>matchSADPCodes("D12345678 12345678",devices.concat({...devices[1],serial:"ANOTHER-D12345678"})),/唯一匹配/);
@@ -27,4 +28,23 @@ test("密码按 UTF-8 字节数计数，激活状态与设备 MAC 要求明确",
   assert.equal(inactiveSADP(devices[1]),false);
   assert.equal(inactiveSADP({...devices[0],activated:undefined}),false);
   assert.equal(sadpMAC({...devices[0],mac:"01:00:5e:00:00:01"}),"");
+});
+
+test("400 XML 按当前材料和完整序列号逐字节核对，保留可见标点",()=>{
+  const code=btoa("外".charCodeAt(0).toString(16).repeat(13));
+  const file=(challenge,serial)=>({qrText:challenge,xml400:{name:serial.slice(-9)+".xml",data:btoa(challenge+serial)}});
+  for(const size of [16,33,36,38,64]) {
+    const serial="A/.-"+"x".repeat(size-13)+"D62346169";
+    const reply=file(code,serial);
+    assert.doesNotThrow(()=>verifySADP400(reply,serial));
+    assert.equal(atob(reply.xml400.data),code+serial);
+    assert.throws(()=>verifySADP400({...reply,qrText:"A".repeat(64)},serial));
+    assert.throws(()=>verifySADP400({...reply,xml400:{...reply.xml400,name:"else.xml"}},serial));
+  }
+  const serial="ABCDEFGD62346169";
+  for(const invalid of ["A".repeat(60),"A".repeat(2049),"A".repeat(65),code+"\n",code+"*",code+"=A"])
+    assert.throws(()=>verifySADP400(file(invalid,serial),serial));
+  for(const invalid of [serial.slice(1),serial+"!",serial.repeat(5),serial+"\r","A B/678D62346169"])
+    assert.throws(()=>verifySADP400(file(code,invalid),invalid));
+  assert.throws(()=>verifySADP400({qrText:code,xml400Error:"缺少完整序列号"},serial),/缺少完整序列号/);
 });

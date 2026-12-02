@@ -19,6 +19,7 @@ import (
 )
 
 type Adapter struct {
+	Hardware string   `json:"-"`
 	Index    int      `json:"index"`
 	Name     string   `json:"name"`
 	Prefixes []string `json:"prefixes"`
@@ -31,12 +32,15 @@ type Config struct {
 	Passive   bool `json:"passive"`
 }
 type Result struct {
-	Rounds   int      `json:"rounds"`
-	Index    int      `json:"index"`
-	Devices  []Device `json:"devices"`
-	Warnings []string `json:"warnings"`
-	Networks []string `json:"networks"`
-	At       string   `json:"at"`
+	BatchID        string   `json:"batchID,omitempty"`
+	BatchScope     string   `json:"batchScope,omitempty"`
+	CurrentDevices []Device `json:"currentDevices"`
+	Rounds         int      `json:"rounds"`
+	Index          int      `json:"index"`
+	Devices        []Device `json:"devices"`
+	Warnings       []string `json:"warnings"`
+	Networks       []string `json:"networks"`
+	At             string   `json:"at"`
 }
 
 func Adapters() ([]Adapter, error) {
@@ -53,7 +57,7 @@ func Adapters() ([]Adapter, error) {
 		if e != nil {
 			continue
 		}
-		v := Adapter{Index: i.Index, Name: i.Name, Prefixes: []string{}}
+		v := Adapter{Hardware: i.HardwareAddr.String(), Index: i.Index, Name: i.Name, Prefixes: []string{}}
 		for _, a := range aa {
 			p, e := netip.ParsePrefix(a.String())
 			if e == nil && p.Addr().Is4() {
@@ -219,42 +223,25 @@ func singleRound(ctx context.Context, c Config) (Result, error) {
 	}
 	gateways := envcheck.Gateways(a.Index)
 	rows := map[string]Device{}
-	macIPs := map[string]string{}
+
 	nets := map[string]bool{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	record := func(d Device) {
 		mu.Lock()
 		defer mu.Unlock()
-		if d.MAC != "" && d.IP == "" {
-			d.IP = macIPs[d.MAC]
-		}
 		key := d.IP
-		if key == "" {
-			key = d.MAC
+		if d.MAC != "" {
+			key = "mac/" + d.MAC
+		} else if d.Serial != "" {
+			key = "serial/" + d.Serial
 		}
 		if key == "" {
 			return
 		}
 		old, found := rows[key]
-		if d.IP != "" && d.MAC != "" {
-			macIPs[d.MAC] = d.IP
-			if link, ok := rows[d.MAC]; ok {
-				delete(rows, d.MAC)
-				if !found {
-					old = link
-					found = true
-				} else {
-					old.Protocols = unique(old.Protocols, link.Protocols)
-					if old.Port == "" {
-						old.Port = link.Port
-					}
-				}
-			}
-		}
-		if found && old.MAC != "" && d.MAC != "" && old.MAC != d.MAC {
-			key += "/" + d.MAC
-			old, found = rows[key]
+		if d.IP == "" {
+			d.IP = old.IP
 		}
 		if !found && len(rows) >= 4096 {
 			return
@@ -330,8 +317,14 @@ func singleRound(ctx context.Context, c Config) (Result, error) {
 	}
 	r.Devices = []Device{}
 	neighbors, _ := envcheck.ARPForInterface(ctx, a.Index)
+	identified := map[string]bool{}
 	for _, d := range rows {
-		if d.MAC == "" && d.SameSubnet {
+		if d.MAC != "" || d.Serial != "" {
+			identified[d.IP] = true
+		}
+	}
+	for _, d := range rows {
+		if d.MAC == "" && d.SameSubnet && !identified[d.IP] {
 			d.MAC = mac(neighbors[d.IP])
 		}
 		if d.Vendor == "" || strings.Contains(d.Vendor, "未知") {

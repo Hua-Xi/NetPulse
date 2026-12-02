@@ -285,3 +285,19 @@ func Evidence(ctx context.Context, db *storage.Store, target, switchIP, ifIndex,
 	}
 	return r, nil
 }
+
+// RosterMedia returns keyed video frame observations after this scan, using
+// the existing five-minute evidence window. Compare excludes ambiguous IPs.
+func RosterMedia(ctx context.Context, db *storage.Store, observed time.Time) (map[string]bool, error) {
+	media := map[string]bool{}
+	if observed.IsZero() {
+		return media, nil
+	}
+	now := time.Now()
+	err := each(ctx, db, "rtsp", func(ip string, m cctv.Metrics, at time.Time) {
+		if !at.Before(observed) && at.Sub(observed) <= 5*time.Minute && !at.After(now) && now.Sub(at) <= 5*time.Minute && m.Keyframes > 0 {
+			media[ip] = true
+		}
+	})
+	return media, err
+}

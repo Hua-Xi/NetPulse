@@ -73,6 +73,7 @@ type Route = {
   protocol: string;
 };
 type Adapter = {
+  ipv4Evidence?: {ip: string; prefix: number; prefixOrigin: string; suffixOrigin: string; addressState: string; classification: string}[];
   index: number;
   id: string;
   name: string;

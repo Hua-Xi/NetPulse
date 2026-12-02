@@ -73,6 +73,8 @@ export const routes: Record<Mode, Route> = {
     icon: "folder",
     group: "toolbox",
   },
+  branchTree: {title: "分支排障树", sub: "按现场结果选择下一步，也可以新建或编辑流程", icon: "network", group: "toolbox"},
+  recovery: {title: "忘记密码", sub: "选择摄像头或录像机，按品牌找回管理员密码", icon: "shield", group: "toolbox"},
   playbook: {
     title: "排障剧本",
     sub: "按顺序检查并生成验收简报",
@@ -300,7 +302,7 @@ export const toolGroups: { title: string; items: Mode[] }[] = [
   },
   {
     title: "排障与现场辅助",
-    items: ["switchcli", "snmp", "cable", "wol", "radar", "morse"],
+    items: ["recovery", "branchTree", "switchcli", "snmp", "cable", "wol", "radar", "morse"],
   },
   {
     title: "计算与测量",
@@ -337,7 +339,9 @@ const shortcuts: (SearchDestination & {aliases:string[]})[] = [
  {page:"perf",tab:"broadband",title:"外网宽带测速",aliases:["外网测速","宽带","双端带宽测速"]},
  {page:"perf",tab:"sessionbench",title:"NAT / 宽带会话容量诊断",aliases:["nat","cgnat","会话容量","剩余会话","会话压测"]},
  {page:"handover",title:"现场交付",aliases:["xlsx","excel","验收单"]},
- {page:"cctv",tab:"batch",title:"监控批量配置 · 忘记密码与新机激活",aliases:["忘记密码","密码找回","海康二维码","海康xml","sadp"]},
+ {page:"recovery",title:"忘记密码",aliases:["忘记密码","摄像头忘记密码","找回密码","找回设备密码","密码找回","密码重置","重置密码","新机激活","重置二维码","海康二维码","海康xml","sadp"]},
+ {page:"branchTree",title:"分支排障树",aliases:["排障树","排障流程图","排障树编辑器","剧本树"]},
+ {page:"cctv",tab:"batch",title:"监控批量配置",aliases:["摄像头批量","批量配置"]},
  {page:"cctv",tab:"wall",title:"摄像头 · 多宫格看图",aliases:["监控","摄像头","多宫格","摄像头没画面","打不开监控画面","看图","监控黑屏"]},
  {page:"cctv",tab:"nvr",title:"录像机 · NVR 体检",aliases:["nvr","录像机"]},
  {page:"office",title:"办公网排障",aliases:["玄学"]},

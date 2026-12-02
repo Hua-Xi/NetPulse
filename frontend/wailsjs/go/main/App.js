@@ -174,6 +174,10 @@ export function CameraSADPReset(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['main']['App']['CameraSADPReset'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
+export function CameraSADPResetActivated(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['CameraSADPResetActivated'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
 export function CameraSADPSDKRequest(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['CameraSADPSDKRequest'](arg1, arg2, arg3, arg4);
 }
@@ -228,6 +232,10 @@ export function CompareDNS(arg1) {
 
 export function CompareHealth() {
   return window['go']['main']['App']['CompareHealth']();
+}
+
+export function ComparePointRoster(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ComparePointRoster'](arg1, arg2, arg3);
 }
 
 export function ConfigBackups() {
@@ -546,12 +554,20 @@ export function MountNode(arg1, arg2) {
   return window['go']['main']['App']['MountNode'](arg1, arg2);
 }
 
+export function NetcardApplyEngineeringProfile(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['NetcardApplyEngineeringProfile'](arg1, arg2, arg3, arg4);
+}
+
 export function NetcardBackups() {
   return window['go']['main']['App']['NetcardBackups']();
 }
 
 export function NetcardChange(arg1, arg2) {
   return window['go']['main']['App']['NetcardChange'](arg1, arg2);
+}
+
+export function NetcardEngineeringProfiles() {
+  return window['go']['main']['App']['NetcardEngineeringProfiles']();
 }
 
 export function NetcardGuardStatus() {
@@ -570,12 +586,20 @@ export function NetcardProfiles() {
   return window['go']['main']['App']['NetcardProfiles']();
 }
 
+export function NetcardRefreshAPIPADHCP(arg1, arg2, arg3) {
+  return window['go']['main']['App']['NetcardRefreshAPIPADHCP'](arg1, arg2, arg3);
+}
+
 export function NetcardRescue(arg1, arg2) {
   return window['go']['main']['App']['NetcardRescue'](arg1, arg2);
 }
 
 export function NetcardRescueState(arg1, arg2) {
   return window['go']['main']['App']['NetcardRescueState'](arg1, arg2);
+}
+
+export function NetcardSaveEngineeringProfile(arg1, arg2) {
+  return window['go']['main']['App']['NetcardSaveEngineeringProfile'](arg1, arg2);
 }
 
 export function NetcardSaveProfile(arg1) {
@@ -830,6 +854,10 @@ export function SavePlaybook(arg1) {
   return window['go']['main']['App']['SavePlaybook'](arg1);
 }
 
+export function SavePointLedger(arg1, arg2) {
+  return window['go']['main']['App']['SavePointLedger'](arg1, arg2);
+}
+
 export function SaveRecoveryRequests(arg1) {
   return window['go']['main']['App']['SaveRecoveryRequests'](arg1);
 }
@@ -852,6 +880,10 @@ export function SaveVendorRecoveryMaterial(arg1, arg2, arg3) {
 
 export function SaveWorkspace(arg1) {
   return window['go']['main']['App']['SaveWorkspace'](arg1);
+}
+
+export function ScanArrivalView(arg1, arg2) {
+  return window['go']['main']['App']['ScanArrivalView'](arg1, arg2);
 }
 
 export function ScanHistoryPage(arg1) {

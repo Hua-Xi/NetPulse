@@ -126,7 +126,11 @@ func scanCameraProbes(ctx context.Context, index int, recoveryOnly bool) ([]Devi
 					}
 					if d.IP != "" && (!recoveryOnly || d.MAC != "") && len(seen) < 256 {
 						d.Interface = n.Index
-						seen[d.MAC+"/"+d.IP] = d
+						key := d.MAC + "/" + d.IP
+						if old, ok := seen[key]; ok {
+							retainCameraFields(&d, old)
+						}
+						seen[key] = d
 					}
 				})
 				r := result{err: err}
@@ -139,10 +143,13 @@ func scanCameraProbes(ctx context.Context, index int, recoveryOnly bool) ([]Devi
 	}
 	go func() { wg.Wait(); close(out) }()
 	ok := false
+	var incomplete bool
 	rows := map[string]Device{}
 	for r := range out {
 		if r.err == nil {
 			ok = true
+		} else {
+			incomplete = true
 		}
 		for _, d := range r.devices {
 			key := fmt.Sprintf("%d/%s/%s", d.Interface, d.MAC, d.IP)
@@ -223,6 +230,9 @@ func scanCameraProbes(ctx context.Context, index int, recoveryOnly bool) ([]Devi
 		}
 		return a.MAC < b.MAC
 	})
+	if incomplete && !recoveryOnly {
+		return devices, errors.New("部分摄像头发现协议未完成")
+	}
 	return devices, nil
 }
 

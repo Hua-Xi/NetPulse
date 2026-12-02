@@ -54,7 +54,7 @@ func (s *Store) MergeNames(ctx context.Context, r *scanner.Report) error {
 			h.Camera.Model = discovery.CleanDeviceName(h.Camera.Model)
 			continue
 		}
-		if h.MAC == "" && conflict[h.Address] {
+		if h.CameraConflict || h.MAC == "" && conflict[h.Address] {
 			continue
 		}
 		foundMAC, matched := byMAC[strings.ToLower(h.MAC)]

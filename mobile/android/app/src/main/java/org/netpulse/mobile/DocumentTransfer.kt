@@ -31,6 +31,9 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         const val PLAYBOOK_EXPORT = 58
         const val LINK_PICK = 59
         const val RECOVERY_XML = 60
+        const val RESUME_IMPORT = 61
+        const val RESUME_EXPORT = 62
+        const val RESUME_LIMIT = 384 * 1024
         const val LIMIT = 16 * 1024 * 1024
     }
     private val worker = Executors.newSingleThreadExecutor()
@@ -39,19 +42,84 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
     private var exportBytes: ByteArray? = null
     private var incoming: Pair<String, ByteArray>? = null
 
+    @Volatile private var currentShare = ""
+    @Volatile var shareDismissed = false
+        private set
+    private var sharePayload = JSONObject()
+
+    @Synchronized fun sharedXml(): JSONObject = sharePayload
+
+    @Synchronized fun dismissXml(id: String) {
+        if (id == currentShare) {
+            sharePayload = JSONObject()
+            shareDismissed = true
+        }
+    }
+
+    @Synchronized fun acceptSharedXml(intent: Intent?) {
+        if (closed || intent?.action != Intent.ACTION_SEND) return
+        val id = UUID.randomUUID().toString()
+        currentShare = id
+        shareDismissed = false
+        sharePayload = JSONObject()
+        worker.execute {
+            if (closed || currentShare != id) return@execute
+            val result = try {
+                @Suppress("DEPRECATION")
+                val stream = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                val clip = intent.clipData
+                require((clip?.itemCount ?: 0) <= 1) { "请每次分享一份 XML 文件。" }
+                val clipUri = clip?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
+                require(stream == null || clipUri == null || stream == clipUri) { "分享内容包含多个不同文件，请只选一份 XML。" }
+                val uri = stream ?: clipUri
+                require(uri != null && uri.scheme == "content" && !uri.authority.isNullOrEmpty()) { "请从文件管理器或微信分享 XML 原文件。" }
+                require(!uri.authority!!.equals(activity.packageName + ".field-media", true)) { "请从系统文件选择器打开本应用保存的材料。" }
+                recoveryXml(uri, intent.type.orEmpty())
+            } catch (ex: IllegalArgumentException) {
+                JSONObject().put("error", ex.message?.take(128) ?: "请选择 XML 文件。")
+            } catch (_: Exception) {
+                JSONObject().put("error", "无法读取分享文件，请重新分享并允许读取，或从文件管理器选择原件。")
+            }
+            synchronized(this) {
+                if (closed || id != currentShare) return@execute
+                sharePayload = result.put("id", id)
+            }
+            event("netpulse-shared-xml", "")
+        }
+    }
+
+    private fun recoveryXml(uri: Uri, shareType: String? = null): JSONObject {
+        val resolver = activity.contentResolver
+        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        if (shareType != null) {
+            val mime = resolver.getType(uri).orEmpty().substringBefore(';')
+            val types = listOf(mime, shareType.substringBefore(';'))
+            require(types.any { it.equals("application/xml", true) || it.equals("text/xml", true) } ||
+                displayName?.endsWith(".xml", ignoreCase = true) == true) { "仅支持分享 XML 文件。" }
+        }
+        val bytes = readBounded(requireNotNull(resolver.openInputStream(uri)) { "无法读取 XML 文件。" }, 128 * 1024)
+        require(bytes.isNotEmpty()) { "XML 文件为空。" }
+        return JSONObject().put("name", displayName?.take(160) ?: "设备找回材料.xml")
+            .put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+    }
+
     fun pick(kind: Int, json: String? = null) {
         if (closed) return
         if (pending != 0) {
             if (kind == SHARE_FILE || kind == RECOVERY_XML) notifyFile(kind, false, "请先完成当前文件操作")
+            else if (kind == RESUME_IMPORT || kind == RESUME_EXPORT) error("请先完成当前文件操作")
             return
         }
         if (json != null) {
             val bytes = json.toByteArray(Charsets.UTF_8)
+            if (kind == RESUME_EXPORT && bytes.size > RESUME_LIMIT) { error("续查卡超过 384 KiB"); return }
             if (bytes.size > LIMIT) { error("交接包超过 16 MiB"); return }
             exportBytes = bytes
         }
-        val intent = if (kind == EXPORT || kind == PLAYBOOK_EXPORT) Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
-            .putExtra(Intent.EXTRA_TITLE, if (kind == PLAYBOOK_EXPORT) "NetPulse.netpulse-playbook.json" else "NetPulse.netpulse.json") else Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+        val intent = if (kind == EXPORT || kind == PLAYBOOK_EXPORT || kind == RESUME_EXPORT) Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+            .putExtra(Intent.EXTRA_TITLE, when (kind) { RESUME_EXPORT -> "排障续查卡.netpulse-resume.json"; PLAYBOOK_EXPORT -> "NetPulse.netpulse-playbook.json"; else -> "NetPulse.netpulse.json" }) else Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
         if (kind == PLAYBOOK_IMPORT) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         pending = kind
         try { activity.startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), kind) }
@@ -101,7 +169,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         // JS bridge calls are serialized off the UI thread.
         val info = when (kind) {
             "recovery-xml" -> "application/xml" to "设备找回申请.xml"
-            "hikvision-400" -> "application/xml" to "海康400申请.xml"
+            "handover-png" -> "image/png" to "现场交差图.png"
             "recovery-png" -> "image/png" to "设备恢复二维码.png"
             "recovery-jpeg" -> "image/jpeg" to "设备恢复二维码.jpg"
             "pcapng" -> "application/octet-stream" to "二层采集.pcapng"
@@ -112,7 +180,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
             "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "现场交接台账.xlsx"
             else -> { notifyFile(REPORT, false, "不支持此报告格式"); return }
         }
-        val limit = when (kind) { "hikvision-400" -> 212; "recovery-xml" -> 128 * 1024; "recovery-png", "recovery-jpeg" -> 2 * 1024 * 1024; else -> LIMIT }
+        val limit = when (kind) { "recovery-xml" -> 128 * 1024; "recovery-png", "recovery-jpeg" -> 2 * 1024 * 1024; else -> LIMIT }
         val documentName = originalName?.takeIf {
             it.length in 1..160 && it.none { ch -> ch.isISOControl() || ch in "/\\:*?\"<>|" } &&
                 (it.substringAfterLast('.', "").equals(info.second.substringAfterLast('.'), ignoreCase = true) ||
@@ -122,11 +190,25 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
             require(encoded.isNotEmpty() && encoded.length <= (limit + 2) / 3 * 4)
             android.util.Base64.decode(encoded, android.util.Base64.DEFAULT).also { require(it.size in 1..limit) }
         }.getOrElse { notifyFile(REPORT, false, "报告为空、受损或超过 16 MiB"); return }
-        if (kind == "hikvision-400" && (bytes.size != 212 || originalName == null ||
-                !Regex("^[A-Za-z0-9]{9}\\.xml$").matches(originalName))) {
-            notifyFile(REPORT, false, "海康 400 XML 的内容长度或文件名不正确")
+        deliverReport(kind, info, documentName, bytes, share)
+    }
+
+    fun hikvision400(challenge: String, serial: String, share: Boolean) {
+        if (challenge.length !in 64..2048 || !Regex("[A-Za-z0-9+/]+={0,2}").matches(challenge) ||
+            runCatching { android.util.Base64.decode(challenge, android.util.Base64.NO_WRAP) }.isFailure) {
+            notifyFile(REPORT, false, "设备申请串须为 64–2048 字节的单行 Base64")
             return
         }
+        if (!Regex("[!-~]{7,55}[A-Za-z0-9]{9}").matches(serial)) {
+            notifyFile(REPORT, false, "请核对完整设备序列号和末 9 位短序列号")
+            return
+        }
+        val name = serial.takeLast(9) + ".xml"
+        val bytes = (challenge + serial).toByteArray(Charsets.US_ASCII)
+        deliverReport("hikvision-400", "application/xml" to "海康400申请.xml", name, bytes, share)
+    }
+
+    private fun deliverReport(kind: String, info: Pair<String, String>, documentName: String, bytes: ByteArray, share: Boolean) {
         if (share) {
             val result = runCatching {
                 val dir = File(activity.cacheDir, "field-reports").also { it.mkdirs() }
@@ -234,7 +316,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
     }
 
     fun result(code: Int, uri: Uri?, clip: ClipData? = null) {
-        if (pending != code || code !in IMPORT..RECOVERY_XML) return
+        if (pending != code || code !in IMPORT..RESUME_EXPORT) return
         pending = 0
         val outgoing = exportBytes
         exportBytes = null
@@ -249,27 +331,21 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         worker.execute {
             try {
                 if (code == RECOVERY_XML) {
-                    val bytes = readBounded(requireNotNull(activity.contentResolver.openInputStream(uri)), 128 * 1024)
-                    require(bytes.isNotEmpty()) { "文件为空" }
-                    val name = activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                        if (it.moveToFirst()) it.getString(0) else null
-                    } ?: "设备找回申请.xml"
-                    val details = JSONObject().put("name", name.take(160)).put("data",
-                        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+                    val details = recoveryXml(uri)
                     if (!closed) event("netpulse-recovery-xml", details.toString())
                 } else if (code == SHARE_FILE) {
                     val name = sendPickedFile(uri)
                     notifyFile(code, true, name = name)
-                } else if (code == EXPORT || code == PLAYBOOK_EXPORT || code == PNG || code == REPORT) {
-                    val bytes = if (code == PNG || code == REPORT) checkNotNull(outgoing) else outgoing ?: safeExport()
+                } else if (code == EXPORT || code == PLAYBOOK_EXPORT || code == RESUME_EXPORT || code == PNG || code == REPORT) {
+                    val bytes = if (code == PNG || code == REPORT || code == RESUME_EXPORT) checkNotNull(outgoing) else outgoing ?: safeExport()
                     activity.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
                         ?: throw IllegalArgumentException("无法写入所选位置")
                     if (code == REPORT) notifyFile(code, true) else activity.runOnUiThread {
                         if (!closed) android.widget.Toast.makeText(activity,
-                            if (code == PNG) "已保存巡检图片" else "已保存现场交接包", android.widget.Toast.LENGTH_SHORT).show()
+                            when (code) { RESUME_EXPORT -> "已保存排障续查卡"; PNG -> "已保存巡检图片"; else -> "已保存现场交接包" }, android.widget.Toast.LENGTH_SHORT).show()
                     }
                 } else {
-                    val bytes = if (code == PLAYBOOK_IMPORT) readPlaybooks(uri, clip) else readBounded(requireNotNull(activity.contentResolver.openInputStream(uri)) { "无法读取文件" })
+                    val bytes = if (code == PLAYBOOK_IMPORT) readPlaybooks(uri, clip) else readBounded(requireNotNull(activity.contentResolver.openInputStream(uri)) { "无法读取文件" }, if (code == RESUME_IMPORT) RESUME_LIMIT else LIMIT)
                     val key = UUID.randomUUID().toString()
                     synchronized(this) { if (closed) return@execute; incoming = key to bytes }
                     // Transfer large documents through the WebView resource stream, keeping JS calls small.
@@ -279,7 +355,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
                     val dispatch = if (sor) """
                         var r=new FileReader(); r.onload=function(){send('$eventName',String(r.result).split(',')[1])};
                         r.onerror=fail; r.readAsDataURL(x.response);
-                    """ else if (code == PLAYBOOK_IMPORT) """send('netpulse-playbook-files', x.responseText);""" else """send('netpulse-import', x.responseText);"""
+                    """ else if (code == RESUME_IMPORT) """send('netpulse-resume-file', x.responseText);""" else if (code == PLAYBOOK_IMPORT) """send('netpulse-playbook-files', x.responseText);""" else """send('netpulse-import', x.responseText);"""
                     evaluate("""(function(){
                         function send(n,d){window.dispatchEvent(new CustomEvent(n,{detail:d}))}
                         function fail(){send('netpulse-error','读取文件失败，请重新选择')}
@@ -289,7 +365,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
                     })()""")
                 }
             } catch (ex: Exception) {
-                if (!closed && code == PLAYBOOK_IMPORT) error(ex.message ?: "读取剧本失败")
+                if (!closed && (code == PLAYBOOK_IMPORT || code == RESUME_IMPORT || code == RESUME_EXPORT)) error(ex.message ?: "读取剧本失败")
                 else if (!closed && code >= REPORT) notifyFile(code, false, when (code) { SHARE_FILE -> "文件选择失败，请确认文件可读且小于 32 MiB"; RECOVERY_XML -> "读取 XML 失败，请选择不超过 128 KiB 的原文件"; else -> "报告写入失败" })
                 else if (!closed) error(ex.message ?: "文件操作失败")
             }
@@ -304,5 +380,5 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
             mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"), payload.second.inputStream())
     }
 
-    @Synchronized fun close() { closed = true; incoming = null; exportBytes = null; worker.shutdownNow() }
+    @Synchronized fun close() { closed = true; incoming = null; sharePayload = JSONObject(); exportBytes = null; worker.shutdownNow() }
 }
