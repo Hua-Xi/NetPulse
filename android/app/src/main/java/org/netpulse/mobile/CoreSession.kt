@@ -80,12 +80,16 @@ internal class CoreSession(private val context: Context) {
         }
     }
 
-    fun publishNetwork(json: String, published: () -> Unit = {}) {
+    fun publishNetwork(json: String, published: () -> Unit = {}) = postLocal("native-network", json, published)
+
+    fun pauseBench() = postLocal("native-bench-pause", "{}", {})
+
+    private fun postLocal(route: String, json: String, published: () -> Unit) {
         val c = connection ?: return
         if (closed) return
         runCatching { networkWorker.execute {
             if (closed) return@execute
-            val url = URL(c.origin + "/api/native-network")
+            val url = URL(c.origin + "/api/" + route)
             val http = url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
             try {
                 http.connectTimeout = 1000

@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -13,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"netpulse.mobile/internal/cctv"
 	"netpulse.mobile/internal/lanlink"
 	"netpulse.mobile/internal/network"
 	"netpulse.mobile/internal/site"
@@ -63,5 +66,96 @@ func TestMaterialRequestBoundToTheCatalogSession(t *testing.T) {
 		if e == nil || out != nil {
 			t.Fatal("disclosed old material")
 		}
+	}
+}
+
+func TestSelectedCameraLink(t *testing.T) {
+	for _, tc := range []struct {
+		label, adapter, src, transport string
+		selected                       bool
+	}{
+		{"wired", "bench1", "10.9.8.7", "ethernet", true},
+		{"wifi", "bench1", "169.254.1.1", "wifi", true},
+		{"missing-name", "", "10.9.8.7", "ethernet", false},
+		{"wrong-name", "bench0", "10.9.8.7", "ethernet", false},
+		{"missing-source", "bench1", "", "wifi", false},
+		{"ipv6", "bench1", "2001:db8::8", "wifi", false},
+		{"any-address", "bench1", "0.0.0.0", "wifi", false},
+		{"loopback", "bench1", "127.0.0.1", "wifi", false},
+		{"multicast", "bench1", "224.0.0.1", "wifi", false},
+		{"vpn", "bench1", "10.9.8.7", "vpn", false},
+		{"cellular", "bench1", "10.9.8.7", "cellular", false},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			links := network.Links{Interfaces: []network.Interface{{Name: "bench1", IP: tc.src, Index: 321, NetworkID: "usb", Transport: tc.transport}}}
+			link, err := selectedCameraLink(links, tc.adapter, tc.src)
+			if (err == nil) != tc.selected {
+				t.Fatalf("selection %v, err %v", link, err)
+			}
+			if tc.selected && link != (cameraLink{name: "bench1", index: 321, networkID: "usb"}) {
+				t.Fatalf("selected wrong interface: %+v", link)
+			}
+		})
+	}
+}
+
+func TestLocalSADPRecoveryOnlyReturnsSelectedLink(t *testing.T) {
+	const source, adapter, mac = "10.8.7.6", "bench1", "02-AA-BB-CC-DD-11"
+	st, err := site.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New("localhost", "local", st)
+	defer s.Close()
+	setLink := func(id string, index int) {
+		t.Helper()
+		err := s.net.SetNative(network.Links{Interfaces: []network.Interface{{Name: adapter, IP: source, Prefix: 24, Transport: "wifi", NetworkID: id, Index: index}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	challenge := cctv.SADPWireResult{QRText: "fixture", QuestionsKnown: true, EnabledQuestions: []int{2}}
+	for _, tc := range []struct {
+		label, reqSrc, afterID string
+		afterIndex             int
+		failRead               bool
+		wantReturn             bool
+	}{
+		{"same-link", source, "field", 321, false, true},
+		{"source-mismatch", "10.8.7.9", "field", 321, false, false},
+		{"network-replaced", source, "new", 321, false, false},
+		{"index-changed", source, "field", 2, false, false},
+		{"wire-failure", source, "field", 321, true, false},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			setLink("field", 321)
+			body, _ := json.Marshal(map[string]string{"adapter": adapter, "source": tc.reqSrc, "mac": mac})
+			req := httptest.NewRequest(http.MethodPost, "/api/cctv/sadp-recovery", bytes.NewReader(body))
+			called := false
+			out, err := s.localSADPRecovery(req, func(ctx context.Context, nic *net.Interface, target string, local net.IP) (cctv.SADPWireResult, error) {
+				called = true
+				if ctx != req.Context() || nic.Name != adapter || nic.Index != 321 || target != mac || !local.Equal(net.ParseIP(source)) {
+					t.Fatalf("incorrect wire target: %v %q", nic, target)
+				}
+				setLink(tc.afterID, tc.afterIndex)
+				if tc.failRead {
+					return challenge, errors.New("模拟设备拒绝")
+				}
+				return challenge, nil
+			})
+			if called != (tc.reqSrc == source) {
+				t.Fatalf("wire invoked: %v", called)
+			}
+			if !tc.wantReturn {
+				if err == nil || out != nil {
+					t.Fatalf("unexpected response: %v, %v", out, err)
+				}
+				return
+			}
+			resp, ok := out.(cctv.SADPWireResult)
+			if err != nil || !ok || resp.QRText != challenge.QRText || !resp.QuestionsKnown || len(resp.EnabledQuestions) != 1 || resp.EnabledQuestions[0] != 2 {
+				t.Fatalf("wrong response: %v, %v", out, err)
+			}
+		})
 	}
 }

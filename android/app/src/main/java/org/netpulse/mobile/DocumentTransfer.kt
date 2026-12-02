@@ -52,6 +52,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         }
         val intent = if (kind == EXPORT || kind == PLAYBOOK_EXPORT) Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
             .putExtra(Intent.EXTRA_TITLE, if (kind == PLAYBOOK_EXPORT) "NetPulse.netpulse-playbook.json" else "NetPulse.netpulse.json") else Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+        if (kind == PLAYBOOK_IMPORT) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         pending = kind
         try { activity.startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), kind) }
         catch (_: android.content.ActivityNotFoundException) { pending = 0; exportBytes = null; if (kind == SHARE_FILE || kind == RECOVERY_XML) notifyFile(kind, false, "设备缺少系统文件选择器") else error("设备缺少系统文件选择器") }
@@ -200,7 +201,29 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         } finally { http.disconnect() }
     }
 
-    fun result(code: Int, uri: Uri?) {
+    private fun readPlaybooks(first: Uri, clip: ClipData?): ByteArray {
+        require((clip?.itemCount ?: 1) <= 64) { "每次最多选择 64 个文件" }
+        val selected = linkedSetOf(first)
+        if (clip != null) for (i in 0 until clip.itemCount) {
+            selected.add(requireNotNull(clip.getItemAt(i).uri) { "无法读取所选文档" })
+        }
+        require(selected.size <= 64) { "每次最多选择 64 个文件" }
+        val files = org.json.JSONArray()
+        var remaining = 4 * 1024 * 1024
+        for (item in selected) {
+            require(item.scheme == "content") { "请选择系统提供的文档" }
+            val name = activity.contentResolver.query(item, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            } ?: "剧本"
+            val bytes = readBounded(requireNotNull(activity.contentResolver.openInputStream(item)) { "无法读取 $name" }, remaining)
+            remaining -= bytes.size
+            files.put(JSONObject().put("name", name.take(240)).put("data",
+                android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
+        }
+        return files.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    fun result(code: Int, uri: Uri?, clip: ClipData? = null) {
         if (pending != code || code !in IMPORT..RECOVERY_XML) return
         pending = 0
         val outgoing = exportBytes
@@ -236,8 +259,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
                             if (code == PNG) "已保存巡检图片" else "已保存现场交接包", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 } else {
-                    val bytes = readBounded(requireNotNull(activity.contentResolver.openInputStream(uri)) { "无法读取文件" })
-                    if (code == PLAYBOOK_IMPORT) require(bytes.size <= 128 * 1024) { "剧本超过 128 KiB" }
+                    val bytes = if (code == PLAYBOOK_IMPORT) readPlaybooks(uri, clip) else readBounded(requireNotNull(activity.contentResolver.openInputStream(uri)) { "无法读取文件" })
                     val key = UUID.randomUUID().toString()
                     synchronized(this) { if (closed) return@execute; incoming = key to bytes }
                     // Transfer large documents through the WebView resource stream, keeping JS calls small.
@@ -247,7 +269,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
                     val dispatch = if (sor) """
                         var r=new FileReader(); r.onload=function(){send('$eventName',String(r.result).split(',')[1])};
                         r.onerror=fail; r.readAsDataURL(x.response);
-                    """ else if (code == PLAYBOOK_IMPORT) """send('netpulse-playbook', x.responseText);""" else """send('netpulse-import', x.responseText);"""
+                    """ else if (code == PLAYBOOK_IMPORT) """send('netpulse-playbook-files', x.responseText);""" else """send('netpulse-import', x.responseText);"""
                     evaluate("""(function(){
                         function send(n,d){window.dispatchEvent(new CustomEvent(n,{detail:d}))}
                         function fail(){send('netpulse-error','读取文件失败，请重新选择')}
@@ -257,7 +279,8 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
                     })()""")
                 }
             } catch (ex: Exception) {
-                if (!closed && code >= REPORT) notifyFile(code, false, when (code) { SHARE_FILE -> "文件选择失败，请确认文件可读且小于 32 MiB"; RECOVERY_XML -> "读取 XML 失败，请选择不超过 128 KiB 的原文件"; else -> "报告写入失败" })
+                if (!closed && code == PLAYBOOK_IMPORT) error(ex.message ?: "读取剧本失败")
+                else if (!closed && code >= REPORT) notifyFile(code, false, when (code) { SHARE_FILE -> "文件选择失败，请确认文件可读且小于 32 MiB"; RECOVERY_XML -> "读取 XML 失败，请选择不超过 128 KiB 的原文件"; else -> "报告写入失败" })
                 else if (!closed) error(ex.message ?: "文件操作失败")
             }
         }

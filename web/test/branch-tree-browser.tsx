@@ -1,4 +1,5 @@
 // Exercise the editor through the same controls and HTTP boundary as the handset.
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import BranchTree from "../src/BranchTree";
 import type { Tree } from "../src/BranchTree";
@@ -38,6 +39,9 @@ class TreeRequest {
     let value: unknown;
     switch (this.path) {
       case "/api/trees": value = []; break;
+      case "/api/trees/import-files":
+        value = { trees: [original, {...original,name:"ZIP 中的剧本"}], issues: ["bad.json：无效"] };
+        break;
       case "/api/trees/check": value = { status: "green", evidence: "本步试跑成功" }; break;
       case "/api/trees/validate":
         submitted = JSON.parse(body!) as Tree;
@@ -102,14 +106,21 @@ const selected = () => $(".tree-board button[aria-pressed=true]");
 const orphan = (title: string) => graphCard(title)?.getAttribute("data-orphan") === "true";
 const edgeCount = () => $$(".tree-board path[data-active]").length;
 
+function Workspace() {
+  const [editing, setEditing] = useState(false);
+  return <div className={editing ? "playbook-workspace-editing" : undefined}>
+    <main><div className="workspace-tools"><BranchTree siteId="branch-fixture" onEditingChange={setEditing}
+      onAI={() => {}} onComputer={() => {}} /></div></main>
+  </div>;
+}
+
 async function exercise() {
-  createRoot(document.getElementById("root")!).render(
-    <BranchTree siteId="branch-fixture" onAI={() => {}} onComputer={() => {}} />);
+  createRoot(document.getElementById("root")!).render(<Workspace/>);
   await until(() => button("运行检查") && !button("运行检查")!.disabled, "运行视图");
   await enter("现场证据", "运行中留下的记录");
   await clickButton("编辑");
   assert(editor() && $(".tree-editor h2")?.textContent === "编辑排障树", "缺少编辑页标题");
-  for (const text of ["新建", "导出剧本", "分享剧本", "选择剧本文件", "运行检查"])
+  for (const text of ["新建", "导出剧本", "分享剧本", "批量导入 JSON / ZIP", "运行检查"])
     assert(!button(text), "编辑页混入运行区按钮：" + text);
   for (const text of ["导入剧本 JSON", "已走路径", "观测状态", "现场证据"])
     assert(!document.body.textContent!.includes(text), "编辑页混入运行区内容：" + text);
@@ -168,6 +179,16 @@ async function exercise() {
     "取消编辑改写了原剧本");
   await clickButton("新建");
   assert($<HTMLDetailsElement>(".tree-editor-meta")?.open, "新建时应展开名称和起点");
+  const map = $<HTMLElement>('.tree-map[data-mode="edit"]')!;
+  const properties = $<HTMLElement>(".tree-properties")!;
+  const mapBounds = map.getBoundingClientRect(), formBounds = properties.getBoundingClientRect();
+  assert(mapBounds.height >= (window.innerHeight >= 560 ? 220 : 64) && formBounds.height >= 60,
+    "名称与起点展开时流程图或属性区没有可操作空间：" + [mapBounds.height,formBounds.height]);
+  assert(formBounds.top >= mapBounds.bottom && formBounds.bottom <= window.innerHeight + 1, "编辑区超出视口");
+  properties.scrollTop = properties.scrollHeight;
+  assert(properties.scrollTop > 0 && map.getBoundingClientRect().top === mapBounds.top && window.pageYOffset === 0,
+    "滚动当前卡片会带走顶部流程图");
+  properties.scrollTop = 0;
   await enter("剧本名称", "独立保存检查");
   await clickButton("添加匹配分支");
   await enter("结果包含", "异常[端口]");
@@ -186,6 +207,12 @@ async function exercise() {
   assert(playbook?.schema === "netpulse.playbook/2" && playbook.start === "check" && playbook.nodes.length === 3,
     "保存没有保留新建剧本的节点和起点");
   assert(playbook.nodes.find(n => n.id === inserted)?.routes?.[0].next === "result", "保存漏掉新分支");
+  window.dispatchEvent(new CustomEvent("netpulse-playbook-files",{detail:"[]"}));
+  await until(()=>document.body.textContent!.includes("已导入 1 个剧本"),"批量导入结果");
+  assert(document.body.textContent!.includes("已有同名剧本") && document.body.textContent!.includes("bad.json"),"缺少逐项结果");
+  const imported:Tree[]=JSON.parse(localStorage.getItem("netpulse.branch-trees")!);
+  assert(imported.filter(t=>t.name===original.name).length===1 && imported.some(t=>t.name==="ZIP 中的剧本"),"批量导入未保存或覆盖同名剧本");
+
 }
 
 exercise().then(

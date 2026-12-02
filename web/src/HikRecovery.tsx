@@ -3,24 +3,73 @@ import {describeMaterial,materialMismatch,type RecoveryItem} from "./recoveryBra
 import {recoveryBrands,recoveryDocumentLabel,type RecoveryBrand} from "./recoveryBrands";
 import { native, request } from "./api";
 import { discoveredOrigin } from "./cctvWall";
-import { Card, Field, Notice, useJob } from "./ui";
+import { Field, Notice, useJob } from "./ui";
 import type { Adapter, Device } from "./types";
 
-export function DeviceRecoveryQR({device, show}: {device: Device; show: (code: string) => void}) {
+export type SADPReply = {
+  qrText: string;
+  questionsKnown: boolean;
+  enabledQuestions?: number[] | null;
+  questionError?: string;
+};
+
+export function SADPRecoveryRequest({device, adapter, ready, begin, show}: {
+  device: Device; adapter?: Adapter; ready:boolean; begin: () => number; show: (requestId: number, reply: SADPReply) => void;
+}) {
+  const job = useJob();
+  const inflight = useRef<XMLHttpRequest | null>(null);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; inflight.current?.abort(); };
+  }, []);
+  const mac = (device.mac || "").replace(/:/g, "-").toLowerCase();
+  const hasMAC = /^([0-9a-f]{2}-){5}[0-9a-f]{2}$/.test(mac);
+  async function load() {
+    if (!adapter || !hasMAC) return;
+    const requestId = begin();
+    native().enableDiscovery?.();
+    const reply = await request<SADPReply>("cctv/sadp-recovery", {
+      adapter: adapter.name, source: adapter.ip, mac,
+    }, xhr => { inflight.current = xhr; });
+    inflight.current = null;
+    if (!live.current) return;
+    if (!reply.qrText) throw Error("设备未返回可生成二维码的申请串。");
+    show(requestId, reply);
+  }
+  return <div>
+    <button className={ready ? undefined : "primary"} disabled={!adapter || !hasMAC || job.busy} onClick={() => void job.run(load)}>
+      {job.busy ? "正在生成…" : "一键生成重置二维码"}
+    </button>
+    {!adapter && <p>请先选择连接摄像头的现场网卡。</p>}
+    {!hasMAC && <p>尚未取得设备 MAC，请在当前网卡重新发现摄像头。</p>}
+    <Notice>{job.error}</Notice>
+  </div>;
+}
+
+export function DeviceRecoveryQR({device, begin, show}: {device: Device; begin: () => number; show: (requestId: number, code: string) => void}) {
   const [user, setUser] = useState("admin"), [password, setPassword] = useState("");
   const job = useJob(), active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  const origin = discoveredOrigin(device.ip, device.managementUrl || (device.httpPort ? "http://" + device.ip + ":" + device.httpPort : undefined));
+  let origin: string;
+  try {
+    origin = discoveredOrigin(device.ip, device.managementUrl || (device.httpPort ? "http://" + device.ip + ":" + device.httpPort : undefined));
+  } catch {
+    return <details><summary>从设备读取恢复邮箱二维码</summary>
+      <p>读取恢复邮箱二维码需要可用的局域网管理地址。当前可通过设备 MAC 申请 SADP 重置二维码。</p>
+    </details>;
+  }
   return <details><summary>从设备读取恢复邮箱二维码</summary>
-    <p>设备需已配置恢复邮箱，且你仍有可用的管理员凭据。若已忘记全部密码，可以在下方导入原厂材料。</p>
+    <p>设备需已配置恢复邮箱，且你仍有可用的管理员凭据。也可使用本机 SADP 找回申请或导入原厂材料。</p>
     <p>设备管理地址 · {origin}</p>
     <Field label="管理员账号"><input autoComplete="off" value={user} onChange={e => setUser(e.target.value)} /></Field>
     <Field label="管理员原密码"><input type="password" autoComplete="off" value={password} onChange={e => setPassword(e.target.value)} /></Field>
     <button disabled={job.busy || !user.trim() || !password} onClick={() => void job.run(async () => {
+      const requestId = begin();
       const body = { device: { url: origin, vendor: "hikvision", user: user.trim(), password } };
       setPassword("");
       const r = await request<{code:string}>("cctv/recovery-qr",body);
-      if (active.current) show(r.code);
+      if (active.current) show(requestId, r.code);
     })}>{job.busy ? "正在读取…" : "认证并读取设备二维码"}</button>
     <Notice>{job.error}</Notice>
   </details>;
@@ -118,7 +167,7 @@ export function RecoveryMaterials({brand,adapter,device, qrImage}: {brand:Recove
       setAvailable([]);setSession("");throw e;
     }
   }
-  return <Card title={recoveryBrands[brand].name + "找回材料"}>
+  return <section aria-label="找回材料">
     <p>{recoveryBrands[brand].xml ? "可读取原厂忘记密码窗口导出的 XML 或二维码。" : recoveryBrands[brand].qr ? "可从相册识别原厂忘记密码窗口给出的二维码。" : "可取回电脑本次选定的材料。"}请核对设备型号、机身序列号和材料来源。</p>
     <div className="buttons">
       {recoveryBrands[brand].xml && <button disabled={job.busy} onClick={()=>pick("xml")}>从文件导入 XML</button>}
@@ -153,5 +202,5 @@ export function RecoveryMaterials({brand,adapter,device, qrImage}: {brand:Recove
       </div>
     </section>}
     <Notice>{job.error||note}</Notice>
-  </Card>;
+  </section>;
 }

@@ -54,19 +54,24 @@ func addRecord(records map[string]network.Device, v Device) {
 }
 
 func Run(ctx context.Context, local string) (network.Report, error) {
+	return RunOnInterface(ctx, local, nil)
+}
+
+func RunOnInterface(ctx context.Context, local string, nic *net.Interface) (network.Report, error) {
 	ip := net.ParseIP(local).To4()
 	if ip == nil {
 		return network.Report{}, errors.New("请连接局域网，并选择本机 IPv4 网卡")
 	}
-	var nic *net.Interface
-	ifs, _ := net.Interfaces()
-	for i := range ifs {
-		as, _ := ifs[i].Addrs()
-		for _, a := range as {
-			p, _, _ := net.ParseCIDR(a.String())
-			if p.Equal(ip) {
-				nic = &ifs[i]
-				break
+	if nic == nil {
+		ifs, _ := net.Interfaces()
+		for i := range ifs {
+			as, _ := ifs[i].Addrs()
+			for _, a := range as {
+				p, _, _ := net.ParseCIDR(a.String())
+				if p.Equal(ip) {
+					nic = &ifs[i]
+					break
+				}
 			}
 		}
 	}

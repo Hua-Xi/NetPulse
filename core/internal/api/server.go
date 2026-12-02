@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"netpulse.mobile/internal/cctv"
@@ -28,6 +29,7 @@ import (
 )
 
 type Server struct {
+	bench       benchPage
 	peer        mobilePeer
 	root        rootprobe.Supervisor
 	fabric      fabricSessions
@@ -55,6 +57,7 @@ func New(host, token string, s *site.Store) *Server {
 	return server
 }
 func (s *Server) Close() {
+	s.bench.stop(true)
 	s.peer.clear()
 	s.root.Close()
 	s.share.Close()
@@ -134,6 +137,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	limit := int64(128 << 10)
+	if path == "trees/import-files" {
+		limit = 6 << 20
+	}
 	if path == "import" || path == "sor" || path == "map" {
 		limit = site.Limit
 	}
@@ -208,6 +214,13 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 	ok := map[string]bool{"ok": true}
 	q := r.URL.Query()
 	ctx := r.Context()
+	if path == "native-bench-pause" {
+		s.bench.stop(false)
+		return ok, nil
+	}
+	if sub, found := strings.CutPrefix(path, "sessionbench/"); found {
+		return s.benchRequest(r, sub)
+	}
 	if strings.HasPrefix(path, "root/") {
 		return s.handleRoot(r, path)
 	}
@@ -236,6 +249,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		return remote.Handle(r, sub)
 	}
 	if sub, found := strings.CutPrefix(path, "cctv/"); found {
+		if sub == "sadp-recovery" {
+			return s.localSADPRecovery(r, cctv.ReadSADPWire)
+		}
 		if sub == "rtsp" || sub == "rtsp-tips" {
 			return cctvrtsp.Handle(r, sub)
 		}
@@ -308,7 +324,7 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 				report, e = network.ScanWithKnown(ctx, v.CIDR, knownScanIPs(project))
 			}
 		} else {
-			var v struct{ IP string }
+			var v struct{ IP, Adapter string }
 			if e = parse(r, &v); e == nil {
 				if v.IP == "" {
 					for _, a := range s.net.Links().Interfaces {
@@ -319,7 +335,15 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 					}
 				}
 				scope = v.IP
-				report, e = discovery.Run(ctx, v.IP)
+				var nic *net.Interface
+				if v.Adapter != "" {
+					link, err := selectedCameraLink(s.net.Links(), v.Adapter, v.IP)
+					if err != nil {
+						return nil, err
+					}
+					nic = &net.Interface{Name: link.name, Index: link.index}
+				}
+				report, e = discovery.RunOnInterface(ctx, v.IP, nic)
 			}
 		}
 		if e != nil {

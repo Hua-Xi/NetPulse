@@ -33,11 +33,19 @@ func echo(ctx context.Context, ip net.IP) error {
 	return echoSized(ctx, ip, 0)
 }
 func echoSized(ctx context.Context, ip net.IP, payload int) error {
+	return echoFrom(ctx, ip, "", payload)
+}
+
+// echoFrom can pin the socket to a specific local address on a multi-homed handset.
+func echoFrom(ctx context.Context, ip net.IP, source string, payload int) error {
 	transport, bind, protocol := "udp4", "0.0.0.0", 1
 	var request, response icmp.Type = ipv4.ICMPTypeEcho, ipv4.ICMPTypeEchoReply
 	if ip.To4() == nil {
 		transport, bind, protocol = "udp6", "::", 58
 		request, response = ipv6.ICMPTypeEchoRequest, ipv6.ICMPTypeEchoReply
+	}
+	if source != "" {
+		bind = source
 	}
 	c, e := icmp.ListenPacket(transport, bind)
 	if e != nil {

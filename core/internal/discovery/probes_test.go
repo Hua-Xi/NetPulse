@@ -6,9 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"golang.org/x/net/dns/dnsmessage"
+	"golang.org/x/net/ipv4"
 	"net"
 	"net/netip"
 	"netpulse.mobile/internal/network"
+	"os"
+	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -255,5 +259,68 @@ func TestDiscoveryExchangeSendsTwiceAndCancelsWithoutLateWork(t *testing.T) {
 				t.Fatalf("packet sent after cancellation: %q", buf[:n])
 			}
 		})
+	}
+}
+
+// A native Android snapshot supplies an index even when the Go process cannot
+// look up an interface by name. Keep all fixture traffic on Linux loopback.
+func TestDiscoveryWithNativeInterfaceIndexReceivesSADP(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux loopback multicast fixture")
+	}
+	rawIndex, err := os.ReadFile("/sys/class/net/lo/ifindex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	index, err := strconv.Atoi(strings.TrimSpace(string(rawIndex)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nic := &net.Interface{Name: "android-fixture", Index: index}
+	ip := net.IPv4(127, 0, 0, 1)
+	group := &net.UDPAddr{IP: net.IPv4(239, 255, 42, 71)}
+	// Keep a reusable wildcard port reserved so parallel test processes cannot take it.
+	port, err := net.ListenUDP("udp4", group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer port.Close()
+	group.Port = port.LocalAddr().(*net.UDPAddr).Port
+	camera, err := net.ListenUDP("udp4", &net.UDPAddr{IP: ip})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer camera.Close()
+	packets := ipv4.NewPacketConn(camera)
+	if err := packets.SetMulticastLoopback(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := packets.SetMulticastTTL(0); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	var device Device
+	done := make(chan error, 1)
+	go func() {
+		done <- exchange(ctx, nic, ip, probe{name: "SADP", group: group.IP.String(), port: group.Port, join: true, data: []byte("<Probe/>")}, func(d Device) { device = d; cancel() })
+	}()
+	defer cancel()
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	reply := []byte("<ProbeMatch><IPv4Address>10.2.3.4</IPv4Address><MAC>00-11-22-33-44-55</MAC><DeviceDescription>DS-Test</DeviceDescription></ProbeMatch>")
+	for {
+		select {
+		case err := <-done:
+			if err != nil || device.IP != "10.2.3.4" || device.MAC != "00:11:22:33:44:55" {
+				t.Fatalf("SADP discovery returned %+v (%v)", device, err)
+			}
+			return
+		case <-ticker.C:
+			if _, err := packets.WriteTo(reply, &ipv4.ControlMessage{Src: ip, IfIndex: index}, group); err != nil {
+				cancel()
+				<-done
+				t.Fatal(err)
+			}
+		}
 	}
 }

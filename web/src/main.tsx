@@ -1,5 +1,6 @@
+import SessionBench from "./SessionBench";
 import type {SwitchLink,SwitchProposal} from "./aiSwitch";
-import CameraRecovery from "./CameraRecovery";
+import CameraRecovery, {recoveryNetworkKey} from "./CameraRecovery";
 import QrImage from "./QrImage";
 import RootPanel from "./RootPanel";
 import LanLink from "./LanLink";
@@ -72,7 +73,7 @@ function App() {
     [cameraTab, setCameraTab] = useState(0),
     [switchLink,setSwitchLink]=useState<SwitchLink>(),
     [switchProposal,setSwitchProposal]=useState<SwitchProposal>(),
-    [recoveryCandidates,setRecoveryCandidates] = useState<Device[]>([]),
+    [recoveryCandidates,setRecoveryCandidates] = useState<{network:string;devices:Device[]}>(),
     [toolSub, setToolSub] = useState(0),
     [aiQuestion, setAiQuestion] = useState(""),
     [transferPlaybook,setTransferPlaybook]=useState(""),
@@ -138,7 +139,7 @@ function App() {
   );
   const save = (p: Project, imported: boolean) => {
     setProject(p);
-    if (imported) { setReports([]); setBatchInput(""); setCameraImport([]); setRecoveryCandidates([]); }
+    if (imported) { setReports([]); setBatchInput(""); setCameraImport([]); setRecoveryCandidates(undefined); }
   };
   function nav(i: number) {
     setPage(i);
@@ -151,7 +152,7 @@ function App() {
   const assist = (mode: "ai" | "playbook" | "recovery" | "handover") =>
     <Assist key={siteId} mode={mode} masked={mask} reports={reports} siteId={siteId} openTool={openTool} initialQuestion={aiQuestion} switchLink={switchLink}
       onSwitchProposal={proposal=>{setSwitchProposal(proposal);setSwitchGroup(0);setSwitchTab(0);nav(2);}} />;
-  function openRecovery(devices: Device[]) { setRecoveryCandidates(devices);setSwitchGroup(2);setCameraTab(1);nav(2); }
+  function openRecovery(devices: Device[]) { setRecoveryCandidates({network:recoveryNetworkKey(adapter),devices});setSwitchGroup(2);setCameraTab(1);nav(2); }
   function openCamera() { setSwitchGroup(2); setCameraTab(0); nav(2); }
   function openTool(id: string) {
     if (id === "camera") return openCamera();
@@ -253,11 +254,11 @@ function App() {
            : switchGroup === 1 ? <><Tabs labels={["交换机端口","查设备接在哪"]} value={fabricTab} onChange={setFabricTab}/>
              {fabric(fabricTab === 0 ? "audit" : "trace")}</>
            : <><Tabs labels={["监控施工台","摄像头恢复向导"]} value={cameraTab} onChange={setCameraTab}/>
-              {cameraTab === 0 ? <Cctv siteId={siteId} adapter={adapter} mask={mask} log={log} incoming={cameraImport} onRecovery={openRecovery} onImported={() => setCameraImport([])}/> : <CameraRecovery adapter={adapter} incoming={recoveryCandidates} masked={mask}/>}</>}
+              {cameraTab === 0 ? <Cctv siteId={siteId} adapter={adapter} mask={mask} log={log} incoming={cameraImport} onRecovery={openRecovery} onImported={() => setCameraImport([])}/> : <CameraRecovery adapter={adapter} incoming={recoveryCandidates?.network===recoveryNetworkKey(adapter) ? recoveryCandidates.devices : []} masked={mask}/>}</>}
         </> : <>
           <div className="tool-entries"><Tabs labels={["6 合 1 小工具","AI 指挥台","安防与光纤","传文件与 SOP","交接与现场图","电脑遥控","跨端直传","设置"]}
             value={tool} onChange={goTool}/></div>
-          {tool === 0 ? <><Tabs labels={["现场小工具","识图解二维码"]} value={toolSub} onChange={setToolSub}/>{toolSub===0?<FieldTools mode="tools" adapter={adapter} masked={mask}/>:<QrImage masked={mask}/>}</> :
+          {tool === 0 ? <><Tabs labels={["现场小工具","识图解二维码","NAT / 宽带会话"]} value={toolSub} onChange={setToolSub}/>{toolSub===0?<FieldTools mode="tools" adapter={adapter} masked={mask}/>:toolSub===1?<QrImage masked={mask}/>:<SessionBench adapter={adapter} site={siteId||"current"} masked={mask}/>}</> :
            tool === 1 ? assist("ai") :
            tool === 2 ? <><Tabs labels={["安防算账","光纤工具"]} value={toolSub} onChange={setToolSub}/>
             {toolSub === 0 ? <Budget masked={mask} log={log}/> : <Fiber masked={mask} log={log}/>}</> :

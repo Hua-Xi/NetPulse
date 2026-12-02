@@ -8,6 +8,7 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 	"golang.org/x/net/ipv4"
 	"net"
+	"runtime"
 	"time"
 )
 
@@ -73,7 +74,9 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 	var c *net.UDPConn
 	var e error
 	if p.join {
-		c, e = net.ListenMulticastUDP("udp4", n, dst)
+		// Opening the reusable port before joining by index works on Android
+		// even when net.Interface.Addrs is restricted.
+		c, e = net.ListenUDP("udp4", dst)
 	} else {
 		c, e = net.ListenUDP("udp4", &net.UDPAddr{IP: local})
 	}
@@ -85,6 +88,21 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 		return e
 	}
 	h := ipv4.NewPacketConn(c)
+	if p.join {
+		if e = h.JoinGroup(n, dst); e != nil {
+			return e
+		}
+		if e = h.SetMulticastLoopback(false); e != nil {
+			return e
+		}
+	}
+	var outgoing *ipv4.ControlMessage
+	if n != nil && (runtime.GOOS == "linux" || runtime.GOOS == "android") {
+		if e = h.SetControlMessage(ipv4.FlagInterface, true); e != nil {
+			return e
+		}
+		outgoing = &ipv4.ControlMessage{IfIndex: n.Index, Src: local}
+	}
 	if n != nil {
 		e = h.SetMulticastInterface(n)
 	}
@@ -108,7 +126,7 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 			<-done
 		}
 	}()
-	if _, e = c.WriteToUDP(p.data, dst); e != nil {
+	if _, e = h.WriteTo(p.data, outgoing, dst); e != nil {
 		return e
 	}
 	var next time.Time
@@ -129,14 +147,14 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 	for packets := 0; packets < 4096 && ctx.Err() == nil; {
 		if !next.IsZero() && !time.Now().Before(next) {
 			next = time.Time{}
-			if _, e = c.WriteToUDP(p.retry, dst); e != nil && ctx.Err() == nil {
+			if _, e = h.WriteTo(p.retry, outgoing, dst); e != nil && ctx.Err() == nil {
 				return e
 			}
 			if e = c.SetReadDeadline(end); e != nil && ctx.Err() == nil {
 				return e
 			}
 		}
-		cnt, a, e := c.ReadFromUDP(buf)
+		cnt, incoming, from, e := h.ReadFrom(buf)
 		if e != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -150,6 +168,10 @@ func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, reco
 			return e
 		}
 		packets++
+		if outgoing != nil && (incoming == nil || incoming.IfIndex != n.Index) {
+			continue
+		}
+		a := from.(*net.UDPAddr)
 		for _, v := range Parse(p.name, buf[:cnt], a.IP.String()) {
 			record(v)
 		}

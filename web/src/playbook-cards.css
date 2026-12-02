@@ -269,44 +269,75 @@
 }
 /* Older WebViews do not lay out fieldset children as flex items.
    The inner panels use its available space without flexing the fieldset itself. */
-@media (min-height: 560px) {
-  .playbook-workspace-editing > main,
-  .playbook-workspace-editing .workspace-tools,
-  .playbook-workspace-editing .tree-editor,
-  .playbook-workspace-editing .tree-editor-panels {
-    display: flex;
-    flex-direction: column;
-  }
-  .playbook-workspace-editing > main { height: 100vh; padding-bottom: 8px; }
-  .playbook-workspace-editing .workspace-tools,
-  .playbook-workspace-editing .tree-editor,
-  .playbook-workspace-editing .tree-editor-body,
-  .playbook-workspace-editing .tree-properties {
-    flex: 1 1 0%;
-    min-height: 0;
-  }
-  .playbook-workspace-editing .tree-editor-body { position: relative; }
-  .playbook-workspace-editing .tree-editor-panels {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: 0;
-  }
-  .playbook-workspace-editing .tree-editor-header,
-  .playbook-workspace-editing .tree-editor-meta,
-  .playbook-workspace-editing .tree-map,
-  .playbook-workspace-editing .tree-edit-tools { flex: none; }
-  .playbook-workspace-editing .tree-properties {
-    overflow-y: auto;
-    padding-right: 3px;
-    padding-left: 3px;
-  }
-  .playbook-workspace-editing .tree-editor > .notice { max-height: 64px; overflow-y: auto; }
+.playbook-workspace-editing > main,
+.playbook-workspace-editing .workspace-tools,
+.playbook-workspace-editing .tree-editor,
+.playbook-workspace-editing .tree-editor-panels {
+  display: flex;
+  flex-direction: column;
 }
+.playbook-workspace-editing > main { height: 100vh; padding-bottom: 8px; }
+.playbook-workspace-editing .workspace-tools,
+.playbook-workspace-editing .tree-editor,
+.playbook-workspace-editing .tree-editor-body,
+.playbook-workspace-editing .tree-properties {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+.playbook-workspace-editing .tree-editor-body { position: relative; }
+.playbook-workspace-editing .tree-editor-panels {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+.playbook-workspace-editing .tree-editor-header,
+.playbook-workspace-editing .tree-editor-meta,
+.playbook-workspace-editing .tree-map,
+.playbook-workspace-editing .tree-edit-tools { flex: none; }
+.playbook-workspace-editing .tree-properties {
+  overflow-y: auto;
+  padding-right: 3px;
+  padding-left: 3px;
+}
+.playbook-workspace-editing .tree-editor > .notice { max-height: 64px; overflow-y: auto; }
 @media (max-height: 650px) {
   .playbook-workspace-editing > main { padding: 4px 7px 6px; }
   .playbook-workspace-editing .tree-editor { padding: 8px; }
   .tree-edit-tools { margin: 4px 0 6px; }
   .tree-map[data-mode="edit"] { height: 220px; }
+}
+
+@media (max-height: 559px) {
+  .tree-map[data-mode="edit"] { height: 36vh; }
+  .tree-editor-actions button,
+  .tree-edit-tools button {
+    min-height: 32px;
+    padding: 3px 8px;
+  }
+  .tree-editor-meta {
+    max-height: 21vh;
+    overflow-y: auto;
+    margin: 2px 0 4px;
+  }
+  .playbook-workspace-editing .tree-editor > .notice {
+    flex: none;
+    max-height: 10vh;
+    padding: 0 4px;
+    margin: 2px 0;
+  }
+}
+@media (max-height: 350px) {
+  .playbook-workspace-editing > main { padding: 2px 4px; }
+  .playbook-workspace-editing .tree-editor { padding: 3px 5px; }
+  .tree-map[data-mode="edit"] { height: 27vh; }
+  .tree-editor-meta { max-height: 18vh; margin: 1px 0 2px; }
+  .tree-edit-tools { margin: 2px 0; }
+}
+@media (max-height: 270px) {
+  .tree-editor-meta { max-height: 14vh; margin: 0; }
+  .tree-edit-tools { margin: 0; }
+  .tree-editor-actions button,
+  .tree-edit-tools button { min-height: 30px; padding-top: 1px; padding-bottom: 1px; }
 }

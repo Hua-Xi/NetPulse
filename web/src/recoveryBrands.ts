@@ -1,7 +1,7 @@
 import type { Device } from "./types";
 
 export const recoveryBrands = {
-  hikvision: { name: "海康威视", url: "https://www.hikvision.com/cn/password-reset/", guide: "仍有管理员凭据时，可读取已配置的恢复邮箱二维码。忘记全部密码时，可从原厂忘记密码窗口导出申请 XML 或二维码，再按官方指引核验设备归属。", xml: true, qr: true },
+  hikvision: { name: "海康威视", url: "https://www.hikvision.com/cn/password-reset/", guide: "手机或工程宝与设备接在同一局域网时，可用所选网卡和设备 MAC 获取本次找回二维码。已配置恢复邮箱的设备也可使用管理员凭据读取邮箱二维码。", xml: true, qr: true },
   dahua: { name: "大华", url: "https://dahuawiki.com/FAQ/Password_Reset_IPC_ConfigTool", guide: "使用 ConfigTool 的 Password Reset 为所选设备导出 ExportFile.xml，提交官方支持。收到 Result.xml 后在同一轮找回操作中导入，并在设备上设置新密码。支持邮箱验证的机型可按设备提示用 DMSS 扫码。", xml: true, qr: true },
   tplink: { name: "TP-LINK 安防", url: "https://security.tp-link.com.cn/service/detail_article_3936.html", guide: "在安防客户端或录像机的忘记密码页记录所选设备的安全码。在「TP-LINK 安防服务」的密码重置入口提交，收到临时密码后回原窗口完成重设。", xml: false, qr: false },
   vigi: { name: "TP-LINK VIGI", url: "https://www.tp-link.com/ca/support/faq/2870/", guide: "按 VIGI 登录页显示的选项操作。已配置恢复邮箱的设备可通过邮箱验证，提供二维码的机型按原厂提示使用 VIGI App 扫码。", xml: false, qr: true },

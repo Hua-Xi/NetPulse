@@ -94,6 +94,29 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
     window.addEventListener("netpulse-playbook",fn);
     return ()=>window.removeEventListener("netpulse-playbook",fn);
   },[]);
+  useEffect(()=>{
+    let active=true;
+    const receive=(event:Event)=>void job.run(async()=>{
+      const files=JSON.parse(String((event as CustomEvent).detail));
+      const result=await request<{trees:Tree[]|null;issues:string[]|null}>("trees/import-files",files);
+      if (!active) return;
+      const next=stored(), issues=result.issues||[];
+      const names=new Set(builtins.concat(next).map(t=>t.name));
+      const first=next.length;
+      for(const tree of result.trees||[]) {
+        if(names.has(tree.name)) { issues.push(tree.name+"：已有同名剧本，已跳过");continue; }
+        names.add(tree.name);next.push(tree);
+      }
+      const count=next.length-first;
+      if(count) {
+        localStorage.setItem(cacheKey,JSON.stringify(next));
+        setCustom(next);select(builtins.length+first);
+      }
+      setNote(["已导入 "+count+" 个剧本。",...issues].join("\n"));
+    });
+    window.addEventListener("netpulse-playbook-files",receive);
+    return ()=>{active=false;window.removeEventListener("netpulse-playbook-files",receive);};
+  },[builtins,siteId]);
   function select(index: number) {
     choose(index); setHistory([]); setEvidence(""); setStatus("yellow");
   }
@@ -203,11 +226,12 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
         {...editTree(tree),name:selected<builtins.length?tree.name.slice(0,30)+"（副本）":tree.name},false)}>编辑</button>
       <button disabled={!tree} onClick={()=>native().exportPlaybook?.(JSON.stringify(tree,null,2))}>导出剧本</button>
       <button disabled={!tree} onClick={()=>native().sharePlaybook?.(JSON.stringify(tree,null,2))}>分享剧本</button>
-      <button onClick={()=>native().importPlaybook?.()}>选择剧本文件</button>
+      <button disabled={job.busy||!builtins.length} onClick={()=>native().importPlaybook?.()}>批量导入 JSON / ZIP</button>
     </div>
     <details><summary>导入剧本 JSON</summary><textarea aria-label="剧本 JSON" value={raw} onChange={e=>setRaw(e.target.value)}/>
       <button disabled={job.busy||!raw.trim()} onClick={()=>void job.run(()=>save(JSON.parse(raw.replace(/^\uFEFF/,""))))}>校验并保存</button>
     </details>
+    <Notice>{(job.error||note) && <span style={{whiteSpace:"pre-line"}}>{job.error||note}</span>}</Notice>
     {node&&<>
       <h3>已走路径</h3>
       <div className="buttons">{trail.map((id,i)=><button key={i} disabled={i===history.length||job.busy} onClick={()=>{
@@ -248,7 +272,7 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
       {node.steps&&<ol>{node.steps.filter(s=>s!==aiHandoff).map((s,i)=><li key={i}>{s}</li>)}</ol>}
       <button disabled={!history.length&&!evidence} onClick={()=>onAI([tree.name,...history.map((h,i)=>byID(trail[i])+" · "+h.evidence),evidence].filter(Boolean).join("\n").slice(0,2400))}>带实测证据进入 AI 会诊</button>
     </>}
-    <Notice>{job.error||note}</Notice>
+
   </Card>;
 }
 type EditorType = keyof typeof nodeTypeLabels;

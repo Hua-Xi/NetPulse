@@ -11,11 +11,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { build } from "esbuild";
 
 const fixtures = [
+  ["Chromium 会话诊断：开关确认、所选网卡和离线阶梯", "sessionbench-browser", "BENCH_PASS"],
+  ["Chromium 海康找回：网卡、MAC、密保、二维码原文与相册", "recovery-browser", "RECOVERY_PASS"],
   ["Chromium 现场图：拍照、触控、保存、CAD 和外发巡检图", "map-browser", "MAP_PASS"],
   ["Chromium 排障树：独立编辑、流程图选卡、编辑成环、删除与新建下游", "branch-tree-browser", "PLAYBOOK_PASS"],
+  ["Chromium 软键盘短屏：流程图与属性区都可操作", "branch-tree-browser", "PLAYBOOK_PASS", 480, 240],
+  ["Chromium 横屏工程宝：折叠区展开时流程图与卡片编辑保持独立滚动", "branch-tree-browser", "PLAYBOOK_PASS", 640, 320],
 ];
 
-for (const [title, fixture, expected] of fixtures) test(
+for (const [title, fixture, expected, width = 360, height = 800] of fixtures) test(
   title,
   { timeout: 90000 },
   async (t) => {
@@ -138,8 +142,8 @@ for (const [title, fixture, expected] of fixtures) test(
         });
       }
       await cdp("Emulation.setDeviceMetricsOverride", {
-        width: 360,
-        height: 800,
+        width,
+        height,
         deviceScaleFactor: 1,
         mobile: true,
       });

@@ -201,7 +201,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun getNetwork() = network.links()
         @JavascriptInterface fun requestWifiPermission() = runOnUiThread { if (!closed) network.requestPermission() }
         @JavascriptInterface fun scanWifi() = runOnUiThread { if (!closed) network.scan() }
-        @JavascriptInterface fun enableDiscovery() = runOnUiThread { if (!closed) network.enableDiscovery() }
+        @JavascriptInterface fun enableDiscovery() { if (!closed) network.enableDiscovery() }
         @JavascriptInterface fun openWifiSettings() = runOnUiThread {
             if (!closed) runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
                 .onFailure { event("netpulse-error", "请从系统设置打开 Wi-Fi") }
@@ -310,7 +310,7 @@ class MainActivity : ComponentActivity() {
         if (runningJobs.isNotEmpty()) android.widget.Toast.makeText(this,
             runningJobs + "运行中。关闭工作台或系统回收应用后会停止。", android.widget.Toast.LENGTH_SHORT).show()
     }
-    override fun onPause() { network.pause(); speech?.stop(); web?.onPause(); super.onPause() }
+    override fun onPause() { core.pauseBench(); network.pause(); speech?.stop(); web?.onPause(); super.onPause() }
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == 42) event("netpulse-wifi")
@@ -319,7 +319,9 @@ class MainActivity : ComponentActivity() {
     @Deprecated("System document picker")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
-        documents.result(code, if (result == RESULT_OK) data?.data else null)
+        val selection = data.takeIf { result == RESULT_OK }
+        val clip = if (code == DocumentTransfer.PLAYBOOK_IMPORT) selection?.clipData else null
+        documents.result(code, selection?.data ?: clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri, clip)
     }
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)

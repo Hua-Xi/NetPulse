@@ -26,6 +26,23 @@ func (s *Server) handleTrees(r *http.Request, path string) (any, error) {
 	switch path {
 	case "trees":
 		return playbook.BuiltinTrees()
+	case "trees/import-files":
+		var files []playbook.ImportFile
+		if err := parse(r, &files); err != nil {
+			return nil, err
+		}
+		var trees []playbook.Tree
+		issues, err := playbook.VisitImport(files, func(_ string, b []byte) error {
+			tree, e := playbook.ParseTree(b)
+			if e == nil {
+				trees = append(trees, tree)
+			}
+			return e
+		})
+		return struct {
+			Trees  []playbook.Tree `json:"trees"`
+			Issues []string        `json:"issues"`
+		}{trees, issues}, err
 	case "trees/validate":
 		raw, err := io.ReadAll(io.LimitReader(r.Body, playbook.MaxTreeBytes+1))
 		if err != nil {

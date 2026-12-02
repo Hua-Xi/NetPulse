@@ -24,6 +24,7 @@ import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 
 @Suppress("DEPRECATION")
 internal class FieldNetwork(private val activity: Activity, private val updated: () -> Unit,
@@ -32,11 +33,17 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
     private val cm = activity.getSystemService(ConnectivityManager::class.java)
     private val location = activity.getSystemService(LocationManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
-    private var running = false
+    @Volatile private var running = false
     private var asked = false
     @Volatile private var message = "可读取系统缓存，点扫描可刷新"
     private var multicast: WifiManager.MulticastLock? = null
+    private var multicastUntil = 0L
     private val unlock = Runnable {
+        synchronized(this) {
+            if (SystemClock.uptimeMillis() >= multicastUntil) releaseMulticast()
+        }
+    }
+    private fun releaseMulticast() {
         multicast?.let { if (it.isHeld) it.release() }
         multicast = null
     }
@@ -81,18 +88,21 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
         activity.unregisterReceiver(receiver)
         cm.unregisterNetworkCallback(callback)
         handler.removeCallbacks(publish)
-        handler.removeCallbacks(unlock)
-        unlock.run()
+        synchronized(this) {
+            handler.removeCallbacks(unlock)
+            releaseMulticast()
+        }
     }
 
-    fun enableDiscovery() {
+    @Synchronized fun enableDiscovery() {
         if (!running || wifi == null || !wifi.isWifiEnabled) return
         if (multicast == null) multicast = wifi.createMulticastLock("NetPulse-discovery").also {
             it.setReferenceCounted(false)
             it.acquire()
         }
         handler.removeCallbacks(unlock)
-        handler.postDelayed(unlock, 15000)
+        multicastUntil = SystemClock.uptimeMillis() + 15000
+        handler.postAtTime(unlock, multicastUntil)
     }
 
     fun links(): String {
@@ -102,6 +112,12 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
         for (network in cm.allNetworks.sortedByDescending { it == active }) {
             val lp = cm.getLinkProperties(network) ?: continue
             val name = lp.interfaceName ?: continue
+            // The child process can lack permission to enumerate kernel interfaces
+            // via netlink. Resolve the index through Android for multicast membership.
+            val index = runCatching {
+                if (Build.VERSION.SDK_INT >= 26) android.system.Os.if_nametoindex(name)
+                else NetworkInterface.getByName(name)?.index ?: 0
+            }.getOrDefault(0)
             val servers = lp.dnsServers.map { addressOnLink(it, name) }
             dns.addAll(servers)
             val caps = cm.getNetworkCapabilities(network)
@@ -125,7 +141,7 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
                     it.isDefaultRoute && hop != null && !hop.isAnyLocalAddress &&
                         ((hop is Inet4Address) == (address is Inet4Address))
                 }?.gateway
-                rows.put(JSONObject().put("name", name).put("ip", addressOnLink(address, name))
+                rows.put(JSONObject().put("name", name).put("index", index.coerceAtLeast(0)).put("ip", addressOnLink(address, name))
                     .put("prefix", link.prefixLength).put("gateway", gateway?.let { addressOnLink(it, name) } ?: "")
                     .put("transport", transport).put("networkId", network.networkHandle.toString())
                     .put("dns", JSONArray(servers)))

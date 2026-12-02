@@ -16,6 +16,7 @@ import (
 )
 
 type Interface struct {
+	Index     int      `json:"index,omitempty"`
 	NetworkID string   `json:"networkId,omitempty"`
 	Name      string   `json:"name"`
 	IP        string   `json:"ip"`
@@ -40,7 +41,7 @@ func (n *Network) SetNative(v Links) error {
 	}
 	for _, a := range v.Interfaces {
 		ip, e := netip.ParseAddr(a.IP)
-		if e != nil || len(a.Name) > 128 || len(a.Transport) > 16 || len(a.NetworkID) > 64 || len(a.DNS) > 16 || a.Prefix < 0 || a.Prefix > ip.BitLen() {
+		if e != nil || a.Index < 0 || a.Index > 1<<31-1 || len(a.Name) > 128 || len(a.Transport) > 16 || len(a.NetworkID) > 64 || len(a.DNS) > 16 || a.Prefix < 0 || a.Prefix > ip.BitLen() {
 			return errors.New("原生链路地址无效")
 		}
 		for _, server := range a.DNS {
@@ -102,7 +103,7 @@ func (n *Network) Links() Links {
 		for _, a := range aa {
 			p, e := netip.ParsePrefix(a.String())
 			if e == nil && p.Addr().Is4() {
-				result.Interfaces = append(result.Interfaces, Interface{Name: i.Name, IP: p.Addr().String(), Prefix: p.Bits(), Gateway: gw[i.Name]})
+				result.Interfaces = append(result.Interfaces, Interface{Index: i.Index, Name: i.Name, IP: p.Addr().String(), Prefix: p.Bits(), Gateway: gw[i.Name]})
 			}
 		}
 	}
