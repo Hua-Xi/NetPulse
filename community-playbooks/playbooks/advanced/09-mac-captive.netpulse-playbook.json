@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "每天进门都得重新认证，同一个 Wi-Fi",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "记录当前无线连接",
+      "action": "wifi_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "记录认证前后 SSID、设备用于该网络的 MAC 模式、IP 及门户出现时间。在现场系统核对会话与授权记录。",
+      "choices": [
+        {
+          "label": "问题跟随随机地址变化",
+          "next": "result1"
+        },
+        {
+          "label": "MAC 不变，登录按固定周期到期",
+          "next": "result2"
+        },
+        {
+          "label": "刚在另一台设备登录就被踢",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对门户绑定对象",
+      "steps": [
+        "确认门户按 MAC、账号还是租约识别终端。仅在授权的企业 SSID 按现场指引设置稳定地址，再对照一次。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "核对会话寿命或重认证",
+      "steps": [
+        "查看门户和 RADIUS 中的会话超时、重认证策略。区分业务策略主动到期和异常断开。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "核对并发限制",
+      "steps": [
+        "查看账号并发数和设备绑定策略。用批准的测试账号验证，避免影响日常使用。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

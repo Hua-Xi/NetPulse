@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "小包没事，大文件上传卡死",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "先确认业务 TCP 端口能连",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "填实际服务地址和端口。比较同服务的小请求与大上传，以及 VPN 内外差异。",
+      "choices": [
+        {
+          "label": "大包失败，VPN 外正常",
+          "next": "result1"
+        },
+        {
+          "label": "固定大小或时长就断",
+          "next": "result2"
+        },
+        {
+          "label": "忙时小请求也抖",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核查隧道 MTU 和反馈",
+      "steps": [
+        "对比封装开销、两端 MTU 与 TCP MSS。记录最小复现大小、重传及需分片反馈。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查代理与应用限制",
+      "steps": [
+        "对照状态码、请求体限制、代理超时和服务端上传日志。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查排队和物理丢包",
+      "steps": [
+        "比较闲时、忙时的网关和服务端延迟。查利用率、接口丢弃与 CRC。"
+      ]
+    }
+  ]
+}

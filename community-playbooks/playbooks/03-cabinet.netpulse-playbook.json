@@ -1,0 +1,88 @@
+{
+  "schema": "netpulse.playbook/1",
+  "name": "新机柜接线后找不到设备",
+  "start": "find",
+  "nodes": [
+    {
+      "id": "find",
+      "title": "在所选网卡上找设备",
+      "type": "probe",
+      "action": "discover",
+      "routes": [
+        {
+          "status": "yellow",
+          "next": "link"
+        },
+        {
+          "next": "radar"
+        }
+      ]
+    },
+    {
+      "id": "link",
+      "title": "设备电源灯和上联网口灯亮了吗？",
+      "type": "choice",
+      "choices": [
+        {
+          "label": "有一个不亮",
+          "next": "cable"
+        },
+        {
+          "label": "都亮了",
+          "next": "radar"
+        }
+      ]
+    },
+    {
+      "id": "cable",
+      "title": "先检查供电和跳线",
+      "type": "ending",
+      "steps": [
+        "确认电源已接好，换跳线或换口，然后返回第一步。"
+      ]
+    },
+    {
+      "id": "radar",
+      "title": "检查广播和环路迹象",
+      "type": "probe",
+      "action": "radar",
+      "routes": [
+        {
+          "status": "red",
+          "next": "loop"
+        },
+        {
+          "status": "yellow",
+          "next": "unknown"
+        },
+        {
+          "next": "ok"
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "title": "现场捕获到二层异常",
+      "type": "ending",
+      "steps": [
+        "核对是否有两根线把同一台傻瓜交换机接回上联，保留本次告警。"
+      ]
+    },
+    {
+      "id": "unknown",
+      "title": "这次没能完整检查二层流量",
+      "type": "ending",
+      "steps": [
+        "检查网卡选择、驱动和权限，再重跑雷达。"
+      ]
+    },
+    {
+      "id": "ok",
+      "title": "这次采样没发现二层异常",
+      "type": "ending",
+      "steps": [
+        "根据已发现的设备核对点位和 IP，保存本次记录。"
+      ]
+    }
+  ]
+}

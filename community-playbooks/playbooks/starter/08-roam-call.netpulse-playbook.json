@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "走到拐角，语音通话就断",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "读取当前 Wi-Fi 信号与频段",
+      "action": "wifi_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "在两个位置记录 SSID、BSSID 和信号。走同一路线两次，把 BSSID 切换时间和通话中断时间对齐。",
+      "choices": [
+        {
+          "label": "切换 BSSID 时掉线",
+          "next": "result1"
+        },
+        {
+          "label": "没切换，信号很弱",
+          "next": "result2"
+        },
+        {
+          "label": "信号不错，有线也抖",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对漫游和网段",
+      "steps": [
+        "检查两端 AP 的 SSID、安全配置、VLAN，以及切换时终端 IP 是否变化。换一种终端对照。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查覆盖或终端粘连",
+      "steps": [
+        "比较两个位置的信号和邻近 AP。先区分无覆盖与终端一直粘旧 AP。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "核查共享上联",
+      "steps": [
+        "查 AP 上联端口的利用率、丢弃和错误，记录是否和备份或高负载同一时段。"
+      ]
+    }
+  ]
+}

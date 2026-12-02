@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "下雨或午后高温才开始丢包",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "记录观测端网关邻居状态",
+      "action": "arp_guard",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "记录天气与时间。对照链路两端 CRC、FEC、LOS、收发光功率和模块温度的同期增量。",
+      "choices": [
+        {
+          "label": "光功率波动或 LOS 增多",
+          "next": "result1"
+        },
+        {
+          "label": "光侧稳定，铜口 CRC 随天气增长",
+          "next": "result2"
+        },
+        {
+          "label": "物理计数稳定，只有业务高峰才慢",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核查光链路和温度",
+      "steps": [
+        "对照模块告警阈值、跳纤弯折、接头和户外盒进水。按现场规范逐段测量。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查网线端接和环境",
+      "steps": [
+        "核对水晶头、接线盒、屏蔽接地和强电走线，使用已知良好的短线对照。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查拥塞和队列丢弃",
+      "steps": [
+        "对照同一时间的上联突发、队列丢弃、业务量和备份负载。"
+      ]
+    }
+  ]
+}

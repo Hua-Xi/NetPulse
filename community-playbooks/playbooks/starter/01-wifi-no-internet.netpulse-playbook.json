@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "Wi-Fi 连着，网页全打不开",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "记录当前网关邻居状态",
+      "action": "arp_guard",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "关闭手机的数据自动切换。用同一 Wi-Fi 上的第二台设备测同一个网页，同时核对 IP、网关和 DNS。",
+      "choices": [
+        {
+          "label": "只有这台设备失败",
+          "next": "result1"
+        },
+        {
+          "label": "两台都失败，网关也不通",
+          "next": "result2"
+        },
+        {
+          "label": "两台都失败，网关可达",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查本机网络设置",
+      "steps": [
+        "对照正常机的代理、VPN、私有 DNS 和 DHCP 参数。一次只改一项，改后复测同一网址。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查本地接入",
+      "steps": [
+        "核对两台是否在预期网段。查 AP 上联和接入口 VLAN。记录调整前后的网关响应。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "区分 DNS 和外网出口",
+      "steps": [
+        "先测一个已知外网服务的 TCP，再查域名解析。记录网关正常但外网失败的时间，便于对照出口日志。"
+      ]
+    }
+  ]
+}

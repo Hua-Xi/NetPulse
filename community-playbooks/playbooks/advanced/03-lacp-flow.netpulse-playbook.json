@@ -1,0 +1,77 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "双链路聚合，只有部分业务随机慢",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "并行采样不同业务端点",
+      "action": "ghost_sample",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填可复测的两到四个目标。故障时固定源和目标端口，记录聚合每个成员的利用率、丢弃与错误计数。单连接的速率也要有对照。",
+      "choices": [
+        {
+          "label": "固定源和目的每次都卡在同一成员",
+          "next": "result1"
+        },
+        {
+          "label": "成员没有错误，但一条流最多跑满单口",
+          "next": "result2"
+        },
+        {
+          "label": "所有成员同时慢，或选中成员不停变化",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对问题成员",
+      "steps": [
+        "查该成员 CRC、光模块功率、速率及对端状态。比较正常成员，并记录聚合状态。",
+        "先确认可承受的带宽，再由现场人员安排隔离测试。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "核对哈希分流预期",
+      "steps": [
+        "用多个独立会话或多个源和目的同时跑，再看总吞吐。单条流走单成员属于常见设计。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查上联拥塞或聚合不稳定",
+      "steps": [
+        "先比对双端聚合模式、成员状态和切换日志。成员稳定时再检查共享上联与队列。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

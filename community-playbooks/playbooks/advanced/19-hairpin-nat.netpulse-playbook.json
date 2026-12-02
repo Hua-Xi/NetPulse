@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "公司官网外网能开，公司 Wi-Fi 反而打不开",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "测试外部公布的业务 TCP 端口",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填同一站点对外地址及端口，分公司 Wi-Fi 与独立外网对照。记录两侧 A/AAAA、实际连接地址与端口结果。",
+      "choices": [
+        {
+          "label": "内外解析一样，只有内网连不上公网地址",
+          "next": "result1"
+        },
+        {
+          "label": "内网解析到另一个地址",
+          "next": "result2"
+        },
+        {
+          "label": "两处端口都通，只有浏览器失败",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对回流 NAT 和路径",
+      "steps": [
+        "核对入口映射是否支持内部回流，对照网关转换日志及后端回程。也检查是否计划用内部 DNS 答案。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "核对内网 DNS 和目标服务",
+      "steps": [
+        "确认分视图是有意设计的。核对内网地址对应的监听、路由与证书。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查代理与域名保留",
+      "steps": [
+        "记录代理、TLS 证书与 HTTP 状态。比较带真实域名的请求，避免把 IP 访问当等价验证。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

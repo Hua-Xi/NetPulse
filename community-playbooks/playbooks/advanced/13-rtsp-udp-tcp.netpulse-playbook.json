@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "RTSP 端口开着，播放器只在 TCP 模式有画面",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "确认摄像头的 RTSP TCP 端口",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填写摄像头 IP 和实际 RTSP 端口。用同一个带权限的客户端分别选择 UDP 与 TCP 传输。记录 SETUP 结果及实际是否收到媒体。",
+      "choices": [
+        {
+          "label": "SETUP 成功，UDP 没媒体，TCP 正常",
+          "next": "result1"
+        },
+        {
+          "label": "两种都能收到流，只有 UDP 卡或花",
+          "next": "result2"
+        },
+        {
+          "label": "TCP 和 UDP 都无画面，握手却成功",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "查 RTP 或 RTCP 回程",
+      "steps": [
+        "核对协商出的媒体地址和端口是否适用于接收端。对照 NAT、ACL 及获准的边界日志。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查 UDP 丢包和抖动",
+      "steps": [
+        "比较 RTP 序号间隙、时间戳抖动及上联队列丢弃。在同网段用同一码流复测。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "核对流地址和解码",
+      "steps": [
+        "确认通道、码流、编码与权限。用另一已知支持该编码的播放器核对首帧。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

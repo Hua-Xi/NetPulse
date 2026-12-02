@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "视频组播刚打开有画面，过会儿黑屏",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "先核对已知控制连接",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填设备控制服务的实际地址和 TCP 端口。对照收流启动和中断时刻的 IGMP Report、Query、组表和转发端口。",
+      "choices": [
+        {
+          "label": "组表条目到期时画面黑",
+          "next": "result1"
+        },
+        {
+          "label": "组表存在，但只有跨交换机那段黑",
+          "next": "result2"
+        },
+        {
+          "label": "其他接收端正常，只一台黑",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查 Querier 和组表寿命",
+      "steps": [
+        "确认接收 VLAN 的查询器是否存在，且查询能到客户端。核对 Snooping 老化计时与查询周期。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "定位组播转发断点",
+      "steps": [
+        "逐跳核对上联允许的 VLAN、组播路由器端口以及组地址和源地址对应的转发记录。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "检查播放器和终端",
+      "steps": [
+        "记录退组、重新加入和客户端网卡的组播过滤。对比同一机位的第二台接收端。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

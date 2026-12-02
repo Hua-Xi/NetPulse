@@ -1,0 +1,77 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "闲几分钟后第一包总丢",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "测单播目标的连通性",
+      "action": "ping_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "选同网段且已知允许 ICMP 的主机。比较刚空闲醒来和持续有流量两种情况。记录首包、ARP 或邻居状态及端口重新协商事件。",
+      "choices": [
+        {
+          "label": "首包慢，后续正常，邻居表刚好重建",
+          "next": "result1"
+        },
+        {
+          "label": "邻居条目仍在，只有某对网卡复现",
+          "next": "result2"
+        },
+        {
+          "label": "空闲后网卡或端口真的重新上线",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查邻居发现时延",
+      "steps": [
+        "记录首个 ARP 或 NDP 请求到回应的时差。在同一接入口换一台主机复测。",
+        "核对链路未重新协商，再判断这段等待是否影响实际业务。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查节能链路兼容性",
+      "steps": [
+        "核对双方 EEE 状态、网卡电源管理和驱动。在获准的测试口做一次单变量对比，测完恢复。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查休眠与链路掉线",
+      "steps": [
+        "对时间戳核对系统电源日志、交换机 Link Down/Up 和端口认证日志。用已知良好线缆复测。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

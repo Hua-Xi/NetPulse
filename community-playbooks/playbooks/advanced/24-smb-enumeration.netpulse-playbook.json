@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "共享盘能进，但某个目录一打开就转圈",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "检查文件服务器 SMB 连接",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填授权文件服务器地址，端口使用现场配置，常见为 445。对比空目录、小文件、问题目录及另一账号的表现。",
+      "choices": [
+        {
+          "label": "只有一个目录慢，其他访问正常",
+          "next": "result1"
+        },
+        {
+          "label": "同目录只某账号慢或报拒绝",
+          "next": "result2"
+        },
+        {
+          "label": "与目录无关，大传输也慢",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "查目录枚举与后端存储",
+      "steps": [
+        "对照条目数、符号链接或归档文件、服务器 I/O 和访问日志。用列表模式比较预览模式。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查权限与目录域依赖",
+      "steps": [
+        "核对该账号组成员、目录 ACL、域控制器可达性及授权日志，用测试账号做对照。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查链路、协议或存储瓶颈",
+      "steps": [
+        "对照小文件和大文件吞吐、SMB 重传和服务器存储延迟。排除单个路径共享瓶颈。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "登录一直在，实时消息每次闲一会儿就停",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "检查同站点普通 HTTPS 基线",
+      "action": "http_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填站点域名。对照正常 HTTP 请求与实时连接，记录断开是否总在相同空闲时长、断开码、心跳和是否自动重连。",
+      "choices": [
+        {
+          "label": "每次空闲到固定秒数就断",
+          "next": "result1"
+        },
+        {
+          "label": "上游日志记录客户端主动关闭",
+          "next": "result2"
+        },
+        {
+          "label": "连接没断，但后台再也没推送",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对代理或负载均衡空闲超时",
+      "steps": [
+        "比对应用与各层代理的周期配置，记录第一个发出关闭的一层。比较持续有心跳与无心跳的同一路径。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查终端休眠或后台切换",
+      "steps": [
+        "按亮屏、后台和锁屏做对照，查看终端网络切换及应用生命周期。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查订阅与有状态会话",
+      "steps": [
+        "对照订阅标识、服务实例与事件产生时间。重新订阅测试前记录最后一次有效消息序号。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

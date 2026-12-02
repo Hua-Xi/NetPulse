@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "平均带宽不高，会议却每隔几分钟卡",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "对齐网关和业务的丢包窗口",
+      "action": "ghost_sample",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "至少填网关及会议服务端点。平均值可能掩盖短突发，故障时对照秒级出端队列丢弃和端口 CRC 增量。",
+      "choices": [
+        {
+          "label": "出口队列丢弃跳涨，CRC 不变",
+          "next": "result1"
+        },
+        {
+          "label": "CRC 或链路重协商有增量",
+          "next": "result2"
+        },
+        {
+          "label": "仅会议平台异常，网关和其他业务稳定",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "查微突发和流量汇聚",
+      "steps": [
+        "按相同时间窗口对照发送峰值、出端端口速率及实时业务队列。比较单个发送源和多个发送源同时工作。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "优先定位物理问题",
+      "steps": [
+        "记录错误方向、光功率或线缆长度，换一段已知良好的线做 A/B。避免把 CRC 当作拥塞丢弃。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "核对端到端媒体路径",
+      "steps": [
+        "用会议客户端的丢包、抖动和编码统计对照发生时间，再核对出口及平台侧区域。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "去程看着正常，连接建立时就是没有回包",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "测目标业务的实际 TCP 端口",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填连接失败的地址和端口。用批准的防火墙日志或网关记录对齐同一会话的 SYN、SYN-ACK 及出入接口。",
+      "choices": [
+        {
+          "label": "目标收到请求，响应却从其他出口走",
+          "next": "result1"
+        },
+        {
+          "label": "回包已到原网关，但被丢弃",
+          "next": "result2"
+        },
+        {
+          "label": "目标根本没收到请求",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核查非对称路由",
+      "steps": [
+        "核对目标的默认路由、策略路由和网关状态。记录两个方向的下一跳及防火墙会话归属。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查会话与策略",
+      "steps": [
+        "对照同五元组的状态、反向路径过滤和 NAT。记录设备给出的拒绝原因。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "沿去程查断点",
+      "steps": [
+        "核对正向 ACL、出口路由和端口映射。用同源的已知可达目的作为对照。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

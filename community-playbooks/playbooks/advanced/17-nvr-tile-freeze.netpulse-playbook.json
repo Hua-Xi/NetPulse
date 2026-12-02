@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "监控墙单开流畅，九宫格总冻两格",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "确认录像机媒体端口可达",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填现场 NVR 的目标和媒体端口。对照单开、九宫格及切主子码流时的解码、通道和网络统计。",
+      "choices": [
+        {
+          "label": "总是同两个摄像头卡",
+          "next": "result1"
+        },
+        {
+          "label": "卡顿位置随机，改子码流就好",
+          "next": "result2"
+        },
+        {
+          "label": "隔一阵全墙一起冻，单开也跟着冻",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "查来源码流和编码",
+      "steps": [
+        "对比问题通道和正常通道的分辨率、码率、帧率、编码及关键帧间隔。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查客户端解码或上联带宽",
+      "steps": [
+        "对照 CPU、硬解占用和端口利用率。同样布局对比另一监控终端。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查录像机或上联共享点",
+      "steps": [
+        "对齐录像机负载、存储与交换上联计数。对比直接拉一台摄像头的画面。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

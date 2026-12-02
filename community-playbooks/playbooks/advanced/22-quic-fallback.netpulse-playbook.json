@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "浏览器第一次打开网站巨慢，第二次秒开",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "记录 HTTPS 基线响应码",
+      "action": "http_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填受影响的公网服务域名。对照浏览器新连接和复用连接的网络瀑布，关注 DNS、TLS、h3 与 h2、缓存命中，以及延迟落在哪个阶段。",
+      "choices": [
+        {
+          "label": "h3 首次长等，降到 h2 后正常",
+          "next": "result1"
+        },
+        {
+          "label": "首次耗时主要是 DNS 或 TLS",
+          "next": "result2"
+        },
+        {
+          "label": "两次连接阶段都快，慢在响应或资源",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查 UDP 路径与回退",
+      "steps": [
+        "核对站点是否公告 HTTP/3，再对照授权出口的 UDP 443 记录。用明确走 HTTP/2 的测试客户端作对照。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "分离缓存与握手",
+      "steps": [
+        "记录冷缓存时的 A/AAAA、DNS 时间、TLS 握手和会话复用。比较相同网络的第二台设备。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查服务与资源依赖",
+      "steps": [
+        "核对首字节、重定向和慢资源的主机。将业务请求 ID 与服务端日志对齐。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "打印机在线，作业一直排队",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "测打印机常用端口",
+      "action": "printer_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "填打印机实际 IP。看面板告警，比较正常机与故障机的队列配置。",
+      "choices": [
+        {
+          "label": "端口可达，所有电脑都卡",
+          "next": "result1"
+        },
+        {
+          "label": "只有某台电脑卡",
+          "next": "result2"
+        },
+        {
+          "label": "端口不可达，或面板 IP 变了",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查打印机与作业接收",
+      "steps": [
+        "打印一张本机自检页。检查队列暂停、缺纸、耗材、认证与打印协议。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查本机队列",
+      "steps": [
+        "对照 IPP URI 或 RAW 端口、脱机状态和驱动。用一份测试页复测，保留现有作业。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "核对当前地址",
+      "steps": [
+        "从面板读取实际 IP 并检查 DHCP 租约。按设备真实启用的协议复测。"
+      ]
+    }
+  ]
+}

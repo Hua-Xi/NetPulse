@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "插网线后 Wi-Fi 上的工控设备反而失联",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "对现场设备做端口基线",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "输入现场设备地址和真实端口。记录插线前后两块网卡的源地址、路由前缀和度量。用系统路由查询确认目标实际走哪块接口。",
+      "choices": [
+        {
+          "label": "两张网卡覆盖同一目标前缀",
+          "next": "result1"
+        },
+        {
+          "label": "前缀没重叠，却换了 DNS 或默认路由",
+          "next": "result2"
+        },
+        {
+          "label": "出接口正确，设备仍无应答",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查重叠网段与优先级",
+      "steps": [
+        "比对系统选出的出接口与目标实际位置。经授权在测试环境只留一条路径复测，确认后再规划网段或精确路由。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查 DHCP 和 VPN 策略",
+      "steps": [
+        "核对是否被另一网卡下发的 DNS 或默认路由覆盖。分别用目标 IP 与域名复测。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查源地址和设备回程",
+      "steps": [
+        "记录业务实际使用的源地址。查现场设备默认网关、源地址 ACL 与回程路径。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

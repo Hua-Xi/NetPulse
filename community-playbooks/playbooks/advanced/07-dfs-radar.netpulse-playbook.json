@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "5 GHz 偶尔全员断十几秒，2.4 GHz 没事",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "记录当前 BSSID 的信号与频段",
+      "action": "wifi_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "在故障前后记录 AP、频段和信道。对照 AP 日志中的信道切换、雷达告警、重启及监管域。",
+      "choices": [
+        {
+          "label": "AP 日志显示 DFS 事件和信道切换",
+          "next": "result1"
+        },
+        {
+          "label": "信道没变，AP 运行时长重置",
+          "next": "result2"
+        },
+        {
+          "label": "只一个终端掉，其余终端正常",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "验证信道调整影响",
+      "steps": [
+        "核对地区允许的信道和设备日志。由管理员选用合法非 DFS 测试信道作对照，记录覆盖及吞吐变化。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查供电或控制器重启",
+      "steps": [
+        "查 PoE、控制器升级和 AP 看门狗记录。对比同交换机供电的其他 AP 是否同时掉线。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查客户端兼容性",
+      "steps": [
+        "对照该终端的节能、驱动与支持的频段。用另一型号终端在同位置复测。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "千兆口老是掉到百兆，拔插能好一阵",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "记录降速时目标能否应答",
+      "action": "ping_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填一直在线的有线对照设备。对照端口速率、链路抖动和线缆检测结果，记录是冷开机、移动网线还是负载触发。",
+      "choices": [
+        {
+          "label": "换短线立刻稳定千兆",
+          "next": "result1"
+        },
+        {
+          "label": "同一终端换多个已知良好口仍降速",
+          "next": "result2"
+        },
+        {
+          "label": "同一交换机口接多台设备都降速",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "排查永久链路",
+      "steps": [
+        "核查配线架、模块和水晶头四对线。先分段验证跳线与永久链路，再决定更换哪一段。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "排查终端和网卡",
+      "steps": [
+        "比较网卡驱动、节能选项和接口磨损。在其他机器用同一线和口做对照。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "排查端口或配置",
+      "steps": [
+        "核对速率限制、协商设置及端口统计。迁移到获准的备用口复测并记录端口差异。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

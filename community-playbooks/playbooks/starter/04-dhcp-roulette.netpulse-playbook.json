@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "同一排工位，有人分到怪地址",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "记录网关邻居作为接入参考",
+      "action": "arp_guard",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "对照正常与异常终端的 IP、掩码、网关、DNS、租约及 DHCP 服务器标识。",
+      "choices": [
+        {
+          "label": "服务器不同，异常端网关不符",
+          "next": "result1"
+        },
+        {
+          "label": "服务器一致但接入口不同",
+          "next": "result2"
+        },
+        {
+          "label": "仅续租或唤醒后出错",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对是否存在意外 DHCP",
+      "steps": [
+        "先核对预期作用域和冗余配置。发现未登记服务器时，用授权的交换机记录追踪接入口并保留租约时间。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "核查 VLAN 和 DHCP Relay",
+      "steps": [
+        "检查接入口 VLAN、上联允许通过的 VLAN 与中继。区分自配 169.254 地址和误入另一个有效网段。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "对照租约和地址池",
+      "steps": [
+        "看续租时间、池余量、冲突记录和终端是否复用休眠前的旧地址。"
+      ]
+    }
+  ]
+}

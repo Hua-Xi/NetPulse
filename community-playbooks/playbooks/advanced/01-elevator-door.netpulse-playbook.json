@@ -1,0 +1,78 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "电梯一启动，隔壁机柜就丢包",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "同步采样网关与业务端",
+      "action": "ghost_sample",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "按界面填写网关和业务目标，用逗号分开。自动卡只采几秒，建议在现场正常运行周期前后用长采样复核。同步记录电梯启动或制动时刻和两端端口计数。",
+      "choices": [
+        {
+          "label": "铜口 CRC 在启动时增长",
+          "next": "result1"
+        },
+        {
+          "label": "交换机同时重启或供电有告警",
+          "next": "result2"
+        },
+        {
+          "label": "网关稳定，只有某个业务断",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查线缆和电磁环境",
+      "steps": [
+        "核对通信线与变频器出线是否长距离并行，检查端接及屏蔽接地记录。",
+        "经现场许可，用一段远离干扰源的临时通信线作对照，保留相同负载下的计数。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查供电链",
+      "steps": [
+        "对照设备运行时长、UPS 事件和同回路设备。把启动时序交给现场电工核对供电质量。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "沿业务链采样",
+      "steps": [
+        "补测机柜上联、业务主机和其依赖，比较它们首次异常的先后顺序。",
+        "在另一个楼层对同一业务做同步采样，以排除本地机柜因素。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

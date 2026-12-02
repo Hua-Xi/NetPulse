@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "下行标称百兆，上传一忙就特别慢",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "先确认业务端口能建立连接",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填现场业务端口。查看链路两端协商速率和双工，分别做单向及双向受控压力对比，记录错误计数变化。",
+      "choices": [
+        {
+          "label": "一端半双工，另一端全双工",
+          "next": "result1"
+        },
+        {
+          "label": "两端都百兆且全双工，无错误增长",
+          "next": "result2"
+        },
+        {
+          "label": "上传时出现 CRC 或反复降速",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "纠正不一致的协商策略",
+      "steps": [
+        "保存两端原设置和计数，按设备推荐的协商模式对齐。复测双向吞吐与碰撞错误。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查瓶颈或旧设备能力",
+      "steps": [
+        "对照端口能力、业务限速与设备 CPU。交换到另一良好路径对比同一业务。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "定位链路质量",
+      "steps": [
+        "核对四对线、接头及链路长度。用已知良好的短线和端口逐一排除。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

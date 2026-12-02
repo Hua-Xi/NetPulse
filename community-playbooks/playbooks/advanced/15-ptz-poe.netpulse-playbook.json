@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "摄像头平时稳定，一转云台就重启",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "测云台静止时的连通性",
+      "action": "ping_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填摄像头地址。用有权限的现场控制界面复现一次云台动作，记录掉线、PoE 事件和设备运行时长是否重置。",
+      "choices": [
+        {
+          "label": "运行时长重置，PoE 有过流或掉电",
+          "next": "result1"
+        },
+        {
+          "label": "运行时长未重置，只画面中断",
+          "next": "result2"
+        },
+        {
+          "label": "只转到某个角度才断",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "查负载下的供电余量",
+      "steps": [
+        "比较云台动作时功率、供电标准、端口预算及线缆长度。用匹配电源与已知良好的短线分组对照。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查媒体链或摄像头 CPU",
+      "steps": [
+        "对照不同码流。记录控制成功、画面停顿和网络丢包的先后，查看编码负载。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查机械移动影响的接线",
+      "steps": [
+        "在安全条件下查看转动范围内线束应力、接头松动和弯折点。把方向与复现角度写进交接记录。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

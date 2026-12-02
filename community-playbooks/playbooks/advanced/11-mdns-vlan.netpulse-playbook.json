@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "投屏设备手输地址能连，列表却搜不到",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "核对已知服务端口能否连接",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填已知设备的实际地址和服务 TCP 端口。对比同 VLAN 和跨 VLAN 的自动发现表现。TCP 结果只证明已知目标路径。",
+      "choices": [
+        {
+          "label": "同 VLAN 能发现，跨 VLAN 搜不到",
+          "next": "result1"
+        },
+        {
+          "label": "同 VLAN 也搜不到，但手工能连",
+          "next": "result2"
+        },
+        {
+          "label": "访客 Wi-Fi 下手工也连不上",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对发现协议的跨网段设计",
+      "steps": [
+        "记录服务类型、服务实例及 VLAN。检查现场是否部署授权的 mDNS 中继或反射器，以及它允许的服务类型。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "核对广播发现与客户端权限",
+      "steps": [
+        "核对投屏设备是否发布服务、客户端本地网络权限，以及 AP 对组播的处理。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "核对访客隔离",
+      "steps": [
+        "对照 SSID 客户端隔离和网段访问策略。用批准的业务网络做对比。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

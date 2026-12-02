@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "Ping 全绿，业务就是连不上",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "测业务实际使用的 TCP 端口",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "填服务地址和端口。用真实客户端复测，把 TCP 连接失败、证书错误、登录错误和操作超时分开。",
+      "choices": [
+        {
+          "label": "Ping 正常但 TCP 不通",
+          "next": "result1"
+        },
+        {
+          "label": "TCP 能连但 TLS 或登录失败",
+          "next": "result2"
+        },
+        {
+          "label": "能登录，实际操作才卡住",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对监听与访问路径",
+      "steps": [
+        "比对服务端监听地址、正常和异常来源、防火墙或 ACL 日志。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查握手和鉴权",
+      "steps": [
+        "核对客户端时间、证书名称与服务日志里的具体失败原因。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查应用依赖",
+      "steps": [
+        "记录哪一项操作卡住及请求时间。对照数据库、存储、队列与上游服务。"
+      ]
+    }
+  ]
+}

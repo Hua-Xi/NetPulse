@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "一开机所有 HTTPS 都报证书错",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "读故障域名的 TLS 证书证据",
+      "action": "ssl_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "填受影响域名，对照两台设备的时间、时区、证书有效期和签发者。",
+      "choices": [
+        {
+          "label": "设备时间不准，联网后自行恢复",
+          "next": "result1"
+        },
+        {
+          "label": "只在某网络看到另一签发者",
+          "next": "result2"
+        },
+        {
+          "label": "多台设备都在同一域名报错",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查校时和时钟",
+      "steps": [
+        "记录开机时钟及自动校时状况。若设备有 RTC，按厂商维护说明核对时钟电池。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查代理或认证门户",
+      "steps": [
+        "核对企业根证书、HTTPS 代理及门户。用同一个域名在另一条已知网络对照。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "检查服务端证书部署",
+      "steps": [
+        "核对域名、证书链、到期时间和 SNI。比较负载均衡各节点。"
+      ]
+    }
+  ]
+}

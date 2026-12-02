@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "晚上报警不断，录像里像有白影飘",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "确认录像机管理端口可达",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填现场录像机地址和管理端口。回看三次触发前后画面，比较目标框、白影焦距感、天气、红外模式和其他摄像头。",
+      "choices": [
+        {
+          "label": "白影贴镜头且夜间集中",
+          "next": "result1"
+        },
+        {
+          "label": "大面积一起变亮或变暗",
+          "next": "result2"
+        },
+        {
+          "label": "白影可追踪且触发区合理",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查近场反光和虫网",
+      "steps": [
+        "现场查看护罩、蜘蛛网、水滴和镜前强反光。按维护规范清洁并对照同一机位复测。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查曝光与场景光源",
+      "steps": [
+        "记录车灯、招牌、红外灯切换和曝光曲线。核对检测区域是否覆盖了无关变化区域。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "复核检测规则与证据",
+      "steps": [
+        "对照片段里的运动轨迹、检测框和实际警情。记录触发阈值及分类，避免直接关掉检测。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

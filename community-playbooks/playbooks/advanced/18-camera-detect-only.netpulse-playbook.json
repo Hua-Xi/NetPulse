@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "扫描总能找到摄像头，却加不进录像机",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "验证 NVR 所使用的摄像头服务端口",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填摄像头地址和实际接入端口。核对发现的是哪个网络接口，再比对录像机访问时的 IP、接入协议和错误消息。",
+      "choices": [
+        {
+          "label": "发现地址与实际访问地址不同",
+          "next": "result1"
+        },
+        {
+          "label": "端口通但登录或授权失败",
+          "next": "result2"
+        },
+        {
+          "label": "登录成功却拉不到画面",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对多网口和地址绑定",
+      "steps": [
+        "比较摄像头实际管理地址和 NVR 内网口、外网口位置。检查是否使用了独立 PoE 网段。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "核对协议账户与锁定提示",
+      "steps": [
+        "确认接入协议需要的账号类型、权限与设备日志。有锁定提示就停止重复尝试。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查通道、码流与接入限制",
+      "steps": [
+        "核对通道号、编解码支持、最大连接数和设备时间。以一条已知支持的流建立基线。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

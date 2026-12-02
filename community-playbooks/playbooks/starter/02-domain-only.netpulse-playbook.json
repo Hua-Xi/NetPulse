@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "IP 能通，域名却打不开",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "先测实际服务地址与 TCP 端口",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "填业务服务 IP 和端口。对照正常机与故障机的 A、AAAA 答案和 DNS 来源。内网域名只用现场批准的 DNS 查询。",
+      "choices": [
+        {
+          "label": "故障端查不到记录或超时",
+          "next": "result1"
+        },
+        {
+          "label": "两端解析结果不同",
+          "next": "result2"
+        },
+        {
+          "label": "两端解析一致",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对 DNS 路径",
+      "steps": [
+        "比较 DHCP DNS、VPN 分域和私有 DNS。记录失败码、响应时间与实际使用的服务器。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "核对缓存与分视图",
+      "steps": [
+        "记录 TTL、CNAME 和最终地址。先确认不同网段是否故意返回不同记录，再核查过期缓存或错误转发。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "检查 IPv6 与 TLS",
+      "steps": [
+        "分别验证 v4 和 v6。用正确域名保留 SNI，查看证书和实际业务响应。"
+      ]
+    }
+  ]
+}

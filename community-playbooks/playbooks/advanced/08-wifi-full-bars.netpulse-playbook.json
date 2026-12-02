@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "就在 AP 下满格，可打语音还是卡",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "读取当前无线信号和频段",
+      "action": "wifi_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "统计同一位置不同时段的信道利用率、无线重传与有线同业务。记下是上行音频、下行音频还是双向同时变差。",
+      "choices": [
+        {
+          "label": "无线重传和信道使用率一起高",
+          "next": "result1"
+        },
+        {
+          "label": "无线正常，AP 有线出口也出现丢弃",
+          "next": "result2"
+        },
+        {
+          "label": "只某一设备异常",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "查无线争用",
+      "steps": [
+        "对照同信道 AP、客户端数量、频道宽度和重传。用另一个合规信道或另一频段作单变量对比。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查共享上联",
+      "steps": [
+        "对齐 AP 有线端口丢弃与业务卡顿。比较空闲和繁忙时的上联利用率。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查终端射频或节能",
+      "steps": [
+        "比较上行和下行重传。用另一机型、相同位置与同一应用复测并保留日志。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

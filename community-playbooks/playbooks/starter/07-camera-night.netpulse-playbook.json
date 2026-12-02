@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "监控白天好好的，入夜就掉线",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "记录手机侧网关状态",
+      "action": "arp_guard",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "在日夜切换前后对照摄像头在线、PoE 供电和录像机日志。手机网关结果只反映手机自己的接入。",
+      "choices": [
+        {
+          "label": "红外灯开启与断电告警同时",
+          "next": "result1"
+        },
+        {
+          "label": "设备在线，录像机只丢画面",
+          "next": "result2"
+        },
+        {
+          "label": "每天同一时刻掉线，和红外无关",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "核对夜间 PoE 预算",
+      "steps": [
+        "对照夜间功耗、单口上限和整机预算。用合规的已知良好供电口和短线复测。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查夜间码率与媒体流",
+      "steps": [
+        "对照主子码流、夜间噪声带来的码率变化，以及录像机接入带宽和拉流日志。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查定时任务或环境变化",
+      "steps": [
+        "对照定时重启、夜间备份、上联利用率，以及户外接头进水或结露迹象。"
+      ]
+    }
+  ]
+}

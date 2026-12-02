@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "同一个 IP，有时是 A 有时是 B",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "记录当前网关邻居作为对照",
+      "action": "arp_guard",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "对实际故障 IP 在同网段重复观察 IP 对应的 MAC，记录时间并核对 DHCP 与交换机记录。",
+      "choices": [
+        {
+          "label": "同一个 IP 对应两个 MAC",
+          "next": "result1"
+        },
+        {
+          "label": "同一个 MAC 却在多个口反复移位",
+          "next": "result2"
+        },
+        {
+          "label": "地址和端口都稳定",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "区分设计内漂移和 IP 冲突",
+      "steps": [
+        "先排除高可用虚拟 IP、代理 ARP 与计划切换。普通主机再核对静态配置、DHCP 保留和接入口。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "查环路、漫游和聚合",
+      "steps": [
+        "对比 MAC Move、STP 变化与端口聚合日志。排除正常漫游或虚机迁移。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "重回业务层核对",
+      "steps": [
+        "把访问错误与 DNS、网关和实际服务端口的采样时间对齐。"
+      ]
+    }
+  ]
+}

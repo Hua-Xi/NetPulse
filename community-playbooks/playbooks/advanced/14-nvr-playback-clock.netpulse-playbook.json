@@ -1,0 +1,76 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "实时画面正常，录像回放永远差八小时",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "核对录像机管理服务连接",
+      "action": "port_check",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "对照现场证据",
+      "instructions": "填录像机地址和使用的端口。把摄像头画面时间、录像机索引时间、回放终端时间和导出文件时间都记下来。",
+      "choices": [
+        {
+          "label": "只有回放界面固定偏移，导出画面正确",
+          "next": "result1"
+        },
+        {
+          "label": "摄像头角标就偏八小时",
+          "next": "result2"
+        },
+        {
+          "label": "录像机索引错位或出现断档",
+          "next": "result3"
+        },
+        {
+          "label": "现有证据对不上，或故障已恢复",
+          "next": "unconfirmed"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "检查界面时区转换",
+      "steps": [
+        "用同一段录像在不同终端查看。比较服务端时间、浏览器时区和 UTC 时间戳。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "检查源设备时区",
+      "steps": [
+        "对照摄像头时区和 NTP 状态，核对夏令时设置。修改前记录当前时间与预期时间。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查采集时间基准",
+      "steps": [
+        "记录 NTP 同步与手动改时的历史。对照按时间索引和按事件导出的同一段录像。"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "type": "ending",
+      "title": "先保留会消失的证据",
+      "ai_handoff": true,
+      "steps": [
+        "保存发生时间、受影响的设备、正常对照和第一步结果。先记录状态，再考虑改配置或重启。",
+        "按上一节点的观察方法补一次正常与异常的对照。若仍无法定位，再手动带证据进 AI 会诊。"
+      ]
+    }
+  ]
+}

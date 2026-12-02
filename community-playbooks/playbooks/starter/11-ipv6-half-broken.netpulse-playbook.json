@@ -1,0 +1,62 @@
+{
+  "schema": "netpulse.playbook/2",
+  "name": "同一网页，有些设备秒开有些转圈",
+  "start": "check",
+  "nodes": [
+    {
+      "id": "check",
+      "type": "probe",
+      "title": "查看受影响域名的 DNS 对照",
+      "action": "dns_race",
+      "routes": [
+        {
+          "next": "observe"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "choice",
+      "title": "按实测结果选择",
+      "instructions": "填公网域名。对照两台设备的 A、AAAA 和延迟，分别验证 IPv4 与 IPv6 的 HTTPS。",
+      "choices": [
+        {
+          "label": "IPv4 正常，IPv6 超时",
+          "next": "result1"
+        },
+        {
+          "label": "两个地址都能连，证书或内容不同",
+          "next": "result2"
+        },
+        {
+          "label": "只在开 VPN 或私有 DNS 时复现",
+          "next": "result3"
+        }
+      ]
+    },
+    {
+      "id": "result1",
+      "type": "ending",
+      "title": "查 IPv6 默认路由与出口",
+      "steps": [
+        "核对 RA、前缀与默认路由有效期。先看其他 IPv6 站点，再查单站 AAAA 与上游路径。"
+      ]
+    },
+    {
+      "id": "result2",
+      "type": "ending",
+      "title": "核对后端一致性",
+      "steps": [
+        "保留域名 SNI，分别记录两条路径的证书、状态码和服务地址，比较后端配置。"
+      ]
+    },
+    {
+      "id": "result3",
+      "type": "ending",
+      "title": "查终端解析和出口",
+      "steps": [
+        "比较开关前后的答案与路由。记录原设置，测试后恢复。"
+      ]
+    }
+  ]
+}
