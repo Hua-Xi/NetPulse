@@ -12,6 +12,7 @@ test("安全码按完整或短序列号、IP 一对一匹配",()=>{
     assert.equal(result["aa-bb-cc-dd-ee-10"],"ABcd1234");
     assert.equal(result["aa-bb-cc-dd-ee-11"],"87654321");
   }
+  assert.throws(()=>matchSADPCodes("192.168.0.3 12345678",[{...devices[0],ipConflict:true}]),/IP 有冲突/);
   assert.throws(()=>matchSADPCodes("192.168.0.77 12345678",devices),/唯一匹配/);
   assert.throws(()=>matchSADPCodes("192.168.0.3 12345678\nD12345678 12345678",devices),/重复/);
   assert.throws(()=>matchSADPCodes("D12345678 12345678",devices.concat({...devices[1],serial:"ANOTHER-D12345678"})),/唯一匹配/);

@@ -29,9 +29,6 @@ type ProbeResult struct {
 }
 
 func elapsed(start time.Time) float64 { return float64(time.Since(start).Microseconds()) / 1000 }
-func echo(ctx context.Context, ip net.IP) error {
-	return echoSized(ctx, ip, 0)
-}
 func echoSized(ctx context.Context, ip net.IP, payload int) error {
 	return echoFrom(ctx, ip, "", payload)
 }
@@ -118,11 +115,15 @@ func probeAddr(ctx context.Context, addr net.IPAddr, port int) ProbeResult {
 }
 
 func probeAddrWithTiming(ctx context.Context, addr net.IPAddr, port int, timing probeTiming) ProbeResult {
+	return probeFrom(ctx, addr, port, timing, "")
+}
+
+func probeFrom(ctx context.Context, addr net.IPAddr, port int, timing probeTiming, source string) ProbeResult {
 	ip := addr.IP
 	if ctx.Err() == nil && port == 0 && ip.To4() != nil {
 		sub, done := context.WithTimeout(ctx, timing.icmp)
 		t := time.Now()
-		e := echo(sub, ip)
+		e := echoFrom(sub, ip, source, 0)
 		done()
 		if e == nil {
 			return ProbeResult{Online: true, Method: "ICMP", MS: elapsed(t), Detail: "收到 ICMP 回应"}
@@ -131,7 +132,11 @@ func probeAddrWithTiming(ctx context.Context, addr net.IPAddr, port int, timing 
 		if (errors.Is(e, syscall.EACCES) || errors.Is(e, syscall.EPERM) || errors.Is(e, syscall.EPROTONOSUPPORT)) && systemPingAvailable {
 			sub, done = context.WithTimeout(ctx, timing.systemPing)
 			t = time.Now()
-			e = exec.CommandContext(sub, "/system/bin/ping", "-n", "-c", "1", "-W", "1", ip.String()).Run()
+			args := []string{"-n", "-c", "1", "-W", "1"}
+			if source != "" {
+				args = append(args, "-I", source)
+			}
+			e = exec.CommandContext(sub, "/system/bin/ping", append(args, ip.String())...).Run()
 			done()
 			if e == nil {
 				return ProbeResult{Online: true, Method: "系统 Ping", MS: elapsed(t), Detail: "收到系统 Ping 回应"}
@@ -149,6 +154,9 @@ func probeAddrWithTiming(ctx context.Context, addr net.IPAddr, port int, timing 
 		}
 		t := time.Now()
 		d := net.Dialer{Timeout: timing.tcp}
+		if source != "" {
+			d.LocalAddr = &net.TCPAddr{IP: net.ParseIP(source)}
+		}
 		conn, e := d.DialContext(ctx, "tcp", net.JoinHostPort(addr.String(), strconv.Itoa(p)))
 		method := fmt.Sprintf("TCP/%d", p)
 		if e == nil {

@@ -11,7 +11,7 @@ const device: Device={ip:"192.168.1.60",mac:"AA:BB:CC:DD:EE:FE",vendor:"Hikvisio
 const second: Device={...device,name:"备用摄像机",mac:"aa-bb-cc-dd-ee-10",serial:"BBBBBBBBBBBBBBBBBBBBBBBBBBBD12345679",activated:"true"};
 const withoutMAC: Device={...device,name:"缺少 MAC",mac:"",ip:"192.168.1.70"};
 const root=createRoot(document.getElementById("root")!);
-let candidates=[device,second,withoutMAC];
+let candidates=[device];
 function render(adapter=wlan,masked=false) {
   root.render(<CameraRecovery adapter={adapter} incoming={candidates} masked={masked}/>);
 }
@@ -28,6 +28,7 @@ window.NetPulseNative={
 } as typeof window.NetPulseNative;
 const code=btoa("mobile-fixture"+String.fromCharCode(255,255,254,253,252,251,1));
 const body: {adapter:string;source:string;mac:string}[]=[];
+let discovered=[device,second,withoutMAC];
 let discoveryBody: {adapter?:string;ip?:string}={};
 const xml400={name:"D12345678.xml",data:btoa("A".repeat(176)+device.serial)};
 let wire={qrText:code,questionsKnown:true,enabledQuestions:[2,9],questionError:"",xml400};
@@ -46,7 +47,7 @@ class FixtureXHR {
     this.status=200;
     if (this.url==="/api/discover") {
       discoveryBody=JSON.parse(payload!);
-      reply={devices:[device,second,withoutMAC]};
+      reply={devices:discovered};
     }
     else if (this.url==="/api/cctv/sadp-recovery") {
       body.push(JSON.parse(payload!)); reply={...wire};
@@ -121,7 +122,12 @@ async function exercise(){
   await read();
   await until(()=>document.body.innerText.includes("密保启用状态未知"),"密保查询失败被当作未设置");
   // Two devices can claim the same IPv4; MAC remains part of the selection.
+  candidates=[device,second,withoutMAC];render();
+  await until(()=>document.querySelector("select")?.options.length===4,"同 IP 候选未分别列出");
+  check(!button("一键生成重置二维码"),"多台设备时自动选中了第一台");
   select(2);
+  await until(()=>document.querySelector("dl")?.textContent?.includes(second.serial!),"选第二台时未展示完整序列号");
+  check(!button("认证并读取设备二维码"),"IP 冲突时展示了对设备 IP 发送凭据的入口");
   await until(()=>!picture(),"切换同 IP 设备未清除旧码");
   wire={...wire,questionsKnown:true,enabledQuestions:[],questionError:""};
   await read();check(body[body.length-1].mac===second.mac,"同 IP 的设备选择不正确");
@@ -129,14 +135,21 @@ async function exercise(){
   select(3);await until(()=>button("一键生成重置二维码")?.disabled,"没有 MAC 时仍可申请");
   select(1);await until(()=>!button("一键生成重置二维码")?.disabled,"无法重新选择设备");
   blocked=true;button("一键生成重置二维码")!.click();await until(()=>pending,"申请未到接口");
-  render(wired);await until(()=>document.body.innerText.includes("eth0"),"网卡未切换");
+  candidates=[device];render(wired);await until(()=>document.body.innerText.includes("eth0"),"网卡未切换");
   pending!();await new Promise(done=>setTimeout(done,30));check(!picture(),"旧网卡的迟到响应覆盖当前网卡");
   blocked=false;await read();check(body[body.length-1].source===wired.ip,"请求未绑定新网卡");
   render(wired,true);await until(()=>!picture()&&!button("一键生成重置二维码"),"打码时仍显示设备材料");
   candidates=[];render();await until(()=>button("发现摄像头"),"未显示发现入口");
-  button("发现摄像头")!.click();await until(()=>button("一键生成重置二维码"),"发现结果丢失设备或 MAC");
+  button("发现摄像头")!.click();await until(()=>document.querySelector("select")?.options.length===4,"发现结果丢失设备或 MAC");
+  select(1);await until(()=>button("一键生成重置二维码"),"无法选择发现结果");
   check(discoveryBody.ip===wlan.ip && discoveryBody.adapter===wlan.name,"发现未绑定选定网卡");
   await read();check(body[body.length-1].mac==="aa-bb-cc-dd-ee-fe","发现后丢失 MAC");
+  discovered=[];button("发现摄像头")!.click();
+  await until(()=>document.body.innerText.includes("本轮未收到摄像头应答"),"未保留旧应答");
+  check(document.querySelector("select")!.options.length===4&&!button("一键生成重置二维码"),"未确认的旧设备仍可操作");
+  candidates=[{...device,identityAmbiguous:true}];render();
+  await until(()=>button("一键生成重置二维码")?.disabled,"身份歧义时仍可执行操作");
+  check(!document.body.textContent?.includes("海康批量激活 / 重置"),"歧义对象进入批量列表");
   for(const ip of ["0.0.0.0","192.0.2.20"]) {
     candidates=[{...device,ip}];render();
     await until(()=>document.querySelector("select")?.selectedOptions[0]?.textContent?.includes(ip),"无管理地址设备显示失败");
@@ -151,6 +164,7 @@ async function exercise(){
   await until(()=>document.body.innerText.includes("ConfigTool"),"未显示大华指引");
   check(!button("一键生成重置二维码") && button("打开官方指引")?.offsetWidth && !document.body.innerText.includes("生成官方入口二维码"),"非海康流程显示错误");
   candidates=[device,second];render();
+  await until(()=>document.querySelector("select")?.options.length===3,"未显示两个候选");select(1);
   await until(()=>button("一键生成重置二维码"),"未返回海康恢复入口");
   await read();
   function input(label:string,value:string,scope:ParentNode=document) {

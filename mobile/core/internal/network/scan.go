@@ -16,28 +16,41 @@ import (
 )
 
 type Device struct {
-	Kind           string `json:"kind,omitempty"`
-	IP             string `json:"ip"`
-	MAC            string `json:"mac"`
-	Vendor         string `json:"vendor"`
-	Name           string `json:"name"`
-	State          string `json:"state"`
-	Method         string `json:"method"`
-	ManagementURL  string `json:"managementUrl,omitempty"`
-	Serial         string `json:"serial,omitempty"`
-	Firmware       string `json:"firmware,omitempty"`
-	Mask           string `json:"mask,omitempty"`
-	DefaultGateway string `json:"defaultGateway,omitempty"`
-	DHCP           string `json:"dhcp,omitempty"`
-	BootTime       string `json:"bootTime,omitempty"`
-	Activation     string `json:"activated,omitempty"`
-	ResetAbility   string `json:"resetAbility,omitempty"`
-	HTTPPort       string `json:"httpPort,omitempty"`
-	SDKPort        string `json:"sdkPort,omitempty"`
+	ManagementCheck   string `json:"managementCheck,omitempty"`
+	IPConflict        bool   `json:"ipConflict,omitempty"`
+	IdentityAmbiguous bool   `json:"identityAmbiguous,omitempty"`
+	Kind              string `json:"kind,omitempty"`
+	IP                string `json:"ip"`
+	MAC               string `json:"mac"`
+	Vendor            string `json:"vendor"`
+	Name              string `json:"name"`
+	State             string `json:"state"`
+	Method            string `json:"method"`
+	ManagementURL     string `json:"managementUrl,omitempty"`
+	Serial            string `json:"serial,omitempty"`
+	Firmware          string `json:"firmware,omitempty"`
+	Mask              string `json:"mask,omitempty"`
+	DefaultGateway    string `json:"defaultGateway,omitempty"`
+	DHCP              string `json:"dhcp,omitempty"`
+	BootTime          string `json:"bootTime,omitempty"`
+	Activation        string `json:"activated,omitempty"`
+	ResetAbility      string `json:"resetAbility,omitempty"`
+	HTTPPort          string `json:"httpPort,omitempty"`
+	SDKPort           string `json:"sdkPort,omitempty"`
 }
+type ScanChanges struct {
+	Added   int `json:"added"`
+	Missing int `json:"missing"`
+}
+
 type Report struct {
-	Devices  []Device `json:"devices"`
-	Warnings []string `json:"warnings"`
+	Adapter   string       `json:"adapter,omitempty"`
+	IP        string       `json:"ip,omitempty"`
+	Scope     string       `json:"scope,omitempty"`
+	Completed bool         `json:"completed"`
+	Changes   *ScanChanges `json:"changes,omitempty"`
+	Devices   []Device     `json:"devices"`
+	Warnings  []string     `json:"warnings"`
 }
 
 type ARPNeighbor struct {
@@ -89,6 +102,36 @@ func ScanWithKnown(ctx context.Context, cidr string, knownIPs []string) (Report,
 	return scanWithKnown(ctx, cidr, knownIPs, probeAddrWithTiming, Neighbors)
 }
 
+// ScanOnLink uses the selected local address for both scan passes and the
+// selected interface for neighbor evidence. The caller validates the link.
+func ScanOnLink(ctx context.Context, cidr string, knownIPs []string, link Interface) (Report, error) {
+	probe := func(ctx context.Context, addr net.IPAddr, port int, timing probeTiming) ProbeResult {
+		return probeFrom(ctx, addr, port, timing, link.IP)
+	}
+	neighbors := func() map[string]string {
+		out := map[string]string{}
+		for _, n := range ARPNeighbors() {
+			if n.Interface == link.Name {
+				out[n.IP] = n.MAC
+			}
+		}
+		return out
+	}
+	r, err := scanWithKnown(ctx, cidr, knownIPs, probe, neighbors)
+	r.Adapter, r.IP = link.Name, link.IP
+	return r, err
+}
+
+func managementCheck(v ProbeResult) string {
+	if !v.Online || (v.Method != "TCP/80" && v.Method != "TCP/443" && v.Method != "TCP/8000") {
+		return ""
+	}
+	if v.Detail == "端口已连接" || v.Detail == "主机回应，端口拒绝连接" {
+		return v.Method + " " + v.Detail
+	}
+	return ""
+}
+
 func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
 	probe func(context.Context, net.IPAddr, int, probeTiming) ProbeResult,
 	readNeighbors func() map[string]string,
@@ -106,7 +149,7 @@ func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
 	}
 	ctx, cancel := context.WithTimeout(ctx, scanTimeout)
 	defer cancel()
-	r := Report{Devices: make([]Device, 0, count), Warnings: []string{}}
+	r := Report{Scope: p.String(), Devices: make([]Device, 0, count), Warnings: []string{}}
 	hosts := make([]netip.Addr, count)
 	for i, ip := 0, first; i < count; i, ip = i+1, ip.Next() {
 		hosts[i] = ip
@@ -115,7 +158,7 @@ func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
 	runScanPass(ctx, count, 32, func(i int) {
 		ip := hosts[i]
 		v := probe(ctx, net.IPAddr{IP: ip.AsSlice()}, 0, quickProbeTiming)
-		d := Device{IP: ip.String(), State: "unknown", Method: v.Method}
+		d := Device{IP: ip.String(), State: "unknown", Method: v.Method, ManagementCheck: managementCheck(v)}
 		if v.Online {
 			d.State = "online"
 		}
@@ -137,6 +180,8 @@ func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
 		}
 		if m := neighbors[d.IP]; m != "" {
 			d.MAC = m
+			// An IP probe and an ARP cache entry do not establish device identity.
+			d.IdentityAmbiguous = true
 			d.Vendor = oui.LookupVendor(m)
 			if d.State != "online" {
 				d.State = "neighbor"
@@ -163,6 +208,7 @@ func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
 			if v.Online {
 				d.State = "online"
 				d.Method = v.Method + "（复核）"
+				d.ManagementCheck = managementCheck(v)
 				reviewed[i] = true
 				return
 			}
@@ -181,7 +227,8 @@ func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
 			r.Devices = append(r.Devices, d)
 		}
 	}
-	if ctx.Err() != nil {
+	r.Completed = ctx.Err() == nil
+	if !r.Completed {
 		r.Warnings = append(r.Warnings, "探测时间到，仅展示已完成地址")
 		remaining := 0
 		for _, done := range reviewed {

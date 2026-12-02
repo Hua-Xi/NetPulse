@@ -1,0 +1,3 @@
+.scan-scope { padding: 8px 0; }
+.scan-scope small, .scan-evidence small { display: block; margin-top: 5px; overflow-wrap: break-word; }
+.scan-evidence { margin: 6px 0; }

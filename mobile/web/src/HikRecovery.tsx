@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {describeMaterial,materialMismatch,type RecoveryItem} from "./recoveryBrands";
 import {recoveryBrands,recoveryDocumentLabel,type RecoveryBrand} from "./recoveryBrands";
 import { native, request } from "./api";
+import { bytesFrom64 } from "./xmlPreview";
 import { discoveredOrigin } from "./cctvWall";
 import { Field, Notice, useJob } from "./ui";
 import type { Adapter, Device } from "./types";
@@ -9,8 +10,8 @@ import type { Adapter, Device } from "./types";
 import {sadpBody,sadpMAC,type SADPReply} from "./sadpRecovery";
 export type { SADPReply } from "./sadpRecovery";
 
-export function SADPRecoveryRequest({device, adapter, ready, begin, show}: {
-  device: Device; adapter?: Adapter; ready:boolean; begin: () => number; show: (requestId: number, reply: SADPReply) => void;
+export function SADPRecoveryRequest({device, adapter, ready, ambiguous, begin, show}: {
+  device: Device; adapter?: Adapter; ready:boolean; ambiguous?:boolean; begin: () => number; show: (requestId: number, reply: SADPReply) => void;
 }) {
   const job = useJob();
   const inflight = useRef<XMLHttpRequest | null>(null);
@@ -21,7 +22,7 @@ export function SADPRecoveryRequest({device, adapter, ready, begin, show}: {
   }, []);
   const hasMAC = !!sadpMAC(device);
   async function load() {
-    if (!adapter || !hasMAC) return;
+    if (!adapter || !hasMAC || ambiguous) return;
     const requestId = begin();
     native().enableDiscovery?.();
     const reply = await request<SADPReply>("cctv/sadp-recovery", {
@@ -33,7 +34,7 @@ export function SADPRecoveryRequest({device, adapter, ready, begin, show}: {
     show(requestId, reply);
   }
   return <div>
-    <button className={ready ? undefined : "primary"} disabled={!adapter || !hasMAC || job.busy} onClick={() => void job.run(load)}>
+    <button className={ready ? undefined : "primary"} disabled={!adapter || !hasMAC || ambiguous || job.busy} onClick={() => void job.run(load)}>
       {job.busy ? "正在生成…" : "一键生成重置二维码"}
     </button>
     {!adapter && <p>请先选择连接摄像头的现场网卡。</p>}
@@ -72,15 +73,6 @@ export function DeviceRecoveryQR({device, begin, show}: {device: Device; begin: 
 
 type Item = RecoveryItem;
 type Payload = { name: string; data: string; mediaType: string; size: number; root?: string; sha256?:string };
-const XMLLimit = 128 * 1024;
-function bytesFrom64(b64: string) {
-  if (!b64 || b64.length > Math.ceil(XMLLimit / 3) * 4) throw Error("XML 为空或超过 128 KiB。");
-  const raw = atob(b64), data = new Uint8Array(raw.length);
-  if (raw.length > XMLLimit) throw Error("XML 超过 128 KiB。");
-  for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
-  return data;
-}
-
 export function RecoveryMaterials({brand,adapter,device, qrImage}: {brand:RecoveryBrand;adapter?: Adapter;device?:Device; qrImage: (text:string) => string}) {
   const [available,setAvailable] = useState<Item[]>([]);
   const [session,setSession] = useState("");

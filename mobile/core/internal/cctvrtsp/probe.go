@@ -23,13 +23,15 @@ import (
 )
 
 type Request struct {
-	URL      string `json:"url"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Seconds  int    `json:"seconds"`
+	URL             string `json:"url"`
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+	Seconds         int    `json:"seconds"`
+	IncludeEvidence bool   `json:"includeEvidence,omitempty"`
 }
 
 type Report struct {
+	SourceIP      string  `json:"sourceIP,omitempty"`
 	FPS           float64 `json:"fps"`
 	Lost          int     `json:"lost"`
 	LossPercent   float64 `json:"lossPercent"`
@@ -57,7 +59,14 @@ func Handle(r *http.Request, path string) (any, error) {
 		if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF {
 			return nil, errors.New("RTSP 参数无效")
 		}
-		return Probe(r.Context(), in)
+		report, err := Probe(r.Context(), in)
+		if in.IncludeEvidence && err != nil && report.SourceIP != "" {
+			return struct {
+				Report
+				SampleError string `json:"sampleError"`
+			}{report, err.Error()}, nil
+		}
+		return report, err
 	}
 	return nil, nil
 }
@@ -263,7 +272,7 @@ func interleaved(s string) (byte, error) {
 	}
 	return 0, errWire
 }
-func probe(ctx context.Context, in Request, allowLoopback bool) (Report, error) {
+func probe(ctx context.Context, in Request, allowLoopback bool) (result Report, problem error) {
 	u, e := target(in.URL, allowLoopback)
 	if e != nil {
 		return Report{}, e
@@ -287,6 +296,11 @@ func probe(ctx context.Context, in Request, allowLoopback bool) (Report, error) 
 		return Report{}, errors.New("RTSP 连接失败，请检查地址与端口")
 	}
 	defer conn.Close()
+	if in.IncludeEvidence {
+		if local, ok := conn.LocalAddr().(*net.TCPAddr); ok {
+			defer func() { result.SourceIP = local.IP.String() }()
+		}
+	}
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	p := protocol{conn: conn, br: bufio.NewReaderSize(conn, 8192), auth: auth{user: in.Username, pass: in.Password}}
@@ -397,13 +411,19 @@ func probe(ctx context.Context, in Request, allowLoopback bool) (Report, error) 
 		}
 	}
 	elapsed := time.Since(start).Seconds()
-	if len(s.received) == 0 {
+	if len(s.received) == 0 && !in.IncludeEvidence {
 		return Report{}, errors.New("取样期间没有收到视频 RTP 数据")
 	}
 	// Release stream resources without waiting behind media already buffered on TCP.
 	conn.SetWriteDeadline(time.Now().Add(150 * time.Millisecond))
 	_ = p.write("TEARDOWN", u.String(), http.Header{"Session": {session}})
-	return s.report(t.codec, elapsed), nil
+	var report Report
+	if len(s.received) == 0 {
+		report = Report{Codec: t.codec, Transport: "RTP/TCP", SampleSeconds: elapsed}
+	} else {
+		report = s.report(t.codec, elapsed)
+	}
+	return report, nil
 }
 
 type sample struct {

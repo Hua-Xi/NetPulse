@@ -11,6 +11,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { build } from "esbuild";
 
 const fixtures = [
+  ["Chromium 设备扫描：同 IP 独立勾选、复扫保留、接口隔离、摘要归属", "scan-browser", "SCAN_PASS"],
+  ["Chromium 系统分享 XML：冷暖启动、撞 IP 候选和原始字节另存", "shared-xml-browser", "SHARED_XML_PASS"],
   ["Chromium 会话诊断：开关确认、所选网卡和离线阶梯", "sessionbench-browser", "BENCH_PASS"],
   ["Chromium 海康找回：网卡、MAC、密保、二维码原文与相册", "recovery-browser", "RECOVERY_PASS"],
   ["Chromium 现场图：拍照、触控、保存、CAD 和外发巡检图", "map-browser", "MAP_PASS"],

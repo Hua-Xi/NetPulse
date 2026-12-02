@@ -1,7 +1,6 @@
 package discovery
 
 import (
-	"netpulse.mobile/internal/network"
 	"testing"
 )
 
@@ -23,10 +22,11 @@ func TestExplicitRolesFromDiscoveryPayloads(t *testing.T) {
 		if len(v) != 1 {
 			t.Fatal(c.protocol, v)
 		}
-		m := map[string]network.Device{}
+		m := observations{}
 		addRecord(m, v[0])
-		if m[ip].Kind != c.want {
-			t.Fatal(c.protocol, m[ip])
+		d := m.devices(nil, "")[0]
+		if d.Kind != c.want {
+			t.Fatal(c.protocol, d)
 		}
 	}
 }

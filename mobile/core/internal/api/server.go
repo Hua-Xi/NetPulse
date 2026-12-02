@@ -316,45 +316,48 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		return s.net.Diagnose(ctx, v.URL, v.Gateway, v.DNS)
 	case "discover", "scan":
 		project, gen := s.store.Snapshot()
-		networkKey := topology.NetworkKey(s.net.Links())
+		links := s.net.Links()
+		var v struct{ IP, Adapter, CIDR string }
+		if err := parse(r, &v); err != nil {
+			return nil, err
+		}
+		link, err := surveyLink(links, path, v.Adapter, v.IP)
+		if err != nil {
+			return nil, err
+		}
+		networkKey := surveyNetworkKey(links, link)
 		var report network.Report
-		var scope string
-		var e error
 		if path == "scan" {
-			var v struct{ CIDR string }
-			if e = parse(r, &v); e == nil {
-				scope = v.CIDR
-				report, e = network.ScanWithKnown(ctx, v.CIDR, knownScanIPs(project))
+			if link.Name == "" {
+				report, err = network.ScanWithKnown(ctx, v.CIDR, knownScanIPs(project))
+			} else {
+				report, err = network.ScanOnLink(ctx, v.CIDR, scopedKnownIPs(project, networkKey), link)
 			}
 		} else {
-			var v struct{ IP, Adapter string }
-			if e = parse(r, &v); e == nil {
-				if v.IP == "" {
-					for _, a := range s.net.Links().Interfaces {
-						if !strings.Contains(a.IP, ":") {
-							v.IP = a.IP
-							break
-						}
-					}
-				}
-				scope = v.IP
-				var nic *net.Interface
-				if v.Adapter != "" {
-					link, err := selectedCameraLink(s.net.Links(), v.Adapter, v.IP)
-					if err != nil {
-						return nil, err
-					}
-					nic = &net.Interface{Name: link.name, Index: link.index}
-				}
-				report, e = discovery.RunOnInterface(ctx, v.IP, nic)
+			var nic *net.Interface
+			if link.Index > 0 {
+				nic = &net.Interface{Name: link.Name, Index: link.Index}
 			}
+			report, err = discovery.RunOnInterface(ctx, link.IP, nic)
+			report.Adapter, report.IP = link.Name, link.IP
+			report.Scope = link.IP
+			report.Completed = len(report.Warnings) == 0
 		}
-		if e != nil {
-			return nil, e
+		if err != nil {
+			return nil, err
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		if link.Name != "" {
+			current, err := surveyLink(s.net.Links(), path, link.Name, link.IP)
+			if err != nil || current.NetworkID != link.NetworkID || current.Index != link.Index || current.Prefix != link.Prefix {
+				return nil, errors.New("扫描期间网卡或现场网络已切换，请重新扫描")
+			}
+		} else if topology.NetworkKey(s.net.Links()) != networkKey {
+			return nil, errors.New("扫描期间网络已切换，请在当前网络重新扫描")
+		}
+		report.Changes = surveyChanges(project.Scans, report, path, networkKey)
 		var ds []site.Device
 		for _, d := range report.Devices {
 			if d.State == "online" || d.State == "neighbor" {
@@ -365,10 +368,7 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 				ds = append(ds, site.Device{IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Name: d.Name, State: state})
 			}
 		}
-		if topology.NetworkKey(s.net.Links()) != networkKey {
-			return nil, errors.New("扫描期间网络已切换，请在当前网络重新扫描")
-		}
-		return report, s.observeFabricSurvey(gen, ds, path, scope, report, networkKey)
+		return report, s.observeFabricSurvey(gen, ds, path, report.Scope, report, networkKey)
 	case "project":
 		if r.Method == "GET" {
 			p, _ := s.store.Snapshot()

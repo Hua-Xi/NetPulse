@@ -42,6 +42,7 @@ export function matchSADPCodes(text:string, devices:Device[]) {
     const targets=devices.filter(d=>d.ip===identifier || (!!d.serial &&
       (d.serial.toUpperCase()===identifier || d.serial.toUpperCase().slice(-9)===identifier)));
     if(targets.length!==1) throw Error("第 "+(i+1)+" 行未唯一匹配一台已勾选设备。");
+    if (targets[0].ip===identifier && targets[0].ipConflict) throw Error("第 "+(i+1)+" 行 IP 有冲突，请改填机身完整序列号。");
     const mac=sadpMAC(targets[0]);
     if(Object.prototype.hasOwnProperty.call(codes,mac)) throw Error("第 "+(i+1)+" 行重复指定同一台设备。");
     codes[mac]=fields[1];

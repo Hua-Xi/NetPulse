@@ -9,7 +9,6 @@ import (
 	"golang.org/x/net/ipv4"
 	"net"
 	"net/netip"
-	"netpulse.mobile/internal/network"
 	"os"
 	"runtime"
 	"strconv"
@@ -78,11 +77,11 @@ func TestONVIFDiscoveryOrigin(t *testing.T) {
 	sadp := Device{IP: peer, Vendor: "海康威视", Protocols: []string{"SADP"}}
 	later := Device{IP: peer, ManagementURL: "http://192.168.10.40:8000", Protocols: []string{"ONVIF"}}
 	for _, batch := range [][]Device{{found[0], sadp, later}, {sadp, found[0], later}} {
-		records := map[string]network.Device{}
+		records := observations{}
 		for _, observed := range batch {
 			addRecord(records, observed)
 		}
-		result := records[peer]
+		result := records.devices(nil, "")[0]
 		if len(records) != 1 || result.ManagementURL != found[0].ManagementURL ||
 			result.Vendor != sadp.Vendor || !strings.Contains(result.Method, "ONVIF") || !strings.Contains(result.Method, "SADP") {
 			t.Fatalf("unexpected merged device: %+v", result)

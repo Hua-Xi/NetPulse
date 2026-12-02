@@ -96,14 +96,14 @@ func knownScanIPs(p site.Package) []string {
 }
 
 func (s *Server) observeFabricSurvey(gen uint64, ds []site.Device, path, scope string, r network.Report, networkKey ...string) error {
-	roles := map[string]string{}
+	roles := map[[2]string]string{}
 	for _, d := range r.Devices {
 		if d.Kind != "" {
-			roles[d.IP] = d.Kind
+			roles[[2]string{d.IP, site.UnicastMAC(d.MAC)}] = d.Kind
 		}
 	}
 	for i := range ds {
-		ds[i].Kind = roles[ds[i].IP]
+		ds[i].Kind = roles[[2]string{ds[i].IP, site.UnicastMAC(ds[i].MAC)}]
 	}
 	id, e := fabricID()
 	if e != nil {
@@ -116,7 +116,7 @@ func (s *Server) observeFabricSurvey(gen uint64, ds []site.Device, path, scope s
 	if len(r.Warnings) > 0 {
 		source += "（部分观测）"
 	}
-	v := site.Scan{ID: id, Source: source, Time: time.Now().UTC().Format(time.RFC3339Nano), Scope: scope}
+	v := site.Scan{ID: id, Adapter: r.Adapter, LocalIP: r.IP, Complete: r.Completed, Source: source, Time: time.Now().UTC().Format(time.RFC3339Nano), Scope: scope}
 	if len(networkKey) != 0 {
 		v.NetworkKey = networkKey[0]
 	}
@@ -133,6 +133,9 @@ func (s *Server) observeFabricSurvey(gen uint64, ds []site.Device, path, scope s
 			saved = &v
 			break
 		}
+	}
+	if r.Adapter != "" && r.Completed {
+		saved = &v
 	}
 	if e = s.store.ObserveScan(gen, ds, saved); e != nil {
 		return e

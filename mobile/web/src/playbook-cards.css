@@ -19,6 +19,16 @@
 .playbook-workspace-editing > main { padding: 8px 10px 16px; }
 .playbook-workspace-editing .tree-editor { margin: 0; }
 .tree-editor { min-width: 0; }
+.buttons.playbook-library-actions button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+.playbook-file-hint {
+  margin: 4px 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
 .tree-editor .tree-editor-body {
   border: 0;
   padding: 0;

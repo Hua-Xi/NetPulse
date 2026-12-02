@@ -22,6 +22,8 @@ export type Stage = {
   summary?: string;
 };
 export type Device = {
+  ipConflict?: boolean;
+  identityAmbiguous?: boolean;
   managementUrl?: string;
   serial?: string;
   firmware?: string;
@@ -114,6 +116,8 @@ export type Report = {
 };
 export interface Native {
   pickRecoveryXml?(): void;
+  sharedRecoveryXml?(token: string): string;
+  dismissSharedXml?(token: string, id: string): string;
   exportHikvision400?(base64: string, name: string, share: boolean): void;
   saveRecoveryFile?(kind: string, base64: string, name: string): void;
   scanPairQr?(): void;

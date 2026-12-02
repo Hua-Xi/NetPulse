@@ -39,6 +39,69 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
     private var exportBytes: ByteArray? = null
     private var incoming: Pair<String, ByteArray>? = null
 
+    @Volatile private var currentShare = ""
+    @Volatile var shareDismissed = false
+        private set
+    private var sharePayload = JSONObject()
+
+    @Synchronized fun sharedXml(): JSONObject = sharePayload
+
+    @Synchronized fun dismissXml(id: String) {
+        if (id == currentShare) {
+            sharePayload = JSONObject()
+            shareDismissed = true
+        }
+    }
+
+    @Synchronized fun acceptSharedXml(intent: Intent?) {
+        if (closed || intent?.action != Intent.ACTION_SEND) return
+        val id = UUID.randomUUID().toString()
+        currentShare = id
+        shareDismissed = false
+        sharePayload = JSONObject()
+        worker.execute {
+            if (closed || currentShare != id) return@execute
+            val result = try {
+                @Suppress("DEPRECATION")
+                val stream = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                val clip = intent.clipData
+                require((clip?.itemCount ?: 0) <= 1) { "请每次分享一份 XML 文件。" }
+                val clipUri = clip?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
+                require(stream == null || clipUri == null || stream == clipUri) { "分享内容包含多个不同文件，请只选一份 XML。" }
+                val uri = stream ?: clipUri
+                require(uri != null && uri.scheme == "content" && !uri.authority.isNullOrEmpty()) { "请从文件管理器或微信分享 XML 原文件。" }
+                require(!uri.authority!!.equals(activity.packageName + ".field-media", true)) { "请从系统文件选择器打开本应用保存的材料。" }
+                recoveryXml(uri, intent.type.orEmpty())
+            } catch (ex: IllegalArgumentException) {
+                JSONObject().put("error", ex.message?.take(128) ?: "请选择 XML 文件。")
+            } catch (_: Exception) {
+                JSONObject().put("error", "无法读取分享文件，请重新分享并允许读取，或从文件管理器选择原件。")
+            }
+            synchronized(this) {
+                if (closed || id != currentShare) return@execute
+                sharePayload = result.put("id", id)
+            }
+            event("netpulse-shared-xml", "")
+        }
+    }
+
+    private fun recoveryXml(uri: Uri, shareType: String? = null): JSONObject {
+        val resolver = activity.contentResolver
+        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        if (shareType != null) {
+            val mime = resolver.getType(uri).orEmpty().substringBefore(';')
+            val types = listOf(mime, shareType.substringBefore(';'))
+            require(types.any { it.equals("application/xml", true) || it.equals("text/xml", true) } ||
+                displayName?.endsWith(".xml", ignoreCase = true) == true) { "仅支持分享 XML 文件。" }
+        }
+        val bytes = readBounded(requireNotNull(resolver.openInputStream(uri)) { "无法读取 XML 文件。" }, 128 * 1024)
+        require(bytes.isNotEmpty()) { "XML 文件为空。" }
+        return JSONObject().put("name", displayName?.take(160) ?: "设备找回材料.xml")
+            .put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+    }
+
     fun pick(kind: Int, json: String? = null) {
         if (closed) return
         if (pending != 0) {
@@ -249,13 +312,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         worker.execute {
             try {
                 if (code == RECOVERY_XML) {
-                    val bytes = readBounded(requireNotNull(activity.contentResolver.openInputStream(uri)), 128 * 1024)
-                    require(bytes.isNotEmpty()) { "文件为空" }
-                    val name = activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                        if (it.moveToFirst()) it.getString(0) else null
-                    } ?: "设备找回申请.xml"
-                    val details = JSONObject().put("name", name.take(160)).put("data",
-                        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+                    val details = recoveryXml(uri)
                     if (!closed) event("netpulse-recovery-xml", details.toString())
                 } else if (code == SHARE_FILE) {
                     val name = sendPickedFile(uri)
@@ -304,5 +361,5 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
             mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"), payload.second.inputStream())
     }
 
-    @Synchronized fun close() { closed = true; incoming = null; exportBytes = null; worker.shutdownNow() }
+    @Synchronized fun close() { closed = true; incoming = null; sharePayload = JSONObject(); exportBytes = null; worker.shutdownNow() }
 }

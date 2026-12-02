@@ -2,7 +2,8 @@ import {actionNames,escapeKeyword,labels,needsTarget,numeric,paramKeys,readKeywo
 import type {Params} from "./playbookCards";
 import "./playbook-cards.css";
 import type { Adapter, Wifi } from "./types";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Confirmation from "./Confirmation";
 import { TreeMap } from "./TreeMap";
 import { message, native, request } from "./api";
 import { Card, Field, Notice, useJob } from "./ui";
@@ -216,19 +217,20 @@ export default function BranchTree({onAI, onComputer, onRoot, adapter, siteId, o
     return <TreeEditor initial={editing.tree} isNew={editing.isNew} onCancel={()=>setEditing(null)}
       onSave={save} measure={measure}/>;
   }
-  return <Card title="分支排障树">
+  return <Card title="选择剧本">
     <Field label="剧本"><select value={selected} disabled={job.busy} onChange={e=>select(Number(e.target.value))}>
       {[...builtins,...custom].map((t,i)=><option key={i} value={i}>{t.name}</option>)}
     </select></Field>
-    <div className="buttons">
+    <div className="buttons playbook-library-actions">
       <button disabled={job.busy} onClick={()=>beginEditing(firstTree,true)}>新建</button>
       <button disabled={!tree||job.busy} onClick={()=>beginEditing(
         {...editTree(tree),name:selected<builtins.length?tree.name.slice(0,30)+"（副本）":tree.name},false)}>编辑</button>
       <button disabled={!tree} onClick={()=>native().exportPlaybook?.(JSON.stringify(tree,null,2))}>导出剧本</button>
       <button disabled={!tree} onClick={()=>native().sharePlaybook?.(JSON.stringify(tree,null,2))}>分享剧本</button>
-      <button disabled={job.busy||!builtins.length} onClick={()=>native().importPlaybook?.()}>批量导入 JSON / ZIP</button>
+      <button disabled={job.busy||!builtins.length} onClick={()=>native().importPlaybook?.()}>导入剧本</button>
     </div>
-    <details><summary>导入剧本 JSON</summary><textarea aria-label="剧本 JSON" value={raw} onChange={e=>setRaw(e.target.value)}/>
+    <p className="playbook-file-hint">可多选 JSON 或 ZIP。找不到下载的文件时，打开文件选择器的侧栏，选「内部存储 → Download」。</p>
+    <details><summary>手工粘贴剧本 JSON</summary><textarea aria-label="剧本 JSON" value={raw} onChange={e=>setRaw(e.target.value)}/>
       <button disabled={job.busy||!raw.trim()} onClick={()=>void job.run(()=>save(JSON.parse(raw.replace(/^\uFEFF/,""))))}>校验并保存</button>
     </details>
     <Notice>{(job.error||note) && <span style={{whiteSpace:"pre-line"}}>{job.error||note}</span>}</Notice>
@@ -295,6 +297,21 @@ function TreeEditor({initial,isNew,onSave,onCancel,measure}: {
   const [editing,setEditing] = useState(initial);
   const [selectedId,setSelectedId] = useState(initial.start || initial.nodes[0]?.id || "");
   const saving = useJob();
+  const [confirmDiscard,setConfirmDiscard] = useState(false);
+  const requestExit = useCallback(()=>{
+    if (saving.busy) return;
+    if (JSON.stringify(editing)===JSON.stringify(initial)) onCancel();
+    else setConfirmDiscard(true);
+  },[editing,initial,onCancel,saving.busy]);
+  useLayoutEffect(()=>{
+    function back(event: Event) {
+      event.preventDefault();
+      if (confirmDiscard) setConfirmDiscard(false);
+      else requestExit();
+    }
+    window.addEventListener("netpulse-leave-playbook",back);
+    return ()=>window.removeEventListener("netpulse-leave-playbook",back);
+  },[confirmDiscard,requestExit]);
   const nodeIndex = editing.nodes.map(node=>node.id).indexOf(selectedId);
   const draft = editing.nodes[nodeIndex];
   const full = editing.nodes.length >= 48;
@@ -366,9 +383,13 @@ function TreeEditor({initial,isNew,onSave,onCancel,measure}: {
       <div className="tree-editor-actions">
         <button type="button" className="tree-save" disabled={saving.busy}
           onClick={()=>void saving.run(()=>onSave(editing))}>保存剧本</button>
-        <button type="button" disabled={saving.busy} onClick={onCancel}>取消</button>
+        <button type="button" disabled={saving.busy} onClick={requestExit}>取消</button>
       </div>
     </header>
+    {confirmDiscard && <Confirmation title="放弃未保存的修改？" cancelLabel="继续编辑" submitLabel="放弃修改"
+      cancel={()=>setConfirmDiscard(false)} submit={onCancel}>
+      <p>退出会丢失这次修改。要保存，请继续编辑，再点「保存剧本」。</p>
+    </Confirmation>}
     <Notice>{saving.error}</Notice>
     <fieldset className="tree-editor-body" disabled={saving.busy}>
       <div className="tree-editor-panels">

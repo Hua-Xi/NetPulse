@@ -102,7 +102,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
       return <div className="entry" key={mac}>
         <label className="check"><input type="checkbox" disabled={job.busy} checked={picked.includes(mac)}
           onChange={e=>setPicked(e.target.checked?picked.concat(mac):picked.filter(key=>key!==mac))}/>
-          {device.ip} · {device.serial||device.name||mac} {inactiveSADP(device)?"（未激活）":""}</label>
+          {device.ip} · {device.name || "设备"} · {mac} · {device.serial || "未提供序列号"} {inactiveSADP(device)?"（未激活）":""}</label>
         {result&&<><p role="status">{result.text}</p>{result.image&&<details>
           <summary>查看并保存设备材料</summary>
           <img className="field-share-qr" alt={device.ip+" 的设备重置二维码"} src={result.image}/>
@@ -126,7 +126,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
     {confirm&&<Confirmation title={confirm==="activate"?"确认批量激活":"确认批量重置摄像头密码"} cancel={()=>setConfirm(undefined)} submit={()=>{
       const action=confirm;setConfirm(undefined);void job.run(()=>run(action));
     }}>
-      <ul>{selected.map(d=><li key={sadpMAC(d)}>{d.ip} · {d.serial||d.name}</li>)}</ul>
+      <ul>{selected.map(d=><li key={sadpMAC(d)}>{d.ip} · {sadpMAC(d)} · {d.serial||d.name}</li>)}</ul>
     </Confirmation>}
   </details>;
 }
