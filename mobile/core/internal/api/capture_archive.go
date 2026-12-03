@@ -6,8 +6,12 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
+	"netpulse.mobile/internal/packetdiag"
+	"netpulse.mobile/internal/rootprobe"
 	"os"
 	"sync"
+	"time"
 )
 
 const captureWindow = 2000
@@ -22,11 +26,15 @@ type captureRow struct {
 	Length      int    `json:"length"`
 }
 type captureWindowView struct {
-	Frames int          `json:"frames"`
-	Bytes  int          `json:"bytes"`
-	Rows   []captureRow `json:"rows"`
+	Diagnosis *packetdiag.Report `json:"diagnosis,omitempty"`
+	Frames    int                `json:"frames"`
+	Bytes     int                `json:"bytes"`
+	Rows      []captureRow       `json:"rows"`
 }
 type captureArchive struct {
+	diagnosis   *packetdiag.Analyzer
+	finished    time.Time
+	generation  uint64
 	mu          sync.Mutex
 	file        *os.File
 	revision    uint64
@@ -35,6 +43,9 @@ type captureArchive struct {
 }
 
 func (a *captureArchive) begin(dir string, revision uint64) error {
+	return a.beginWithScope(dir, revision, 0, netip.Prefix{})
+}
+func (a *captureArchive) beginWithScope(dir string, revision, generation uint64, prefix netip.Prefix) error {
 	f, err := os.CreateTemp(dir, ".netpulse-capture-*.pcapng")
 	if err != nil {
 		return err
@@ -51,6 +62,9 @@ func (a *captureArchive) begin(dir string, revision uint64) error {
 		a.file.Close()
 	}
 	a.revision = revision
+	a.generation = generation
+	a.diagnosis = rootprobe.NewDiagnosis(prefix)
+	a.finished = time.Time{}
 	a.file = f
 	a.count = 0
 	a.size = 0
@@ -68,6 +82,8 @@ func (a *captureArchive) close() {
 	a.size = 0
 	a.count = 0
 	a.revision = 0
+	a.diagnosis = nil
+	a.generation = 0
 }
 func describeCaptureFrame(b []byte, wire int, at int64) captureRow {
 	row := captureRow{At: at, Length: wire, Protocol: "以太网"}
@@ -139,6 +155,9 @@ func (a *captureArchive) appendBlock(raw []byte) error {
 		us := uint64(le.Uint32(raw[12:]))<<32 | uint64(le.Uint32(raw[16:]))
 		row = describeCaptureFrame(raw[28:28+int(n)], int(le.Uint32(raw[24:])), int64(us/1000))
 		row.Number = a.count + 1
+		if a.diagnosis != nil {
+			a.diagnosis.Observe(raw[28:28+int(n)], time.UnixMicro(int64(us)))
+		}
 	}
 	n, err := a.file.Write(raw)
 	if err != nil {
@@ -163,6 +182,7 @@ func (a *captureArchive) view(revision uint64, after int) captureWindowView {
 	}
 	v.Frames = a.count
 	v.Bytes = a.size
+	v.Diagnosis = a.reportLocked()
 	for i := max(0, after, a.count-captureWindow); i < a.count; i++ {
 		v.Rows = append(v.Rows, a.ring[i%captureWindow])
 	}
@@ -175,4 +195,29 @@ func (a *captureArchive) data(revision uint64) ([]byte, error) {
 		return nil, errors.New("本次抓包文件已更新或没有可保存的数据")
 	}
 	return io.ReadAll(io.NewSectionReader(a.file, 0, int64(a.size)))
+}
+
+func (a *captureArchive) finish() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.finished = time.Now()
+}
+func (a *captureArchive) reportLocked() *packetdiag.Report {
+	if a.diagnosis == nil || a.count == 0 {
+		return nil
+	}
+	now := a.finished
+	if now.IsZero() {
+		now = time.Now()
+	}
+	r := a.diagnosis.Report(now)
+	return &r
+}
+func (a *captureArchive) report(revision uint64) (*packetdiag.Report, uint64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.revision != revision {
+		return nil, 0
+	}
+	return a.reportLocked(), a.generation
 }

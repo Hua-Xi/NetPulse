@@ -7,6 +7,8 @@ type Port struct {
 }
 
 type Device struct {
+	LinkPort                           string `json:"linkPort,omitempty"`
+	LinkIPv6                           string `json:"linkIPv6,omitempty"`
 	Source                             string `json:"source,omitempty"`
 	IP, MAC, Name, Kind, Vendor, State string
 	Ports                              []Port

@@ -101,7 +101,9 @@ func probes() ([]probe, error) {
 		return nil, e
 	}
 	base := []probe{{"ONVIF", "239.255.255.250", 3702, false, []byte(ws)}, {"SADP", "239.255.255.250", 37020, true, []byte(sadp)}, {"DHIP", "239.255.255.252", 37810, false, dhip}, {"DHIP", "239.255.255.251", 37810, false, dhip}, {"mDNS", "224.0.0.251", 5353, false, q}, {"SSDP", "239.255.255.250", 1900, false, []byte("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n")}}
-	return append(base, vendorProbes(uuid)...), nil
+	base = append(base, probe{"DHIP", localBroadcast, 37810, false, dhip})
+	base = append(base, vendorProbes(uuid)...)
+	return append(base, linkVendorProbes()...), nil
 }
 func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, record func(Device)) error {
 	dst := &net.UDPAddr{IP: net.ParseIP(p.group), Port: p.port}
@@ -240,8 +242,14 @@ func singleRound(ctx context.Context, c Config) (Result, error) {
 			return
 		}
 		old, found := rows[key]
-		if d.IP == "" {
+		if d.IP == "" || (d.LinkIPv6 != "" && d.IP == d.LinkIPv6 && old.IP != "" && old.IP != old.LinkIPv6) {
 			d.IP = old.IP
+		}
+		if d.LinkIPv6 == "" {
+			d.LinkIPv6 = old.LinkIPv6
+		}
+		if d.Kind == "" {
+			d.Kind = old.Kind
 		}
 		if !found && len(rows) >= 4096 {
 			return
@@ -308,6 +316,7 @@ func singleRound(ctx context.Context, c Config) (Result, error) {
 	for _, p := range pp {
 		job(p.name, func() error { return exchange(timed, n, net.IP(prefixes[0].Addr().AsSlice()), p, record) })
 	}
+	job("IPv6 链路本地", func() error { ipv6Discovery(timed, n, record); return nil })
 	if c.Passive {
 		job("Npcap", func() error { return listenFrames(timed, a.Index, record) })
 	}

@@ -1,10 +1,11 @@
+import {DiagnosisCards,type CaptureDiagnosis,type LinkNeighbor} from "./CaptureDiagnosis";
 import { useEffect, useState } from "react";
 import { native, request } from "./api";
 import type { Adapter } from "./types";
 import { Card, Field, Notice, useJob } from "./ui";
 
 type FrameRow={number:number;at:number;protocol:string;source:string;destination:string;length:number};
-type CaptureView={frames:number;bytes:number;rows:FrameRow[]};
+type CaptureView={frames:number;bytes:number;rows:FrameRow[];diagnosis?:CaptureDiagnosis};
 type Status = { available: boolean; enabled: boolean };
 type Hop = { ttl: number; address: string; sent: number; received: number; averageMs: number };
 type Report = {
@@ -35,12 +36,13 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
   }, []);
 
   const [capturing,setCapturing]=useState(false);
+  const [diagnostic,setDiagnostic]=useState<CaptureDiagnosis>();
   const [summary,setSummary]=useState<CaptureView>();
   const [archive,setArchive]=useState(0),[page,setPage]=useState(0);
   useEffect(()=>{
     let live=true,timer=0,completed=0,revision=0,after=0;
     let rows:FrameRow[]=[];
-    setReport(undefined);setSummary(undefined);setArchive(0);setPage(0);
+    setReport(undefined);setSummary(undefined);setDiagnostic(undefined);setArchive(0);setPage(0);
     async function poll(){
       try{
         const v=await request<{running:boolean;key:string;revision:number;error?:string;result:CaptureView}>(
@@ -48,12 +50,12 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
         if(!live)return;
         setCapturing(v.running);
         if(v.key===adapter?.name&&v.revision>0){
-          if(v.revision!==revision){revision=v.revision;after=0;rows=[];setArchive(0);setPage(0);}
+          if(v.revision!==revision){revision=v.revision;after=0;rows=[];setDiagnostic(undefined);setArchive(0);setPage(0);}
           const delta=v.result;
           if(delta){rows=rows.concat(delta.rows||[]).slice(-2000);after=delta.frames;setSummary({...delta,rows});}
           if(!v.running&&completed!==v.revision){
             const r=await request<{revision:number;result?:Report;error?:string}>("root/capture-result");
-            if(live&&r.revision===revision){completed=revision;setReport(r.result||{detail:r.error});setArchive(delta?.bytes>=48?revision:0);}
+            if(live&&r.revision===revision){completed=revision;setReport(r.result||{detail:r.error});setArchive(delta?.bytes>=48?revision:0); void request<Status>("root/status").then(value=>{if(live)setState(value)},()=>{});}
           }
         }else{setSummary(undefined);setArchive(0);}
       } catch{/* Local core is restarting. */}
@@ -79,6 +81,16 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
     else setReport(result);
   }
 
+  const startListening=(continuous:boolean)=>void probeJob.run(async()=>{
+    if(!adapter)throw Error("请先选择现场网卡。");
+    await request("root/capture-start",{action:"radar",adapter:adapter.name,source:adapter.ip,seconds:15,capture:true,continuous});
+    setCapturing(true);
+    setDiagnostic(undefined);
+  });
+  const storeNeighbor=(n:LinkNeighbor)=>void probeJob.run(async()=>{
+    await request("root/capture-ledger",{revision:archive,mac:n.mac,port:n.port,protocol:n.protocol});
+    setReport(old=>({...old,detail:"已写入当前现场台账。"}));
+  });
   return <Card title="设置 · Root 增强">
     <p>默认关闭；每次启动由你开启。已 Root 的设备会弹出 su 授权请求。</p>
     <button aria-pressed={!!state?.enabled} disabled={!state?.available || statusJob.busy}
@@ -88,7 +100,15 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
         if (!next.enabled) { setReport(undefined); setHops(undefined); }
       })}>{state?.enabled ? "关闭 Root 增强" : "开启 Root 增强"}</button>
     {state && !state.available && <Notice>当前设备没有可用的 su。普通诊断照常使用。</Notice>}
+    <div className="buttons">
+      <button type="button" disabled={!state?.enabled||!adapter||capturing||probeJob.busy} onClick={()=>startListening(false)}>插线静听 · 15 秒</button>
+      <button type="button" disabled={!state?.enabled||!adapter||capturing||probeJob.busy} onClick={()=>startListening(true)}>持续监听</button>
+    </div>
+    <p>{state?.enabled?"静听不发送探测报文，到达 2 MiB 时自动结束。":"插线静听需要 Root 授权，普通设备发现可以继续使用。"}</p>
     {capturing&&<button data-task-controls="capture" onClick={()=>void probeJob.run(()=>request("activities/stop",{kind:"capture"}))}>停止抓包</button>}
+    {archive>0&&(summary?.frames||0)>0&&<button type="button" onClick={()=>void probeJob.run(async()=>setDiagnostic(await request<CaptureDiagnosis>("root/capture-diagnose",{revision:archive})))}>提炼病灶</button>}
+    {(diagnostic||summary?.diagnosis)&&<DiagnosisCards report={(diagnostic||summary?.diagnosis)!} masked={masked}
+      onCopy={text=>native().copyText(text)} onLedger={archive>0?storeNeighbor:undefined}/>}
     {summary&&<details><summary>抓包摘要 · {summary.frames} 帧 · {summary.bytes} 字节</summary>
       {visibleRows.map(row=><p key={row.number}><b>#{row.number} · {row.protocol}</b> · {row.length} 字节 · {new Date(row.at).toLocaleTimeString()}
         {!masked&&<><br/>{row.source} → {row.destination}</>}</p>)}

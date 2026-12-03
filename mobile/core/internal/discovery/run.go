@@ -29,7 +29,7 @@ func addRecord(records observations, v Device) {
 	if !exists && len(records) >= 4096 {
 		return
 	}
-	row := network.Device{IP: v.IP, MAC: k.mac, State: "online", Kind: v.Kind, Name: v.Model,
+	row := network.Device{IP: v.IP, LinkIPv6: v.LinkIPv6, LinkPort: v.Port, MAC: k.mac, State: "online", Kind: v.Kind, Name: v.Model,
 		Vendor: v.Vendor, ManagementURL: v.ManagementURL, Serial: v.Serial, Firmware: v.Firmware,
 		Mask: v.Mask, DefaultGateway: v.DefaultGateway, DHCP: v.DHCP, BootTime: v.BootTime,
 		Activation: v.Activation, ResetAbility: v.ResetAbility, HTTPPort: v.HTTPPort, SDKPort: v.SDKPort,
@@ -56,7 +56,7 @@ func mergeObservation(d *network.Device, row network.Device) {
 		dst   *string
 		value string
 	}{
-		{&d.Name, row.Name}, {&d.Kind, row.Kind}, {&d.Vendor, row.Vendor}, {&d.ManagementURL, row.ManagementURL},
+		{&d.LinkIPv6, row.LinkIPv6}, {&d.LinkPort, row.LinkPort}, {&d.Name, row.Name}, {&d.Kind, row.Kind}, {&d.Vendor, row.Vendor}, {&d.ManagementURL, row.ManagementURL},
 		{&d.Serial, row.Serial}, {&d.Firmware, row.Firmware}, {&d.Mask, row.Mask}, {&d.DefaultGateway, row.DefaultGateway},
 		{&d.DHCP, row.DHCP}, {&d.BootTime, row.BootTime}, {&d.Activation, row.Activation}, {&d.ResetAbility, row.ResetAbility},
 		{&d.HTTPPort, row.HTTPPort}, {&d.SDKPort, row.SDKPort},
@@ -232,12 +232,46 @@ func RunOnInterface(ctx context.Context, local string, nic *net.Interface) (netw
 			}
 		}(p)
 	}
+	wg.Add(1)
+	go func() { defer wg.Done(); ipv6Discovery(ctx, nic, record) }()
 	wg.Wait()
 	var iface string
 	if nic != nil {
 		iface = nic.Name
 	}
-	r.Devices = records.devices(network.ARPNeighbors(), iface)
+	r.Devices = mergeIPv6Rows(records.devices(network.ARPNeighbors(), iface))
 	sort.Strings(r.Warnings)
 	return r, nil
+}
+
+// A link-local observation can augment one hardware owner while leaving
+// cloned MACs and colliding IPv4 rows available for manual verification.
+func mergeIPv6Rows(rows []network.Device) []network.Device {
+	owner := map[string]int{}
+	for i, d := range rows {
+		if d.MAC == "" || d.IP == d.LinkIPv6 {
+			continue
+		}
+		if _, exists := owner[d.MAC]; exists {
+			owner[d.MAC] = -1
+		} else {
+			owner[d.MAC] = i
+		}
+	}
+	keep := make([]network.Device, 0, len(rows))
+	merged := map[int]bool{}
+	for i, d := range rows {
+		if d.IP == d.LinkIPv6 && d.LinkIPv6 != "" {
+			if index, ok := owner[d.MAC]; ok && index >= 0 && !rows[index].MACFromNeighbor {
+				mergeObservation(&rows[index], network.Device{LinkIPv6: d.LinkIPv6, Method: d.Method})
+				merged[i] = true
+			}
+		}
+	}
+	for i, d := range rows {
+		if !merged[i] {
+			keep = append(keep, d)
+		}
+	}
+	return keep
 }

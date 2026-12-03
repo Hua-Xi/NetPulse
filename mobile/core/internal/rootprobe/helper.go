@@ -25,6 +25,7 @@ type Request struct {
 	Seconds    int    `json:"seconds,omitempty"`
 	Sweeps     int    `json:"sweeps,omitempty"`
 	MaxHops    int    `json:"maxHops,omitempty"`
+	Continuous bool   `json:"continuous,omitempty"`
 	Capture    bool   `json:"capture,omitempty"`
 	Name       string `json:"name,omitempty"`
 	Data       []byte `json:"data,omitempty"`

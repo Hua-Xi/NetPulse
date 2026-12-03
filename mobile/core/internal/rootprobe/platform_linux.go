@@ -37,6 +37,9 @@ func platformProbe(ctx context.Context, q Request) (any, error) {
 	if len(nic.HardwareAddr) != 6 {
 		return nil, errors.New("所选网卡没有以太网 MAC")
 	}
+	if q.Continuous && (q.Action != "radar" || !q.Capture) {
+		return nil, errors.New("持续运行只适用于插线静听")
+	}
 	if q.Seconds < 1 || q.Seconds > 25 {
 		return nil, errors.New("采集时间应为 1–25 秒")
 	}
@@ -126,7 +129,13 @@ func observeLink(parent context.Context, nic *net.Interface, source netip.Prefix
 	}
 
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(parent, time.Duration(q.Seconds)*time.Second)
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if q.Continuous {
+		ctx, cancel = context.WithCancel(parent)
+	} else {
+		ctx, cancel = context.WithTimeout(parent, time.Duration(q.Seconds)*time.Second)
+	}
 	defer cancel()
 	var xid uint32
 	if q.Action == "dhcp" {
@@ -196,12 +205,16 @@ func observeLink(parent context.Context, nic *net.Interface, source netip.Prefix
 		if err != nil {
 			return result, err
 		}
-		if link, ok := peer.(*unix.SockaddrLinklayer); ok && link.Pkttype == unix.PACKET_OUTGOING {
+		link, isLink := peer.(*unix.SockaddrLinklayer)
+		outgoing := isLink && link.Pkttype == unix.PACKET_OUTGOING
+		if outgoing && !q.Capture {
 			continue
 		}
 		part := frame[:min(size, len(frame))]
 		now = time.Now()
-		a.observe(part, now)
+		if !outgoing {
+			a.observe(part, now)
+		}
 		if q.Capture {
 			previous := len(cap.data)
 			cap.packet(part, size, now)

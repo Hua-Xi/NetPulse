@@ -80,7 +80,7 @@ func (a *App) StartL3Inventory(config l3inventory.Config) error {
 			}
 			for _, row := range rows {
 				if row.IP != "" {
-					config.LinkRows = append(config.LinkRows, l3inventory.Device{IP: row.IP, MAC: row.MAC, Name: row.Model, Vendor: row.Vendor, Kind: row.Kind, Activation: row.Activation, Evidence: row.Protocols, Port: row.Port})
+					config.LinkRows = append(config.LinkRows, l3inventory.Device{IP: row.IP, LinkIPv6: row.LinkIPv6, MAC: row.MAC, Name: row.Model, Vendor: row.Vendor, Kind: row.Kind, Activation: row.Activation, Evidence: row.Protocols, Port: row.Port})
 				}
 			}
 		}

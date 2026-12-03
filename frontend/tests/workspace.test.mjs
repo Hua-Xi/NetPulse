@@ -515,7 +515,7 @@ try {
                 async (...args) => {
                   if (window.dropScenario) {
                     const drop=window.dropScenario;
-                    if(key==="DropStart"){drop.active=true;return;}
+                    if(key==="DropStart"){drop.active=true;drop.starts=(drop.starts||0)+1;return;}
                     if(key==="DropStop"){drop.active=false;drop.stops++;return;}
                     if(key==="DropOpenInbox"){drop.opens++;return;}
                     if(key==="DropStatus")return {active:drop.active,addresses:[],self:{pinHint:"1234"},peers:[],items:[],autoUntil:0};
@@ -776,6 +776,9 @@ try {
     assert.equal(await page.getByRole("checkbox",{name:"切页后继续监听"}).isChecked(),true);
     await inbox.getByRole("button",{name:"打开接收文件夹"}).click();
     await page.waitForFunction(()=>window.dropScenario.opens===1);
+    assert.equal(await page.evaluate(()=>window.dropScenario.starts||0),0);
+    await page.getByRole("button",{name:"开启快传监听（发现附近设备并接收文件）",exact:true}).click();
+    await page.waitForFunction(()=>window.dropScenario.starts===1&&window.dropScenario.active);
     await page.getByRole("button",{name:"同步现场包与图纸",exact:true}).click();
     assert.equal(await page.evaluate(()=>window.dropScenario.stops),0);
     await page.getByRole("button",{name:"局域网快传（传文字/文件）",exact:true}).click();
@@ -784,7 +787,10 @@ try {
     await page.waitForFunction(()=>window.dropScenario.stops===1);
     await page.getByRole("button",{name:"局域网快传（传文字/文件）",exact:true}).click();
     await page.getByRole("checkbox",{name:"切页后继续监听"}).check();
+    assert.equal(await page.evaluate(()=>window.dropScenario.starts),1);
+    await page.getByRole("button",{name:"开启快传监听（发现附近设备并接收文件）",exact:true}).click();
     await page.getByRole("button",{name:"关闭快传监听",exact:true}).click();
+    await page.waitForFunction(()=>window.dropScenario.stops===2);
     await page.evaluate(()=>{delete window.dropScenario});
     async function checkBox(pageName, label) {
       await jump(pageName);

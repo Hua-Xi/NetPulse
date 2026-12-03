@@ -48,6 +48,7 @@ func decodeTDP(raw []byte, d *Device) bool {
 			Model      string `json:"device_model"`
 			IP         string `json:"ip"`
 			MAC        string `json:"mac"`
+			Brand      string `json:"device_brand"`
 			Firmware   string `json:"firmware_version"`
 			Management struct {
 				HTTPPort json.RawMessage `json:"http_port"`
@@ -59,11 +60,7 @@ func decodeTDP(raw []byte, d *Device) bool {
 		return false
 	}
 	v := msg.Result
-	kind := strings.ToUpper(v.Type)
 	model := strings.ToUpper(v.Model)
-	if !strings.Contains(kind, "CAMERA") && !strings.Contains(kind, "IPCAM") && kind != "IPC" && !strings.Contains(kind, "NVR") && !strings.HasPrefix(model, "TL-IPC") && !strings.HasPrefix(model, "MIPC") && !strings.HasPrefix(model, "MNVR") {
-		return false
-	}
 	d.MAC, d.Model, d.Firmware = mac(v.MAC), textField(v.Model), textField(v.Firmware)
 	// Only the datagram sender can be attributed a direct response. A stale or
 	// foreign address in a broadcast must not promote another scan target.
@@ -74,7 +71,7 @@ func decodeTDP(raw []byte, d *Device) bool {
 		return false
 	}
 	d.Vendor = "TP-LINK"
-	if strings.HasPrefix(model, "MIPC") || strings.HasPrefix(model, "MNVR") {
+	if strings.HasPrefix(model, "MIPC") || strings.HasPrefix(model, "MNVR") || strings.HasPrefix(model, "MERCURY") || strings.EqualFold(v.Brand, "MERCURY") {
 		d.Vendor = "水星"
 	}
 	if port := portText(scalar(v.Management.HTTPPort)); port != "" {

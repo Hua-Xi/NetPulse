@@ -25,6 +25,7 @@ type Config struct {
 	Source       string   `json:"source"`
 }
 type Device struct {
+	LinkIPv6   string       `json:"linkIPv6,omitempty"`
 	TLS        *TLSIdentity `json:"tls,omitempty"`
 	SMB        *SMBIdentity `json:"smb,omitempty"`
 	Badges     []string     `json:"badges,omitempty"`
@@ -197,12 +198,15 @@ func (m *Manager) run(ctx context.Context, c Config, ips map[netip.Addr]string, 
 	}
 	for _, row := range c.LinkRows {
 		ip, err := netip.ParseAddr(row.IP)
-		if err != nil || !privateIP(ip.String()) {
+		if err != nil || (!privateIP(ip.String()) && !(ip.Is6() && ip.IsLinkLocalUnicast() && row.LinkIPv6 == ip.String())) {
 			continue
 		}
 		segment, inScope := ips[ip]
 		if !inScope {
 			segment, inScope = knownSegments[ip]
+		}
+		if !inScope && ip.Is6() {
+			segment, inScope = "IPv6 链路本地", true
 		}
 		if !inScope {
 			continue

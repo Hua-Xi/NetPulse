@@ -333,7 +333,7 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
         const collision = hasIPConflict(d, result.devices);
         return <div className="device" key={key}>
           <div className="row">
-            <label className="check"><input type="checkbox" disabled={historical} checked={picked.indexOf(key) >= 0}
+            <label className="check"><input type="checkbox" disabled={historical||d.ip===d.linkIPv6} checked={picked.indexOf(key) >= 0}
               aria-label={masked ? "选择设备 " + (i + 1) : "选择 " + [d.ip, d.name, d.mac, d.serial].filter(Boolean).join(" · ")}
               onChange={e => toggle(key, e.target.checked)}/><b>{masked ? "设备 " + (i + 1) : d.ip}</b></label>
             <span className={collision || flapping(d) ? "pill pill-warn" : "pill"}>
@@ -345,8 +345,10 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
             {collision && (!d.name || !d.mac || !d.serial) && <small>
               {[!d.name && "型号未提供", !d.mac && "MAC 未提供", !d.serial && "序列号未提供"].filter(Boolean).join(" · ")}
             </small>}
+            {d.linkPort&&<small>对端接口 · {d.linkPort}</small>}
+            {d.linkIPv6&&<small>{d.ip===d.linkIPv6?"IPv4 可能不在当前网段，已通过 IPv6 链路本地发现":"IPv6 链路本地 · "+d.linkIPv6}</small>}
             <CameraFields d={d}/>
-            {onPin && <button disabled={historical || !online(d)} onClick={()=>onPin({...d,ipConflict:collision,identityAmbiguous:ambiguousIdentity(d,result.devices)})}>固定设备</button>}
+            {onPin && <button disabled={historical || !online(d) || d.ip===d.linkIPv6} onClick={()=>onPin({...d,ipConflict:collision,identityAmbiguous:ambiguousIdentity(d,result.devices)})}>固定设备</button>}
             <details className="scan-evidence"><summary>检测证据</summary>
               {deviceChecks(result, d).map(([label, value]) => <small key={label}>{label} · {value}</small>)}
             </details>
@@ -597,8 +599,8 @@ export default function Wireless(props: {
       ) : tab===3 ? (props.masked?<p>关闭外发打码后可查看三层盘点地址。</p>:<L3Inventory api={l3API} exportRows={rows=>{
           const bridge=native();if(!bridge.saveFieldDocument)throw Error("当前设备未提供文档保存接口");
           const cells = (v:unknown)=>{let s=String(v==null?"":v);if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
-          const body=rows.map(row=>[row.ip,row.mac,row.name,row.vendor,row.kind,row.segment,row.port,row.vlan,(row.evidence||[]).join(" / "),(row.badges||[]).join(" / "),row.tls?.cn,row.tls?.organization?.join(" / "),row.tls?.dnsNames?.join(" / "),row.tls?.notBefore,row.tls?.notAfter,row.tls?.validity,row.smb?.computer,row.smb?.domain,row.smb?.dnsHost,row.smb?.version].map(cells).join(","));
-          const text="\ufeff"+["地址,MAC,名称,厂商,类型,网段,端口,VLAN,发现来源,安全提示,证书名称,证书组织,证书 DNS 名,证书生效,证书到期,证书状态,计算机名,域或工作组,DNS 主机名,协商版本",...body].join("\r\n");
+          const body=rows.map(row=>[row.ip,row.mac,row.name,row.vendor,row.kind,row.segment,row.port,row.vlan,(row.evidence||[]).join(" / "),(row.badges||[]).join(" / "),row.tls?.cn,row.tls?.organization?.join(" / "),row.tls?.dnsNames?.join(" / "),row.tls?.notBefore,row.tls?.notAfter,row.tls?.validity,row.smb?.computer,row.smb?.domain,row.smb?.dnsHost,row.smb?.version,row.linkIPv6].map(cells).join(","));
+          const text="\ufeff"+["地址,MAC,名称,厂商,类型,网段,端口,VLAN,发现来源,安全提示,证书名称,证书组织,证书 DNS 名,证书生效,证书到期,证书状态,计算机名,域或工作组,DNS 主机名,协商版本,IPv6 链路本地",...body].join("\r\n");
           bridge.saveFieldDocument("l3-csv",btoa(unescape(encodeURIComponent(text))),false);
         }} source={props.adapter?.ip} actions={d=><div className="buttons">
         <button onClick={()=>props.onProbe(d.ip)}>检测连通性</button><button onClick={()=>props.onCameras([l3Device(d)])}>监控预览</button>

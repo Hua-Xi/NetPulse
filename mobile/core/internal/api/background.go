@@ -33,7 +33,13 @@ func (m *taskManager) start(key string, timeout time.Duration, run func(context.
 	if m.closed || m.cancel != nil {
 		return taskSnapshot{}, errors.New("同类任务仍在运行或工作台正在退出")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if timeout > 0 {
+		ctx, cancel = context.WithTimeout(context.Background(), timeout)
+	} else {
+		ctx, cancel = context.WithCancel(context.Background())
+	}
 	done := make(chan struct{})
 	m.done = done
 	m.cancel = cancel

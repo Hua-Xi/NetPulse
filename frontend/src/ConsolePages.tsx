@@ -1,3 +1,4 @@
+import {DiagnosisCards,type CaptureDiagnosis,type LinkNeighbor} from "./CaptureDiagnosis";
 import {LogHelper} from "./SwitchChecks";
 import { ConfigDialog } from "./SwitchPanels";
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +35,7 @@ export function captureBrief(r: capture.Report) {
     "● " + r.reason,
   ].join("\n");
 }
+type DiagnosedCapture = capture.Report & {diagnosis?:CaptureDiagnosis};
 export function CapturePage() {
   const [adapters, setAdapters] = useState<{ index: number; name: string }[]>(
       [],
@@ -45,7 +47,9 @@ export function CapturePage() {
     [protocols, choose] = useState(["all"]),
     [busy, working] = useState(false),
     [msg, info] = useState(""),
-    [result, show] = useState<capture.Report>(),
+    [result, show] = useState<DiagnosedCapture>(),
+    [available,setAvailable]=useState(false),
+    [diagnostic,setDiagnostic]=useState(false),
     [page, paginate] = useState(0),
     [only, abnormal] = useState(false);
   const decide = useDecision();
@@ -54,6 +58,7 @@ export function CapturePage() {
       .FieldOptions()
       .then((o) => {
         setAdapters(o.adapters || []);
+        setAvailable(!!o.npcap);
         index(o.adapters?.[0]?.index || 0);
         if (!o.npcap) info("未检测到 Npcap，请安装驱动并允许当前用户捕获。");
       })
@@ -66,28 +71,29 @@ export function CapturePage() {
         const active=(rows||[]).some(r=>r.kind==="capture");
         working(active);
         const report=await api.LastCapture();if(live&&Array.isArray(report?.packets))show(report);
-        if(live&&active)timer=window.setTimeout(resume,750);
-      }catch{/* Core may still be starting. */}
+      }catch{/* Core may still be starting. */}finally{if(live)timer=window.setTimeout(resume,750);}
     }
     void resume();
     return ()=>{live=false;clearTimeout(timer);};
   }, []);
-  async function run() {
+  async function run(listen=false,continuous=false) {
     working(true);
     info("正在观察所选网卡…");
     show(undefined);
+    setDiagnostic(false);
     paginate(0);
     try {
       const r = await api.PacketCapture(
-        new capture.Config({
+        Object.assign(new capture.Config({
           interface: idx,
           seconds,
           filter: protocols.join(","),
           ip: ip.trim(),
           port: Number(port),
-        }),
+        }),{listen,continuous}),
       );
       show(r);
+      setDiagnostic(!listen||!!(r as DiagnosedCapture).diagnosis);
       info(r.reason);
     } catch (e) {
       info(String(e));
@@ -104,13 +110,25 @@ export function CapturePage() {
     if (!protocols.includes(k)) next.push(k);
     choose(next.length ? next : ["all"]);
   }
+  const storeNeighbor=async(n:LinkNeighbor)=>{
+    try {
+      const bridge=(window as unknown as {go:{main:{App:{SaveCaptureNeighbor(mac:string,port:string,protocol:string):Promise<void>}}}}).go.main.App;
+      await bridge.SaveCaptureNeighbor(n.mac,n.port,n.protocol);
+      info("已写入当前现场台账。");
+    } catch(e) {info(String(e))}
+  };
+  const copy=(text:string)=>void navigator.clipboard.writeText(text).then(()=>info("已复制诊断信息。"),e=>info(String(e)));
   const rows = (result?.packets || []).filter((p) => !only || p.issue);
   return (
     <section className="panel rel">
       <p>
-        选择正在排障的网卡。每次最多采集 60 秒、5000 包或 32
-        MiB，先达到上限即停止。
+        选择正在排障的网卡。常规抓包按所选时长停止；单次最多保留 5000 包或 32 MiB。
       </p>
+      <div className="onsite-fields">
+        <button type="button" disabled={!idx||busy||!available} onClick={()=>void run(true)}>插线静听 · 15 秒</button>
+        <button type="button" disabled={!idx||busy||!available} onClick={()=>void run(true,true)}>持续监听</button>
+      </div>
+      <p>静听无需发送探测报文，到达包数或容量上限时自动结束。</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -170,7 +188,7 @@ export function CapturePage() {
               </label>
             ))}
           </div>
-          <button className="primary" disabled={!idx}>
+          <button className="primary" disabled={!idx||!available}>
             开始采集
           </button>
         </fieldset>
@@ -181,6 +199,10 @@ export function CapturePage() {
         </button>
       )}
       <p role="status">{msg}</p>
+      {result?.diagnosis&&<button type="button" onClick={()=>setDiagnostic(true)}>提炼病灶</button>}
+      {result?.diagnosis&&(diagnostic||busy||result.reason!=="最近采集摘要")&&<DiagnosisCards
+        report={result.diagnosis} masked={document.documentElement.dataset.shareMask==="on"} onCopy={copy}
+        onLedger={n=>void storeNeighbor(n)} onAI={text=>window.dispatchEvent(new CustomEvent("netpulse-tree-handoff",{detail:text}))}/>}
       {result && (
         <>
           <div className="onsite-fields">

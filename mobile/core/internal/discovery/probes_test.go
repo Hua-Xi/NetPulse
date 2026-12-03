@@ -118,14 +118,14 @@ func TestONVIFOriginValidation(t *testing.T) {
 
 func TestDiscoveryPackets(t *testing.T) {
 	ps, e := probes()
-	if e != nil || len(ps) != 6 {
+	if e != nil || len(ps) != 10 {
 		t.Fatal(e)
 	}
 	for _, p := range ps {
-		if !net.ParseIP(p.group).IsMulticast() || len(p.data) == 0 {
+		if (!net.ParseIP(p.group).IsMulticast() && p.group != localBroadcast) || len(p.data) == 0 {
 			t.Fatal(p)
 		}
-		if (len(p.retry) > 0) != (p.name != "SSDP") {
+		if (len(p.retry) > 0) != (p.name != "SSDP" && p.name != "MNDP" && p.name != "UBNT" && p.name != "TDP") {
 			t.Fatal("wrong repeat policy", p.name)
 		}
 		if p.name == "ONVIF" && (!strings.Contains(string(p.data), "/discovery/Probe") ||

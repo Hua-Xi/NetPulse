@@ -161,5 +161,8 @@ func (d Device) Summary() string {
 	if d.SMB != nil {
 		fields = append(fields, fmt.Sprintf("计算机名 %s 工作组 %s DNS %s 协商版本 %s", d.SMB.Computer, d.SMB.Domain, d.SMB.DNSHost, d.SMB.Version))
 	}
+	if d.LinkIPv6 != "" {
+		fields = append(fields, "IPv6 链路本地 "+d.LinkIPv6)
+	}
 	return strings.Join(append(append(fields, d.Badges...), d.VLAN), " · ")
 }

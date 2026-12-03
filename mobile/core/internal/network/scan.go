@@ -16,6 +16,8 @@ import (
 )
 
 type Device struct {
+	LinkPort          string `json:"linkPort,omitempty"`
+	LinkIPv6          string `json:"linkIPv6,omitempty"`
 	MACFromNeighbor   bool   `json:"macFromNeighbor,omitempty"`
 	ManagementCheck   string `json:"managementCheck,omitempty"`
 	IPConflict        bool   `json:"ipConflict,omitempty"`

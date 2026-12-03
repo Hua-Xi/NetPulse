@@ -13,17 +13,20 @@ import (
 
 	"netpulse/data"
 	"netpulse/internal/discovery"
+	"netpulse/internal/packetdiag"
 )
 
 const MaxPackets = 5000
 const MaxBytes = 32 << 20
 
 type Config struct {
-	Interface int    `json:"interface"`
-	Seconds   int    `json:"seconds"`
-	Filter    string `json:"filter"`
-	IP        string `json:"ip"`
-	Port      int    `json:"port"`
+	Listen     bool   `json:"listen,omitempty"`
+	Continuous bool   `json:"continuous,omitempty"`
+	Interface  int    `json:"interface"`
+	Seconds    int    `json:"seconds"`
+	Filter     string `json:"filter"`
+	IP         string `json:"ip"`
+	Port       int    `json:"port"`
 }
 type Packet struct {
 	Time        time.Time `json:"time" ts_type:"string"`
@@ -38,9 +41,10 @@ type Packet struct {
 	raw         []byte
 }
 type Report struct {
-	Packets []Packet       `json:"packets"`
-	Issues  map[string]int `json:"issues"`
-	Reason  string         `json:"reason"`
+	Diagnosis *packetdiag.Report `json:"diagnosis,omitempty"`
+	Packets   []Packet           `json:"packets"`
+	Issues    map[string]int     `json:"issues"`
+	Reason    string             `json:"reason"`
 }
 
 var words map[string]struct{ Description string }
@@ -218,6 +222,15 @@ type collector struct {
 }
 
 func newCollector(c Config) (*collector, error) {
+	if c.Continuous && !c.Listen {
+		return nil, errors.New("持续运行只适用于插线静听")
+	}
+	if c.Listen {
+		c.IP = ""
+		c.Port = 0
+		c.Filter = "all"
+		c.Seconds = 15
+	}
 	if c.Interface < 1 || c.Seconds < 0 || c.Seconds > 60 || c.Port < 0 || c.Port > 65535 {
 		return nil, errors.New("请选择有效网卡、1–60 秒与有效端口")
 	}
@@ -296,17 +309,28 @@ func Observe(ctx context.Context, cfg Config, accepted func(Packet) error) (Repo
 	if e != nil {
 		return Report{}, e
 	}
-	sub, stop := context.WithTimeout(ctx, time.Duration(c.cfg.Seconds)*time.Second)
+	var sub context.Context
+	var stop context.CancelFunc
+	if c.cfg.Continuous {
+		sub, stop = context.WithCancel(ctx)
+	} else {
+		sub, stop = context.WithTimeout(ctx, time.Duration(c.cfg.Seconds)*time.Second)
+	}
 	defer stop()
 	var observeErr error
+	diagnostics := NewDiagnosis(cfg.Interface)
 	e = discovery.CapturePackets(sub, cfg.Interface, func(b []byte, n int, t time.Time) {
 		if sub.Err() != nil {
 			return
 		}
 		count := len(c.report.Packets)
 		more := c.add(b, n, t)
-		if accepted != nil && len(c.report.Packets) > count {
-			observeErr = accepted(c.report.Packets[count])
+		if len(c.report.Packets) > count {
+			packet := c.report.Packets[count]
+			ObserveDiagnosis(diagnostics, packet)
+			if accepted != nil {
+				observeErr = accepted(packet)
+			}
 		}
 		if !more || observeErr != nil {
 			stop()
@@ -325,5 +349,7 @@ func Observe(ctx context.Context, cfg Config, accepted func(Packet) error) (Repo
 			c.report.Reason = "采集窗口结束"
 		}
 	}
+	diagnosis := diagnostics.Report(time.Now())
+	c.report.Diagnosis = &diagnosis
 	return c.report, nil
 }

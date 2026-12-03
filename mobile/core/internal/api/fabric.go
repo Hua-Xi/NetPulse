@@ -125,7 +125,7 @@ func (s *Server) observeFabricSurvey(gen uint64, ds []site.Device, path, scope s
 		if state == "online" {
 			state = "up"
 		}
-		v.Devices = append(v.Devices, site.Device{Source: inventoryDiscoverySource(d), IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Name: d.Name, State: state, Kind: d.Kind})
+		v.Devices = append(v.Devices, site.Device{Source: inventoryDiscoverySource(d), LinkIPv6: d.LinkIPv6, LinkPort: d.LinkPort, IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Name: d.Name, State: state, Kind: d.Kind})
 	}
 	var saved *site.Scan
 	for _, device := range v.Devices {

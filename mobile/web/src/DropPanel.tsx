@@ -24,7 +24,7 @@ export default function DropPanel({api}:{api:DropAPI}){
  useEffect(()=>{
    live.current=true;let timer:ReturnType<typeof setTimeout>;let disposed=false;
    async function poll(){try{await refresh()}catch(e){if(!disposed)setNote(String(e))}finally{if(!disposed)timer=setTimeout(poll,700)}}
-   void refs.current.start().catch(e=>{if(!disposed)setNote(String(e))}).then(()=>{if(!disposed)void poll()});
+   void poll();
    function read(e:Event){if(!scan.current)return;scan.current=false;try{const value=JSON.parse((e as CustomEvent).detail);if(value.error)throw Error(value.error);const m=/^npdrop:\/\/([\d.]+:\d+)\/(\d{4})$/.exec(value.text);if(!m)throw Error("请选择局域网快传接收码");setAddr(m[1]);setNote("已读取接收地址，请核对接收码 "+m[2]+" 后发送。")}catch(err){setNote(String(err))}}
    function nativeResult(e:Event){try{const v=JSON.parse((e as CustomEvent).detail);if(v.error)setNote(v.error);else if(v.ok)setNote("操作已提交。")}catch(_){}}
    window.addEventListener("netpulse-qr-image",read);window.addEventListener("netpulse-drop-action",nativeResult);
@@ -49,8 +49,9 @@ export default function DropPanel({api}:{api:DropAPI}){
  {api.install&&/\.apk$/i.test(t.name)&&<button onClick={()=>api.install!(t.id,t.name)}>安装更新</button>}
  {api.xml&&/\.xml$/i.test(t.name)&&<button onClick={()=>api.xml!(t.id,t.name)}>送去忘记密码</button>}</div>)}</article>;
  return <section className="drop-panel" data-task-controls="drop" aria-label="局域网快传"><h3>局域网快传（传文字/文件）</h3>
- <div className="buttons"><button onClick={()=>void run(()=>view?.active?api.stop():api.start())}>{view?.active?"关闭快传监听":"开启快传监听"}</button>
+ <div className="buttons"><button onClick={()=>void run(()=>view?.active?api.stop():api.start())}>{view?.active?"关闭快传监听":"开启快传监听（发现附近设备并接收文件）"}</button>
  <label><input type="checkbox" checked={bg} onChange={e=>{background=e.target.checked;setBG(background)}}/>切页后继续监听</label></div>
+ {!view?.active&&<p>不开启时不占用后台与端口。</p>}
  {view?.active&&<>
  {view.discovery&&<p>{view.discovery}</p>}
  <details><summary>本机接收码 · {view.self.pinHint}</summary>{(view.addresses||[]).map(a=><div key={a}><button onClick={()=>setQR(qr===a?"":a)}>{a} · 接收二维码</button>{qr===a&&api.qr("npdrop://"+a+"/"+view.self.pinHint)}</div>)}</details>

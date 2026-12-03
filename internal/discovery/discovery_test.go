@@ -57,7 +57,7 @@ func TestProtocolSamples(t *testing.T) {
 }
 func TestDiscoveryPackets(t *testing.T) {
 	ps, e := probes()
-	if e != nil || len(ps) != 9 {
+	if e != nil || len(ps) != 12 {
 		t.Fatal(e)
 	}
 	for _, p := range ps {

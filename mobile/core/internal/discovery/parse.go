@@ -14,6 +14,7 @@ import (
 )
 
 type Device struct {
+	LinkIPv6       string `json:"linkIPv6,omitempty"`
 	Kind           string `json:"kind,omitempty"`
 	Gateway        bool   `json:"gateway,omitempty"`
 	Hits           int    `json:"hits"`
@@ -110,6 +111,12 @@ func Parse(protocol string, raw []byte, source string) []Device {
 		return nil
 	}
 	d := Device{IP: address(source), Protocols: []string{protocol}}
+	if protocol == "MNDP" || protocol == "UBNT" {
+		if decodeLinkVendor(protocol, raw, &d) {
+			return []Device{d}
+		}
+		return nil
+	}
 	switch protocol {
 	case "ONVIF":
 		var m struct {
@@ -147,6 +154,11 @@ func Parse(protocol string, raw []byte, source string) []Device {
 			}
 		}
 		return out
+	case "TDP":
+		if !decodeTDP(raw, &d) {
+			return nil
+		}
+		d.Kind = advertisedKind(d.Model)
 	case "SADP", "DHIP":
 		adapter, _ := CameraProtocol(protocol)
 		parsed, err := adapter.DecodeReply("discovery", "", source, raw)
@@ -201,6 +213,9 @@ func Parse(protocol string, raw []byte, source string) []Device {
 	}
 	if d.IP == "" {
 		return nil
+	}
+	if badge := linkBadge(protocol); badge != "" {
+		d.Protocols = append(d.Protocols, badge)
 	}
 	return []Device{d}
 }

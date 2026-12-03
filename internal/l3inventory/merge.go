@@ -3,6 +3,7 @@ package l3inventory
 
 import (
 	"net"
+	"net/netip"
 	"slices"
 	"strings"
 )
@@ -39,7 +40,7 @@ func identityRank(d Device) int {
 	switch {
 	case hasAny(d.Evidence, "SADP", "DHIP", "ONVIF", "L3-ONVIF"):
 		return 3
-	case hasAny(d.Evidence, "L3-Favicon", "L3-TLS"):
+	case hasAny(d.Evidence, "L3-Favicon", "L3-TLS", "L2-TDP", "L2-MNDP", "L2-UBNT", "L2-Dahua"):
 		return 2
 	case hasAny(d.Evidence, "L3-SMB", "L3-NBNS"):
 		return 1
@@ -76,6 +77,15 @@ func mergeDevice(rows []Device, d Device) []Device {
 	}
 	old := rows[index]
 	oldRank, newRank := identityRank(old), identityRank(d)
+	if old.LinkIPv6 == "" {
+		old.LinkIPv6 = d.LinkIPv6
+	}
+	if a, _ := netip.ParseAddr(old.IP); a.Is6() && a.IsLinkLocalUnicast() {
+		if v4, _ := netip.ParseAddr(d.IP); v4.Is4() {
+			old.IP = d.IP
+			old.Segment = d.Segment
+		}
+	}
 	if old.MAC == "" {
 		old.MAC = d.MAC
 	}

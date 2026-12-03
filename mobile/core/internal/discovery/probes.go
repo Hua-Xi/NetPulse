@@ -60,14 +60,17 @@ func probes() ([]probe, error) {
 	if e != nil {
 		return nil, e
 	}
-	return []probe{
+	list := []probe{
 		{name: "ONVIF", group: "239.255.255.250", port: 3702, data: onvif(first), retry: onvif(second)},
 		{name: "SADP", group: "239.255.255.250", port: 37020, join: true, data: sadp(first), retry: sadp(second)},
 		{name: "DHIP", group: "239.255.255.252", port: 37810, data: dhip, retry: dhip},
 		{name: "DHIP", group: "239.255.255.251", port: 37810, data: dhip, retry: dhip},
 		{name: "mDNS", group: "224.0.0.251", port: 5353, data: q, retry: q},
 		{name: "SSDP", group: "239.255.255.250", port: 1900, data: []byte("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n")},
-	}, nil
+		{name: "DHIP", group: localBroadcast, port: 37810, data: dhip, retry: dhip},
+		{name: "TDP", group: localBroadcast, port: 20002, data: []byte{2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0x46, 0x3c, 0xb5, 0xd3}},
+	}
+	return append(list, linkVendorProbes()...), nil
 }
 func exchange(ctx context.Context, n *net.Interface, local net.IP, p probe, record func(Device)) error {
 	dst := &net.UDPAddr{IP: net.ParseIP(p.group), Port: p.port}

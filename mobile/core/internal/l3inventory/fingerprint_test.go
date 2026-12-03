@@ -101,3 +101,16 @@ func TestMergeEvidenceAndDoNotHideConflictingHardware(t *testing.T) {
 		t.Fatalf("ambiguous observation was attributed to a device: %+v", rows)
 	}
 }
+
+func TestMergeLinkLocalUsesIPv4ForDeviceActions(t *testing.T) {
+	const hardware = "02:01:02:03:04:05"
+	const addr = "fe80::1:2ff:fe03:405"
+	ipv6 := Device{IP: addr, LinkIPv6: addr, MAC: hardware, Segment: "IPv6 链路本地", Evidence: []string{"L2-IPv6"}}
+	ipv4 := Device{IP: "192.168.50.2", MAC: hardware, Segment: "192.168.50.0/24", Evidence: []string{"L3-TCP"}}
+	for _, order := range [][2]Device{{ipv4, ipv6}, {ipv6, ipv4}} {
+		got := mergeDevice(mergeDevice(nil, order[0]), order[1])
+		if len(got) != 1 || got[0].IP != ipv4.IP || got[0].Segment != ipv4.Segment || got[0].LinkIPv6 != addr || len(got[0].Evidence) != 2 {
+			t.Fatal(got)
+		}
+	}
+}

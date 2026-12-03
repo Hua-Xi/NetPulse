@@ -12,6 +12,7 @@ import (
 )
 
 type Device struct {
+	LinkIPv6           string   `json:"linkIPv6,omitempty"`
 	Kind               string   `json:"kind,omitempty"`
 	ConflictingSerials []string `json:"conflictingSerials,omitempty"`
 	Serial             string   `json:"serial,omitempty"`
@@ -86,6 +87,12 @@ func Parse(protocol string, raw []byte, source string) []Device {
 		return nil
 	}
 	d := Device{IP: address(source), Protocols: []string{protocol}}
+	if protocol == "MNDP" || protocol == "UBNT" {
+		if decodeLinkVendor(protocol, raw, &d) {
+			return []Device{d}
+		}
+		return nil
+	}
 	switch protocol {
 	case "ONVIF", "Uniview":
 		return parseWSCameras(protocol, raw, source)
@@ -96,6 +103,9 @@ func Parse(protocol string, raw []byte, source string) []Device {
 			return nil
 		}
 		device.Protocols = d.Protocols
+		if badge := linkBadge(protocol); badge != "" {
+			device.Protocols = append(device.Protocols, badge)
+		}
 		return []Device{device}
 	case "SSDP":
 		lines := strings.Split(string(raw), "\n")
@@ -150,6 +160,9 @@ func Parse(protocol string, raw []byte, source string) []Device {
 	}
 	if d.IP == "" {
 		return nil
+	}
+	if badge := linkBadge(protocol); badge != "" {
+		d.Protocols = append(d.Protocols, badge)
 	}
 	return []Device{d}
 }

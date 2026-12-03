@@ -116,7 +116,7 @@ func TestVendorCameraUDP(t *testing.T) {
 				t.Fatal(merged)
 			}
 			d := merged.Devices[0]
-			if d.IP != loop.String() || d.MAC != "02:00:00:00:00:09" || len(d.Protocols) != 1 || d.Protocols[0] != p.name {
+			if d.IP != loop.String() || d.MAC != "02:00:00:00:00:09" || len(d.Protocols) == 0 || d.Protocols[0] != p.name || (p.name == "TDP" && (len(d.Protocols) != 2 || d.Protocols[1] != "L2-TDP")) {
 				t.Fatal(d)
 			}
 			switch p.name {

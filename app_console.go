@@ -6,8 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"net/netip"
 	"netpulse/internal/capture"
+	"netpulse/internal/packetdiag"
 	"netpulse/internal/projectio"
+	"netpulse/internal/roster"
+	"netpulse/internal/storage"
 	"netpulse/internal/switchcli"
 	"netpulse/internal/vault"
 	"os"
@@ -21,6 +25,7 @@ type fieldConsole struct {
 	session    *switchcli.Session
 	last       *capture.Report
 	recent     [2000]capture.Packet
+	diagnosis  *packetdiag.Analyzer
 	count      int
 	started    time.Time
 	tempPath   string
@@ -51,6 +56,7 @@ func (a *App) PacketCapture(c capture.Config) (capture.Report, error) {
 	a.console.recent = [2000]capture.Packet{}
 	a.console.count = 0
 	a.console.started = time.Now()
+	a.console.diagnosis = capture.NewDiagnosis(c.Interface)
 	a.console.mu.Unlock()
 	if old != "" {
 		os.Remove(old)
@@ -62,6 +68,7 @@ func (a *App) PacketCapture(c capture.Config) (capture.Report, error) {
 		a.console.mu.Lock()
 		a.console.recent[a.console.count%len(a.console.recent)] = p
 		a.console.count++
+		capture.ObserveDiagnosis(a.console.diagnosis, p)
 		a.console.mu.Unlock()
 		return nil
 	})
@@ -92,7 +99,12 @@ func (a *App) LastCapture() *capture.Report {
 	for i := a.console.count - n; i < a.console.count; i++ {
 		packets = append(packets, a.console.recent[i%len(a.console.recent)])
 	}
-	return &capture.Report{Packets: packets, Reason: "最近采集摘要"}
+	out := &capture.Report{Packets: packets, Reason: "最近采集摘要"}
+	if a.console.diagnosis != nil {
+		report := a.console.diagnosis.Report(time.Now())
+		out.Diagnosis = &report
+	}
+	return out
 }
 func (a *App) SaveCapture() (string, error) {
 	a.console.mu.Lock()
@@ -278,4 +290,28 @@ func (a *App) SwitchBackup(vendor string) (string, error) {
 		return path, errors.New("加密文件已保存。无法识别交换机，未登记为可对比快照")
 	}
 	return path, retainConfig(ctx, a.store, peer, vendor, cipher)
+}
+
+// SaveCaptureNeighbor records a selected switch's current management address
+// and port in the existing local point ledger.
+func (a *App) SaveCaptureNeighbor(mac, port, protocol string) error {
+	r := a.LastCapture()
+	if r == nil || r.Diagnosis == nil {
+		return errors.New("请先获取当前抓包诊断")
+	}
+	for _, n := range r.Diagnosis.Neighbors {
+		if n.MAC != mac || n.Port != port || n.Protocol != protocol {
+			continue
+		}
+		ip, e := netip.ParseAddr(n.Management)
+		if e != nil || !ip.Is4() {
+			return errors.New("该交换机未广播 IPv4 管理地址，可先复制端口信息")
+		}
+		spot := n.Port
+		if n.VLAN > 0 {
+			spot = fmt.Sprintf("%s · VLAN %d", spot, n.VLAN)
+		}
+		return a.store.SavePointLedger(a.ctx, []storage.PointEntry{{Device: roster.Device{IP: ip.String(), MAC: n.MAC, Name: n.Name, Model: n.Model}, Spot: spot}}, time.Now().UTC().Format(time.RFC3339Nano))
+	}
+	return errors.New("这条链路观测已更新，请重新选择")
 }

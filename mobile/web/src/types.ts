@@ -25,6 +25,8 @@ export type Stage = {
   summary?: string;
 };
 export type Device = {
+  linkPort?: string;
+  linkIPv6?: string;
   kind?: string;
   macFromNeighbor?:boolean;
   ipConflict?: boolean;

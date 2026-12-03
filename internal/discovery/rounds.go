@@ -104,9 +104,15 @@ func Merge(base, next Result) Result {
 			if d.Port == "" {
 				d.Port = old.Port
 			}
-			if d.IP == "" {
+			if d.IP == "" || (d.LinkIPv6 != "" && d.IP == d.LinkIPv6 && old.IP != "" && old.IP != old.LinkIPv6) {
 				d.IP = old.IP
 				d.SameSubnet = old.SameSubnet
+			}
+			if d.LinkIPv6 == "" {
+				d.LinkIPv6 = old.LinkIPv6
+			}
+			if d.Kind == "" {
+				d.Kind = old.Kind
 			}
 			if d.MAC == "" {
 				d.MAC = old.MAC

@@ -99,7 +99,7 @@ func (s *Server) handleL3(r *http.Request, op string) (any, error) {
 					continue
 				}
 				var evidence []string
-				d := l3inventory.Device{IP: row.IP, MAC: row.MAC, Name: row.Name, Vendor: row.Vendor, Kind: row.Kind}
+				d := l3inventory.Device{IP: row.IP, LinkIPv6: row.LinkIPv6, Port: row.LinkPort, MAC: row.MAC, Name: row.Name, Vendor: row.Vendor, Kind: row.Kind}
 				for _, tag := range strings.Split(row.Source, " / ") {
 					if tag == "未激活设备" {
 						d.Activation = "false"
@@ -137,7 +137,7 @@ func (s *Server) handleL3(r *http.Request, op string) (any, error) {
 				if row.RTT > 0 {
 					state = "up"
 				}
-				d := site.Device{Source: strings.Join(append(append([]string{}, row.Evidence...), row.Badges...), " / "), IP: row.IP, MAC: row.MAC, Kind: row.Kind, Name: row.Name, Vendor: row.Vendor, State: state}
+				d := site.Device{Source: strings.Join(append(append([]string{}, row.Evidence...), row.Badges...), " / "), IP: row.IP, LinkIPv6: row.LinkIPv6, LinkPort: row.Port, MAC: row.MAC, Kind: row.Kind, Name: row.Name, Vendor: row.Vendor, State: state}
 				for _, p := range row.Open {
 					d.Ports = append(d.Ports, site.Port{Protocol: "tcp", State: "open", Number: p})
 				}

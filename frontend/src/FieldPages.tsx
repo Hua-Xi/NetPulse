@@ -12,6 +12,7 @@ type Device = CameraDetails & {
   hits?: number;
   ip: string;
   mac: string;
+  linkIPv6?: string;
   vendor: string;
   model: string;
   mask: string;
@@ -541,6 +542,7 @@ export function DiscoveryPage({
                       {arrivals.label(d) && <strong className="arrival-label">{arrivals.label(d)}</strong>}
                       {conflicts.has(d.ip) && <strong className="ip-conflict">同 IP · 身份冲突</strong>}
                       <div>{d.mac}</div>
+                      {d.linkIPv6&&<small>{d.ip===d.linkIPv6?"IPv4 可能不在当前网段，已通过 IPv6 链路本地发现":"IPv6 链路本地 · "+d.linkIPv6}</small>}
                       {d.ip &&
                         (d.sameSubnet ? "与所选网卡同网段" : "非本机网段")}
                     </td>
