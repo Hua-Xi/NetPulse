@@ -195,7 +195,10 @@ func TestWireBothDeliveryPathsAndDedup(t *testing.T) {
 		}
 	}
 	text := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x3, 0xff, 0xf0}, 44))
-	primary := "<Result>success</Result><EncryptString>" + text + "</EncryptString>"
+	const model = "DS-7816NB-K2"
+	const serial = "DS-7816NB-K220261203CCD72346169"
+	primary := "<Result>success</Result><EncryptString>" + text + "</EncryptString>" +
+		"<DeviceDescription>" + model + "</DeviceDescription><DeviceSN>" + serial + "</DeviceSN>"
 	// A failed response addressed to another request or MAC has no effect.
 	send(wireTestReply("different", wireTestMAC, "<Result>failed</Result>"), unicast)
 	send(wireTestReply(ids[wireChallenge], "aa-bb-cc-dd-ee-11", "<Result>failed</Result>"), unicast)
@@ -211,7 +214,8 @@ func TestWireBothDeliveryPathsAndDedup(t *testing.T) {
 	// The status is only sent to the multicast address.
 	send(wireTestReply(ids[wireQuestions], wireTestMAC, marks), multicast)
 	out := <-done
-	if out.err != nil || out.r.QRText != text || !out.r.QuestionsKnown || out.r.QuestionError != "" || !slices.Equal(out.r.EnabledQuestions, []int{1, 15}) {
+	wantQR := "https://support.hikvision.com/online?code=" + model + "**" + text + serial
+	if out.err != nil || out.r.QRText != wantQR || out.r.Challenge != text || !out.r.QuestionsKnown || out.r.QuestionError != "" || !slices.Equal(out.r.EnabledQuestions, []int{1, 15}) {
 		t.Fatalf("incorrect result, question status %t %v, err %v", out.r.QuestionsKnown, out.r.EnabledQuestions, out.err)
 	}
 }

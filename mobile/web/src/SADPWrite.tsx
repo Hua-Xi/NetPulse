@@ -110,7 +110,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
       let outcome:BatchResult;
       try {
         if(operation==="materials"){
-          const reply=await send<SADPReply>("recovery",{...body,serial:device.serial});
+          const reply=await send<SADPReply>("recovery",{...body,serial:device.serial,model:device.name});
           if(!reply.qrText)throw Error("设备未返回可生成二维码的申请串。");
           outcome={text:reply.xml400?"二维码和 400 XML 已取得。":"二维码已取得，400 XML 格式未匹配。",
             image:qrImage(reply.qrText),reply};

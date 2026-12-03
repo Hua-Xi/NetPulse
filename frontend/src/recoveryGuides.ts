@@ -2,13 +2,20 @@ import type {cctvprov} from "../wailsjs/go/models";
 
 export type Saved400 = cctvprov.Request400 & {qrText?: string};
 
-export function recoveryQRText(result: cctvprov.SADPMaterial, model?: string): string {
+const miniProgramQRPrefix = "https://support.hikvision.com/online?code=";
+
+export function recoveryQRText(result: cctvprov.SADPMaterial, model?: string, serial?: string): string {
+  const qr = result.qrText || "";
   const name = model?.trim() || "";
-  if (result.requestType === "getcode" && result.challenge && result.qrText === result.challenge &&
-      /^[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$/.test(name)) {
-    return "https://support.hikvision.com/online?code=B:" + name + "**" + result.challenge;
+  if (!result.challenge || qr !== result.challenge || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$/.test(name)) return qr;
+  if (result.requestType === "getcode") {
+    return miniProgramQRPrefix + "B:" + name + "**" + result.challenge;
   }
-  return result.qrText || "";
+  const fullSerial = serial?.trim() || "";
+  if (result.requestType === "getencryptstring" && /^[!-~]{7,55}[A-Za-z0-9]{9}$/.test(fullSerial)) {
+    return miniProgramQRPrefix + name + "**" + result.challenge + fullSerial;
+  }
+  return qr;
 }
 
 export const guides = [

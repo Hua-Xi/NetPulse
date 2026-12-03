@@ -122,7 +122,7 @@ function RecoveryActions({adapter,target,vendor,sharedXML}: {
     return <>
       <img className="field-share-qr" src={result.image} alt={result.label}/>
       {wire && <>
-        <p>保存到相册后，打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码）从相册选图获取 8 位安全码或回执 XML，回到本页即可直接完成重置。</p>
+        <p>可先用微信扫一扫。若未直达，请打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码），从相册选图。取得安全码或回执 XML 后回到本页。</p>
         {wire.requestType === "getcode" && <p>扫码后按海康小程序提示下载重置口令。可导入回执 XML，或粘贴其中的单行长口令。</p>}
         <p>{wire.questionsKnown
           ? wire.enabledQuestions?.length ? "已启用的密保题号："+wire.enabledQuestions.join("、") : "设备未启用密保问题。"

@@ -75,7 +75,19 @@ try {
   const model = "DS-K1T6QT-F71AM";
   assert.equal(recoveryQRText(material, model), "https://support.hikvision.com/online?code=B:" + model + "**" + challenge);
   assert.equal(recoveryQRText(material, undefined), challenge);
-  assert.equal(recoveryQRText({...material, requestType:"getencryptstring"}, model), challenge);
+  const rawIPC = "+/AA".repeat(43) + "+w==";
+  const encryptMaterial = {qrText:rawIPC, challenge:rawIPC, requestType:"getencryptstring"};
+  for (const [name, serial] of [
+    ["DS-2CD3T46WD-I3", "DS-2CD3T46WD-I320261203CCD62346169"],
+    ["DS-7816NB-K2", "DS-7816NB-K220261203CCD72346169"],
+  ]) {
+    const expected = `https://support.hikvision.com/online?code=${name}**${rawIPC}${serial}`;
+    assert.equal(recoveryQRText(encryptMaterial, name, serial), expected);
+    assert.equal(recoveryQRText({...encryptMaterial, qrText:expected}, name, serial), expected);
+    assert.equal(recoveryQRText(encryptMaterial, name, serial.slice(-9)), rawIPC);
+    assert.equal(recoveryQRText(encryptMaterial, undefined, serial), rawIPC);
+    assert.equal(encryptMaterial.challenge, rawIPC);
+  }
   const valid = "TEST-SERIAL-A G0c700aB\r\n\n192.0.2.2\t00070001";
   const result = match(valid, devices);
   assert.deepEqual(result.errors, []);

@@ -39,7 +39,7 @@ type ShareSource = "operator-selected" | "device-response" | "vendor-export";
 type QRSource = "manual" | "wire" | "sdk" | "email" | "original";
 const qrSourceLabel: Record<QRSource, string> = {
   manual: "手工输入的请求串",
-  wire: "已免密生成设备重置二维码。保存到相册后，打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码）从相册选图获取 8 位安全码或回执 XML，回到本页即可直接完成重置。",
+  wire: "已免密生成设备重置二维码。可先用微信扫一扫。若未直达，请打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码），从相册选图。取得安全码或回执 XML 后回到本页。",
   sdk: "海康 SDK 返回的请求串。请与原厂工具核对本机型的扫码兼容性。",
   email: "设备通过 ISAPI 返回的找回邮箱二维码",
   original: "操作员选取的二维码原图。已在本机解码；请按设备屏幕或原厂工具核对来源。",
@@ -321,7 +321,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
         ? ids.length ? "已启用密保题号：" + ids.join("、") : "设备未启用密保问题。"
         : "未能确认密保问题是否启用。");
     }
-    show(recoveryQRText(result, target.model), source, export400);
+    show(recoveryQRText(result, target.model, target.serial), source, export400);
     if (export400 && source === "wire" && result.filename400 && target.serial) {
       await saveCurrent400(target.serial, result.challenge || result.qrText, revision);
     }
@@ -523,7 +523,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
             <section aria-label="本次 400 申请二维码">
               <h4>本次申请的重置二维码</h4>
               <div className="recovery-qr"><img alt="设备找回二维码" width={320} src={qr}/></div>
-              <p>保存到相册后，打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码）从相册选图获取 8 位安全码或回执 XML，回到本页即可直接完成重置。</p>
+              <p>可先用微信扫一扫。若未直达，请打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码），从相册选图。取得安全码或回执 XML 后回到本页。</p>
               <p>设备 {target.ip} · 序列号 {target.serial || "未获取"}</p>
               {wireMaterial.current?.result.requestType === "getcode" && <p>扫码后按海康小程序提示下载重置口令。可导入回执 XML，或粘贴其中的单行长口令。</p>}
               {questions && <p>{questions}</p>}

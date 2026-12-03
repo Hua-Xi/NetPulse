@@ -247,11 +247,16 @@ func ReadSADPWire(parent context.Context, nic *net.Interface, mac string, source
 	return readWireWithFallback(ctx, conn, nic.Index, source, group, mac)
 }
 
-// WithRecoveryModel uses the previously discovered model if the getcode
-// reply only includes the short challenge.
-func (r SADPWireResult) WithRecoveryModel(model string) SADPWireResult {
-	if r.RequestType == wireGetCode && r.QRText == r.Challenge {
-		r.QRText = hik400.GetCodeQR(model, r.Challenge)
+// WithRecoveryIdentity fills in QR metadata from the selected discovery row if
+// the wire reply only includes the challenge.
+func (r SADPWireResult) WithRecoveryIdentity(model, serial string) SADPWireResult {
+	if r.QRText == r.Challenge {
+		switch r.RequestType {
+		case wireChallenge:
+			r.QRText = hik400.EncryptStringQR(model, r.Challenge, serial)
+		case wireGetCode:
+			r.QRText = hik400.GetCodeQR(model, r.Challenge)
+		}
 	}
 	return r
 }
@@ -388,7 +393,10 @@ func exchangeWireCommands(ctx context.Context, conn *wireSocket, index int, sour
 			}
 			result.RequestType = q.command
 			result.QRText = result.Challenge
-			if q.command == wireGetCode {
+			switch q.command {
+			case wireChallenge:
+				result.QRText = hik400.EncryptStringQR(reply.Model, result.Challenge, reply.Serial)
+			case wireGetCode:
 				result.QRText = hik400.GetCodeQR(reply.Model, result.Challenge)
 			}
 		} else {

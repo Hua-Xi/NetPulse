@@ -126,7 +126,7 @@ func (s *Server) localSADPRecovery(r *http.Request, read func(context.Context, *
 	if err != nil || current != link {
 		return nil, errors.New("读取期间现场网卡已切换，请重新选择摄像头")
 	}
-	result = result.WithRecoveryModel(q.Model)
+	result = result.WithRecoveryIdentity(q.Model, q.Serial)
 	challenge := result.Challenge
 	if challenge == "" {
 		challenge = result.QRText

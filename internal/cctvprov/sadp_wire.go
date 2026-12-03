@@ -382,7 +382,10 @@ func exchangeWireCommands(ctx context.Context, conn *wireSocket, index int, sour
 			}
 			result.RequestType = q.command
 			result.QRText = result.Challenge
-			if q.command == wireGetCode {
+			switch q.command {
+			case wireChallenge:
+				result.QRText = hik400.EncryptStringQR(reply.Model, result.Challenge, reply.Serial)
+			case wireGetCode:
 				result.QRText = hik400.GetCodeQR(reply.Model, result.Challenge)
 			}
 		} else {

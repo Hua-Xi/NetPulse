@@ -121,10 +121,10 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
             if (result.filename400) {
               const request = new cctvprov.Request400({serial:d.serial, challenge:result.challenge || result.qrText});
               files.push(request);
-              store({...request, qrText:recoveryQRText(result, d.model)});
+              store({...request, qrText:recoveryQRText(result, d.model, d.serial)});
               putProgress(d, "已取得二维码与 400 申请");
             } else {
-              setQrOnly(s => ({...s, [key]:recoveryQRText(result, d.model)}));
+              setQrOnly(s => ({...s, [key]:recoveryQRText(result, d.model, d.serial)}));
               putProgress(d, "已取得二维码，暂不能导出 XML。" + (result.note400 || ""));
             }
           }
