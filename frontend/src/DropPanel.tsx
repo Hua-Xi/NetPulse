@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {markTextSeen} from "./DropNotices";
 import type {ReactNode} from "react";
 export type Peer={name:string;address:string;os:string;pinHint:string;id:string};
-type Item={id:string;direction:string;peer:string;name:string;kind:string;size:number;bytes:number;rate:number;status:string;text?:string;detail?:string};
+type Item={id:string;direction:string;peer:string;name:string;kind:string;size:number;bytes:number;rate:number;status:string;text?:string;detail?:string;partialFile?:string};
 export type Snapshot={active:boolean;addresses:string[];self:Peer;peers:Peer[];items:Item[];autoUntil:number;discovery?:string};
 export type DropAPI={
   status():Promise<Snapshot>;start():Promise<unknown>;stop():Promise<unknown>;connect(a:string):Promise<Peer>;
@@ -46,7 +46,13 @@ export default function DropPanel({api}:{api:DropAPI}){
  <button disabled={!addr} onClick={()=>void run(()=>api.file(addr))}>选择并发送文件</button></div>
  <label><input type="checkbox" checked={view.autoUntil>Date.now()/1000} onChange={e=>{const yes=e.target.checked;void run(()=>api.auto(yes))}}/>同一发送方本次确认后，10 分钟内自动接收</label></>}
  {!!view?.items?.length&&<p>最近 32 条传输记录。需要长期保留的文件请另存。</p>}
- {(view?.items||[]).map(t=><article key={t.id} className="entry"><strong>{t.direction==="in"?"收件":"发件"} · {t.name}</strong><p>{t.peer} · {labels[t.status]} · {bytes(t.size)} {t.detail}</p>
+ {(view?.items||[]).map(t=><article key={t.id} className="entry"><strong>{t.direction==="in"?"收件":"发件"} · {t.name}</strong><p>{t.peer} · {labels[t.status]} · {t.status==="failed"||t.status==="cancelled"||t.status==="transferring"
+   ? (t.direction==="in"?"已接收 ":"本机已提交 ")+bytes(t.bytes)+" / 共 "+bytes(t.size)
+   : bytes(t.size)}</p>
+ {t.detail&&<p>{t.detail}</p>}
+ {t.direction==="in"&&t.partialFile==="removed"&&<p>本次接收的临时文件已清理。</p>}
+ {t.direction==="in"&&t.partialFile==="cleanupFailed"&&<p>临时文件清理失败，请检查接收目录。</p>}
+ {(t.status==="failed"||t.status==="cancelled")&&<p>{t.direction==="in"?"请发送方重新发送。":"请先核对接收端记录，若未收到，请重新发送。"}</p>}
  {t.status==="transferring"&&<p>{Math.floor(t.bytes*100/Math.max(1,t.size))}% · {bytes(t.rate)}/s</p>}
  {t.status==="pending"&&t.direction==="in"?<div className="buttons"><button onClick={()=>void run(()=>api.decide(t.id,true))}>接收</button><button onClick={()=>void run(()=>api.decide(t.id,false))}>拒绝</button></div>:running(t.status)&&<button onClick={()=>void run(()=>api.cancel(t.id))}>取消传输</button>}
  {t.status==="done"&&t.direction==="in"&&(t.kind==="text"?<><pre style={{whiteSpace:"pre-wrap",wordBreak:"break-all"}}>{t.text}</pre><button onClick={()=>void run(()=>api.copy(t.text||""))}>一键复制</button>

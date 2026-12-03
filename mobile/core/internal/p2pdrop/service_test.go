@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -204,5 +205,49 @@ func TestNoticesOnlyExposeIncomingOfferMetadata(t *testing.T) {
 	s.Stop()
 	if len(s.Notices()) != 0 {
 		t.Fatal("stopped listener still showing cards")
+	}
+}
+
+func TestInterruptedFileTracksBytesAndCleanup(t *testing.T) {
+	s := new(Service)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	row := &transfer{Item: Item{Kind: "file", Direction: "in", Status: "transferring", Size: 10}, ctx: ctx, cancel: cancel, started: time.Now()}
+	dir := filepath.Join(t.TempDir(), "transfer")
+	body := io.MultiReader(strings.NewReader("123"), iotest.ErrReader(io.ErrUnexpectedEOF))
+	err := s.receive(body, row, dir)
+	s.finish(row, err)
+	if row.Bytes != 3 || row.Size != 10 || row.Status != "failed" || row.Detail != "传输连接提前关闭" || row.PartialFile != "removed" {
+		t.Fatalf("interrupted receiver: %+v", row.Item)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("inbox entry remains: %v", err)
+	}
+}
+
+func TestPartialFileCleanupFailureAndEarlyFailure(t *testing.T) {
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "blocker")
+	if err := os.WriteFile(blocker, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := removePartial(dir); got != "cleanupFailed" {
+		t.Fatalf("false cleanup success: %s", got)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	row := &transfer{Item: Item{Kind: "file"}, ctx: ctx, cancel: cancel}
+	if err := new(Service).receive(strings.NewReader(""), row, filepath.Join(blocker, "not-a-directory")); err == nil || row.PartialFile != "" {
+		t.Fatalf("unexpected pre-upload disposition: %q, %v", row.PartialFile, err)
+	}
+}
+
+func TestSenderDisconnectDoesNotClaimReceiverCleanup(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	row := &transfer{Item: Item{Direction: "out", Status: "transferring", Bytes: 8, Size: 16}, ctx: ctx, cancel: cancel}
+	new(Service).finish(row, &net.OpError{Op: "write", Net: "tcp", Err: net.ErrClosed})
+	if row.Status != "failed" || row.PartialFile != "" || row.Detail != "传输连接中断，请检查两端网络" {
+		t.Fatal(row.Item)
 	}
 }

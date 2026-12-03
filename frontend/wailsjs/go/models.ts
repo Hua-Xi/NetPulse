@@ -5056,6 +5056,7 @@ export namespace p2pdrop {
 	    status: string;
 	    text?: string;
 	    detail?: string;
+	    partialFile?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Item(source);
@@ -5074,6 +5075,7 @@ export namespace p2pdrop {
 	        this.status = source["status"];
 	        this.text = source["text"];
 	        this.detail = source["detail"];
+	        this.partialFile = source["partialFile"];
 	    }
 	}
 	export class Notice {

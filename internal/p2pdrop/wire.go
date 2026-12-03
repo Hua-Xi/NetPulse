@@ -115,7 +115,7 @@ func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 		stop()
 		s.finish(t, err)
 		if err != nil {
-			http.Error(w, "接收失败："+err.Error(), 422)
+			http.Error(w, "接收失败："+transferError(err), 422)
 			return
 		}
 		response(w, true)
@@ -123,7 +123,32 @@ func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	}
 }
-func (s *Service) receive(r io.Reader, t *transfer, dir string) error {
+func transferError(err error) string {
+	var netErr net.Error
+	var fileErr *os.PathError
+	switch {
+	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
+		return "传输连接提前关闭"
+	case errors.As(err, &fileErr):
+		return "本机文件读写失败，请检查目录权限和剩余空间"
+	case errors.As(err, &netErr):
+		if netErr.Timeout() {
+			return "传输连接超时"
+		}
+		return "传输连接中断，请检查两端网络"
+	default:
+		return err.Error()
+	}
+}
+
+func removePartial(path string) string {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "cleanupFailed"
+	}
+	return "removed"
+}
+
+func (s *Service) receive(r io.Reader, t *transfer, dir string) (err error) {
 	h := sha256.New()
 	var buf bytes.Buffer
 	var dst io.Writer = &buf
@@ -137,7 +162,16 @@ func (s *Service) receive(r io.Reader, t *transfer, dir string) error {
 		if e != nil {
 			return e
 		}
-		defer func() { tmp.Close(); os.Remove(tmp.Name()); os.Remove(dir) }()
+		defer func() {
+			tmp.Close()
+			if err != nil {
+				state := removePartial(tmp.Name())
+				os.Remove(dir)
+				s.mu.Lock()
+				t.PartialFile = state
+				s.mu.Unlock()
+			}
+		}()
 		dst = tmp
 	}
 	n, e := io.Copy(io.MultiWriter(dst, h, meter{s, t}), io.LimitReader(r, t.Size+1))

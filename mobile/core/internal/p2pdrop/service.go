@@ -38,17 +38,18 @@ type Peer struct {
 	Address string `json:"address,omitempty"`
 }
 type Item struct {
-	ID        string `json:"id"`
-	Direction string `json:"direction"`
-	Peer      string `json:"peer"`
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	Size      int64  `json:"size"`
-	Bytes     int64  `json:"bytes"`
-	Rate      int64  `json:"rate"`
-	Status    string `json:"status"`
-	Text      string `json:"text,omitempty"`
-	Detail    string `json:"detail,omitempty"`
+	ID          string `json:"id"`
+	Direction   string `json:"direction"`
+	Peer        string `json:"peer"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Size        int64  `json:"size"`
+	Bytes       int64  `json:"bytes"`
+	Rate        int64  `json:"rate"`
+	Status      string `json:"status"`
+	Text        string `json:"text,omitempty"`
+	Detail      string `json:"detail,omitempty"`
+	PartialFile string `json:"partialFile,omitempty"`
 }
 type View struct {
 	Active    bool     `json:"active"`
@@ -291,7 +292,7 @@ func (s *Service) finish(t *transfer, e error) {
 	}
 	if e != nil {
 		t.Status = "failed"
-		t.Detail = e.Error()
+		t.Detail = transferError(e)
 	} else {
 		t.Status = "done"
 	}

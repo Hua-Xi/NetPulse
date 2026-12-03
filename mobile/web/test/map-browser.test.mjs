@@ -13,6 +13,7 @@ import { build } from "esbuild";
 const fixtures = [
   ["Chromium Root 抓包：实时摘要、切页恢复、停止并原样保存","root-capture-browser","CAPTURE_PASS"],
   ["Chromium 快传后台收件：接收、拒绝、查看文字和打码隐藏","drop-notice-browser","DROP_NOTICE_PASS"],
+  ["Chromium 快传中断显示两端字节与已知的清理结果","drop-progress-browser","DROP_PROGRESS_PASS"],
   ["Chromium 实时视频：兼容播放、抓图、切页续接和复制 RTSP","live-video-browser","LIVE_VIDEO_PASS"],
   ["Chromium 三层盘点：选择网段、证据标签、停止任务和导出筛选结果","l3-browser","L3_PASS"],
   ["Chromium 固定卡跨 Ping、巡检及找回，切网立即隔离", "pinned-workflow-browser", "PIN_WORKFLOW_PASS"],
