@@ -1,0 +1,2 @@
+06420d491bbd4f8ea25053e3e1d9b1f23bab55e132619cb58e638e15636967e3  NetPulse-1.0.8-WeChat-QR-Windows-x64.exe
+377ae45b9ce5d26be9c11c1e8cbac5601dec736440c6fbee81f7f0a1ed45022d  NetPulse-Mobile-1.2.8-WeChat-QR-FieldTest-Debug.apk
