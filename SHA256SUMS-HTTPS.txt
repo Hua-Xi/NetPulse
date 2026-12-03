@@ -1,0 +1,4 @@
+a0018a331b384e3cde37422fce9199e877fde9183ce4af7d7d3631f5c3b7d879  NetPulse-1.0.7-HTTPS-Windows-x64.exe
+361cb11e28ecd58ff51ab768969cc698612ebc0c6cfad7fb622a06b7023dff70  NetPulse-1.0.7-HTTPS-source.zip
+2155009323be63b5310ffffb5f7ce0c518d76be4497e63448f61d828bb74c9bd  NetPulse-Mobile-1.2.7-HTTPS-FieldTest-Debug.apk
+820e46e08981792fed4def3f25d58c17cae438c779d1ec786834a316326fa442  NetPulse-Mobile-1.2.7-HTTPS-source.zip
