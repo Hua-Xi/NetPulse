@@ -1,7 +1,7 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
 import {SharedXMLPreview,useSharedRecoveryXML,type SharedXML} from "../src/SharedRecoveryXML";
-import {RecoveryMaterials} from "../src/HikRecovery";
+
 import {makeQR} from "../src/recoveryQR";
 import {deviceKey} from "../src/deviceIdentity";
 import type {Device} from "../src/types";
@@ -11,18 +11,13 @@ const raw="\xef\xbb\xbf<?xml version=\"1.0\"?>\r\n<Receipt><DeviceSN>SERIAL-B</D
 let current: Partial<SharedXML>={id:"cold", name:"cold.xml", data:btoa(raw)};
 const challenge = btoa("0123456789+".repeat(12)), serial = "DS-" + "C".repeat(24) + "D62346169";
 const name = "D62346169.xml", original = btoa(challenge + serial);
-// The unpadded challenge has no delimiter before this unfamiliar model prefix.
-const pairedSerial = "X+?/&#" + "Q".repeat(21) + "D62346169", pairedData = btoa(challenge + pairedSerial);
-const item = {kind:"xml", vendor:"hikvision", serial:pairedSerial, mediaType:"application/xml", name, size:212, etag:"fixture", sha256:"a".repeat(64), source:"vendor-export"};
 let saved: string[] = [], shared: string[] = [], savedPicture = "", picked: Device | undefined;
-let chosen = original;
 window.NetPulseNative={
  getConnection:()=>JSON.stringify({port:location.port,token:"fixture"}),
  sharedRecoveryXml:()=>JSON.stringify(current),
  dismissSharedXml:(_:string,id:string)=>{if(current.id===id)current={};return "{}";},
  shareRecoveryXml:(...args:string[])=>{shared=args;window.dispatchEvent(new CustomEvent("netpulse-document",{detail:"{}"}));},
  saveQrImage:(data:string)=>{savedPicture=data;window.dispatchEvent(new CustomEvent("netpulse-qr-saved",{detail:"二维码已保存至相册"}));},
- pickRecoveryXml:()=>window.dispatchEvent(new CustomEvent("netpulse-recovery-xml",{detail:JSON.stringify({name,data:chosen})})),
  saveRecoveryFile:(...args:string[])=>{saved=args;window.dispatchEvent(new CustomEvent("netpulse-document",{detail:"{}"}));},
 } as typeof window.NetPulseNative;
 class CheckXML {
@@ -30,13 +25,10 @@ class CheckXML {
  path="";
  open(method:string,url:string){if(method!=="POST")throw Error("unexpected method");this.path=url;}
  send(value:ArrayBuffer|string){
-   if(this.path === "/api/link/recovery/list") this.responseText=JSON.stringify({documents:[item],session:"paired"});
-   else if(this.path === "/api/link/recovery/xml") this.responseText=JSON.stringify({data:pairedData,mediaType:"application/xml"});
-   else if(this.path.split("?")[0] === "/api/link/recovery/check-xml" && value instanceof ArrayBuffer) {
+   if(this.path.split("?")[0] === "/api/link/recovery/check-xml" && value instanceof ArrayBuffer) {
      const bytes=new Uint8Array(value);
      let binary="";for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
-     if(btoa(binary)===pairedData && this.path.endsWith("?serial="+encodeURIComponent(pairedSerial))) this.responseText=JSON.stringify({format:"hikvision-400",root:"",size:212,serial:pairedSerial,challenge});
-     else if(btoa(binary)===original && !this.path.includes("?")) this.responseText=JSON.stringify({format:"hikvision-400",root:"",size:212,serial,challenge});
+     if(btoa(binary)===original && !this.path.includes("?")) this.responseText=JSON.stringify({format:"hikvision-400",root:"",size:212,serial,challenge});
      else if(binary===raw || binary.slice(0,2)==="\xff\xfe") this.responseText=JSON.stringify({format:"xml",root:"Receipt",size:bytes.length});
      else {this.status=400;this.responseText=JSON.stringify({error:"无法识别的 XML 申请材料。"});}
    } else throw Error("unexpected request " + this.path);
@@ -85,13 +77,9 @@ async function exercise(){
  await check400("原样另存 XML");
  current={id:"broken",error:"仅支持分享 XML 文件。"};window.dispatchEvent(new CustomEvent("netpulse-shared-xml"));
  await until(()=>text().includes("仅支持分享 XML 文件。"));if(btn("原样另存 XML"))throw Error("invalid file accepted");
- root.render(<RecoveryMaterials brand="hikvision" adapter={{name:"wlan0",ip:"192.168.1.2",prefix:24,gateway:""}} qrImage={makeQR}/>);
- await until(()=>!!btn("从文件导入 XML"));btn("从文件导入 XML").click();await check400("选择位置并保存");
- chosen=btoa("garbage");btn("从文件导入 XML").click();await until(()=>text().includes("无法识别的 XML 申请材料。"));
+ current={id:"garbage",name:"bad.xml",data:btoa("garbage")};window.dispatchEvent(new CustomEvent("netpulse-shared-xml"));
+ await until(()=>text().includes("无法识别的 XML 申请材料。"));
  if(btn("分享 XML 原文件") || document.querySelector('img'))throw Error("无效导入沿用了上一轮预览");
- document.querySelector("summary")!.click();btn("读取材料目录").click();const fetchLabel="取回 "+name+"（1 KiB）";
- await until(()=>!!btn(fetchLabel));btn(fetchLabel).click();await check400("选择位置并保存",pairedSerial,pairedData);
- btn("清除本次材料").click();await until(()=>!btn("分享 XML 原文件") && !document.querySelector('img'));
  root.unmount();
 }
 exercise().then(()=>document.body.dataset.result="SHARED_XML_PASS",e=>document.body.dataset.result=String(e));

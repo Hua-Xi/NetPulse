@@ -3,6 +3,7 @@ package main
 import (
 	"netpulse/internal/session"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -11,6 +12,42 @@ func (a *App) UIActivity() []session.Activity {
 	rows := []session.Activity{}
 	if a.manager != nil {
 		rows = a.manager.Activity()
+	}
+	if d := a.drop.View(); d.Active {
+		count := 0
+		for _, v := range d.Items {
+			if v.Direction == "in" && v.Status == "pending" {
+				count++
+			}
+		}
+		rows = append(rows, session.Activity{ID: "drop", Kind: "drop", Target: "待确认 " + strconv.Itoa(count) + " 项"})
+	}
+	if v := a.PowerTaskStatus(); v.Active {
+		rows = append(rows, session.Activity{Kind: "power", ID: "power", Target: v.IP})
+	}
+	a.fieldJobs.mu.Lock()
+	for key := range a.fieldJobs.jobs {
+		if key == "capture" {
+			rows = append(rows, session.Activity{ID: key, Kind: "capture", Target: a.captureProgress()})
+		}
+		if strings.HasPrefix(key, "camera-stream-") {
+			rows = append(rows, session.Activity{ID: key, Kind: "video", Target: "监控预览"})
+		}
+	}
+	a.fieldJobs.mu.Unlock()
+	a.bench.mu.Lock()
+	if m := a.bench.manager; m != nil {
+		id := strconv.FormatUint(uint64(a.bench.id), 10)
+		if m.ProbeStatus().Running {
+			rows = append(rows, session.Activity{ID: id, Kind: "bench", Target: "会话诊断"})
+		}
+		if m.SinkStatus().Running {
+			rows = append(rows, session.Activity{ID: id, Kind: "sink", Target: "本机接收端"})
+		}
+	}
+	a.bench.mu.Unlock()
+	if v := a.L3InventoryStatus(); v.Running {
+		rows = append(rows, session.Activity{ID: "l3", Kind: "l3", Target: "三层跨网段透视"})
 	}
 	a.ghost.mu.Lock()
 	if a.ghost.running {
@@ -38,4 +75,13 @@ func (a *App) UIActivity() []session.Activity {
 		}
 	}
 	return rows
+}
+
+func (a *App) captureProgress() string {
+	a.console.mu.Lock()
+	defer a.console.mu.Unlock()
+	if a.console.started.IsZero() {
+		return "抓包准备中"
+	}
+	return strconv.Itoa(a.console.count) + " 包 · " + time.Since(a.console.started).Truncate(time.Second).String()
 }

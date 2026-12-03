@@ -16,6 +16,7 @@ import (
 )
 
 type Interface struct {
+	Routes     []string `json:"routes,omitempty"`
 	DHCPServer string   `json:"dhcpServer,omitempty"`
 	LeaseIP    string   `json:"leaseIP,omitempty"`
 	Index      int      `json:"index,omitempty"`
@@ -45,6 +46,14 @@ func (n *Network) SetNative(v Links) error {
 		ip, e := netip.ParseAddr(a.IP)
 		if e != nil || a.Index < 0 || a.Index > 1<<31-1 || len(a.Name) > 128 || len(a.Transport) > 16 || len(a.NetworkID) > 64 || len(a.DNS) > 16 || a.Prefix < 0 || a.Prefix > ip.BitLen() {
 			return errors.New("原生链路地址无效")
+		}
+		if len(a.Routes) > 128 {
+			return errors.New("原生路由表过大")
+		}
+		for _, r := range a.Routes {
+			if p, e := netip.ParsePrefix(r); e != nil || !p.Addr().Is4() {
+				return errors.New("原生 IPv4 路由无效")
+			}
 		}
 		for _, server := range a.DNS {
 			if _, err := netip.ParseAddr(server); err != nil {

@@ -140,14 +140,17 @@ func (s *Server) powerRead(r *http.Request, stage string) (any, error) {
 	if e := parse(r, &q); e != nil {
 		return nil, e
 	}
+	return s.readPowerStage(r.Context(), q, stage)
+}
+func (s *Server) readPowerStage(parent context.Context, q powerQuery, stage string) (powerReading, error) {
 	read, e := s.powerScope(q)
 	if e != nil {
-		return nil, e
+		return powerReading{}, e
 	}
 	target, e := netip.ParseAddr(q.IP)
 	local, le := netip.ParseAddr(read.link.IP)
 	if e != nil || le != nil || !target.Is4() || !local.Is4() || target == local || !target.IsGlobalUnicast() && !target.IsLinkLocalUnicast() || target.IsLoopback() {
-		return nil, errors.New("请选择现场设备的 IPv4 地址")
+		return powerReading{}, errors.New("请选择现场设备的 IPv4 地址")
 	}
 	if !verifiedPowerDevice(read.identities, q) {
 		return powerReading{State: "ambiguous", Detail: "设备身份有冲突，应答归属待核对"}, nil
@@ -157,7 +160,7 @@ func (s *Server) powerRead(r *http.Request, stage string) (any, error) {
 			return powerReading{State: "ambiguous", Detail: "当前邻居 MAC 与所选设备不一致，应答归属待核对"}, nil
 		}
 	}
-	ctx, cancel := context.WithCancel(r.Context())
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	go func() {
 		ticker := time.NewTicker(250 * time.Millisecond)
@@ -185,12 +188,12 @@ func (s *Server) powerRead(r *http.Request, stage string) (any, error) {
 			return powerReading{State: "untested", Detail: "未测（未提供授权视频凭据）"}, nil
 		}
 		if q.Port < 1 || q.Port > 65535 || !strings.HasPrefix(q.Path, "/") || strings.HasPrefix(q.Path, "//") || strings.ContainsAny(q.Path, "\r\n#") {
-			return nil, errors.New("请填写有效的 RTSP 端口与媒体路径")
+			return powerReading{}, errors.New("请填写有效的 RTSP 端口与媒体路径")
 		}
 		raw := "rtsp://" + net.JoinHostPort(q.IP, strconv.Itoa(q.Port)) + q.Path
 		u, err := url.Parse(raw)
 		if err != nil || u.User != nil || u.Hostname() != q.IP {
-			return nil, errors.New("RTSP 元数据无效")
+			return powerReading{}, errors.New("RTSP 元数据无效")
 		}
 		var frameAt time.Time
 		frameAt, err = cctvrtsp.FirstFrame(ctx, cctvrtsp.Request{URL: raw, Username: q.User, Password: q.Password, Seconds: 4}, local)
@@ -203,13 +206,13 @@ func (s *Server) powerRead(r *http.Request, stage string) (any, error) {
 			reading = powerReading{State: "failed", Detail: err.Error()}
 		}
 	default:
-		return nil, errors.New("无效的计时阶段")
+		return powerReading{}, errors.New("无效的计时阶段")
 	}
 	if _, err := s.powerScope(q); err != nil {
-		return nil, err
+		return powerReading{}, err
 	}
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return powerReading{}, ctx.Err()
 	}
 	if stage == "media" && reading.State == "ok" {
 		s.surveys.mu.Lock()

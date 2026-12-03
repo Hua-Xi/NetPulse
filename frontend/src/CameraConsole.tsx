@@ -5,6 +5,7 @@ import {main as desktop,cameradesk, cctvprov, discovery } from "../wailsjs/go/mo
 import { useDecision } from "./Dialog";
 import {CameraAssist, CloneFields, defaultEncoder, EncoderFields, noteCameraEndpoint} from "./CameraCare";
 import { forgetCamera, lastBatchCameras, readBatch } from "./DeviceSelection";
+import { PowerTaskCard } from "./PowerTaskCard";
 import { CameraWall } from "./CameraWall";
 import type { RecoveryOrigin } from "./CameraRecovery";
 import "./v050.css";
@@ -253,6 +254,7 @@ export function CameraConsole({ wall = false, openRecovery, openNetcard }: { wal
         <CameraCredentialFields devices={wall ? devices : chosen} user={user} password={password} setUser={setUser} setPassword={setPassword} disabled={busy}/>
         {!wall && <CameraNetworkNotice devices={chosen} openNetcard={openNetcard}/>}
       </fieldset>
+      {!wall&&<PowerTaskCard device={chosen.length===1?chosen[0]:undefined} login={login}/>}
       {wall ? (
         <CameraWall devices={devices} login={login} openNetcard={openNetcard} />
       ) : (

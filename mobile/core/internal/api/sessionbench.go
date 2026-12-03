@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"sync"
-	"time"
 
 	"netpulse.mobile/internal/network"
 	"netpulse.mobile/internal/sessionbench"
@@ -19,17 +18,13 @@ import (
 type benchPage struct {
 	mu      sync.Mutex
 	manager sessionbench.Manager
+	token   string
 	view    string
-	lease   *time.Timer
-	until   time.Time
-	closed  bool
+
+	closed bool
 }
 
 func (p *benchPage) stopLocked() {
-	if p.lease != nil {
-		p.lease.Stop()
-		p.lease = nil
-	}
 	p.manager.StopProbe()
 	p.manager.StopSink()
 	p.view = ""
@@ -41,21 +36,6 @@ func (p *benchPage) stop(permanent bool) {
 		p.closed = true
 	}
 	p.stopLocked()
-}
-func (p *benchPage) renewLocked() {
-	p.until = time.Now().Add(12 * time.Second)
-	if p.lease != nil {
-		p.lease.Reset(time.Until(p.until))
-		return
-	}
-	view := p.view
-	p.lease = time.AfterFunc(time.Until(p.until), func() {
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		if p.view == view && !time.Now().Before(p.until) {
-			p.stopLocked()
-		}
-	})
 }
 
 type benchCommand struct {
@@ -104,9 +84,7 @@ func (s *Server) benchRequest(r *http.Request, action string) (any, error) {
 		if _, err := rand.Read(key[:]); err != nil {
 			return nil, err
 		}
-		p.stopLocked()
 		p.view = hex.EncodeToString(key[:])
-		p.renewLocked()
 		return map[string]string{"view": p.view}, nil
 	}
 	if q.View == "" || q.View != p.view {
@@ -116,14 +94,18 @@ func (s *Server) benchRequest(r *http.Request, action string) (any, error) {
 		p.stopLocked()
 		return true, nil
 	}
-	p.renewLocked()
 	switch action {
 	case "stop":
 		p.manager.StopProbe()
 		p.manager.StopSink()
 		return true, nil
 	case "status":
-		return map[string]any{"probe": p.manager.ProbeStatus(), "sink": p.manager.SinkStatus()}, nil
+		sink := p.manager.SinkStatus()
+		state := map[string]any{"probe": p.manager.ProbeStatus(), "sink": sink}
+		if sink.Running {
+			state["token"] = p.token
+		}
+		return state, nil
 	case "sink", "probe":
 		nic, err := benchLocal(s.net.Links(), q.Adapter, q.Source)
 		if err != nil {
@@ -140,6 +122,7 @@ func (s *Server) benchRequest(r *http.Request, action string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		p.token = token
 		return map[string]any{"sink": state, "token": token}, nil
 	}
 	return nil, errors.New("未知会话诊断操作")

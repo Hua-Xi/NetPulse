@@ -58,9 +58,19 @@ export function CapturePage() {
         if (!o.npcap) info("未检测到 Npcap，请安装驱动并允许当前用户捕获。");
       })
       .catch((e) => info(String(e)));
-    return () => {
-      void api.StopFieldAudit("capture");
-    };
+    let live=true, timer=0;
+    async function resume(){
+      try{
+        const rows=await api.UIActivity();
+        if(!live)return;
+        const active=(rows||[]).some(r=>r.kind==="capture");
+        working(active);
+        const report=await api.LastCapture();if(live&&Array.isArray(report?.packets))show(report);
+        if(live&&active)timer=window.setTimeout(resume,750);
+      }catch{/* Core may still be starting. */}
+    }
+    void resume();
+    return ()=>{live=false;clearTimeout(timer);};
   }, []);
   async function run() {
     working(true);

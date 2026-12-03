@@ -1,3 +1,4 @@
+import {passwordHint} from "./passwordHint";
 import {useEffect,useRef,useState} from "react";
 import {message,native,request} from "./api";
 import Confirmation from "./Confirmation";
@@ -39,30 +40,6 @@ function useSADPRequest() {
     }
   }
   return {send,live};
-}
-
-export function SADPSingleReset({device,adapter}: {device:Device;adapter:Adapter}) {
-  const [password,setPassword]=useState(""), [code,setCode]=useState(""), [note,setNote]=useState("");
-  const job=useJob(), {send,live}=useSADPRequest();
-  const [confirm,setConfirm]=useState(false);
-  const securityCode=code;
-  return <div className="entry">
-    <Field label="海康官方 8 位安全码"><input autoComplete="off" maxLength={2048} disabled={job.busy} value={code} onChange={e=>setCode(e.target.value)}/></Field>
-    <p>8 位安全码或长串重置口令均可直接粘贴。</p>
-    <Field label="新密码（8–16 字节）"><input type="password" autoComplete="new-password" maxLength={16} disabled={job.busy} value={password} onChange={e=>setPassword(e.target.value)}/></Field>
-    <button className="primary" disabled={job.busy || !validSADPPassword(password) || !validSADPCode(securityCode)}
-      onClick={()=>setConfirm(true)}>{job.busy?"正在重置…":"一键重置摄像头密码"}</button>
-    {confirm&&<Confirmation title="确认单台重置摄像头密码" cancel={()=>setConfirm(false)} submit={()=>void job.run(async()=>{
-      setConfirm(false);
-      setNote("");
-      const body={...sadpBody(adapter,device),password,code:securityCode};
-      setPassword("");setCode("");
-      native().enableDiscovery?.();
-      await send("reset",body);
-      if(live.current)setNote("设备已确认密码重置。");
-    })}><p>确认用官方重置口令为 {device.ip} · {device.mac} · {device.serial} 设置新密码。</p></Confirmation>}
-    <Notice>{job.error||note}</Notice>
-  </div>;
 }
 
 type Operation="activate"|"reset"|"materials";
@@ -116,7 +93,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
             image:qrImage(reply.qrText),reply};
         }else{
           await send(operation,{...body,password,code:codes[mac]||""});
-          outcome={text:operation==="activate"?"设备已确认激活。":"设备已确认密码重置。"};
+          outcome={text:operation==="activate"?"设备已受理激活。":"设备已受理密码重置。"};
           if(live.current && operation==="activate")onChanged(device);
         }
       }catch(err){
@@ -149,6 +126,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
     <Field label="统一密码（8–16 字节，建议含大小写和数字）">
       <input type="password" maxLength={16} autoComplete="new-password" disabled={job.busy} value={password} onChange={e=>setPassword(e.target.value)}/>
     </Field>
+    <small>{passwordHint(password)}</small>
     <button disabled={job.busy||!canActivate||!validSADPPassword(password)} onClick={()=>setConfirm("activate")}>批量激活</button>
     <Field label="重置安全码（每行：序列号或 IP 空格 8 位安全码）">
       <textarea autoComplete="off" maxLength={8192} disabled={job.busy} value={codeText} onChange={e=>setCodeText(e.target.value)}/>

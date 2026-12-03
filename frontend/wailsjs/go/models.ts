@@ -713,11 +713,11 @@ export namespace cameradesk {
 	export class CredentialStatus {
 	    site: boolean;
 	    device: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new CredentialStatus(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.site = source["site"];
@@ -1322,9 +1322,9 @@ export namespace cctvprov {
 	export class SADPMaterial {
 	    filename400?: string;
 	    note400?: string;
-	    qrText?: string;
 	    challenge?: string;
 	    requestType?: string;
+	    qrText?: string;
 	    xml?: string;
 	    source?: string;
 	    questionsKnown: boolean;
@@ -1339,9 +1339,9 @@ export namespace cctvprov {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.filename400 = source["filename400"];
 	        this.note400 = source["note400"];
-	        this.qrText = source["qrText"];
 	        this.challenge = source["challenge"];
 	        this.requestType = source["requestType"];
+	        this.qrText = source["qrText"];
 	        this.xml = source["xml"];
 	        this.source = source["source"];
 	        this.questionsKnown = source["questionsKnown"];
@@ -1446,6 +1446,7 @@ export namespace discovery {
 	    }
 	}
 	export class Device {
+	    kind?: string;
 	    conflictingSerials?: string[];
 	    serial?: string;
 	    firmware?: string;
@@ -1461,7 +1462,6 @@ export namespace discovery {
 	    mac: string;
 	    vendor: string;
 	    model: string;
-	    kind?: string;
 	    mask: string;
 	    activation: string;
 	    urls: string[];
@@ -1476,6 +1476,7 @@ export namespace discovery {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
 	        this.conflictingSerials = source["conflictingSerials"];
 	        this.serial = source["serial"];
 	        this.firmware = source["firmware"];
@@ -1491,7 +1492,6 @@ export namespace discovery {
 	        this.mac = source["mac"];
 	        this.vendor = source["vendor"];
 	        this.model = source["model"];
-	        this.kind = source["kind"];
 	        this.mask = source["mask"];
 	        this.activation = source["activation"];
 	        this.urls = source["urls"];
@@ -2996,6 +2996,117 @@ export namespace l2radar {
 
 }
 
+export namespace l3inventory {
+	
+	export class Config {
+	    gatewayFirst: boolean;
+	    scope: string;
+	    switch: string;
+	    community: string;
+	    ports: boolean;
+	    confirmed: boolean;
+	    source: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Config(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.gatewayFirst = source["gatewayFirst"];
+	        this.scope = source["scope"];
+	        this.switch = source["switch"];
+	        this.community = source["community"];
+	        this.ports = source["ports"];
+	        this.confirmed = source["confirmed"];
+	        this.source = source["source"];
+	    }
+	}
+	export class Device {
+	    services?: string[];
+	    ip: string;
+	    mac: string;
+	    vendor: string;
+	    name: string;
+	    kind: string;
+	    segment: string;
+	    interface: string;
+	    port: string;
+	    rtt: number;
+	    open: number[];
+	    evidence: string[];
+	    urls: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Device(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.services = source["services"];
+	        this.ip = source["ip"];
+	        this.mac = source["mac"];
+	        this.vendor = source["vendor"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.segment = source["segment"];
+	        this.interface = source["interface"];
+	        this.port = source["port"];
+	        this.rtt = source["rtt"];
+	        this.open = source["open"];
+	        this.evidence = source["evidence"];
+	        this.urls = source["urls"];
+	    }
+	}
+	export class Status {
+	    skipped: string[];
+	    running: boolean;
+	    started: string;
+	    done: number;
+	    total: number;
+	    devices: Device[];
+	    routes: string[];
+	    error: string;
+	    report: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.skipped = source["skipped"];
+	        this.running = source["running"];
+	        this.started = source["started"];
+	        this.done = source["done"];
+	        this.total = source["total"];
+	        this.devices = this.convertValues(source["devices"], Device);
+	        this.routes = source["routes"];
+	        this.error = source["error"];
+	        this.report = source["report"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace lanlink {
 	
 	export class RecoveryItem {
@@ -3191,6 +3302,7 @@ export namespace main {
 	    }
 	}
 	export class BenchReading {
+	    token?: string;
 	    sink: sessionbench.SinkStatus;
 	    probe: sessionbench.ProbeStatus;
 	
@@ -3200,6 +3312,7 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.token = source["token"];
 	        this.sink = this.convertValues(source["sink"], sessionbench.SinkStatus);
 	        this.probe = this.convertValues(source["probe"], sessionbench.ProbeStatus);
 	    }
@@ -3609,6 +3722,30 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class PowerTaskState {
+	    active: boolean;
+	    ip: string;
+	    started: number;
+	    response: string;
+	    management: string;
+	    media: string;
+	    status: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PowerTaskState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.ip = source["ip"];
+	        this.started = source["started"];
+	        this.response = source["response"];
+	        this.management = source["management"];
+	        this.media = source["media"];
+	        this.status = source["status"];
+	    }
 	}
 	export class RecoveryCandidate {
 	    details: discovery.Device;
@@ -4882,6 +5019,131 @@ export namespace nvr {
 	        this.channels = this.convertValues(source["channels"], Channel);
 	        this.disks = this.convertValues(source["disks"], Disk);
 	        this.notes = source["notes"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace p2pdrop {
+	
+	export class Item {
+	    id: string;
+	    direction: string;
+	    peer: string;
+	    name: string;
+	    kind: string;
+	    size: number;
+	    bytes: number;
+	    rate: number;
+	    status: string;
+	    text?: string;
+	    detail?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Item(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.direction = source["direction"];
+	        this.peer = source["peer"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.size = source["size"];
+	        this.bytes = source["bytes"];
+	        this.rate = source["rate"];
+	        this.status = source["status"];
+	        this.text = source["text"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class Notice {
+	    id: string;
+	    peer: string;
+	    kind: string;
+	    status: string;
+	    size: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Notice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.peer = source["peer"];
+	        this.kind = source["kind"];
+	        this.status = source["status"];
+	        this.size = source["size"];
+	    }
+	}
+	export class Peer {
+	    proto: string;
+	    id: string;
+	    name: string;
+	    os: string;
+	    version: string;
+	    port: number;
+	    pinHint: string;
+	    address?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Peer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.proto = source["proto"];
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.os = source["os"];
+	        this.version = source["version"];
+	        this.port = source["port"];
+	        this.pinHint = source["pinHint"];
+	        this.address = source["address"];
+	    }
+	}
+	export class View {
+	    active: boolean;
+	    addresses: string[];
+	    self: Peer;
+	    peers: Peer[];
+	    items: Item[];
+	    autoUntil: number;
+	    discovery?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new View(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.addresses = source["addresses"];
+	        this.self = this.convertValues(source["self"], Peer);
+	        this.peers = this.convertValues(source["peers"], Peer);
+	        this.items = this.convertValues(source["items"], Item);
+	        this.autoUntil = source["autoUntil"];
+	        this.discovery = source["discovery"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

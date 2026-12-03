@@ -76,6 +76,12 @@ export function CameraWall({
     [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState(""),
     [exporting, setExporting] = useState(false);
+  useEffect(()=>{
+    window.dispatchEvent(new CustomEvent("netpulse-wall-active",{detail:running}));
+    const stop=()=>setRunning(false);
+    window.addEventListener("netpulse-wall-stop",stop);
+    return ()=>window.removeEventListener("netpulse-wall-stop",stop);
+  },[running]);
   const maxPage = Math.max(1, Math.ceil(devices.length / size));
   const visible = useMemo(
     () => devices.slice(page * size, (page + 1) * size),

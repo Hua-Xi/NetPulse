@@ -81,3 +81,24 @@ func TestInventoryPersistenceAndBaseline(t *testing.T) {
 		t.Fatal(l, e)
 	}
 }
+
+func TestL3InventorySaveKeepsNeighborEvidenceAndRollsBackDuplicate(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "l3.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	r := scanner.Report{ID: "l3", Time: time.Now().UTC().Format(time.RFC3339Nano), Source: "三层跨网段透视", Hosts: []scanner.Host{{Address: "10.0.0.1", State: "neighbor", Discovery: "L3-SNMP", MAC: "02:00:00:00:00:01"}}}
+	if err = s.SaveInventoryScan(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	r.Hosts = []scanner.Host{{Address: "10.0.0.2", State: "up", Discovery: "L3-TCP"}}
+	if err = s.SaveInventoryScan(ctx, r); err == nil {
+		t.Fatal("duplicate report succeeded")
+	}
+	a, err := s.Assets(ctx)
+	if err != nil || len(a) != 1 || a[0].Last.State != "neighbor" || a[0].Last.Discovery != "L3-SNMP" {
+		t.Fatal(a, err)
+	}
+}

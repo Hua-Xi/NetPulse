@@ -8,7 +8,13 @@ type Peer = {paired:boolean; origin?:string;probe?:boolean;actions?:string[]};
 type ProbeReply = {observation:{evidence:string}; report:{state:string;frames:number}};
 import Confirmation from "./Confirmation";
 
-export default function LanLink({adapter,onSite,playbook}:{adapter?:Adapter;onSite:(site:Project)=>void;playbook?:string}) {
+import MobileDrop from "./MobileDrop";
+type Props={adapter?:Adapter;onSite:(site:Project)=>void;playbook?:string;openRecovery?:()=>void};
+export default function LanLink(props:Props){
+ const [sync,setSync]=useState(!!props.playbook);
+ return <><div className="buttons"><button aria-pressed={!sync} onClick={()=>setSync(false)}>局域网快传</button><button aria-pressed={sync} onClick={()=>setSync(true)}>现场包 / 排障树 / DXF 同步</button></div>{sync?<Sync {...props}/>:<MobileDrop ip={props.adapter?.ip} openRecovery={()=>props.openRecovery?.()}/>}</>
+}
+function Sync({adapter,onSite,playbook}:Props) {
   const [origin,setOrigin]=useState(""),[pin,setPin]=useState(""),[kind,setKind]=useState("site");
   const [data,setData]=useState(""),[pending,setPending]=useState(""),[note,setNote]=useState("");
   const [receivedTree,setReceivedTree]=useState("");

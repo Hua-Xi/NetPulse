@@ -3,6 +3,8 @@ import { native, request } from "./api";
 import type { Adapter } from "./types";
 import { Card, Field, Notice, useJob } from "./ui";
 
+type FrameRow={number:number;at:number;protocol:string;source:string;destination:string;length:number};
+type CaptureView={frames:number;bytes:number;rows:FrameRow[]};
 type Status = { available: boolean; enabled: boolean };
 type Hop = { ttl: number; address: string; sent: number; received: number; averageMs: number };
 type Report = {
@@ -32,15 +34,47 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
     return () => window.removeEventListener("netpulse-link-pick", pick);
   }, []);
 
+  const [capturing,setCapturing]=useState(false);
+  const [summary,setSummary]=useState<CaptureView>();
+  const [archive,setArchive]=useState(0),[page,setPage]=useState(0);
+  useEffect(()=>{
+    let live=true,timer=0,completed=0,revision=0,after=0;
+    let rows:FrameRow[]=[];
+    setReport(undefined);setSummary(undefined);setArchive(0);setPage(0);
+    async function poll(){
+      try{
+        const v=await request<{running:boolean;key:string;revision:number;error?:string;result:CaptureView}>(
+          "root/capture-status?revision="+revision+"&after="+after);
+        if(!live)return;
+        setCapturing(v.running);
+        if(v.key===adapter?.name&&v.revision>0){
+          if(v.revision!==revision){revision=v.revision;after=0;rows=[];setArchive(0);setPage(0);}
+          const delta=v.result;
+          if(delta){rows=rows.concat(delta.rows||[]).slice(-2000);after=delta.frames;setSummary({...delta,rows});}
+          if(!v.running&&completed!==v.revision){
+            const r=await request<{revision:number;result?:Report;error?:string}>("root/capture-result");
+            if(live&&r.revision===revision){completed=revision;setReport(r.result||{detail:r.error});setArchive(delta?.bytes>=48?revision:0);}
+          }
+        }else{setSummary(undefined);setArchive(0);}
+      } catch{/* Local core is restarting. */}
+      if(live)timer=window.setTimeout(poll,750);
+    }
+    void poll();return ()=>{live=false;clearTimeout(timer);};
+  },[adapter?.name]);
+  const pages=Math.ceil((summary?.rows.length||0)/20);
+  const visiblePage=Math.min(page,Math.max(0,pages-1));
+  const visibleRows=summary?.rows.slice().reverse().slice(visiblePage*20,(visiblePage+1)*20)||[];
   async function run() {
     if (!adapter) throw Error("请先选择现场网卡。");
     setReport(undefined);
     setHops(undefined);
-    const result = await request<Report|Hop[]>("root/run", {
+    const options = {
       action, adapter: adapter.name, source: adapter.ip, target: target.trim(), seconds: action === "tftp" ? 120 : 6,
       sweeps: 3, maxHops: 20, capture: capture && !masked && (action === "radar" || action === "l2scan"), name: name.trim(),
       data: action === "tftp" && mode === "download" ? file : undefined
-    });
+    };
+    if(options.capture){await request("root/capture-start",options);setCapturing(true);return;}
+    const result=await request<Report|Hop[]>("root/run",options);
     if (Array.isArray(result)) setHops(result);
     else setReport(result);
   }
@@ -54,6 +88,18 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
         if (!next.enabled) { setReport(undefined); setHops(undefined); }
       })}>{state?.enabled ? "关闭 Root 增强" : "开启 Root 增强"}</button>
     {state && !state.available && <Notice>当前设备没有可用的 su。普通诊断照常使用。</Notice>}
+    {capturing&&<button onClick={()=>void probeJob.run(()=>request("activities/stop",{kind:"capture"}))}>停止抓包</button>}
+    {summary&&<details><summary>抓包摘要 · {summary.frames} 帧 · {summary.bytes} 字节</summary>
+      {visibleRows.map(row=><p key={row.number}><b>#{row.number} · {row.protocol}</b> · {row.length} 字节 · {new Date(row.at).toLocaleTimeString()}
+        {!masked&&<><br/>{row.source} → {row.destination}</>}</p>)}
+      {pages>1&&<div className="buttons"><button disabled={visiblePage===0} onClick={()=>setPage(visiblePage-1)}>较新摘要</button>
+        <small>{visiblePage+1} / {pages}</small><button disabled={visiblePage+1>=pages} onClick={()=>setPage(visiblePage+1)}>较早摘要</button></div>}
+    </details>}
+    {!masked&&archive>0&&!capturing&&<button disabled={probeJob.busy} onClick={()=>void probeJob.run(async()=>{
+      const data=await request<string>("root/capture-file",{revision:archive});
+      if(!native().saveFieldDocument)throw Error("此设备缺少保存文件入口");
+      native().saveFieldDocument!("pcapng",data,false);
+    })}>保存本次 PCAPNG</button>}
     {state?.enabled && <>
       <Field label="现场网卡"><input readOnly value={adapter ? adapter.name + " · " + (masked ? "已打码" : adapter.ip) : "请在快诊选择网卡"}/></Field>
       <Field label="增强工具"><select value={action} onChange={event => { setAction(event.target.value); setReport(undefined); setHops(undefined); }} disabled={probeJob.busy}>
@@ -76,7 +122,7 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
         {mode === "download" && <button disabled={masked || probeJob.busy} onClick={() => native().pickLinkDocument?.()}>
           {file ? "文件已选 · 重新选择" : "选择要提供的文件"}</button>}
       </>}
-      <button disabled={probeJob.busy || !adapter || (action === "tftp" && (masked || !target || !name || (mode === "download" && !file)))}
+      <button disabled={capturing || probeJob.busy || !adapter || (action === "tftp" && (masked || !target || !name || (mode === "download" && !file)))}
         onClick={() => void probeJob.run(run)}>{probeJob.busy ? "等待现场结果…" : action === "tftp" ? "监听一次 TFTP 传输" : "开始检测"}</button>
       {hops && <ol>{hops.map(hop => <li key={hop.ttl}>{masked ? "已打码" : hop.address || "*"} · {hop.received}/{hop.sent}
         {hop.received > 0 && " · " + hop.averageMs.toFixed(1) + " ms"}</li>)}</ol>}

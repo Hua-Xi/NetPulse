@@ -1,7 +1,8 @@
+import {L3Inventory, type L3API} from "./L3Inventory";
 import {currentSubnet24} from "./localNetwork";
 import { cleanTargetList } from "./targets";
 import { estimateScan } from "./estimate";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Help } from "./glossary";
 import ranked from "../../internal/scanner/tcp_rank.txt?raw";
 export type BatchConfig = {
@@ -36,6 +37,12 @@ type API = {
   CancelServiceCheck(): Promise<void>;
 };
 const api = window.go?.main?.App as unknown as API | undefined;
+const binding = window.go?.main?.App as unknown as {
+  StartL3Inventory: L3API["start"]; L3InventoryStatus: L3API["status"]; StopL3Inventory: L3API["stop"]; L3InventoryCandidates:L3API["candidates"];
+} | undefined;
+const l3API:L3API = {
+  start:c=>binding!.StartL3Inventory(c),stop:()=>binding!.StopL3Inventory(),status:()=>binding!.L3InventoryStatus(),candidates:()=>binding!.L3InventoryCandidates()
+};
 const camera = "22,23,80,161,443,554,3389,8000,8080,8443,34567,37777";
 const ranks = ranked.trim().split(/\s+/);
 const initial: BatchConfig = {
@@ -127,6 +134,14 @@ export function LiveScan({
     [status, setStatus] = useState<Status>(),
     [pending, setPending] = useState(false),
     [msg, say] = useState("");
+  const inventoryPane = useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    const open=()=>{if(inventoryPane.current){inventoryPane.current.open=true;inventoryPane.current.scrollIntoView({block:"nearest"})}};
+    window.addEventListener("netpulse-open-l3",open);
+    let live=true;
+    if(binding?.L3InventoryStatus)void binding.L3InventoryStatus().then(s=>{if(live&&s.running)open()}).catch(()=>{});
+    return ()=>{live=false;window.removeEventListener("netpulse-open-l3",open)};
+  },[]);
   const busy = pending || !!status?.running;
   const field = <K extends keyof BatchConfig>(k: K, v: BatchConfig[K]) =>
     set((old) => ({ ...old, [k]: v }));
@@ -199,6 +214,7 @@ export function LiveScan({
     pr = status?.progress;
   return (
     <div className="live-scan">
+      {binding?.StartL3Inventory&&<details ref={inventoryPane}><summary>三层跨网段透视</summary><L3Inventory api={l3API} openReport={select}/></details>}
       <fieldset disabled={busy}>
         <div className="alpha-controls">
           <label>

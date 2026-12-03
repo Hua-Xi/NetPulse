@@ -141,6 +141,14 @@ func observeLink(parent context.Context, nic *net.Interface, source netip.Prefix
 	}
 	a := newAnalyzer(nic.HardwareAddr, xid)
 	cap := newCapture()
+	if q.Capture {
+		if q.emitPacket == nil {
+			return result, errors.New("缺少受保护的抓包通道")
+		}
+		if err := q.emitPacket(cap.data); err != nil {
+			return result, err
+		}
+	}
 	var addr netip.Addr
 	scope := source.Masked()
 	if q.Action == "l2scan" {
@@ -195,7 +203,16 @@ func observeLink(parent context.Context, nic *net.Interface, source netip.Prefix
 		now = time.Now()
 		a.observe(part, now)
 		if q.Capture {
+			previous := len(cap.data)
 			cap.packet(part, size, now)
+			if len(cap.data) > previous {
+				if err := q.emitPacket(cap.data[previous:]); err != nil {
+					return result, err
+				}
+			}
+			if cap.full {
+				break
+			}
 		}
 	}
 	if err := parent.Err(); err != nil {
@@ -206,7 +223,7 @@ func observeLink(parent context.Context, nic *net.Interface, source netip.Prefix
 		result.Detail = "UDP 68 无法独占，已通过所选网卡原始帧采集匹配的 DHCP Offer。"
 	}
 	if q.Capture {
-		result.Data, result.Clipped = cap.data, cap.full
+		result.Clipped = cap.full
 	}
 	return result, nil
 }

@@ -11,13 +11,16 @@ import (
 	"net/url"
 	"netpulse.mobile/internal/cctv"
 	"netpulse.mobile/internal/cctvrtsp"
+	"netpulse.mobile/internal/cctvwall"
 	"netpulse.mobile/internal/discovery"
 	estimate "netpulse.mobile/internal/estimate"
 	"netpulse.mobile/internal/fiber"
 	"netpulse.mobile/internal/fieldserv"
 	"netpulse.mobile/internal/ghostloss"
 	"netpulse.mobile/internal/knowledge"
+	"netpulse.mobile/internal/l3inventory"
 	"netpulse.mobile/internal/network"
+	"netpulse.mobile/internal/p2pdrop"
 	"netpulse.mobile/internal/remote"
 	"netpulse.mobile/internal/rootprobe"
 	"netpulse.mobile/internal/site"
@@ -29,22 +32,27 @@ import (
 )
 
 type Server struct {
-	surveys     surveySessions
-	bench       benchPage
-	peer        mobilePeer
-	root        rootprobe.Supervisor
-	fabric      fabricSessions
-	batchPing   ghostloss.Batch
-	measure     *measureService
-	share       fieldserv.Service
-	lamp        toolbox.Lamp
-	host, token string
-	store       *site.Store
-	net         network.Network
-	jobs        chan struct{}
-	scans       chan struct{}
-	switches    *switchcli.Manager
-	cameras     *cctv.Service
+	captureFile    captureArchive
+	wall           cctvwall.Manager
+	l3             l3inventory.Manager
+	drop           p2pdrop.Service
+	capture, power taskManager
+	surveys        surveySessions
+	bench          benchPage
+	peer           mobilePeer
+	root           rootprobe.Supervisor
+	fabric         fabricSessions
+	batchPing      ghostloss.Batch
+	measure        *measureService
+	share          fieldserv.Service
+	lamp           toolbox.Lamp
+	host, token    string
+	store          *site.Store
+	net            network.Network
+	jobs           chan struct{}
+	scans          chan struct{}
+	switches       *switchcli.Manager
+	cameras        *cctv.Service
 }
 
 func New(host, token string, s *site.Store) *Server {
@@ -58,6 +66,12 @@ func New(host, token string, s *site.Store) *Server {
 	return server
 }
 func (s *Server) Close() {
+	s.wall.Stop()
+	s.l3.Close()
+	s.drop.Stop()
+	s.capture.stop(true)
+	s.captureFile.close()
+	s.power.stop(true)
 	s.bench.stop(true)
 	s.peer.clear()
 	s.root.Close()
@@ -98,6 +112,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]bool{"ok": true})
 		return
 	}
+	if id, ok := strings.CutPrefix(r.URL.Path, "/api/cctv/live/media/"); ok && s.local(r) {
+		s.wall.Media(w, r, id)
+		return
+	}
 	if !s.local(r) || subtle.ConstantTimeCompare([]byte(s.token), []byte(r.Header.Get("X-NetPulse-Token"))) != 1 {
 		fail(w, 403, "本地连接校验失败")
 		return
@@ -116,7 +134,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	method := "POST"
 	switch path {
-	case "batch-ping/status", "activities", "assist/catalog", "trees", "trees/library", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
+	case "cctv/live/status", "batch-ping/status", "activities", "root/capture-status", "root/capture-result", "assist/catalog", "trees", "trees/library", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
 		method = "GET"
 	case "project", "map":
 		if r.Method == "GET" {
@@ -215,6 +233,15 @@ func parse(r *http.Request, v any) error {
 	return nil
 }
 func (s *Server) handle(r *http.Request, path string) (any, error) {
+	if op, ok := strings.CutPrefix(path, "cctv/live/"); ok {
+		return s.live(r, op)
+	}
+	if strings.HasPrefix(path, "l3/") {
+		return s.handleL3(r, strings.TrimPrefix(path, "l3/"))
+	}
+	if strings.HasPrefix(path, "drop/") {
+		return s.dropCommand(r, strings.TrimPrefix(path, "drop/"))
+	}
 	ok := map[string]bool{"ok": true}
 	q := r.URL.Query()
 	ctx := r.Context()
@@ -223,6 +250,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		return ok, nil
 	}
 	if sub, found := strings.CutPrefix(path, "power/"); found {
+		if sub == "start" || sub == "status" || sub == "stop" {
+			return s.powerTask(r, sub)
+		}
 		return s.powerRead(r, sub)
 	}
 	if sub, found := strings.CutPrefix(path, "sessionbench/"); found {
@@ -287,6 +317,13 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			"lan": s.measure.lan.Running || s.measure.speed.Running, "ghost": s.measure.ghost.Running, "batch": s.batchPing.Status().Running,
 		}
 		s.measure.mu.Unlock()
+		active["capture"] = s.capture.snapshot().Running
+		active["power"] = s.power.snapshot().Running
+		active["bench"] = s.bench.manager.ProbeStatus().Running
+		active["sink"] = s.bench.manager.SinkStatus().Running
+		active["drop"] = s.drop.View().Active
+		active["video"] = s.wall.Status().Active
+		active["l3"] = s.l3.Status().Running
 		return active, nil
 	case "map", "map/status", "map/probe":
 		return s.mapRequest(r, path)
@@ -304,6 +341,41 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		return ok, s.batchPing.Start(input.IPs)
 	case "batch-ping/status":
 		return s.batchPing.Status(), nil
+	case "activities/stop":
+		var req struct{ Kind string }
+		if e := parse(r, &req); e != nil {
+			return nil, e
+		}
+		switch req.Kind {
+		case "batch":
+			s.batchPing.Stop()
+		case "share":
+			s.share.StopShare()
+		case "morse":
+			s.lamp.Stop()
+		case "ghost":
+			s.measure.stop(&s.measure.ghost)
+		case "lan":
+			s.measure.stop(&s.measure.lan)
+			s.measure.stop(&s.measure.speed)
+		case "capture":
+			s.capture.stop(false)
+		case "power":
+			s.power.stop(false)
+		case "bench":
+			s.bench.manager.StopProbe()
+		case "sink":
+			s.bench.manager.StopSink()
+		case "drop":
+			s.drop.Stop()
+		case "video":
+			s.wall.Stop()
+		case "l3":
+			s.l3.Stop()
+		default:
+			return nil, errors.New("未知后台任务")
+		}
+		return ok, nil
 	case "batch-ping/stop":
 		s.batchPing.Stop()
 		return ok, nil
@@ -424,6 +496,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			return nil, e
 		}
 		s.batchPing.Stop()
+		s.capture.clear()
+		s.captureFile.close()
+		s.power.clear()
 		return p.Project, nil
 	case "ipam/occupancy":
 		return s.checkOccupancy(ctx, r)

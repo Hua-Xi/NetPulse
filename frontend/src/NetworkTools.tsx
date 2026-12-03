@@ -700,6 +700,8 @@ export function NetworkTool({
   command: Command;
 }) {
   const [tab, setTab] = useState(destination.tab||"audit");
+  const [keepWall,setKeepWall]=useState(false);
+  useEffect(()=>{const change=(ev:Event)=>setKeepWall(Boolean((ev as CustomEvent).detail));window.addEventListener("netpulse-wall-active",change);return ()=>window.removeEventListener("netpulse-wall-active",change);},[]);
   useEffect(()=>{if(destination.tab)setTab(destination.tab)},[destination]);
   return (
     <section className="rel panel audit-page">
@@ -728,8 +730,9 @@ export function NetworkTool({
       ) : tab==="nvr"? <NVRPanel/> : tab === "audit" ? (
         <><CameraPage command={command}/><CameraEvidencePanel/><CameraPlanning/></>
       ) : (
-        <CameraConsole wall={tab === "wall"} openRecovery={openRecovery} openNetcard={openNetcard} />
+        (tab==="batch"&&keepWall)?<CameraConsole openRecovery={openRecovery} openNetcard={openNetcard}/>:null
       )}
+      {mode==="cctv"&&(tab==="batch"||tab==="wall"||keepWall)&&<div hidden={tab!=="wall"&&(tab!=="batch"||keepWall)}><CameraConsole wall={tab==="wall"||keepWall} openRecovery={openRecovery} openNetcard={openNetcard}/></div>}
     </section>
   );
 }

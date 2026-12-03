@@ -1,3 +1,4 @@
+import LiveVideo from "./LiveVideo";
 import OccupancyCheck from "./OccupancyCheck";
 import CameraReboot from "./CameraReboot";
 import { sampleCandidate, recordMedia } from "./scanObservation";
@@ -535,6 +536,7 @@ function SiteWall({
   );
   return (
     <>
+      {!mask && <LiveVideo devices={slots.map(slot=>slot.device)} site={siteId || ""}/>}
       <Card title="监控巡检墙">
         <div className="cctv-wrap">
           {[4, 9].map((n) => (

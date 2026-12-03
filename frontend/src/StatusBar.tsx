@@ -1,7 +1,7 @@
 import { presentedText } from "./sharePrivacy";
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
-import type { Environment } from "./types";
+import type { Environment, Mode } from "./types";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { SentinelToggle } from "./Netcard";
@@ -49,30 +49,6 @@ export function StatusBar({
   const nic =
     env?.interfaces.find((n) => n.up && n.gateways?.length) ||
     env?.interfaces.find((n) => n.up && n.linkSpeedMbps);
-  async function stop(r: Activity) {
-    try {
-      switch (r.kind) {
-        case "ghostloss":await api.StopFieldAudit("ghostloss");break;
-        case "discovery":
-          await api.StopDiscovery();
-          break;
-        case "scanner":
-          await api.CancelServiceCheck();
-          break;
-        case "monitor":
-          await api.StopMonitor();
-          break;
-        case "ai":
-          await api.AIControl(Number(r.id), "stop", "");
-          break;
-        default:
-          await api.StopSession(r.id);
-      }
-      notify("已请求停止任务", false);
-    } catch (e) {
-      notify(String(e));
-    }
-  }
   return (
     <footer className="global-status">
       <span className="ready-status">
@@ -122,7 +98,7 @@ export function StatusBar({
                   </strong>
                   <small>{r.target}</small>
                 </span>
-                <button onClick={() => void stop(r)}>停止</button>
+                <button onClick={() => void stopTask(r,notify)}>停止</button>
               </div>
             ))
           ) : (
@@ -132,4 +108,47 @@ export function StatusBar({
       )}
     </footer>
   );
+}
+
+async function stopTask(r: Activity,notify:(s:string,error?:boolean)=>void) {
+    try {
+      switch (r.kind) {
+        case "sink":await api.StopSessionSink(Number(r.id));break;
+        case "bench":await api.StopSessionProbe(Number(r.id));break;
+        case "video":window.dispatchEvent(new Event("netpulse-wall-stop"));await api.StopFieldAudit(r.id);break;
+        case "power":case "capture":await api.StopFieldAudit(r.id);break;
+        case "l3":await api.StopL3Inventory();break;
+        case "drop":await api.DropStop();break;
+        case "ghostloss":await api.StopFieldAudit("ghostloss");break;
+        case "discovery":
+          await api.StopDiscovery();
+          break;
+        case "scanner":
+          await api.CancelServiceCheck();
+          break;
+        case "monitor":
+          await api.StopMonitor();
+          break;
+        case "ai":
+          await api.AIControl(Number(r.id), "stop", "");
+          break;
+        default:
+          await api.StopSession(r.id);
+      }
+      notify("已请求停止任务", false);
+    } catch (e) {
+      notify(String(e));
+    }
+  }
+export function ActiveTaskBar({rows,go,notify,masked}:{rows:Activity[];go:(mode:Mode,tab?:string)=>void;notify:(s:string,error?:boolean)=>void;masked:boolean}){
+  if(!rows.length)return null;
+  const mapping:Record<string,[Mode,string,string]>={
+    power:["cctv","batch","设备上电计时"],bench:["perf","sessionbench","会话诊断"],sink:["perf","sessionbench","会话接收端"],capture:["capture","","抓包中"],
+    video:["cctv","wall","监控预览"],l3:["scanner","","三层透视"],drop:["lanlink","","局域网快传"],ghostloss:["blame","","断网取证"]
+  };
+  return <aside className="background-tasks" aria-label="运行中任务">{rows.map(r=>{
+    const [page,tab,label]=mapping[r.kind] || [r.kind in routes?r.kind as Mode:"history","",routes[r.kind as Mode]?.title||"诊断会话"];
+    return <span key={r.kind+r.id}><button onClick={()=>{go(page,tab);if(r.kind==="l3")setTimeout(()=>window.dispatchEvent(new Event("netpulse-open-l3")),0);}}>{label}{!masked&&r.target&&r.target!==label?" · "+r.target:""}</button>
+      <button aria-label={"停止"+label} onClick={()=>void stopTask(r,notify)}>停止</button></span>;
+  })}</aside>;
 }

@@ -26,12 +26,14 @@ import (
 )
 
 const (
-	wireChallenge  = "getencryptstring"
-	wireGetCode    = "getcode"
-	wireGetQR      = "GetQRcodes"
-	wireQuestions  = "getsecurityquestion"
-	wirePacketMax  = 32 * 1024
-	wireRetryAfter = 1200 * time.Millisecond
+	wireChallenge       = "getencryptstring"
+	wireGetCode         = "getcode"
+	wireGetQR           = "GetQRcodes"
+	wireQuestions       = "getsecurityquestion"
+	wirePacketMax       = 32 * 1024
+	wireRetryAfter      = 1200 * time.Millisecond
+	sadpWriteRetryAfter = 2 * time.Second
+	sadpWriteWait       = 7 * time.Second
 )
 
 // SADPWireResult contains the device's opaque request, not a reset authorization.
@@ -71,23 +73,56 @@ type wireQRField struct {
 }
 
 type wireReply struct {
-	XMLName   xml.Name      `xml:"ProbeMatch"`
-	UUID      string        `xml:"Uuid"`
-	MAC       string        `xml:"MAC"`
-	Result    string        `xml:"Result"`
-	Text      string        `xml:"EncryptString"`
-	Type      string        `xml:"Types"`
-	Code      string        `xml:"Code"`
-	Model     string        `xml:"DeviceDescription"`
-	Activated string        `xml:"Activated"`
-	Serial    string        `xml:"DeviceSN"`
-	QRFields  []wireQRField `xml:",any"`
-	Questions *struct {
+	XMLName          xml.Name      `xml:"ProbeMatch"`
+	UUID             string        `xml:"Uuid"`
+	MAC              string        `xml:"MAC"`
+	Result           string        `xml:"Result"`
+	ErrorCode        string        `xml:"ErrorCode"`
+	ErrorDescription string        `xml:"ErrorDescription"`
+	Text             string        `xml:"EncryptString"`
+	Type             string        `xml:"Types"`
+	Code             string        `xml:"Code"`
+	Model            string        `xml:"DeviceDescription"`
+	Activated        string        `xml:"Activated"`
+	Serial           string        `xml:"DeviceSN"`
+	QRFields         []wireQRField `xml:",any"`
+	Questions        *struct {
 		Items []struct {
 			ID   int    `xml:"ID"`
 			Mark string `xml:"mark"`
 		} `xml:"Question"`
 	} `xml:"QuestionList"`
+}
+
+// SADPRejection carries a stable machine-readable category and a local explanation.
+type SADPRejection struct {
+	Reason string
+	detail string
+}
+
+func (e *SADPRejection) Error() string { return "设备明确拒绝：" + e.detail }
+func (e *SADPRejection) Unwrap() error { return ErrSADPReceiptRejected }
+
+// Decode only known vendor tokens. Unknown results remain unconfirmed.
+func (r wireReply) rejection() error {
+	generic := ""
+	for _, field := range []string{r.ErrorCode, r.ErrorDescription, r.Result} {
+		value := strings.ToLower(strings.TrimSpace(field))
+		switch value {
+		case "riskpassword":
+			return &SADPRejection{"rejected_weak_password", "密码强度不足。请使用 8–16 字节，并组合大小写字母、数字、符号中的至少三种。"}
+		case "invalidcode", "codeerror", "expired":
+			return &SADPRejection{"rejected_code", "安全码或回执无效或已过期，请重新获取二维码并申请新的安全码。"}
+		case "locked", "devicelocked":
+			return &SADPRejection{"locked", "设备尝试次数过多，已暂时锁定，请等待设备解锁。"}
+		case "failed", "failure", "denied", "refused", "forbidden", "rejected":
+			generic = value
+		}
+	}
+	if generic != "" {
+		return &SADPRejection{"rejected", "请确认新密码强度，以及安全码或回执的有效期和设备归属（" + generic + "）。"}
+	}
+	return nil
 }
 
 func decodeWireReply(raw []byte) (wireReply, bool) {
@@ -518,25 +553,25 @@ func sadpEncryptedPassword(session []byte, password string) (string, error) {
 	return base64.StdEncoding.EncodeToString(ciphertext[:]), nil
 }
 
-// WriteSADPWire performs one explicitly requested reset or activation. It never
-// retries a write after transmission because a lost reply can hide success.
+// WriteSADPWire performs one explicitly requested reset or activation. An
+// entirely silent socket permits one retransmission of the same datagram.
 func WriteSADPWire(parent context.Context, nic *net.Interface, mac string, source net.IP,
 	operation, password, code string) error {
 	if err := ValidateSADPWrite(operation, password, code); err != nil {
 		return err
 	}
-	return writeSADPSession(parent, nic, mac, source, operation, password, code, "")
+	return writeSADPSession(parent, nic, mac, source, operation, password, code, "", true)
 }
 
 func writeSADPSession(parent context.Context, nic *net.Interface, mac string, source net.IP,
-	operation, password, code, receiptSerial string) error {
+	operation, password, code, receiptSerial string, retryWrite bool) error {
 	mac = wireMAC(mac)
 	source = source.To4()
 	if mac == "" || nic == nil || nic.Index <= 0 || source == nil ||
 		source.IsUnspecified() || source.IsMulticast() || source.Equal(net.IPv4bcast) {
 		return errors.New("请选择有有效 MAC 的设备及其本机 IPv4 网卡")
 	}
-	ctx, cancel := context.WithTimeout(parent, 14*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 16*time.Second)
 	defer cancel()
 	group := sadpWireGroup()
 	conn, err := openWireSocket(nic, group)
@@ -544,18 +579,18 @@ func writeSADPSession(parent context.Context, nic *net.Interface, mac string, so
 		return fmt.Errorf("所选网卡无法监听 SADP 端口：%w", err)
 	}
 	defer conn.Close()
-	return exchangeSADPSession(ctx, conn, nic.Index, source, group, mac, operation, password, code, receiptSerial)
+	return exchangeSADPSession(ctx, conn, nic.Index, source, group, mac, operation, password, code, receiptSerial, retryWrite)
 }
 
 func exchangeSADPWrite(ctx context.Context, conn *wireSocket, index int, source net.IP,
 	group *net.UDPAddr, mac, operation, password, code string) error {
-	return exchangeSADPSession(ctx, conn, index, source, group, mac, operation, password, code, "")
+	return exchangeSADPSession(ctx, conn, index, source, group, mac, operation, password, code, "", true)
 }
 
 func exchangeSADPSession(ctx context.Context, conn *wireSocket, index int, source net.IP,
-	group *net.UDPAddr, mac, operation, password, code, receiptSerial string) error {
+	group *net.UDPAddr, mac, operation, password, code, receiptSerial string, retryWrite bool) error {
 	if receiptSerial != "" {
-		reply, err := wireRoundTrip(ctx, conn, index, source, group, mac, "inquiry", "", "")
+		reply, err := wireRoundTrip(ctx, conn, index, source, group, mac, "inquiry", "", "", false)
 		if err != nil {
 			return fmt.Errorf("未能核对设备序列号，未提交：%w", err)
 		}
@@ -564,7 +599,7 @@ func exchangeSADPSession(ctx context.Context, conn *wireSocket, index int, sourc
 		}
 	}
 	if operation == "activate" {
-		reply, err := wireRoundTrip(ctx, conn, index, source, group, mac, "inquiry", "", "")
+		reply, err := wireRoundTrip(ctx, conn, index, source, group, mac, "inquiry", "", "", false)
 		if err != nil {
 			return fmt.Errorf("未能核对设备激活状态：%w", err)
 		}
@@ -582,9 +617,12 @@ func exchangeSADPSession(ctx context.Context, conn *wireSocket, index int, sourc
 		return err
 	}
 	public := base64.StdEncoding.EncodeToString(x509.MarshalPKCS1PublicKey(&private.PublicKey))
-	keyReply, err := wireRoundTrip(ctx, conn, index, source, group, mac, "exchangecode", "", public)
+	keyReply, err := wireRoundTrip(ctx, conn, index, source, group, mac, "exchangecode", "", public, false)
 	if err != nil {
 		return fmt.Errorf("SADP 密钥交换未完成：%w", err)
+	}
+	if refused := keyReply.rejection(); refused != nil {
+		return fmt.Errorf("密钥交换失败，新密码尚未提交：%w", refused)
 	}
 	if keyReply.Result != "" && !strings.EqualFold(strings.TrimSpace(keyReply.Result), "success") {
 		return errors.New("设备拒绝了 SADP 密钥交换")
@@ -598,20 +636,27 @@ func exchangeSADPSession(ctx context.Context, conn *wireSocket, index int, sourc
 	if err != nil {
 		return err
 	}
-	reply, err := wireRoundTrip(ctx, conn, index, source, group, mac, operation, encrypted, code)
+	reply, err := wireRoundTrip(ctx, conn, index, source, group, mac, operation, encrypted, code, retryWrite)
 	if err != nil {
 		if errors.Is(err, errSADPNotSent) {
 			return err
 		}
-		return ErrSADPReceiptUnconfirmed
+		var timeout net.Error
+		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
+			return fmt.Errorf("%w：超时未收到设备回包。请核对网线、网卡及同一二层网段：%w", ErrSADPReceiptUnconfirmed, err)
+		}
+		return fmt.Errorf("%w：%w", ErrSADPReceiptUnconfirmed, err)
+	}
+	if refused := reply.rejection(); refused != nil {
+		return refused
 	}
 	switch strings.ToLower(strings.TrimSpace(reply.Result)) {
 	case "success":
 		return nil
-	case "failed", "failure", "denied", "refused", "forbidden", "rejected":
-		return ErrSADPReceiptRejected
+	case "":
+		return fmt.Errorf("%w：设备回包未提供有效的 <Result>", ErrSADPReceiptUnconfirmed)
 	default:
-		return ErrSADPReceiptUnconfirmed
+		return fmt.Errorf("%w：设备返回 <Result> %q", ErrSADPReceiptUnconfirmed, reply.Result)
 	}
 }
 
@@ -625,7 +670,7 @@ type wireRoundTripSocket interface {
 }
 
 func wireRoundTrip(ctx context.Context, conn wireRoundTripSocket, index int, source net.IP,
-	group *net.UDPAddr, mac, command, password, code string) (wireReply, error) {
+	group *net.UDPAddr, mac, command, password, code string, retryWrite bool) (wireReply, error) {
 	if err := ctx.Err(); err != nil {
 		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
 	}
@@ -633,15 +678,28 @@ func wireRoundTrip(ctx context.Context, conn wireRoundTripSocket, index int, sou
 	if err != nil {
 		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
 	}
-	deadline := time.Now().Add(4 * time.Second)
+	started := time.Now()
+	wait := 4 * time.Second
+	var retryAfter time.Duration
+	isWrite := command == "reset" || command == "activate"
+	switch {
+	case isWrite:
+		wait = sadpWriteWait
+		if retryWrite {
+			retryAfter = sadpWriteRetryAfter
+		}
+	case command == "inquiry" || command == "exchangecode":
+		retryAfter = wireRetryAfter
+	}
+	deadline := started.Add(wait)
 	if limit, ok := ctx.Deadline(); ok && limit.Before(deadline) {
 		deadline = limit
 	}
 	if err = conn.SetDeadline(deadline); err != nil {
 		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
 	}
-	retryAt := time.Now().Add(wireRetryAfter)
-	retry := (command == "inquiry" || command == "exchangecode") && retryAt.Before(deadline)
+	retryAt := started.Add(retryAfter)
+	retry := retryAfter > 0 && retryAt.Before(deadline)
 	if retry {
 		if err := conn.SetReadDeadline(retryAt); err != nil {
 			return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
@@ -670,14 +728,19 @@ func wireRoundTrip(ctx context.Context, conn wireRoundTripSocket, index int, sou
 	}
 	buf := make([]byte, wirePacketMax+1)
 	defer clear(buf)
+	var retryErr error
 	for {
 		n, _, err := conn.readWire(buf)
-		if ctx.Err() != nil {
-			return wireReply{}, ctx.Err()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			err = ctxErr
+			retry = false
 		}
 		if err != nil {
 			var timeout net.Error
 			if !retry || !errors.As(err, &timeout) || !timeout.Timeout() {
+				if retryErr != nil {
+					err = fmt.Errorf("%w；同一报文补发失败：%w", err, retryErr)
+				}
 				return wireReply{}, err
 			}
 			retry = false
@@ -687,8 +750,12 @@ func wireRoundTrip(ctx context.Context, conn wireRoundTripSocket, index int, sou
 			if err := ctx.Err(); err != nil {
 				return wireReply{}, err
 			}
-			// Keep waiting for the original reply even if the retry send fails.
-			_, _ = conn.WriteTo(packet, control, group)
+			// The first send may succeed even if the retransmission fails.
+			_, retryErr = conn.WriteTo(packet, control, group)
+			continue
+		}
+		// A multicast socket may receive its own request. It is not a reply.
+		if bytes.Equal(buf[:n], packet) {
 			continue
 		}
 		// Android bridges can report another interface. Match the random UUID
@@ -697,6 +764,14 @@ func wireRoundTrip(ctx context.Context, conn wireRoundTripSocket, index int, sou
 		if ok && strings.EqualFold(reply.UUID, id) && (strings.TrimSpace(reply.MAC) == "" || wireMAC(reply.MAC) == mac) &&
 			(reply.Type == "" || strings.EqualFold(reply.Type, command)) {
 			return reply, nil
+		}
+		if isWrite && retry {
+			// A datagram arrived, even if it does not confirm this write.
+			// Continue waiting to the original deadline without resending.
+			retry = false
+			if err := conn.SetReadDeadline(deadline); err != nil {
+				return wireReply{}, err
+			}
 		}
 	}
 }

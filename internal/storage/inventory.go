@@ -66,15 +66,27 @@ func (s *Store) Archive(ctx context.Context, hosts []scanner.Host, at string) (i
 		return 0, e
 	}
 	defer tx.Rollback()
+	count, e := archiveHosts(ctx, tx, hosts, at, false)
+	if e != nil {
+		return 0, e
+	}
+	return count, tx.Commit()
+}
+
+// SaveInventoryScan commits the snapshot and its asset evidence together.
+func (s *Store) SaveInventoryScan(ctx context.Context, r scanner.Report) error {
+	return s.saveScan(ctx, r, func(tx *sql.Tx) error { _, err := archiveHosts(ctx, tx, r.Hosts, r.Time, true); return err })
+}
+func archiveHosts(ctx context.Context, tx *sql.Tx, hosts []scanner.Host, at string, allowNeighbors bool) (int, error) {
 	count := 0
 	for _, h := range hosts {
 		k := inventory.Key(h)
-		if k == "" || h.State != "up" {
+		if k == "" || (h.State != "up" && !(allowNeighbors && h.State == "neighbor" && h.MAC != "" && h.Discovery == "L3-SNMP")) {
 			continue
 		}
 		var a inventory.Asset
 		var b []byte
-		e = tx.QueryRowContext(ctx, "SELECT body FROM inventory_assets WHERE k=?", k).Scan(&b)
+		e := tx.QueryRowContext(ctx, "SELECT body FROM inventory_assets WHERE k=?", k).Scan(&b)
 		if errors.Is(e, sql.ErrNoRows) && strings.HasPrefix(k, "mac/") && h.Address != "" {
 			old := "ip/" + h.Address
 			e = tx.QueryRowContext(ctx, "SELECT body FROM inventory_assets WHERE k=?", old).Scan(&b)
@@ -138,7 +150,7 @@ func (s *Store) Archive(ctx context.Context, hosts []scanner.Host, at string) (i
 		}
 		count++
 	}
-	return count, tx.Commit()
+	return count, nil
 }
 func (s *Store) EditAsset(ctx context.Context, v inventory.Edit) error {
 	if s == nil {

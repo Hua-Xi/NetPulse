@@ -154,6 +154,7 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
                     .put("prefix", link.prefixLength).put("gateway", gateway?.let { addressOnLink(it, name) } ?: "")
                     .put("transport", transport).put("networkId", network.networkHandle.toString())
                     .put("dns", JSONArray(servers))
+                    .put("routes", JSONArray(lp.routes.map { it.destination }.filter { it.address is Inet4Address && it.prefixLength > 0 }.take(128).map { it.toString() }))
                 if (address is Inet4Address) {
                     if (lpServer != null) row.put("dhcpServer", lpServer)
                     if (lease != null && wifiIPv4(lease.ipAddress) == address.hostAddress) {

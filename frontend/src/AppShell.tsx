@@ -28,7 +28,9 @@ import {
   ToolHub,
   CommandSearch,
 } from "./WorkspaceNav";
-import { StatusBar, useActivity } from "./StatusBar";
+import DropNotices from "./DropNotices";
+import {DropNotices as readDropNotices,DropDecide} from "../wailsjs/go/main/App";
+import { ActiveTaskBar, StatusBar, useActivity } from "./StatusBar";
 import { applyTheme, getTheme } from "./preferences";
 import { routes, groups, evidencePage } from "./navigation";
 import { GlossaryContext } from "./glossary";
@@ -146,6 +148,11 @@ function Shell() {
   const [destination, navigateTab]=useState({tab:"",seq:0});
   const [recoveryOrigin, setRecoveryOrigin] = useState<RecoveryOrigin>();
   const [returnPage, setReturnPage] = useState<{page: Mode; tab: string}>({page: "home", tab: ""});
+  // Keep the camera observer attached to the existing Go stream across navigation.
+  const [keepCamera,setKeepCamera]=useState(false);
+  useEffect(()=>{const change=(ev:Event)=>setKeepCamera(Boolean((ev as CustomEvent).detail));window.addEventListener("netpulse-wall-active",change);return ()=>window.removeEventListener("netpulse-wall-active",change);},[]);
+  const cameraDestination=useRef(destination);
+  if(mode==="cctv"){cameraDestination.current=destination;}
   const standalone = mode === "recovery" || mode === "branchTree";
   useEffect(() => {
     if (mode !== "recovery") setRecoveryOrigin(undefined);
@@ -382,6 +389,10 @@ function Shell() {
               )}
             </div>
           </header>
+          {mode!=="lanlink"&&!shareMask&&activity.some(t=>t.kind==="drop")&&<DropNotices
+             read={readDropNotices}
+             decide={DropDecide} open={()=>go("lanlink")}/>}
+          <ActiveTaskBar rows={activity} go={go} notify={m.notify} masked={shareMask}/>
           <section className="content">
             <div className="content-inner" key={mode}>
               {r.group === "toolbox" && mode !== "toolbox" && !standalone && (
@@ -546,7 +557,7 @@ function Shell() {
                   command={m.setOperationCommand}
                 />
               )}
-              {(mode === "perf" || mode === "traffic" || mode === "cctv") && (
+              {(mode === "perf" || mode === "traffic") && (
                 <Suspense fallback={<p role="status">正在加载本地诊断工具…</p>}>
                   <NetworkTool destination={destination} masked={shareMask} openNetcard={()=>go("netcard")}
                     openRecovery={origin => {
@@ -586,6 +597,18 @@ function Shell() {
               )}
               {mode === "history" && <HistoryPage model={m} />}
             </div>
+          {(mode==="cctv"||keepCamera)&&<div className="content-inner" hidden={mode!=="cctv"}><Suspense fallback={<p role="status">正在加载本地诊断工具…</p>}>
+                  <NetworkTool destination={cameraDestination.current} masked={shareMask} openNetcard={()=>go("netcard")}
+                    openRecovery={origin => {
+                      go("recovery");
+                      setReturnPage({page: "cctv", tab: "batch"});
+                      setRecoveryOrigin(origin);
+                    }}
+                    
+                    mode="cctv"
+                    command={m.setOperationCommand}
+                  />
+                </Suspense></div>}
           </section>
         </main>
         <StatusBar masked={shareMask}

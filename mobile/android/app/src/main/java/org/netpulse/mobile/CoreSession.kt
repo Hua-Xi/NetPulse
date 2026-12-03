@@ -82,7 +82,23 @@ internal class CoreSession(private val context: Context) {
 
     fun publishNetwork(json: String, published: () -> Unit = {}) = postLocal("native-network", json, published)
 
-    fun pauseBench() = postLocal("native-bench-pause", "{}", {})
+    fun readActivities(result: (Set<String>?) -> Unit) {
+        val c = connection
+        if (closed || c == null) { result(null); return }
+        runCatching { networkWorker.execute {
+            val http = URL(c.origin + "/api/activities").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+            val active = try {
+                http.connectTimeout = 1000
+                http.readTimeout = 1500
+                http.instanceFollowRedirects = false
+                http.setRequestProperty("X-NetPulse-Token", c.token)
+                require(http.responseCode == 200)
+                val json = JSONObject(http.inputStream.bufferedReader().use { it.readText() })
+                json.keys().asSequence().filter { json.optBoolean(it) }.toSet()
+            } catch (_: Exception) { null } finally { http.disconnect() }
+            main.post { result(active) }
+        } }.onFailure { result(null) }
+    }
 
     private fun postLocal(route: String, json: String, published: () -> Unit) {
         val c = connection ?: return

@@ -120,15 +120,15 @@ export function SessionBench(){
     let current=true, owned=0;
     let timer: ReturnType<typeof setTimeout>;
     async function poll(){
-      try{const next=await api.SessionBenchStatus(owned);if(current)setState(next);}
+      try{const next=await api.SessionBenchStatus(owned);if(current){setState(next);if(next.token)setKey(next.token);}}
       catch(e){if(current)setNotice(String(e));}
       finally{if(current)timer=setTimeout(()=>void poll(),500);}
     }
     void api.OpenSessionBench().then(n=>{
-      if(!current){void api.CloseSessionBench(n);return;}
+      if(!current)return;
       owned=n;page.current=n;setID(n);void poll();
     }).catch(e=>{if(current)setNotice(String(e));});
-    return ()=>{current=false;page.current=0;clearTimeout(timer);if(owned)void api.CloseSessionBench(owned);};
+    return ()=>{current=false;page.current=0;clearTimeout(timer);};
   },[]);
   async function action(fn:()=>Promise<void>){
     if(working||!id||page.current!==id)return;

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 	"unicode/utf8"
 
 	"netpulse/internal/hik400"
@@ -24,6 +25,13 @@ func CheckSADPReceipt(data []byte, serial string) error {
 		return errors.New("请选择不超过 128 KiB 的非空回执文件")
 	}
 	if result, err := InspectRecoveryXML(data, ""); err == nil {
+		if strings.EqualFold(result.Root, "ExportFile") {
+			return errors.New("这是大华 ConfigTool 导出文件，请选择海康官方回执")
+		}
+		if result.Format == "xml" && serial != "" {
+			_, err := InspectRecoveryXML(data, serial)
+			return err
+		}
 		if result.Format == "hikvision-400" {
 			return errors.New("这是导出的 400 申请文件，请选择海康返回的回执")
 		}

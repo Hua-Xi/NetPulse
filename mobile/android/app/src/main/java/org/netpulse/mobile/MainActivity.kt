@@ -35,10 +35,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var legacyPlaybooks: LegacyPlaybooks
     private lateinit var fieldMedia: FieldMedia
     private lateinit var documents: DocumentTransfer
+    private lateinit var drops: DropDocuments
     private lateinit var serial: SerialConsole
     private lateinit var vault: CredentialVault
     private var speech: TextToSpeech? = null
     private var runningJobs = ""
+    private var notificationAsked = false
     private var speechReady = false
     @Volatile private var closed = false
     private val prefs by lazy { getSharedPreferences("display", MODE_PRIVATE) }
@@ -46,13 +48,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         legacyPlaybooks = LegacyPlaybooks(this) { event("netpulse-legacy-playbooks") }
-        core = CoreSession(applicationContext)
+        core = TaskRuntime.attach(applicationContext, this)
         serial = SerialConsole(applicationContext)
         vault = CredentialVault(applicationContext)
         network = FieldNetwork(this, { event("netpulse-wifi") }) { snapshot ->
             core.publishNetwork(snapshot) { event("netpulse-network") }
         }
         documents = DocumentTransfer(this, { core.connection }, ::script, { event("netpulse-error", it) }, ::event)
+        drops = DropDocuments(this, savedInstanceState, documents::acceptDropXml, ::event)
         if (savedInstanceState?.getBoolean("shareDismissed") != true) documents.acceptSharedXml(intent)
         fieldMedia = FieldMedia(this, savedInstanceState, ::script, ::event)
         val page = SystemWebView.create(this) ?: run {
@@ -95,7 +98,7 @@ class MainActivity : ComponentActivity() {
             }
         })
         showStatus("正在启动本机诊断核心…", false)
-        core.start({
+        TaskRuntime.start(core, {
             val live = core.connection ?: return@start
             page.addJavascriptInterface(Bridge(), "NetPulseNative")
             setContentView(page)
@@ -141,7 +144,26 @@ class MainActivity : ComponentActivity() {
         } else if (speechReady) speech?.speak(text.take(160), TextToSpeech.QUEUE_FLUSH, null, "netpulse-line")
     }
 
+    private fun localPage(): Boolean = !closed && core.connection?.let { web?.url?.substringBefore('#') == it.origin + "/app/index.html" } == true
+
     private inner class Bridge {
+        @JavascriptInterface fun openDropURL(url: String) = runOnUiThread {
+            if (!localPage()) return@runOnUiThread
+            val uri = runCatching { java.net.URI(url) }.getOrNull()
+            if (uri?.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https") || uri?.host.isNullOrEmpty() ||
+                uri?.rawUserInfo != null) {
+                event("netpulse-error", "仅支持打开有效的 HTTP 或 HTTPS 链接")
+                return@runOnUiThread
+            }
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)) }
+                .onFailure { event("netpulse-error", "系统没有可用的网页浏览器") }
+        }
+        @JavascriptInterface fun pickDropFile() = runOnUiThread { if (localPage()) drops.pick() }
+        @JavascriptInterface fun dropAction(id: String, name: String, action: String) = runOnUiThread {
+            if (localPage()) drops.action(id, name, action)
+        }
+        @JavascriptInterface fun refreshBackgroundTasks() = runOnUiThread { if (localPage()) TaskRuntime.refresh() }
+
         @JavascriptInterface fun getLegacyPlaybooks() = if (closed) "[]" else legacyPlaybooks.get()
         @JavascriptInterface fun getLegacyPlaybookStatus() = if (closed) "" else legacyPlaybooks.status()
         @JavascriptInterface fun ackLegacyPlaybooks() = !closed && legacyPlaybooks.acknowledge()
@@ -183,8 +205,15 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface fun setRunningJobs(jobs: String) = runOnUiThread {
             if (!closed) {
-                val names = mapOf("share" to "文件共享", "morse" to "闪灯寻线", "lan" to "测速", "ghost" to "断网记录", "batch" to "批量长 Ping")
-                runningJobs = jobs.split(",").mapNotNull(names::get).distinct().joinToString("、")
+                runningJobs = TaskRuntime.describe(jobs.split(",").filter { it.isNotBlank() }.toSet())
+                if (runningJobs.isNotEmpty() && !notificationAsked && android.os.Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                    !prefs.getBoolean("notificationAsked", false) && hasWindowFocus()) {
+                    notificationAsked = true
+                    prefs.edit().putBoolean("notificationAsked", true).apply()
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 88)
+                }
+                TaskRuntime.refresh()
                 title = if (runningJobs.isEmpty()) "NetPulse Mobile" else "NetPulse · " + runningJobs
             }
         }
@@ -218,6 +247,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun saveHandoverImage(png: String) = runOnUiThread {
             if (!closed && core.connection != null) qrMedia.save(png, handover = true)
         }
+        @JavascriptInterface fun saveCameraImage(jpeg: String) = runOnUiThread { if (!closed && core.connection != null) qrMedia.save(jpeg, camera = true) }
         @JavascriptInterface fun saveQrImage(png: String) = runOnUiThread { if (!closed) qrMedia.save(png) }
         @JavascriptInterface fun openCameraHelp(vendor: String) = runOnUiThread {
             val url = when(vendor) {
@@ -349,7 +379,7 @@ class MainActivity : ComponentActivity() {
                 else -> "application/octet-stream"
             }
             val csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-                "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; " +
+                "media-src 'self' blob:; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'none'; " +
                 "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
             return try {
                 WebResourceResponse(mime, "utf-8", 200, "OK", mapOf("Content-Security-Policy" to csp,
@@ -363,9 +393,9 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (runningJobs.isNotEmpty()) android.widget.Toast.makeText(this,
-            runningJobs + "运行中。关闭工作台或系统回收应用后会停止。", android.widget.Toast.LENGTH_SHORT).show()
+            runningJobs + "运行中，可在顶部任务条查看。", android.widget.Toast.LENGTH_SHORT).show()
     }
-    override fun onPause() { core.pauseBench(); network.pause(); speech?.stop(); web?.onPause(); super.onPause() }
+    override fun onPause() { TaskRuntime.refresh(); network.pause(); speech?.stop(); web?.onPause(); super.onPause() }
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == 42) event("netpulse-wifi")
@@ -375,6 +405,7 @@ class MainActivity : ComponentActivity() {
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
         val selection = data.takeIf { result == RESULT_OK }
+        if (drops.result(code, selection?.data)) return
         val clip = if (code == DocumentTransfer.PLAYBOOK_IMPORT) selection?.clipData else null
         documents.result(code, selection?.data ?: clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri, clip)
     }
@@ -382,11 +413,13 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean("shareDismissed", documents.shareDismissed)
         fieldMedia.save(outState)
+        drops.save(outState)
     }
     override fun onDestroy() {
         closed = true
         legacyPlaybooks.close()
-        core.close()
+        TaskRuntime.detach(this)
+        drops.close()
         network.pause()
         documents.close()
         fieldMedia.close(!isFinishing)

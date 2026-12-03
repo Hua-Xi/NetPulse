@@ -32,19 +32,23 @@ type Port struct {
 	Protocol, State string
 }
 type Device struct {
+	Source                             string `json:"source,omitempty"`
 	IP, MAC, Name, Kind, Vendor, State string
 	Ports                              []Port
 }
 
 func device(h scanner.Host) Device {
 	d := Device{IP: h.Address, MAC: h.MAC, Name: h.Name, Kind: h.Kind, Vendor: h.Vendor, State: h.State}
+	if strings.HasPrefix(h.Discovery, "L3-") {
+		d.Source = h.Discovery
+	}
 	for _, s := range h.Services {
 		d.Ports = append(d.Ports, Port{s.Port, s.Protocol, s.State})
 	}
 	return d
 }
 func (d Device) host() (scanner.Host, error) {
-	h := scanner.Host{Address: d.IP, MAC: d.MAC, Name: d.Name, Kind: d.Kind, Vendor: d.Vendor, State: d.State}
+	h := scanner.Host{Discovery: d.Source, Address: d.IP, MAC: d.MAC, Name: d.Name, Kind: d.Kind, Vendor: d.Vendor, State: d.State}
 	if _, e := netip.ParseAddr(h.Address); e != nil {
 		return h, e
 	}

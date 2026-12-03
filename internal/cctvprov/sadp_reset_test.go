@@ -343,7 +343,7 @@ func TestSADPReceiptCodeIsEscapedAndSentOnce(t *testing.T) {
 		result string
 		err    error
 	}{
-		{"success", nil}, {"rejected", ErrSADPResetRejected}, {"", ErrSADPResetUnconfirmed},
+		{"success", nil}, {"rejected", ErrSADPResetRejected}, {"riskPassword", ErrSADPResetRejected}, {"", ErrSADPResetUnconfirmed},
 	} {
 		pair := newWireTestPair(t)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

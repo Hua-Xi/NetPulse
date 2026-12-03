@@ -129,6 +129,7 @@ export interface Native {
   scanPairQr?(): void;
   pickQrImage?(): void;
   saveHandoverImage?(png: string): void;
+  saveCameraImage?(jpeg: string): void;
   saveQrImage?(png: string): void;
   openCameraHelp?(vendor: string): void;
   pickLinkDocument?(): void;
@@ -140,6 +141,10 @@ export interface Native {
   importPlaybook?(): void;
   exportPlaybook?(json: string): void;
   sharePlaybook?(json: string): void;
+  openDropURL?(url: string): void;
+  pickDropFile?(): void;
+  dropAction?(id: string, name: string, action: "install" | "save" | "recovery"): void;
+  refreshBackgroundTasks?(): void;
   pickShareFile?(): void;
   readManagedSecret?(kind: string, scope: string): string;
   writeManagedSecret?(kind: string, scope: string, value: string): boolean;

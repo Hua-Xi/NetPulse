@@ -287,19 +287,36 @@ func (c *collector) add(b []byte, n int, t time.Time) bool {
 	return true
 }
 func Run(ctx context.Context, cfg Config) (Report, error) {
+	return Observe(ctx, cfg, nil)
+}
+
+// Observe publishes each accepted packet after filtering.
+func Observe(ctx context.Context, cfg Config, accepted func(Packet) error) (Report, error) {
 	c, e := newCollector(cfg)
 	if e != nil {
 		return Report{}, e
 	}
 	sub, stop := context.WithTimeout(ctx, time.Duration(c.cfg.Seconds)*time.Second)
 	defer stop()
+	var observeErr error
 	e = discovery.CapturePackets(sub, cfg.Interface, func(b []byte, n int, t time.Time) {
-		if sub.Err() == nil && !c.add(b, n, t) {
+		if sub.Err() != nil {
+			return
+		}
+		count := len(c.report.Packets)
+		more := c.add(b, n, t)
+		if accepted != nil && len(c.report.Packets) > count {
+			observeErr = accepted(c.report.Packets[count])
+		}
+		if !more || observeErr != nil {
 			stop()
 		}
 	})
-	if e != nil {
-		return Report{}, e
+	if observeErr != nil {
+		return c.report, observeErr
+	}
+	if e != nil && sub.Err() == nil {
+		return c.report, e
 	}
 	if c.report.Reason == "" {
 		if ctx.Err() != nil {

@@ -81,6 +81,7 @@ type profile struct {
 type onvifInfo struct {
 	Media, PTZ, Imaging string
 	Profiles            []profile
+	AllProfiles         []profile
 }
 
 func (c *camera) services(ctx context.Context) (onvifInfo, error) {
@@ -122,6 +123,7 @@ func (c *camera) services(ctx context.Context) (onvifInfo, error) {
 		return d, e
 	}
 	// Profiles may include substreams for the same physical input. Index unique sources.
+	d.AllProfiles = p.Body.R.Profiles
 	seen := map[string]bool{}
 	for _, v := range p.Body.R.Profiles {
 		if v.Token == "" {

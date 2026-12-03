@@ -20,9 +20,9 @@ internal class QrMedia(private val activity: MainActivity, private val event: (S
         private const val limit = 2048
     }
     private val worker = Executors.newSingleThreadExecutor()
-    private data class Output(val bytes: ByteArray, val handover: Boolean) {
-        val eventName get() = if (handover) "netpulse-handover-saved" else "netpulse-qr-saved"
-        val title get() = if (handover) "现场交差图" else "二维码"
+    private data class Output(val bytes: ByteArray, val handover: Boolean, val camera: Boolean) {
+        val eventName get() = if (camera) "netpulse-camera-saved" else if (handover) "netpulse-handover-saved" else "netpulse-qr-saved"
+        val title get() = if (camera) "监控抓图" else if (handover) "现场交差图" else "二维码"
     }
     private var pending: Output? = null
 
@@ -69,17 +69,21 @@ internal class QrMedia(private val activity: MainActivity, private val event: (S
         }
     }
 
-    fun save(encoded: String, handover: Boolean = false) {
+    fun save(encoded: String, handover: Boolean = false, camera: Boolean = false) {
         val bytes = runCatching {
-            require(encoded.length <= (if (handover) 16 * 1024 * 1024 else 1024 * 1024))
-            Base64.decode(encoded.removePrefix("data:image/png;base64,"), Base64.NO_WRAP).also {
-                require(it.size >= 33 && it.copyOfRange(0, 8).contentEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)))
+            require(encoded.length <= (if (handover || camera) 16 * 1024 * 1024 else 1024 * 1024))
+            Base64.decode(encoded.removePrefix(if (camera) "data:image/jpeg;base64," else "data:image/png;base64,"), Base64.NO_WRAP).also {
+                if (camera) {
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(it, 0, it.size, opts)
+                    require(opts.outMimeType == "image/jpeg" && opts.outWidth in 1..8192 && opts.outHeight in 1..8192)
+                } else require(it.size >= 33 && it.copyOfRange(0, 8).contentEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)))
             }
         }.getOrElse {
-            event(if (handover) "netpulse-handover-saved" else "netpulse-qr-saved", "图片格式无效或过大")
+            event(if (camera) "netpulse-camera-saved" else if (handover) "netpulse-handover-saved" else "netpulse-qr-saved", "图片格式无效或过大")
             return
         }
-        val output = Output(bytes, handover)
+        val output = Output(bytes, handover, camera)
         if (pending != null) { event(output.eventName, "请先完成当前相册权限请求"); return }
         if (Build.VERSION.SDK_INT <= 28 && activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             pending = output
@@ -97,12 +101,13 @@ internal class QrMedia(private val activity: MainActivity, private val event: (S
         val bytes = output.bytes
         worker.execute {
             val ok = runCatching {
-                val name = (if (output.handover) "NetPulse-现场交差图-" else "NetPulse-QR-") + System.currentTimeMillis() + ".png"
+                val mime = if (output.camera) "image/jpeg" else "image/png"
+                val name = (if (output.camera) "NetPulse-监控抓图-" else if (output.handover) "NetPulse-现场交差图-" else "NetPulse-QR-") + System.currentTimeMillis() + (if (output.camera) ".jpg" else ".png")
                 if (Build.VERSION.SDK_INT >= 29) {
                     val resolver = activity.contentResolver
                     val values = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(MediaStore.Images.Media.MIME_TYPE, mime)
                         put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/NetPulse")
                         put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
@@ -120,7 +125,7 @@ internal class QrMedia(private val activity: MainActivity, private val event: (S
                     check(dir.isDirectory || dir.mkdirs())
                     val f = File(dir, name)
                     try { f.writeBytes(bytes) } catch (e: Exception) { f.delete(); throw e }
-                    MediaScannerConnection.scanFile(activity, arrayOf(f.absolutePath), arrayOf("image/png"), null)
+                    MediaScannerConnection.scanFile(activity, arrayOf(f.absolutePath), arrayOf(mime), null)
                 }
             }.isSuccess
             event(output.eventName, if (ok) output.title + "已保存至相册" else "无法保存图片，请检查存储权限")

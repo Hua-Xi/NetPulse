@@ -30,6 +30,9 @@ func SADPReceiptText(data []byte, serial string) (string, error) {
 		return "", errors.New("实验通道需要 UTF-8 回执文件")
 	}
 	p, err := recovery.InspectXML(data, "")
+	if err == nil && strings.EqualFold(p.Root, "ExportFile") {
+		return "", errors.New("这是大华 ConfigTool 导出文件，请选择海康官方回执")
+	}
 	if err == nil && p.Format == "hikvision-400" {
 		return "", errors.New("这是导出的 400 申请文件，请选择海康返回的回执")
 	}
@@ -58,7 +61,7 @@ func WriteSADPReceipt(ctx context.Context, nic *net.Interface, mac string, sourc
 	if err := ValidateSADPWrite("activate", password, ""); err != nil {
 		return err
 	}
-	return writeSADPSession(ctx, nic, mac, source, "reset", password, text, serial)
+	return writeSADPSession(ctx, nic, mac, source, "reset", password, text, serial, false)
 }
 
 func SADPReceiptFormat(data []byte, serial string) (string, error) {
@@ -86,5 +89,5 @@ func WriteSADPPlainReceipt(ctx context.Context, nic *net.Interface, mac string, 
 	if err := ValidateSADPWrite("activate", password, ""); err != nil {
 		return err
 	}
-	return writeSADPSession(ctx, nic, mac, source, "reset", password, string(data), serial)
+	return writeSADPSession(ctx, nic, mac, source, "reset", password, string(data), serial, true)
 }

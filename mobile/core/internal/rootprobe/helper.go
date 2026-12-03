@@ -2,6 +2,7 @@ package rootprobe
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,25 +17,28 @@ import (
 )
 
 type Request struct {
-	Action  string `json:"action"`
-	Adapter string `json:"adapter,omitempty"`
-	Source  string `json:"source,omitempty"`
-	Target  string `json:"target,omitempty"`
-	Seconds int    `json:"seconds,omitempty"`
-	Sweeps  int    `json:"sweeps,omitempty"`
-	MaxHops int    `json:"maxHops,omitempty"`
-	Capture bool   `json:"capture,omitempty"`
-	Name    string `json:"name,omitempty"`
-	Data    []byte `json:"data,omitempty"`
+	emitPacket func([]byte) error
+	Action     string `json:"action"`
+	Adapter    string `json:"adapter,omitempty"`
+	Source     string `json:"source,omitempty"`
+	Target     string `json:"target,omitempty"`
+	Seconds    int    `json:"seconds,omitempty"`
+	Sweeps     int    `json:"sweeps,omitempty"`
+	MaxHops    int    `json:"maxHops,omitempty"`
+	Capture    bool   `json:"capture,omitempty"`
+	Name       string `json:"name,omitempty"`
+	Data       []byte `json:"data,omitempty"`
 }
 
 type reply struct {
+	Block  *encryptedBlock `json:"capture,omitempty"`
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  string          `json:"error,omitempty"`
 }
 
 type process struct {
 	input  io.WriteCloser
+	reader io.Closer
 	output *json.Decoder
 	done   chan struct{}
 	call   sync.Mutex
@@ -101,7 +105,7 @@ func (s *Supervisor) Enable(ctx context.Context) error {
 		output.Close()
 		return err
 	}
-	p := &process{input: input, output: json.NewDecoder(output), done: make(chan struct{})}
+	p := &process{input: input, output: json.NewDecoder(output), reader: output, done: make(chan struct{})}
 	p.call.Lock()
 	go func() { _ = cmd.Wait(); close(p.done) }()
 	s.mu.Lock()
@@ -116,7 +120,7 @@ func (s *Supervisor) Enable(ctx context.Context) error {
 	defer p.call.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	if _, err := p.exchange(ctx, Request{Action: "ping"}); err != nil {
+	if _, err := p.exchange(ctx, Request{Action: "ping"}, nil); err != nil {
 		s.stop(p)
 		return fmt.Errorf("Root 启动失败，请检查 su 授权：%w", err)
 	}
@@ -128,6 +132,9 @@ func (s *Supervisor) stop(p *process) {
 	if s.child == p {
 		s.child = nil
 		_ = p.input.Close()
+		if p.reader != nil {
+			_ = p.reader.Close()
+		}
 	}
 	s.mu.Unlock()
 }
@@ -142,6 +149,30 @@ func (s *Supervisor) Close() {
 }
 
 func (s *Supervisor) Call(ctx context.Context, q Request) (json.RawMessage, error) {
+	if !q.Capture {
+		return s.call(ctx, q, nil)
+	}
+	// Keep the previous synchronous API available. The helper still emits only
+	// encrypted blocks; rebuilding its legacy data field happens in the app UID.
+	var data bytes.Buffer
+	result, err := s.Capture(ctx, q, func(raw []byte) error {
+		if data.Len()+len(raw) > 2<<20 {
+			return errors.New("抓包过大")
+		}
+		_, err := data.Write(raw)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var body map[string]any
+	if err = json.Unmarshal(result, &body); err != nil {
+		return nil, err
+	}
+	body["data"] = data.Bytes()
+	return json.Marshal(body)
+}
+func (s *Supervisor) call(ctx context.Context, q Request, rx *captureReceiver) (json.RawMessage, error) {
 	s.mu.Lock()
 	p := s.child
 	s.mu.Unlock()
@@ -152,14 +183,14 @@ func (s *Supervisor) Call(ctx context.Context, q Request) (json.RawMessage, erro
 		return nil, errors.New("已有 Root 检测在进行")
 	}
 	defer p.call.Unlock()
-	result, err := p.exchange(ctx, q)
-	if err != nil && (ctx.Err() != nil || errors.Is(err, io.EOF)) {
+	result, err := p.exchange(ctx, q, rx)
+	if err != nil && (rx != nil || ctx.Err() != nil || errors.Is(err, io.EOF)) {
 		s.stop(p)
 	}
 	return result, err
 }
 
-func (p *process) exchange(ctx context.Context, q Request) (json.RawMessage, error) {
+func (p *process) exchange(ctx context.Context, q Request, rx *captureReceiver) (json.RawMessage, error) {
 	type outcome struct {
 		response reply
 		err      error
@@ -167,8 +198,25 @@ func (p *process) exchange(ctx context.Context, q Request) (json.RawMessage, err
 	out := make(chan outcome, 1)
 	go func() {
 		w := outcome{}
-		if w.err = json.NewEncoder(p.input).Encode(q); w.err == nil {
-			w.err = p.output.Decode(&w.response)
+		cmd := helperCommand{Request: q}
+		if rx != nil {
+			cmd.CaptureKey = rx.key
+		}
+		if w.err = json.NewEncoder(p.input).Encode(cmd); w.err == nil {
+			for {
+				w.response = reply{}
+				w.err = p.output.Decode(&w.response)
+				if w.err != nil || w.response.Block == nil {
+					break
+				}
+				if rx == nil {
+					w.err = errors.New("意外的抓包消息")
+					break
+				}
+				if w.err = rx.read(*w.response.Block); w.err != nil {
+					break
+				}
+			}
 		}
 		out <- w
 	}()
@@ -209,8 +257,21 @@ func Serve(in io.Reader, out io.Writer) error {
 	}()
 	encoder := json.NewEncoder(out)
 	for raw := range incoming {
-		var q Request
-		err := json.Unmarshal(raw, &q)
+		var command helperCommand
+		err := json.Unmarshal(raw, &command)
+		q := command.Request
+		if err == nil && q.Capture {
+			a, e := captureCipher(command.CaptureKey)
+			err = e
+			var seq uint64
+			if err == nil {
+				q.emitPacket = func(raw []byte) error {
+					block := encryptedBlock{Sequence: seq, Bytes: a.Seal(nil, blockNonce(seq), raw, nil)}
+					seq++
+					return encoder.Encode(reply{Block: &block})
+				}
+			}
+		}
 		var result any
 		if err == nil {
 			result, err = runProbe(ctx, q)

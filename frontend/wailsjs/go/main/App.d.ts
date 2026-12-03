@@ -19,6 +19,7 @@ import {roster} from '../models';
 import {storage} from '../models';
 import {autoheal} from '../models';
 import {discovery} from '../models';
+import {p2pdrop} from '../models';
 import {diag} from '../models';
 import {fiber} from '../models';
 import {fieldserv} from '../models';
@@ -26,9 +27,10 @@ import {firewall} from '../models';
 import {session} from '../models';
 import {monitor} from '../models';
 import {selfcheck} from '../models';
+import {l3inventory} from '../models';
+import {capture} from '../models';
 import {netcard} from '../models';
 import {mystery} from '../models';
-import {capture} from '../models';
 import {topology} from '../models';
 import {fieldtarget} from '../models';
 import {printer} from '../models';
@@ -111,6 +113,8 @@ export function CableEcho(arg1:string,arg2:number):Promise<main.CableSample>;
 
 export function CalculateSubnet(arg1:string,arg2:number):Promise<toolbox.Network>;
 
+export function CameraCredentialStatus(arg1:cctvprov.Device):Promise<cameradesk.CredentialStatus>;
+
 export function CameraEvidence(arg1:string,arg2:string,arg3:string,arg4:string):Promise<handover.EvidenceCard>;
 
 export function CameraExportFrames(arg1:Array<cctvprov.Device>,arg2:cameradesk.Login):Promise<Array<main.CameraFrame>>;
@@ -120,6 +124,8 @@ export function CameraLens(arg1:cctvprov.Device,arg2:cameradesk.Login,arg3:strin
 export function CameraLockedHosts():Promise<Array<string>>;
 
 export function CameraLoginDetails(arg1:cctvprov.Device):Promise<cctvprov.LoginReport>;
+
+export function CameraOffSubnet(arg1:Array<string>):Promise<Array<string>>;
 
 export function CameraReceipts():Promise<Array<cameradesk.Receipt>>;
 
@@ -132,6 +138,18 @@ export function CameraRecoverySupport(arg1:string,arg2:string,arg3:string):Promi
 export function CameraResumeLogin(arg1:string,arg2:boolean):Promise<void>;
 
 export function CameraRules():Promise<Array<cctv.Rule>>;
+
+export function CameraSADPActivate(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:boolean):Promise<string>;
+
+export function CameraSADPNetworkSDK(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string,arg9:boolean):Promise<string>;
+
+export function CameraSADPPlainReceiptReset(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:boolean):Promise<string>;
+
+export function CameraSADPReceiptFormat(arg1:main.CameraRecoveryFile):Promise<string>;
+
+export function CameraSADPReceiptReset(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:boolean,arg8:boolean):Promise<string>;
+
+export function CameraSADPReceiptSDKAvailable():Promise<boolean>;
 
 export function CameraSADPRequest(arg1:number,arg2:string,arg3:string,arg4:string):Promise<cctvprov.SADPMaterial>;
 
@@ -151,6 +169,8 @@ export function CancelServiceCheck():Promise<void>;
 
 export function CheckCameraRecoveryPNG(arg1:string):Promise<void>;
 
+export function CheckCameraSADPReceipt(arg1:main.CameraRecoveryFile):Promise<void>;
+
 export function CheckCertificate(arg1:string):Promise<speedtest.Certificate>;
 
 export function CheckEnvironment():Promise<envcheck.Report>;
@@ -158,6 +178,8 @@ export function CheckEnvironment():Promise<envcheck.Report>;
 export function CheckRecoveryXML(arg1:main.CameraRecoveryFile):Promise<cctvprov.RecoveryPreview>;
 
 export function CheckService(arg1:scanner.Endpoint):Promise<scanner.Report>;
+
+export function ClearCameraCredential(arg1:cctvprov.Device,arg2:string):Promise<void>;
 
 export function CloseSessionBench(arg1:number):Promise<void>;
 
@@ -190,6 +212,30 @@ export function Discover(arg1:discovery.Config):Promise<discovery.Result>;
 export function DiscoveryFor(arg1:number):Promise<discovery.Result>;
 
 export function DiscoveryLast():Promise<discovery.Result>;
+
+export function DropAuto(arg1:boolean):Promise<void>;
+
+export function DropCancel(arg1:string):Promise<void>;
+
+export function DropConnect(arg1:string):Promise<p2pdrop.Peer>;
+
+export function DropDecide(arg1:string,arg2:boolean):Promise<void>;
+
+export function DropFile(arg1:string):Promise<string>;
+
+export function DropNotices():Promise<Array<p2pdrop.Notice>>;
+
+export function DropReadQR():Promise<string>;
+
+export function DropSave(arg1:string):Promise<void>;
+
+export function DropStart():Promise<void>;
+
+export function DropStatus():Promise<p2pdrop.View>;
+
+export function DropStop():Promise<void>;
+
+export function DropText(arg1:string,arg2:string):Promise<string>;
 
 export function Explain(arg1:string,arg2:number):Promise<diag.Explanation>;
 
@@ -267,6 +313,8 @@ export function ImportMonitorIPs(arg1:string):Promise<Array<monitor.Target>>;
 
 export function ImportProject():Promise<string>;
 
+export function ImportRosterExcel(arg1:string):Promise<string>;
+
 export function ImportScanXML(arg1:string,arg2:string,arg3:scanner.Filter):Promise<scanner.Report>;
 
 export function ImportSelfcheck():Promise<selfcheck.Report>;
@@ -289,7 +337,13 @@ export function InventoryEdit(arg1:inventory.Edit):Promise<void>;
 
 export function InventoryList():Promise<Array<inventory.Asset>>;
 
+export function L3InventoryCandidates():Promise<Array<string>>;
+
+export function L3InventoryStatus():Promise<l3inventory.Status>;
+
 export function LANLinkStatus():Promise<main.LinkView>;
+
+export function LastCapture():Promise<capture.Report>;
 
 export function LaunchNpcap(arg1:string):Promise<void>;
 
@@ -377,6 +431,8 @@ export function PickShareRoot():Promise<string>;
 
 export function PinStatus():Promise<Array<baseline.Reading>>;
 
+export function PowerTaskStatus():Promise<main.PowerTaskState>;
+
 export function PreviewCameraBatch(arg1:Array<cctvprov.Device>,arg2:cctvprov.Change,arg3:cameradesk.Login):Promise<cameradesk.Preview>;
 
 export function PreviewCameraReplacement(arg1:string,arg2:cctvprov.Device,arg3:cameradesk.Login,arg4:boolean):Promise<cameradesk.Preview>;
@@ -448,6 +504,8 @@ export function SaveAcceptanceHTML(arg1:main.Acceptance):Promise<string>;
 export function SaveBranchDraft(arg1:string):Promise<string>;
 
 export function SaveCableNote(arg1:string,arg2:string):Promise<void>;
+
+export function SaveCameraCredential(arg1:cctvprov.Device,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function SaveCameraMosaic(arg1:string):Promise<string>;
 
@@ -535,6 +593,8 @@ export function StartFieldService(arg1:fieldserv.Config):Promise<fieldserv.State
 
 export function StartGhost(arg1:ghostloss.Config):Promise<number>;
 
+export function StartL3Inventory(arg1:l3inventory.Config):Promise<void>;
+
 export function StartLANLink(arg1:number,arg2:string,arg3:boolean):Promise<void>;
 
 export function StartMTR(arg1:mtr.Config):Promise<string>;
@@ -546,6 +606,8 @@ export function StartMonitor(arg1:monitor.Workspace):Promise<void>;
 export function StartPerfServer(arg1:string):Promise<perf.Ticket>;
 
 export function StartPing(arg1:ping.Config):Promise<string>;
+
+export function StartPowerTask(arg1:cctvprov.Device,arg2:cameradesk.Login):Promise<void>;
 
 export function StartQuickHealth():Promise<void>;
 
@@ -572,6 +634,8 @@ export function StopDiscovery():Promise<void>;
 export function StopFieldAudit(arg1:string):Promise<void>;
 
 export function StopFieldService(arg1:string):Promise<void>;
+
+export function StopL3Inventory():Promise<void>;
 
 export function StopLANLink():Promise<void>;
 
@@ -644,20 +708,3 @@ export function WakeDevice(arg1:string,arg2:boolean):Promise<void>;
 export function WirelessScan():Promise<wifi.Report>;
 
 export function WorkspaceNames():Promise<Array<string>>;
-
-export function CameraSADPReceiptSDKAvailable():Promise<boolean>;
-export function CheckCameraSADPReceipt(arg1:main.CameraRecoveryFile):Promise<void>;
-export function CameraSADPReceiptReset(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:boolean,arg8:boolean):Promise<string>;
-export function CameraSADPActivate(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:boolean):Promise<string>;
-export function CameraSADPPlainReceiptReset(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:boolean):Promise<string>;
-export function CameraSADPReceiptFormat(arg1:main.CameraRecoveryFile):Promise<string>;
-
-export function CameraSADPNetworkSDK(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string,arg9:boolean):Promise<string>;
-
-export function CameraCredentialStatus(arg1:cctvprov.Device):Promise<cameradesk.CredentialStatus>;
-
-export function CameraOffSubnet(arg1:Array<string>):Promise<Array<string>>;
-
-export function ClearCameraCredential(arg1:cctvprov.Device,arg2:string):Promise<void>;
-
-export function SaveCameraCredential(arg1:cctvprov.Device,arg2:string,arg3:string,arg4:string):Promise<void>;

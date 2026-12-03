@@ -45,7 +45,13 @@ const labels: Record<Kind, string> = {
   dxf: "DXF 底图",
 };
 
-export function LanLinkPanel({ masked = false, initialTree = "" }: { masked?: boolean; initialTree?: string }) {
+import DesktopDrop from "./DesktopDrop";
+export function LanLinkPanel(props:{masked?:boolean;initialTree?:string}){
+ const [legacy,setLegacy]=useState(!!props.initialTree);
+ useEffect(()=>{if(props.initialTree)setLegacy(true)},[props.initialTree]);
+ return <><div className="buttons"><button aria-pressed={!legacy} onClick={()=>setLegacy(false)}>局域网快传</button><button aria-pressed={legacy} onClick={()=>setLegacy(true)}>现场包 / 排障树 / DXF 同步</button></div>{legacy?<SyncPanel {...props}/>:props.masked?<p>关闭外发打码后可查看和发送材料。</p>:<DesktopDrop/>}</>
+}
+function SyncPanel({ masked = false, initialTree = "" }: { masked?: boolean; initialTree?: string }) {
   const api = window.go?.main?.App as unknown as LinkAPI | undefined;
   const { o, error } = useOptions();
   const ask = useDecision();

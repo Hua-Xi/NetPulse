@@ -1,10 +1,11 @@
-import {DeviceRecoveryQR,RecoveryMaterials,SADPRecoveryRequest,type SADPReply} from "./HikRecovery";
-import {SADP400Buttons,SADPBatch,SADPSingleReset} from "./SADPWrite";
+import {SADPRecoveryRequest,type SADPReply} from "./HikRecovery";
+import {SADPBatch} from "./SADPWrite";
 import {deviceKey,hasIPConflict,ambiguousIdentity,normalizedMAC} from "./deviceIdentity";
 import {SharedXMLPreview,type SharedXML} from "./SharedRecoveryXML";
 import SADPReceiptReset from "./SADPReceiptReset";
 import {sadpMAC} from "./sadpRecovery";
 import {useEffect,useRef,useState} from "react";
+import Confirmation from "./Confirmation";
 import {makeQR} from "./recoveryQR";
 import {native,request} from "./api";
 import {Card,Field,Notice,useJob} from "./ui";
@@ -71,7 +72,7 @@ function RecoverySession({adapter,incoming,sharedXML,dismissSharedXML}: Omit<Rec
       </select></Field>
       {target && <dl className="camera-fields">
         {[["型号",target.name],["设备类型",target.kind],["IP",target.ip],["MAC",target.mac],["序列号",target.serial],
-          ["识别品牌",detected ? recoveryBrands[detected].name : "未识别"]].map(([label,value])=>
+          ["激活状态",target.activated?.toLowerCase()==="true"?"已激活":target.activated?.toLowerCase()==="false"?"未激活":""],["识别品牌",detected ? recoveryBrands[detected].name : "未识别"]].map(([label,value])=>
             <div key={label}><dt style={{width:"5em"}}>{label}</dt><dd style={{flex:"1",minWidth:0}}>{value || "未提供"}</dd></div>)}
       </dl>}
       {!detected && <Field label="机身品牌"><select value={manualBrand} onChange={e=>setManualBrand(e.target.value as RecoveryBrand|"")}>
@@ -82,9 +83,9 @@ function RecoverySession({adapter,incoming,sharedXML,dismissSharedXML}: Omit<Rec
       {!verified && devices.length>0 && <Notice>上次发现的设备仅供核对，等待本次发现确认。</Notice>}
       <Notice>{job.error||discoveryNote}</Notice>
     </Card>
+    {verified && vendor && <RecoveryActions key={JSON.stringify([selected,vendor])} adapter={adapter} target={target} vendor={vendor} sharedXML={sharedXML}/>}
     {adapter && verified && <SADPBatch key={JSON.stringify(hikvision.map(deviceKey))} adapter={adapter} devices={hikvision} qrImage={makeQR}
       onChanged={device=>setDevices(previous=>previous.map(d=>deviceKey(d)===deviceKey(device)?{...d,activated:"true"}:d))}/>}
-    {verified && vendor && <RecoveryActions key={JSON.stringify([selected,vendor])} adapter={adapter} target={target} vendor={vendor} sharedXML={sharedXML}/>}
   </>;
 }
 type QRResult = {label:string; image:string; wire?:SADPReply};
@@ -92,21 +93,16 @@ function RecoveryActions({adapter,target,vendor,sharedXML}: {
   adapter?:Adapter;target?:Device;vendor:RecoveryBrand;sharedXML?:SharedXML
 }) {
   const brand=recoveryBrands[vendor];
-  const textCode=vendor==="mercury" || vendor==="tplink";
-  const [qr,setQR]=useState<QRResult>(), [note,setNote]=useState(""), [officialCode,setOfficialCode]=useState("");
-  const job=useJob();
+  const [qr,setQR]=useState<QRResult>(), [note,setNote]=useState("");
   const generation=useRef(0), saving=useRef(false);
-  const wireResult=useRef<HTMLDivElement>(null);
-  useEffect(()=>{
-    if(qr?.wire && wireResult.current) wireResult.current.scrollIntoView(true);
-  },[qr]);
+  const [showQR,setShowQR]=useState(false);
   function begin() {
-    setQR(undefined);setNote("");
+    setQR(undefined);setShowQR(false);setNote("");
     return ++generation.current;
   }
   function show(requestId:number, label:string, text:string, wire?:SADPReply) {
     if (requestId !== generation.current) return false;
-    setQR({label,image:makeQR(text),wire});
+    setQR({label,image:makeQR(text),wire});setShowQR(true);
     setNote("");return true;
   }
   useEffect(()=>{
@@ -137,34 +133,17 @@ function RecoveryActions({adapter,target,vendor,sharedXML}: {
     </>;
   }
   return <>
-    <Card title={vendor==="hikvision" ? "第 2 步 · 获取重置材料" : "第 2 步 · 按品牌申请重置"}>
+    <Card title={vendor==="hikvision" ? "第 2 步 · 获取重置二维码" : "第 2 步 · 按品牌申请重置"}>
       {vendor==="hikvision" ? target ? <SADPRecoveryRequest device={target} adapter={adapter} current={qr?.wire} ambiguous={target.identityAmbiguous}
         begin={begin} show={(id,r)=>show(id,"设备重置二维码",r.qrText,r)}/> : <p>请先选择设备。</p>
         : <><p>{brand.guide}</p><button className="primary" onClick={()=>native().openCameraHelp?.(vendor)}>打开官方指引</button></>}
+      {qr && <button onClick={()=>setShowQR(true)}>查看本次二维码</button>}
     </Card>
-    {qr?.wire && <div ref={wireResult}><Card title="第 3 步 · 保存并扫码">
-      {resultView(qr)}
-      <SADP400Buttons reply={qr.wire} serial={target?.serial} shareOnly/>
-    </Card></div>}
+    {qr && showQR && <Confirmation title="本次设备重置二维码" cancelLabel="关闭二维码"
+      cancel={()=>setShowQR(false)}>{resultView(qr)}</Confirmation>}
     {vendor==="hikvision"&&adapter&&target&&!target.identityAmbiguous&&sadpMAC(target)&&
-      <Card title="设置新密码">
-        <SADPSingleReset device={target} adapter={adapter}/>
-        {target.serial&&<SADPReceiptReset adapter={adapter} device={target} shared={sharedXML}/>}
+      <Card title="第 3 步 · 设置新密码">
+        <SADPReceiptReset adapter={adapter} device={target} shared={sharedXML}/>
       </Card>}
-    <details><summary>更多找回方式（XML / 电脑直传 / 手工原文）</summary>
-      <div className="buttons">
-        {vendor==="hikvision" && <button onClick={()=>native().openCameraHelp?.(vendor)}>打开官方指引</button>}
-        <button onClick={()=>void job.run(async()=>{show(begin(),"官方支持页面二维码",brand.url);})}>生成官方入口二维码</button>
-      </div>
-      {vendor==="hikvision" && target && !target.ipConflict && !target.identityAmbiguous && <DeviceRecoveryQR device={target} begin={begin} show={(id,value)=>show(id,"设备返回的恢复邮箱二维码",value)}/>}
-      <Field label={textCode ? "原厂找回窗口显示的安全码" : "原厂工具提供的二维码原文（选填）"}>
-        <textarea value={officialCode} maxLength={1000} onChange={e=>{setOfficialCode(e.target.value);begin();}}/>
-      </Field>
-      {textCode && officialCode.trim() && <button onClick={()=>{native().copyText(officialCode);setNote("已复制原厂安全码，可在官方验证窗口粘贴。");}}>复制原厂安全码</button>}
-      {!textCode && officialCode.trim() && <button onClick={()=>void job.run(async()=>{show(begin(),"原厂原文二维码",officialCode);})}>生成原厂原文二维码</button>}
-      {qr && !qr.wire && resultView(qr)}
-      <Notice>{job.error || (!qr && note)}</Notice>
-      <RecoveryMaterials device={target} brand={vendor} adapter={adapter} qrImage={makeQR}/>
-    </details>
   </>;
 }

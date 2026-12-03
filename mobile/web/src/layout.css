@@ -876,3 +876,22 @@ summary {
   margin: 0 9px 0 0;
   padding: 0;
 }
+
+.drop-incoming {
+  position: fixed;
+  right: 12px;
+  bottom: 72px;
+  z-index: 15;
+  max-width: calc(100% - 24px);
+  max-height: 36vh;
+  overflow: auto;
+  border: 1px solid #758d87;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: #172726;
+  color: #eef6f2;
+}
+.drop-incoming > div { display: flex; align-items: center; flex-wrap: wrap; }
+.drop-incoming > div > * { margin: 3px; }
+.drop-incoming span { overflow-wrap: break-word; word-break: break-all; }
+html[data-theme="light"] .drop-incoming { background: #f5f9f7; color: #172825; }

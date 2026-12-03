@@ -77,7 +77,7 @@ function Preview({file, devices, onSelect, onDismiss}: PreviewProps) {
         {devices.map(d => <option key={deviceKey(d)} value={deviceKey(d)} disabled={ambiguousIdentity(d, devices)}>{describe(d)}</option>)}
       </select></Field>
       <button disabled={!selected || ambiguousIdentity(selected, devices)} onClick={() => {
-        if (selected) {onSelect(selected); setNote("已选择：" + describe(selected) + (preview.xml.format === "hikvision-receipt" ? "。可在「设置新密码」选择使用刚分享的回执。" : ""));}
+        if (selected) {onSelect(selected); setNote("已选择：" + describe(selected) + (preview.xml.format === "hikvision-receipt" ? "。可在「设置新密码」核对已填入的回执。" : ""));}
       }}>使用选中设备</button></>}
       <button onClick={() => {
         const bridge = native();

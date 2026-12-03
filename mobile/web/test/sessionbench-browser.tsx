@@ -48,10 +48,12 @@ async function exercise(){
   btn("确认执行")!.click();
   await until(()=>btn("复制地址"));btn("复制地址")!.click();
   await until(()=>copied==="192.168.2.10:19100");btn("复制口令")!.click();await until(()=>copied==="010101");
-  btn("离线模拟")!.click();await until(()=>!running);
+  btn("离线模拟")!.click();await until(()=>btn("计算离线阶梯"));if(!running)throw Error("切页停止了后台接收端");
   const start=calls.length;
   btn("计算离线阶梯")!.click();await until(()=>el.textContent?.includes("模拟稳定峰值 1400"));
   if(calls.slice(start).join(",")!=="simulate")throw Error("离线模型触发诊断连接");
+  btn("本机接收端")!.click();
+  await until(()=>btn("紧急停止"));btn("紧急停止")!.click();await until(()=>!running);
   root.unmount();
 }
 exercise().then(()=>document.body.dataset.result="BENCH_PASS",e=>document.body.dataset.result=String(e));

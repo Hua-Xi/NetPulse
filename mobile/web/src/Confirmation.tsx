@@ -12,7 +12,7 @@ export default function Confirmation({
   title: string;
   children: ReactNode;
   cancel: () => void;
-  submit: () => void;
+  submit?: () => void;
   cancelLabel?: string;
   submitLabel?: string;
 }) {
@@ -57,7 +57,7 @@ export default function Confirmation({
         {children}
         <div className="cctv-wrap">
           <button onClick={cancel}>{cancelLabel}</button>
-          <button onClick={submit}>{submitLabel}</button>
+          {submit && <button onClick={submit}>{submitLabel}</button>}
         </div>
       </div>
     </div>

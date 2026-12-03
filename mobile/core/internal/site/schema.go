@@ -7,6 +7,7 @@ type Port struct {
 }
 
 type Device struct {
+	Source                             string `json:"source,omitempty"`
 	IP, MAC, Name, Kind, Vendor, State string
 	Ports                              []Port
 }

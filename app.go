@@ -10,6 +10,7 @@ import (
 	"netpulse/internal/cameradesk"
 	"netpulse/internal/datadir"
 	"netpulse/internal/health"
+	"netpulse/internal/l3inventory"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"netpulse/internal/monitor"
 	"netpulse/internal/mtr"
 	"netpulse/internal/netcard"
+	"netpulse/internal/p2pdrop"
 	"netpulse/internal/ping"
 	"netpulse/internal/playbook"
 	"netpulse/internal/probeops"
@@ -36,6 +38,9 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	power            cameraPower
+	l3               l3inventory.Manager
+	drop             p2pdrop.Service
 	bench            benchPage
 	link             desktopLink
 	ghost            ghostCapture
@@ -138,8 +143,10 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 func (a *App) shutdown(context.Context) {
+	a.l3.Close()
 	a.bench.shutdown()
 	a.link.shutdown()
+	a.drop.Stop()
 	a.roaming.stop(true)
 	a.phone.guard.Lock()
 	a.phone.closing = true
@@ -148,6 +155,12 @@ func (a *App) shutdown(context.Context) {
 	a.closeOnsite()
 	a.SwitchDisconnect()
 	a.fieldJobs.close()
+	a.console.mu.Lock()
+	if a.console.tempPath != "" {
+		os.Remove(a.console.tempPath)
+		a.console.tempPath = ""
+	}
+	a.console.mu.Unlock()
 	a.StopBlame()
 	a.health.Close()
 	if a.netcard != nil {

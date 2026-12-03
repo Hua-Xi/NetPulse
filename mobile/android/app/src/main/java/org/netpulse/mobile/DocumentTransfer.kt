@@ -88,6 +88,26 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         }
     }
 
+    @Synchronized fun acceptDropXml(file: File) {
+        if (closed) return
+        val id = UUID.randomUUID().toString()
+        currentShare = id
+        shareDismissed = false
+        sharePayload = JSONObject()
+        worker.execute {
+            val payload = try {
+                val raw = readBounded(file.inputStream(), 128 * 1024)
+                require(raw.isNotEmpty())
+                JSONObject().put("name", file.name).put("data", android.util.Base64.encodeToString(raw, android.util.Base64.NO_WRAP))
+            } catch (_: Exception) { JSONObject().put("error", "无法读取接收的 XML，请核对文件大小（上限 128 KiB）") }
+            synchronized(this) {
+                if (closed || id != currentShare) return@execute
+                sharePayload = payload.put("id", id)
+            }
+            event("netpulse-shared-xml", "")
+        }
+    }
+
     private fun recoveryXml(uri: Uri, shareType: String? = null): JSONObject {
         val resolver = activity.contentResolver
         val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -168,6 +188,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
     fun fieldReport(kind: String, encoded: String, share: Boolean, originalName: String? = null) {
         // JS bridge calls are serialized off the UI thread.
         val info = when (kind) {
+            "l3-json" -> "application/json" to "三层设备盘点.json"
             "recovery-xml" -> "application/xml" to "设备找回申请.xml"
             "recovery-zip" -> "application/zip" to "海康400申请.zip"
             "handover-png" -> "image/png" to "现场交差图.png"

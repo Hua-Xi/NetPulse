@@ -17,6 +17,7 @@ import (
 // cannot start sockets or stop a newer page's session.
 type benchPage struct {
 	mu      sync.Mutex
+	token   string
 	id      uint32
 	closed  bool
 	manager *sessionbench.Manager
@@ -47,11 +48,10 @@ func (a *App) OpenSessionBench() (uint32, error) {
 	if p.closed {
 		return 0, errors.New("工作台已关闭")
 	}
-	if p.manager != nil {
-		p.manager.Close()
+	if p.manager == nil {
+		p.manager = &sessionbench.Manager{}
 	}
 	p.id++
-	p.manager = &sessionbench.Manager{}
 	return p.id, nil
 }
 func (a *App) CloseSessionBench(id uint32) {
@@ -92,6 +92,7 @@ func benchLocalIP(index int, prefix string) (string, error) {
 }
 
 type BenchReading struct {
+	Token string                   `json:"token,omitempty"`
 	Sink  sessionbench.SinkStatus  `json:"sink"`
 	Probe sessionbench.ProbeStatus `json:"probe"`
 }
@@ -103,7 +104,11 @@ func (a *App) SessionBenchStatus(id uint32) (BenchReading, error) {
 	if e := p.own(id); e != nil {
 		return BenchReading{}, e
 	}
-	return BenchReading{p.manager.SinkStatus(), p.manager.ProbeStatus()}, nil
+	result := BenchReading{Sink: p.manager.SinkStatus(), Probe: p.manager.ProbeStatus()}
+	if result.Sink.Running {
+		result.Token = p.token
+	}
+	return result, nil
 }
 func (a *App) StartSessionSink(id uint32, index int, prefix string, base, ports int) (string, error) {
 	p := &a.bench
@@ -124,6 +129,7 @@ func (a *App) StartSessionSink(id uint32, index int, prefix string, base, ports 
 	if e != nil {
 		return "", e
 	}
+	p.token = token
 	return token, nil
 }
 func (a *App) StopSessionSink(id uint32) {

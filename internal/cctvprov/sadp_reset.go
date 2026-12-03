@@ -163,7 +163,7 @@ func (p resetPeer) roundTrip(ctx context.Context, q sadpResetProbe) (wireReply, 
 			}
 			var ne net.Error
 			if errors.As(err, &ne) && ne.Timeout() {
-				return reply, true, fmt.Errorf("等待设备回执超时：%w", context.DeadlineExceeded)
+				return reply, true, fmt.Errorf("等待设备回执超时，请核对网线、网卡及同一二层网段：%w", context.DeadlineExceeded)
 			}
 			return reply, true, errors.New("接收设备回执时网卡连接中断")
 		}
@@ -211,6 +211,9 @@ func exchangeSelectedSADPWrite(ctx context.Context, conn *wireSocket, index int,
 	if err != nil {
 		return err
 	}
+	if refused := exchange.rejection(); refused != nil {
+		return fmt.Errorf("密钥交换失败，新密码尚未提交：%w", refused)
+	}
 	if !strings.EqualFold(strings.TrimSpace(exchange.Result), "success") {
 		return errors.New("设备未确认密钥交换，新密码尚未提交")
 	}
@@ -226,11 +229,12 @@ func exchangeSelectedSADPWrite(ctx context.Context, conn *wireSocket, index int,
 		}
 		return err
 	}
+	if refused := response.rejection(); refused != nil {
+		return refused
+	}
 	switch strings.ToLower(strings.TrimSpace(response.Result)) {
 	case "success":
 		return nil
-	case "failed", "failure", "denied", "refused", "forbidden", "rejected":
-		return fmt.Errorf("%w，请核对本轮官方找回材料和新密码", ErrSADPResetRejected)
 	default:
 		return ErrSADPResetUnconfirmed
 	}

@@ -122,6 +122,10 @@ export function CalculateSubnet(arg1, arg2) {
   return window['go']['main']['App']['CalculateSubnet'](arg1, arg2);
 }
 
+export function CameraCredentialStatus(arg1) {
+  return window['go']['main']['App']['CameraCredentialStatus'](arg1);
+}
+
 export function CameraEvidence(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['CameraEvidence'](arg1, arg2, arg3, arg4);
 }
@@ -140,6 +144,10 @@ export function CameraLockedHosts() {
 
 export function CameraLoginDetails(arg1) {
   return window['go']['main']['App']['CameraLoginDetails'](arg1);
+}
+
+export function CameraOffSubnet(arg1) {
+  return window['go']['main']['App']['CameraOffSubnet'](arg1);
 }
 
 export function CameraReceipts() {
@@ -164,6 +172,30 @@ export function CameraResumeLogin(arg1, arg2) {
 
 export function CameraRules() {
   return window['go']['main']['App']['CameraRules']();
+}
+
+export function CameraSADPActivate(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['CameraSADPActivate'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function CameraSADPNetworkSDK(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9) {
+  return window['go']['main']['App']['CameraSADPNetworkSDK'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
+}
+
+export function CameraSADPPlainReceiptReset(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
+  return window['go']['main']['App']['CameraSADPPlainReceiptReset'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
+}
+
+export function CameraSADPReceiptFormat(arg1) {
+  return window['go']['main']['App']['CameraSADPReceiptFormat'](arg1);
+}
+
+export function CameraSADPReceiptReset(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
+  return window['go']['main']['App']['CameraSADPReceiptReset'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+}
+
+export function CameraSADPReceiptSDKAvailable() {
+  return window['go']['main']['App']['CameraSADPReceiptSDKAvailable']();
 }
 
 export function CameraSADPRequest(arg1, arg2, arg3, arg4) {
@@ -202,6 +234,10 @@ export function CheckCameraRecoveryPNG(arg1) {
   return window['go']['main']['App']['CheckCameraRecoveryPNG'](arg1);
 }
 
+export function CheckCameraSADPReceipt(arg1) {
+  return window['go']['main']['App']['CheckCameraSADPReceipt'](arg1);
+}
+
 export function CheckCertificate(arg1) {
   return window['go']['main']['App']['CheckCertificate'](arg1);
 }
@@ -216,6 +252,10 @@ export function CheckRecoveryXML(arg1) {
 
 export function CheckService(arg1) {
   return window['go']['main']['App']['CheckService'](arg1);
+}
+
+export function ClearCameraCredential(arg1, arg2) {
+  return window['go']['main']['App']['ClearCameraCredential'](arg1, arg2);
 }
 
 export function CloseSessionBench(arg1) {
@@ -280,6 +320,54 @@ export function DiscoveryFor(arg1) {
 
 export function DiscoveryLast() {
   return window['go']['main']['App']['DiscoveryLast']();
+}
+
+export function DropAuto(arg1) {
+  return window['go']['main']['App']['DropAuto'](arg1);
+}
+
+export function DropCancel(arg1) {
+  return window['go']['main']['App']['DropCancel'](arg1);
+}
+
+export function DropConnect(arg1) {
+  return window['go']['main']['App']['DropConnect'](arg1);
+}
+
+export function DropDecide(arg1, arg2) {
+  return window['go']['main']['App']['DropDecide'](arg1, arg2);
+}
+
+export function DropFile(arg1) {
+  return window['go']['main']['App']['DropFile'](arg1);
+}
+
+export function DropNotices() {
+  return window['go']['main']['App']['DropNotices']();
+}
+
+export function DropReadQR() {
+  return window['go']['main']['App']['DropReadQR']();
+}
+
+export function DropSave(arg1) {
+  return window['go']['main']['App']['DropSave'](arg1);
+}
+
+export function DropStart() {
+  return window['go']['main']['App']['DropStart']();
+}
+
+export function DropStatus() {
+  return window['go']['main']['App']['DropStatus']();
+}
+
+export function DropStop() {
+  return window['go']['main']['App']['DropStop']();
+}
+
+export function DropText(arg1, arg2) {
+  return window['go']['main']['App']['DropText'](arg1, arg2);
 }
 
 export function Explain(arg1, arg2) {
@@ -434,6 +522,10 @@ export function ImportProject() {
   return window['go']['main']['App']['ImportProject']();
 }
 
+export function ImportRosterExcel(arg1) {
+  return window['go']['main']['App']['ImportRosterExcel'](arg1);
+}
+
 export function ImportScanXML(arg1, arg2, arg3) {
   return window['go']['main']['App']['ImportScanXML'](arg1, arg2, arg3);
 }
@@ -478,8 +570,20 @@ export function InventoryList() {
   return window['go']['main']['App']['InventoryList']();
 }
 
+export function L3InventoryCandidates() {
+  return window['go']['main']['App']['L3InventoryCandidates']();
+}
+
+export function L3InventoryStatus() {
+  return window['go']['main']['App']['L3InventoryStatus']();
+}
+
 export function LANLinkStatus() {
   return window['go']['main']['App']['LANLinkStatus']();
+}
+
+export function LastCapture() {
+  return window['go']['main']['App']['LastCapture']();
 }
 
 export function LaunchNpcap(arg1) {
@@ -654,6 +758,10 @@ export function PinStatus() {
   return window['go']['main']['App']['PinStatus']();
 }
 
+export function PowerTaskStatus() {
+  return window['go']['main']['App']['PowerTaskStatus']();
+}
+
 export function PreviewCameraBatch(arg1, arg2, arg3) {
   return window['go']['main']['App']['PreviewCameraBatch'](arg1, arg2, arg3);
 }
@@ -796,6 +904,10 @@ export function SaveBranchDraft(arg1) {
 
 export function SaveCableNote(arg1, arg2) {
   return window['go']['main']['App']['SaveCableNote'](arg1, arg2);
+}
+
+export function SaveCameraCredential(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SaveCameraCredential'](arg1, arg2, arg3, arg4);
 }
 
 export function SaveCameraMosaic(arg1) {
@@ -970,6 +1082,10 @@ export function StartGhost(arg1) {
   return window['go']['main']['App']['StartGhost'](arg1);
 }
 
+export function StartL3Inventory(arg1) {
+  return window['go']['main']['App']['StartL3Inventory'](arg1);
+}
+
 export function StartLANLink(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartLANLink'](arg1, arg2, arg3);
 }
@@ -992,6 +1108,10 @@ export function StartPerfServer(arg1) {
 
 export function StartPing(arg1) {
   return window['go']['main']['App']['StartPing'](arg1);
+}
+
+export function StartPowerTask(arg1, arg2) {
+  return window['go']['main']['App']['StartPowerTask'](arg1, arg2);
 }
 
 export function StartQuickHealth() {
@@ -1044,6 +1164,10 @@ export function StopFieldAudit(arg1) {
 
 export function StopFieldService(arg1) {
   return window['go']['main']['App']['StopFieldService'](arg1);
+}
+
+export function StopL3Inventory() {
+  return window['go']['main']['App']['StopL3Inventory']();
 }
 
 export function StopLANLink() {
@@ -1188,48 +1312,4 @@ export function WirelessScan() {
 
 export function WorkspaceNames() {
   return window['go']['main']['App']['WorkspaceNames']();
-}
-
-export function CameraSADPReceiptSDKAvailable() {
-  return window['go']['main']['App']['CameraSADPReceiptSDKAvailable']();
-}
-
-export function CheckCameraSADPReceipt(arg1) {
-  return window['go']['main']['App']['CheckCameraSADPReceipt'](arg1);
-}
-
-export function CameraSADPReceiptReset(arg1,arg2,arg3,arg4,arg5,arg6,arg7,arg8) {
-  return window['go']['main']['App']['CameraSADPReceiptReset'](arg1,arg2,arg3,arg4,arg5,arg6,arg7,arg8);
-}
-
-export function CameraSADPActivate(...args) {
-  return window['go']['main']['App']['CameraSADPActivate'](...args);
-}
-
-export function CameraSADPPlainReceiptReset(...args) {
-  return window['go']['main']['App']['CameraSADPPlainReceiptReset'](...args);
-}
-
-export function CameraSADPReceiptFormat(...args) {
-  return window['go']['main']['App']['CameraSADPReceiptFormat'](...args);
-}
-
-export function CameraSADPNetworkSDK(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9) {
-  return window['go']['main']['App']['CameraSADPNetworkSDK'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
-}
-
-export function CameraCredentialStatus(arg1) {
-  return window['go']['main']['App']['CameraCredentialStatus'](arg1);
-}
-
-export function CameraOffSubnet(arg1) {
-  return window['go']['main']['App']['CameraOffSubnet'](arg1);
-}
-
-export function ClearCameraCredential(arg1, arg2) {
-  return window['go']['main']['App']['ClearCameraCredential'](arg1, arg2);
-}
-
-export function SaveCameraCredential(arg1, arg2, arg3, arg4) {
-  return window['go']['main']['App']['SaveCameraCredential'](arg1, arg2, arg3, arg4);
 }

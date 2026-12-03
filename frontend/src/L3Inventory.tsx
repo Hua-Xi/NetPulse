@@ -1,0 +1,51 @@
+import {useEffect,useState} from "react";
+
+export type L3Device = {services?:string[];ip:string;mac:string;name:string;vendor:string;kind:string;segment:string;interface:string;port:string;open:number[]|null;evidence:string[];urls:string[]|null;rtt:number};
+type Config = {gatewayFirst:boolean;scope:string;switch:string;community:string;ports:boolean;confirmed:boolean;source:string};
+type Status = {skipped?:string[];running:boolean;started:string;done:number;total:number;devices:L3Device[];routes:string[];error:string;report:string};
+export type L3API = { candidates:()=>Promise<string[]|null>;start:(config:Config)=>Promise<unknown>;status:()=>Promise<Status>;stop:()=>Promise<unknown> };
+export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:L3API;source?:string;actions?:(device:L3Device)=>React.ReactNode;openReport?:(id:string)=>void;exportRows?:(rows:L3Device[])=>void}){
+ const [gateways,setGateways]=useState(false);
+ const [scope,setScope]=useState(""),[target,setTarget]=useState(""),[community,setCommunity]=useState(""),[ports,setPorts]=useState(false);
+ const [candidates,setCandidates]=useState<string[]>([]),[status,setStatus]=useState<Status>(),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[group,setGroup]=useState("");
+ useEffect(()=>{
+  let live=true, timer:ReturnType<typeof setTimeout>;
+  async function poll(){try{const next=await api.status();if(live)setStatus(next)}catch(e){if(live)setNote(String(e))}
+    finally{if(live)timer=setTimeout(()=>void poll(),1200)}}
+  void poll();return ()=>{live=false;clearTimeout(timer)};
+ },[api]);
+ const run=async(op:()=>Promise<unknown>)=>{setBusy(true);setNote("");try{await op();setStatus(await api.status())}catch(e){setNote(String(e))}finally{setBusy(false)}};
+ const toggle=(net:string)=>{const list=scope.split(/[,，;\s]+/).filter(Boolean);setScope((list.indexOf(net)>=0?list.filter(p=>p!==net):list.concat(net)).join(", "))};
+ const devices=status?.devices||[], groups:string[]=[];
+ for(const d of devices){const k=d.segment||d.interface||"未分组";if(groups.indexOf(k)<0)groups.push(k)}
+ const visible=devices.filter(d=>!group||group===(d.segment||d.interface||"未分组"));
+ return <section className="panel" aria-label="三层跨网段透视">
+ <h3>三层跨网段透视</h3>
+ <fieldset disabled={busy||status?.running}>
+ <label>本次授权网段或 IP<input value={scope} onChange={e=>setScope(e.target.value)} placeholder="10.10.1.0/24, 10.10.2.8"/></label>
+ <button type="button" onClick={()=>void run(async()=>{const v=await api.candidates()||[];setCandidates(v);if(!v.length)setNote("未发现可用候选，请手工填写现场网段。")})}>读取本机候选网段</button>
+ {(candidates.concat(status?.routes||[])).filter((x,i,a)=>a.indexOf(x)===i).map(net=><button type="button" key={net} aria-pressed={scope.split(/[,，;\s]+/).indexOf(net)>=0} onClick={()=>toggle(net)}>{net}</button>)}
+ <label><input type="checkbox" checked={gateways} onChange={e=>setGateways(e.target.checked)}/>仅展开首末候选网关有 TCP 回应的所选网段</label>
+ <details><summary>核心交换机 SNMP 全网透视</summary>
+ <label>管理地址<input value={target} onChange={e=>setTarget(e.target.value)} placeholder="核心交换机 IPv4"/></label>
+ <label>只读团体名<input type="password" autoComplete="off" value={community} onChange={e=>setCommunity(e.target.value)}/></label>
+ <label><input type="checkbox" checked={ports} onChange={e=>setPorts(e.target.checked)}/>关联交换机端口与 LLDP 邻居</label></details>
+ <button type="button" disabled={!scope.trim()&&!target.trim()||!!target&&!community} onClick={()=>void run(async()=>{await api.start({scope,gatewayFirst:gateways,switch:target.trim(),community,ports,confirmed:true,source});setCommunity("");setGroup("")})}>开始盘点所选现场</button>
+ </fieldset>
+ {status?.running&&<button type="button" onClick={()=>void run(api.stop)}>停止三层盘点</button>}
+ {status?.started&&<p role="status">{status.running?"正在盘点":"已结束"} · {status.done}/{status.total} 个地址 · {devices.length} 条设备证据</p>}
+ {(note||status?.error)&&<p role="status">{note||status?.error}</p>}
+ {status?.skipped?.length?<p>候选网关未回应，本轮跳过 {status.skipped.join("、")}。可关闭网关筛选再查。</p>:null}
+ {devices.length>0&&<>
+ <label>按网段筛选<select value={group} onChange={e=>setGroup(e.target.value)}><option value="">全部网段</option>{groups.sort().map(g=><option key={g}>{g}</option>)}</select></label>
+ <p>SNMP 邻居表可能包含缓存记录。TCP 连接成功或明确被拒绝时会记录响应时间。</p>
+ {visible.map((d,i)=><article key={d.ip+"/"+d.mac+"/"+i}><strong>{d.ip} {d.name}</strong>
+ <p>{[d.kind,d.mac,d.vendor,d.segment,d.interface,d.port].filter(Boolean).join(" · ")}</p>
+ <small>{d.evidence.join(" / ")}{d.rtt>0?" · "+d.rtt+" ms":""}{d.open?.length?" · TCP "+d.open.join(", "):""}</small>
+ {d.services?.length?<p>{d.services.join(" · ")}</p>:null}
+ {d.urls?.map(u=><small key={u}>{u} </small>)}
+ {actions?.(d)}</article>)}</>}
+ {exportRows&&visible.length>0&&<button type="button" onClick={()=>{try{exportRows(visible)}catch(e){setNote(String(e))}}}>导出当前筛选清单</button>}
+ {openReport&&status?.report&&<button type="button" onClick={()=>openReport(status.report)}>在扫描主表中查看与导出</button>}
+ </section>;
+}

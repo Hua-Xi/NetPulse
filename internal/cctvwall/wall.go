@@ -364,3 +364,21 @@ func play(ctx context.Context, d cctvprov.Device, cred cctvprov.Credentials, mai
 }
 
 func (s *Stream) Done() <-chan struct{} { return s.done }
+
+// FirstPreviewFrame waits for a complete video frame using the normal substream.
+func FirstPreviewFrame(ctx context.Context, d cctvprov.Device, cred cctvprov.Credentials) error {
+	first := errors.New("received first video frame")
+	err := play(ctx, d, cred, false, func(f frame) error {
+		if len(f.Data) > 0 {
+			return first
+		}
+		return nil
+	})
+	if errors.Is(err, first) {
+		return nil
+	}
+	if err == nil {
+		return io.ErrUnexpectedEOF
+	}
+	return err
+}

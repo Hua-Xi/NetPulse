@@ -64,23 +64,56 @@ type wireQRField struct {
 }
 
 type wireReply struct {
-	XMLName   xml.Name      `xml:"ProbeMatch"`
-	UUID      string        `xml:"Uuid"`
-	MAC       string        `xml:"MAC"`
-	Result    string        `xml:"Result"`
-	Text      string        `xml:"EncryptString"`
-	Code      string        `xml:"Code"`
-	Model     string        `xml:"DeviceDescription"`
-	Serial    string        `xml:"DeviceSN"`
-	IP        string        `xml:"IPv4Address"`
-	Activated string        `xml:"Activated"`
-	QRFields  []wireQRField `xml:",any"`
-	Questions *struct {
+	XMLName          xml.Name      `xml:"ProbeMatch"`
+	UUID             string        `xml:"Uuid"`
+	MAC              string        `xml:"MAC"`
+	Result           string        `xml:"Result"`
+	ErrorCode        string        `xml:"ErrorCode"`
+	ErrorDescription string        `xml:"ErrorDescription"`
+	Text             string        `xml:"EncryptString"`
+	Code             string        `xml:"Code"`
+	Model            string        `xml:"DeviceDescription"`
+	Serial           string        `xml:"DeviceSN"`
+	IP               string        `xml:"IPv4Address"`
+	Activated        string        `xml:"Activated"`
+	QRFields         []wireQRField `xml:",any"`
+	Questions        *struct {
 		Items []struct {
 			ID   int    `xml:"ID"`
 			Mark string `xml:"mark"`
 		} `xml:"Question"`
 	} `xml:"QuestionList"`
+}
+
+// SADPRejection carries a stable machine-readable category and a local explanation.
+type SADPRejection struct {
+	Reason string
+	detail string
+}
+
+func (e *SADPRejection) Error() string { return "设备明确拒绝：" + e.detail }
+func (e *SADPRejection) Unwrap() error { return ErrSADPResetRejected }
+
+// Decode only known vendor tokens. Unknown results remain unconfirmed.
+func (r wireReply) rejection() error {
+	generic := ""
+	for _, field := range []string{r.ErrorCode, r.ErrorDescription, r.Result} {
+		value := strings.ToLower(strings.TrimSpace(field))
+		switch value {
+		case "riskpassword":
+			return &SADPRejection{"rejected_weak_password", "密码强度不足。请使用 8–16 字节，并组合大小写字母、数字、符号中的至少三种。"}
+		case "invalidcode", "codeerror", "expired":
+			return &SADPRejection{"rejected_code", "安全码或回执无效或已过期，请重新获取二维码并申请新的安全码。"}
+		case "locked", "devicelocked":
+			return &SADPRejection{"locked", "设备尝试次数过多，已暂时锁定，请等待设备解锁。"}
+		case "failed", "failure", "denied", "refused", "forbidden", "rejected":
+			generic = value
+		}
+	}
+	if generic != "" {
+		return &SADPRejection{"rejected", "请确认新密码强度，以及安全码或回执的有效期和设备归属（" + generic + "）。"}
+	}
+	return nil
 }
 
 func decodeWireReply(raw []byte) (wireReply, bool) {

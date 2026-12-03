@@ -11,6 +11,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { build } from "esbuild";
 
 const fixtures = [
+  ["Chromium Root 抓包：实时摘要、切页恢复、停止并原样保存","root-capture-browser","CAPTURE_PASS"],
+  ["Chromium 快传后台收件：接收、拒绝、查看文字和打码隐藏","drop-notice-browser","DROP_NOTICE_PASS"],
+  ["Chromium 实时视频：兼容播放、抓图、切页续接和复制 RTSP","live-video-browser","LIVE_VIDEO_PASS"],
+  ["Chromium 三层盘点：选择网段、证据标签、停止任务和导出筛选结果","l3-browser","L3_PASS"],
   ["Chromium 固定卡跨 Ping、巡检及找回，切网立即隔离", "pinned-workflow-browser", "PIN_WORKFLOW_PASS"],
   ["Chromium 单地址查占用：四种结论、网卡绑定与切目标清除旧证据", "occupancy-browser", "OCCUPANCY_PASS"],
   ["Chromium 设备扫描：同 IP 独立勾选、复扫保留、接口隔离、摘要归属", "scan-browser", "SCAN_PASS"],

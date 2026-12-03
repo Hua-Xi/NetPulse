@@ -1,6 +1,6 @@
 ﻿param(
     [ValidateSet('Debug','Release','Both')][string]$Variant = 'Debug',
-    [switch]$StrictAndroidArm, [switch]$CompatibilityArm
+    [switch]$FieldTest, [switch]$StrictAndroidArm, [switch]$CompatibilityArm
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
 if ($CompatibilityArm -and $StrictAndroidArm) { throw '严格构建与兼容构建不能同时选择。' }
@@ -26,6 +26,7 @@ try {
         'Release' { 'assembleRelease' }
         'Both' { 'assembleDebug'; 'assembleRelease' }
     }
+    if ($FieldTest) { $tasks = @('-PnetpulseFieldTest=true') + @($tasks) }
     if ($windowsHost) { Invoke-Checked '.\gradlew.bat' (@($tasks) + '--console=plain') }
     else { Invoke-Checked 'sh' (@('./gradlew') + @($tasks) + '--console=plain') }
     Write-Host 'APK 位于 android/app/build/outputs/apk/'

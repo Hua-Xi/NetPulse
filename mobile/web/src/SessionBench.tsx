@@ -6,7 +6,7 @@ import Confirmation from "./Confirmation";
 
 type Sink = {running:boolean;listen:string;basePort:number;ports:number;active:number};
 type Probe = {phase:string;running:boolean;samples:number;total:number;rttMillis:number;baselineMillis:number;failures:number;active:number;reason:string;gatewayMillis?:number;gatewayState?:string};
-type Status = {sink:Sink;probe:Probe};
+type Status = {sink:Sink;probe:Probe;token?:string};
 type Capacity = {used:number;remaining:number;baseline:number;percent:number;risk:string};
 type Model = {peak:number;steps:number;elapsedSeconds:number;fused:boolean;reason:string};
 type Saved = {capacity:number;source:string};
@@ -35,10 +35,9 @@ function Bench({adapter,site}:{adapter?:Adapter;site:string}) {
     setView("");setStatus(undefined);setTemporary("");setError("");
     if(tab>=2)return;
     let alive=true, ticket="",serial=0, polling=false;
-    const close=(id:string)=>{if(id)void call("close",{view:id}).catch(()=>{});};
     function leave(){
       serial++;epoch.current++;
-      close(ticket);ticket="";
+      ticket="";
       if(alive){setView("");setTemporary("");setStatus(undefined);setPending("");}
     }
     async function enter(){
@@ -46,7 +45,7 @@ function Bench({adapter,site}:{adapter?:Adapter;site:string}) {
       const turn=++serial;
       try{
         const r=await call<{view:string}>("open",{});
-        if(!alive||turn!==serial){close(r.view);return;}
+        if(!alive||turn!==serial)return;
         ticket=r.view;setView(ticket);setError("");void refresh();
       }catch(e){if(alive&&turn===serial)setError(message(e));}
     }
@@ -56,15 +55,15 @@ function Bench({adapter,site}:{adapter?:Adapter;site:string}) {
       polling=true;
       try{
         const r=await call<Status>("status",{view:id});
-        if(alive&&id===ticket&&revision===epoch.current)setStatus(r);
+        if(alive&&id===ticket&&revision===epoch.current){setStatus(r);if(r.token)setTemporary(r.token);}
       }catch(e){if(alive&&id===ticket){leave();setError(message(e));}}
       finally{polling=false;}
     }
-    function visibility(){if(document.hidden)leave();else void enter();}
+    function visibility(){if(!document.hidden)void enter();}
     const timer=window.setInterval(refresh,700);
-    document.addEventListener("visibilitychange",visibility);window.addEventListener("pagehide",leave);
+    document.addEventListener("visibilitychange",visibility);
     void enter();
-    return ()=>{alive=false;leave();clearInterval(timer);document.removeEventListener("visibilitychange",visibility);window.removeEventListener("pagehide",leave);};
+    return ()=>{alive=false;leave();clearInterval(timer);document.removeEventListener("visibilitychange",visibility);};
   },[cycle,tab]);
   async function start(action:"sink"|"probe"){
     const turn=++epoch.current;
@@ -82,7 +81,9 @@ function Bench({adapter,site}:{adapter?:Adapter;site:string}) {
   }
   function stop(){
     // Rotate ownership so a delayed start from this page cannot outlive stop.
-    epoch.current++;setCycle(c=>c+1);
+    epoch.current++;
+    if(view)void call("close",{view}).then(()=>setCycle(c=>c+1)).catch(e=>setError(message(e)));
+    else setCycle(c=>c+1);
   }
   const p=status?.probe,s=status?.sink;
   return <>
@@ -120,7 +121,7 @@ function Bench({adapter,site}:{adapter?:Adapter;site:string}) {
     {tab===3 && <SimulationPanel/>}
     {pending && <Confirmation title={pending==="sink"?"在所选网卡开启接收端？":"开始低频 TCP 配对诊断？"} cancel={()=>setPending("")} submit={()=>{
       const action=pending;setPending("");void job.run(()=>start(action));
-    }}><p>{pending==="sink"?"接收端仅接受配对握手。离开本工具或点紧急停止将释放监听。":"要经过路由器 NAT，请把接收端接到上联口并跨路由连接。同一交换机直连通常不经过 NAT。探针逐次建连，发现异常会自动停止并释放连接。"}</p></Confirmation>}
+    }}><p>{pending==="sink"?"接收端仅接受配对握手。切页后继续接收，可随时在运行中任务条停止。":"要经过路由器 NAT，请把接收端接到上联口并跨路由连接。同一交换机直连通常不经过 NAT。探针逐次建连，发现异常会自动停止并释放连接。"}</p></Confirmation>}
   </>;
 }
 

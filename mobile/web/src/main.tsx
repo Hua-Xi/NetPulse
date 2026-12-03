@@ -321,6 +321,18 @@ function App() {
             </button>
           </div>
         </div>
+      <RunningWork hideDrop={mask||(!task&&page===3&&tool===6)} onOpen={group => {
+          if(task)leaveTask();
+          if(group==="drop"){setTransferPlaybook("");goTool(6);nav(3);return;}
+          if(group==="sink"||group==="bench"){goTool(0);setToolSub(2);nav(3);return;}
+          if(group==="capture"){goTool(7);nav(3);return;}
+          if(group==="power"||group==="l3"){setWirelessTab(0);nav(1);if(group==="l3")setTimeout(()=>window.dispatchEvent(new Event("netpulse-open-l3")),0);return;}
+          if(group==="video"){setSwitchGroup(2);nav(2);return;}
+          if (group === "batch" || group === "ghost") openLoss(group === "batch" ? 1 : 0);
+          else if (group === "share") { goTool(3); nav(3); }
+          else if (group === "morse") { goTool(0); nav(3); }
+          else { setDiagnosticTab(group === "lan" ? 1 : 2); nav(0); }
+        }} />
       </header>
       <main>
         {pin && !editingPlaybook && <section className="pinned-device" aria-label="固定设备卡">
@@ -348,12 +360,7 @@ function App() {
             <button onClick={() => void load()}>重试连接</button>
           </Notice>
         )}
-        <div hidden={task !== null}><RunningWork onOpen={group => {
-          if (group === "batch" || group === "ghost") openLoss(group === "batch" ? 1 : 0);
-          else if (group === "share") { goTool(3); nav(3); }
-          else if (group === "morse") { goTool(0); nav(3); }
-          else { setDiagnosticTab(group === "lan" ? 1 : 2); nav(0); }
-        }} /></div>
+        
         {task && <div className="workspace-tools">
           {task === "forgot-password" ?
             <CameraRecovery key={contextKey} sharedXML={sharedXML} dismissSharedXML={dismissSharedXML} adapter={adapter} incoming={recoveryCandidates?.context===contextKey && (!recoveryCandidates.pinned || !!currentPin) ? recoveryCandidates.devices : []} masked={mask}/> :
@@ -406,7 +413,7 @@ function App() {
             {toolSub === 0 ? <FieldTools mode="share" adapter={adapter} masked={mask}/> : assist("playbook")}</> :
            tool === 4 ? <><Tabs labels={["现场交接","Excel 台账","现场图"]} value={toolSub} onChange={setToolSub}/>
             {toolSub === 0 ? <Handoff adapter={adapter} site={project} masked={mask} reports={reports} save={save}/> :
-             toolSub === 1 ? assist("handover") : <SiteMap masked={mask} siteId={siteId} onTopology={ip=>{setFocusIP(ip);setWirelessTab(1);nav(1);}}/>}</>  : tool === 5 ? <Remote masked={mask}/> : tool === 7 ? <RootPanel adapter={adapter} masked={mask}/> : mask ? <Notice>关闭外发打码后可交换现场文档。</Notice> : <LanLink adapter={adapter} onSite={site=>save(site,true)} playbook={transferPlaybook}/>}
+             toolSub === 1 ? assist("handover") : <SiteMap masked={mask} siteId={siteId} onTopology={ip=>{setFocusIP(ip);setWirelessTab(1);nav(1);}}/>}</>  : tool === 5 ? <Remote masked={mask}/> : tool === 7 ? <RootPanel adapter={adapter} masked={mask}/> : mask ? <Notice>关闭外发打码后可交换现场文档。</Notice> : <LanLink openRecovery={()=>openTask("forgot-password")} adapter={adapter} onSite={site=>save(site,true)} playbook={transferPlaybook}/>}
         </>}
         <div hidden={page!==2||switchGroup!==0}>
           <Switchboard key={siteId} initialTarget={jumpTarget} tab={switchTab} setTab={setSwitchTab}

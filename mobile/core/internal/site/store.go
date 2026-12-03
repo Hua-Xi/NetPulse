@@ -285,6 +285,9 @@ func (s *Store) ObserveScan(gen uint64, devices []Device, scan *Scan) error {
 				a := &p.Assets[i]
 				a.Seen = seen
 				a.Device.State = d.State
+				if d.Source != "" {
+					a.Device.Source = d.Source
+				}
 				if d.Kind != "" {
 					a.Device.Kind = d.Kind
 				}

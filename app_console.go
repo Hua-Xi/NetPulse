@@ -9,6 +9,7 @@ import (
 	"netpulse/internal/projectio"
 	"netpulse/internal/switchcli"
 	"netpulse/internal/vault"
+	"os"
 	"sync"
 	"time"
 )
@@ -18,6 +19,10 @@ type fieldConsole struct {
 	mu         sync.Mutex
 	session    *switchcli.Session
 	last       *capture.Report
+	recent     [2000]capture.Packet
+	count      int
+	started    time.Time
+	tempPath   string
 	generation uint64
 	peer       string
 }
@@ -28,10 +33,40 @@ func (a *App) PacketCapture(c capture.Config) (capture.Report, error) {
 		return capture.Report{}, e
 	}
 	defer end()
+	f, err := os.CreateTemp("", "netpulse-capture-*.pcapng")
+	if err != nil {
+		return capture.Report{}, err
+	}
+	defer f.Close()
+	if err = capture.Header(f); err != nil {
+		f.Close()
+		os.Remove(f.Name())
+		return capture.Report{}, err
+	}
 	a.console.mu.Lock()
+	old := a.console.tempPath
+	a.console.tempPath = f.Name()
 	a.console.last = nil
+	a.console.recent = [2000]capture.Packet{}
+	a.console.count = 0
+	a.console.started = time.Now()
 	a.console.mu.Unlock()
-	r, e := capture.Run(ctx, c)
+	if old != "" {
+		os.Remove(old)
+	}
+	r, e := capture.Observe(ctx, c, func(p capture.Packet) error {
+		if err := capture.WritePacket(f, p); err != nil {
+			return err
+		}
+		a.console.mu.Lock()
+		a.console.recent[a.console.count%len(a.console.recent)] = p
+		a.console.count++
+		a.console.mu.Unlock()
+		return nil
+	})
+	if closeErr := f.Close(); e == nil {
+		e = closeErr
+	}
 	if e == nil {
 		a.console.mu.Lock()
 		a.console.last = &r
@@ -39,6 +74,24 @@ func (a *App) PacketCapture(c capture.Config) (capture.Report, error) {
 		a.console.mu.Unlock()
 	}
 	return r, e
+}
+
+// LastCapture restores the retained report when the operator returns to the capture page.
+func (a *App) LastCapture() *capture.Report {
+	a.console.mu.Lock()
+	defer a.console.mu.Unlock()
+	if a.console.last != nil {
+		return a.console.last
+	}
+	if a.console.started.IsZero() {
+		return nil
+	}
+	n := min(a.console.count, len(a.console.recent))
+	packets := make([]capture.Packet, 0, n)
+	for i := a.console.count - n; i < a.console.count; i++ {
+		packets = append(packets, a.console.recent[i%len(a.console.recent)])
+	}
+	return &capture.Report{Packets: packets, Reason: "最近采集摘要"}
 }
 func (a *App) SaveCapture() (string, error) {
 	a.console.mu.Lock()

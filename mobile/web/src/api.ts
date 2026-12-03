@@ -32,6 +32,7 @@ export function request<T>(path: string, body?: unknown, onStart?: (xhr: XMLHttp
         const data = JSON.parse(xhr.responseText);
         if (xhr.status < 200 || xhr.status >= 300)
           throw Error(data.error || "本地核心请求失败");
+        if (/(-start|\/(start|sink|probe|morse|stop))$/.test(path)) window.NetPulseNative?.refreshBackgroundTasks?.();
         resolve(data);
       } catch (err) {
         reject(err);

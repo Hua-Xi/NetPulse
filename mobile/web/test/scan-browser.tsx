@@ -33,6 +33,7 @@ class FakeRequest {
       this.responseText=JSON.stringify({rows:[{name:"门口",serial:b.serial,state:"已匹配",deviceIndex:1,media:false}],extra:[0]});
       setTimeout(()=>this.onload(),0);return;
     }
+    if(this.path.endsWith("/power/status")){this.status=200;this.responseText="{}";setTimeout(()=>this.onload(),0);return;}
     const target = outcome;
     lastBody=body;
     const list = target === "single" ? [a] : target === "none" ? [] : [a,b];
@@ -109,6 +110,7 @@ async function run() {
   find("多协议发现")!.click();
   await wait(()=>lastObservation("station")?.link===linkKey("station",usb),"新接口未产生新快照");
   assert(!root.innerText.includes("较上次新增"),"用两次不相关的快照作了比较");
+  await wait(()=>!!find("记为当前基线") && !find("记为当前基线")!.disabled,"本轮基线操作未就绪");
   find("记为当前基线")!.click();
   await wait(()=>root.innerText.includes("基线时间"),"未显示已保存的基线");
   outcome="collision";find("多协议发现")!.click();

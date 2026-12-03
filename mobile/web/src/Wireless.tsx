@@ -1,3 +1,4 @@
+import {L3Inventory,type L3API,type L3Device} from "./L3Inventory";
 import PowerTimerCard from "./PowerTimerCard";
 import { ScanRoster } from "./ScanRoster";
 import {CameraFields} from "./CameraRecovery";
@@ -565,6 +566,10 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
     </Card>
   );
 }
+const l3API:L3API={
+ start:c=>request("l3/start",c),stop:()=>request("l3/stop",{}),status:()=>request("l3/status",{}),candidates:()=>request("l3/candidates",{})
+};
+function l3Device(row:L3Device):Device{return {ip:row.ip,name:row.name,mac:row.mac,vendor:row.vendor,kind:row.kind,state:row.rtt>0?"online":"neighbor",method:row.evidence.join(" / ")}}
 export default function Wireless(props: {
   onPin?: (d:Device) => void;
   masked: boolean;
@@ -577,10 +582,11 @@ export default function Wireless(props: {
   onRecovery: (devices: Device[]) => void;
 }) {
   const [tab, setTab] = useState(0);
+  useEffect(()=>{const open=()=>setTab(3);window.addEventListener("netpulse-open-l3",open);return ()=>window.removeEventListener("netpulse-open-l3",open)},[]);
   return (
     <>
       <Tabs
-        labels={["无线信道", "设备扫描", "IPAM"]}
+        labels={["无线信道", "设备扫描", "IPAM","三层透视"]}
         value={tab}
         onChange={setTab}
       />
@@ -588,7 +594,13 @@ export default function Wireless(props: {
         <WifiPanel masked={props.masked} />
       ) : tab === 1 ? (
         <Scanner {...props} />
-      ) : (
+      ) : tab===3 ? (props.masked?<p>关闭外发打码后可查看三层盘点地址。</p>:<L3Inventory api={l3API} exportRows={rows=>{
+          const bridge=native();if(!bridge.saveFieldDocument)throw Error("当前设备未提供文档保存接口");
+          const text=JSON.stringify({source:"NetPulse L3",devices:rows},null,2);
+          bridge.saveFieldDocument("l3-json",btoa(unescape(encodeURIComponent(text))),false);
+        }} source={props.adapter?.ip} actions={d=><div className="buttons">
+        <button onClick={()=>props.onProbe(d.ip)}>检测连通性</button><button onClick={()=>props.onCameras([l3Device(d)])}>监控预览</button>
+        <button onClick={()=>props.onRecovery([l3Device(d)])}>忘记密码</button></div>}/>) : (
         <IPAM {...props} />
       )}
     </>
