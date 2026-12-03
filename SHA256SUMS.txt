@@ -1,0 +1,2 @@
+c832387b2299a602cfc1f715dd8391f5cebf22dad88b940edea0e4f2398d5708  NetPulse-Mobile-1.2.9-FieldTest-Debug.apk
+105efc3c63ffb663576509a8165e1f7f768e7ce79786b638662514c58c4f5ed2  NetPulse-Mobile-1.2.9-source.zip
