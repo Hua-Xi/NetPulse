@@ -1,3 +1,5 @@
+import { CameraCredentialFields } from "./CameraCredentialFields";
+import { cctvprov } from "../wailsjs/go/models";
 import type { RecoveryOrigin } from "./CameraRecovery";
 import {SessionBench} from "./SessionBench";
 import {BroadbandPanel} from "./InternetChecks";
@@ -472,7 +474,6 @@ function CameraPage({ command }: { command: Command }) {
     [urls, targets] = useState(""),
     [user, account] = useState(""),
     [password, secret] = useState(""),
-    [remember, save] = useState(false),
     [n, duration] = useState(3),
     [protocol, transport] = useState("auto"),
     [rules, library] = useState<Awaited<ReturnType<typeof api.CameraRules>>>(
@@ -517,6 +518,14 @@ function CameraPage({ command }: { command: Command }) {
       ),
     [command, n, protocol],
   );
+  const ips = new Set<string>();
+  for (const raw of urls.split("\n")) {
+    try {
+      const url = new URL(raw.trim());
+      if (url.protocol === "rtsp:" && /^\d+(?:\.\d+){3}$/.test(url.hostname)) ips.add(url.hostname);
+    } catch {}
+  }
+  const devices = [...ips].map(ip => new cctvprov.Device({ip}));
   return (
     <>
       <form
@@ -536,7 +545,7 @@ function CameraPage({ command }: { command: Command }) {
               transport: protocol,
               user,
               password,
-              remember,
+              remember:false,
             }),
           );
           supplied.current = [];
@@ -569,31 +578,7 @@ function CameraPage({ command }: { command: Command }) {
               onBlur={(e) => editTargets(e.target.value)}
             />
           </label>
-          <label>
-            账号
-            <input
-              autoComplete="off"
-              value={user}
-              onChange={(e) => account(e.target.value)}
-            />
-          </label>
-          <label>
-            密码
-            <input
-              type="password"
-              autoComplete="off"
-              value={password}
-              onChange={(e) => secret(e.target.value)}
-            />
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => save(e.target.checked)}
-            />
-            成功鉴权后存入本机凭据库
-          </label>
+          <CameraCredentialFields devices={devices} user={user} password={password} setUser={account} setPassword={secret} disabled={job.busy}/>
           <label>
             传输
             <select
@@ -707,11 +692,11 @@ function CameraPage({ command }: { command: Command }) {
   );
 }
 export function NetworkTool({
-  masked,destination,openRecovery,
+  masked,destination,openRecovery,openNetcard,
   mode,
   command,
 }: {
-  mode: Mode; masked:boolean; openRecovery: (origin?: RecoveryOrigin) => void; destination:{tab:string;seq:number};
+  mode: Mode; masked:boolean; openNetcard:()=>void; openRecovery: (origin?: RecoveryOrigin) => void; destination:{tab:string;seq:number};
   command: Command;
 }) {
   const [tab, setTab] = useState(destination.tab||"audit");
@@ -743,7 +728,7 @@ export function NetworkTool({
       ) : tab==="nvr"? <NVRPanel/> : tab === "audit" ? (
         <><CameraPage command={command}/><CameraEvidencePanel/><CameraPlanning/></>
       ) : (
-        <CameraConsole wall={tab === "wall"} openRecovery={openRecovery} />
+        <CameraConsole wall={tab === "wall"} openRecovery={openRecovery} openNetcard={openNetcard} />
       )}
     </section>
   );

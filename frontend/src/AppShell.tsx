@@ -548,7 +548,7 @@ function Shell() {
               )}
               {(mode === "perf" || mode === "traffic" || mode === "cctv") && (
                 <Suspense fallback={<p role="status">正在加载本地诊断工具…</p>}>
-                  <NetworkTool destination={destination} masked={shareMask}
+                  <NetworkTool destination={destination} masked={shareMask} openNetcard={()=>go("netcard")}
                     openRecovery={origin => {
                       go("recovery");
                       setReturnPage({page: "cctv", tab: "batch"});

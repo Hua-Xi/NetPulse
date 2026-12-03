@@ -202,3 +202,49 @@ func TestFragmentLossAndCodec(t *testing.T) {
 }
 
 var _ = io.EOF
+
+func TestVendorSnapshotFallback(t *testing.T) {
+	var frame bytes.Buffer
+	if err := jpeg.Encode(&frame, image.NewRGBA(image.Rect(0, 0, 32, 24)), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		vendor string
+		paths  []string
+	}{
+		{"hikvision", []string{"/onvif/device_service", "/ISAPI/Streaming/channels/101/picture", "/ISAPI/Streaming/channels/1/picture"}},
+		{"dahua", []string{"/onvif/device_service", "/cgi-bin/snapshot.cgi"}},
+	} {
+		t.Run(tc.vendor, func(t *testing.T) {
+			requests := make(chan string, 8)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests <- r.URL.Path
+				if r.URL.Path != tc.paths[len(tc.paths)-1] {
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", "image/jpeg")
+				w.Write(frame.Bytes())
+			}))
+			defer server.Close()
+			dev := cctvprov.Device{IP: "127.0.0.1", BaseURL: server.URL, Vendor: tc.vendor}
+			got, err := Snapshot(context.Background(), dev, cctvprov.Credentials{})
+			if err != nil || !bytes.Equal(got, frame.Bytes()) {
+				t.Fatal("vendor snapshot fallback failed", err)
+			}
+			for _, want := range tc.paths {
+				select {
+				case got := <-requests:
+					if got != want {
+						t.Fatalf("requested %q, want %q", got, want)
+					}
+				default:
+					t.Fatalf("missing request to %s", want)
+				}
+			}
+			if len(requests) != 0 {
+				t.Fatal("unexpected snapshot follow-up request")
+			}
+		})
+	}
+}

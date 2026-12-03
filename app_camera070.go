@@ -140,7 +140,7 @@ func (a *App) CameraLens(dev cctvprov.Device, login cameradesk.Login, action str
 	defer end()
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cr, err := cameradesk.Credentials(ctx, a.store, dev, login)
+	cr, err := cameradesk.Credentials(ctx, a.store, a.cameraDevice(dev), login)
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func (a *App) SaveCameraTemplate(dev cctvprov.Device, login cameradesk.Login) (c
 	defer end()
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cr, err := cameradesk.Credentials(ctx, a.store, dev, login)
+	cr, err := cameradesk.Credentials(ctx, a.store, a.cameraDevice(dev), login)
 	if err != nil {
 		return cameradesk.Template{}, err
 	}
@@ -173,7 +173,7 @@ func (a *App) PreviewCameraReplacement(oldIP string, dev cctvprov.Device, login 
 		return cameradesk.Preview{}, err
 	}
 	defer end()
-	return a.cameraDesk.PrepareReplacement(ctx, a.store, oldIP, dev, login, replaceIP)
+	return a.cameraDesk.PrepareReplacement(ctx, a.store, oldIP, a.cameraDevice(dev), login, replaceIP)
 }
 
 type CameraLink struct {
@@ -218,7 +218,7 @@ func (a *App) PreviewCameraWithLink(dev cctvprov.Device, c cctvprov.Change, logi
 	defer end()
 	err = a.cameraLink(ctx, l, func(ctx context.Context) error {
 		var e error
-		p, e = a.cameraDesk.Prepare(ctx, a.store, []cctvprov.Device{dev}, c, login)
+		p, e = a.cameraDesk.Prepare(ctx, a.store, []cctvprov.Device{a.cameraDevice(dev)}, c, login)
 		return e
 	})
 	return
@@ -247,7 +247,7 @@ func (a *App) ReadNVR(dev cctvprov.Device, login cameradesk.Login) (nvr.Report, 
 	defer end()
 	ctx, stop := context.WithTimeout(ctx, 30*time.Second)
 	defer stop()
-	cr, err := cameradesk.Credentials(ctx, a.store, dev, login)
+	cr, err := cameradesk.Credentials(ctx, a.store, a.cameraDevice(dev), login)
 	if err != nil {
 		return nvr.Report{}, err
 	}
@@ -255,9 +255,11 @@ func (a *App) ReadNVR(dev cctvprov.Device, login cameradesk.Login) (nvr.Report, 
 	if err == nil {
 		err = handover.SaveNVR(ctx, a.store, dev.IP, r)
 	}
-	if err == nil && login.Remember && (len(r.Channels) > 0 || len(r.Disks) > 0) {
-		if err = cameradesk.Remember(ctx, a.store, dev, dev.IP, cr.User, cr.Password); err != nil {
-			return r, err
+	if err == nil && (len(r.Channels) > 0 || len(r.Disks) > 0) {
+		if login.Remember {
+			if err = cameradesk.Remember(ctx, a.store, dev, dev.IP, cr.User, cr.Password); err != nil {
+				return r, err
+			}
 		}
 		err = a.store.PutDocument(ctx, "nvr-vendor", dev.IP, dev.Vendor)
 	}

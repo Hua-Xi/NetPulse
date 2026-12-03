@@ -1,3 +1,4 @@
+import { CameraCredentialFields } from "./CameraCredentialFields";
 import qrCode from "qrcode-generator";
 import { useEffect, useRef, useState } from "react";
 import { BrowserOpenURL, ClipboardSetText } from "../wailsjs/runtime/runtime";
@@ -149,6 +150,17 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
   const touched = useRef(false);
   const sameCredentialTarget = !!target && device?.vendor === "hikvision" && normalizeRecoveryIP(device.ip) === normalizeRecoveryIP(target.ip) &&
     !!normalizeRecoveryMAC(device.mac) && normalizeRecoveryMAC(device.mac) === normalizeRecoveryMAC(target.mac);
+  const [emailUser,setEmailUser] = useState("");
+  const [emailPassword,setEmailPassword] = useState("");
+  useEffect(() => {
+    setEmailUser(sameCredentialTarget ? login?.user || "" : "");
+    setEmailPassword(sameCredentialTarget ? login?.password || "" : "");
+  }, [key, sameCredentialTarget, login]);
+  const httpPort = Number(target?.details.httpPort);
+  const emailDevice = sameCredentialTarget && device ? device : target && new cctvprov.Device({
+    ip:target.ip, mac:target.mac, vendor:"hikvision",
+    baseURL:httpPort > 0 && httpPort <= 65535 ? `http://${target.ip}:${httpPort}` : "",
+  });
   const original = files.find(
     ({ file }) => target && file.ip === target.ip && !!target.serial && file.serial === target.serial,
   )?.file;
@@ -536,22 +548,13 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
             </section>}
           {!isDahua && (
             <>
+              {emailDevice && <CameraCredentialFields devices={[emailDevice]} user={emailUser} password={emailPassword} setUser={setEmailUser} setPassword={setEmailPassword} disabled={busy}/>}
               <div className="rel-toolbar">
                 <button disabled={!target} onClick={() => void run(async () => {
-                  if (!target) return;
-                  // Batch credentials are scoped to the selected management endpoint.
-                  // For an independent recovery row, request only its own vault entry.
-                  const port = Number(target.details.httpPort);
-                  const selected = sameCredentialTarget && device ? device : new cctvprov.Device({
-                    ip: target.ip, mac: target.mac, vendor: "hikvision",
-                    baseURL: port > 0 && port <= 65535 ? `http://${target.ip}:${port}` : "",
-                  });
-                  const creds = {
-                    user: sameCredentialTarget && login ? login.user : "", password: sameCredentialTarget && login ? login.password : "",
-                    remember:false, newPassword:"",
-                  };
-                  show(await api.CameraRecoveryQR(target.index || nic, selected, creds), "email");
-                })}>{sameCredentialTarget ? "用所选设备的管理员凭据读取邮箱二维码" : "用此设备已保存的凭据读取邮箱二维码"}</button>
+                  if (!target || !emailDevice) return;
+                  const creds = {user:emailUser, password:emailPassword, remember:false, newPassword:""};
+                  show(await api.CameraRecoveryQR(target.index || nic, emailDevice, creds), "email");
+                })}>{sameCredentialTarget ? "用所选设备的管理员凭据读取邮箱二维码" : "读取设备恢复邮箱二维码"}</button>
                 <button disabled={!target?.serial || !!original || files.length >= 64}
                   onClick={() => void run(async () => {
                     if (!target) return;

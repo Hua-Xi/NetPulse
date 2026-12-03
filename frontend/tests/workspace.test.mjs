@@ -568,6 +568,19 @@ try {
                   if(key==="CameraLens"){window.lensAction=args[2];return}
                   if(key==="ImportVendorRecoveryMaterial")return {name:"ExportFile.xml",mime:"application/xml",digest:"0".repeat(64),payload:btoa("<Recovery/>")};
                   if(key==="SaveVendorRecoveryMaterial"){window.vendorSaved=args[2].payload;return "ExportFile.xml"}
+                  if(key==="CameraCredentialStatus")return {site:!!window.cameraSiteCredential,device:!!window.cameraDeviceCredential?.[args[0].ip]};
+                  if(key==="SaveCameraCredential"){
+                    if(args[1]==="site")window.cameraSiteCredential=true;
+                    else (window.cameraDeviceCredential ||= {})[args[0].ip]=true;
+                    window.cameraVaultWrite=[args[0].ip,args[1]];
+                    return;
+                  }
+                  if(key==="ClearCameraCredential"){
+                    if(args[1]==="site")window.cameraSiteCredential=false;
+                    else delete window.cameraDeviceCredential?.[args[0].ip];
+                    return;
+                  }
+                  if(key==="CameraOffSubnet")return args[0].filter(ip=>ip==="192.0.2.50");
                   if(key==="CameraRecoveryCandidates")return [];
                   if(key==="CameraRecoveryQR"){window.recoveryLogin=args[2];return "TEST-ONLY-EMAIL"}
                   if(key==="CheckCameraRecoveryPNG"){window.checkedPNG=args[0];return}
@@ -752,10 +765,30 @@ try {
     await page.getByText(/超过 5 分钟/).first().waitFor();
     await page.getByRole("button",{name:"NVR 体检",exact:true}).click();
     await page.getByLabel("录像机 IP",{exact:true}).fill("192.0.2.66");
+    await page.getByLabel("管理员账号",{exact:true}).fill("site-fixture");
+    await page.getByLabel("原密码",{exact:true}).fill("fixture-site-password");
+    await page.getByLabel("记住到本机加密保险箱",{exact:true}).check();
+    await page.getByRole("button",{name:"加密保存凭据",exact:true}).click();
+    await page.getByText("本现场默认 · 已记住",{exact:false}).waitFor();
+    assert.equal(await page.getByLabel("原密码",{exact:true}).inputValue(),"");
+    assert.deepEqual(await page.evaluate(()=>window.cameraVaultWrite),["192.0.2.66","site"]);
+    await page.getByLabel("管理员账号",{exact:true}).fill("device-fixture");
+    await page.getByLabel("原密码",{exact:true}).fill("fixture-device-password");
+    await page.getByLabel("记住到本机加密保险箱",{exact:true}).check();
+    await page.getByLabel("保存范围",{exact:true}).selectOption("device");
+    await page.getByRole("button",{name:"加密保存凭据",exact:true}).click();
+    await page.getByText("此设备 · 已记住",{exact:false}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.cameraVaultWrite),["192.0.2.66","device"]);
+    assert.equal(await page.getByLabel("原密码",{exact:true}).inputValue(),"");
+    await page.getByRole("button",{name:"清除此设备凭据",exact:true}).click();
+    await page.getByRole("dialog",{name:"确认操作"}).getByRole("button",{name:"确认执行"}).click();
+    await page.getByText("此设备 · 已记住",{exact:false}).waitFor({state:"hidden"});
     await page.getByRole("button",{name:"读取录像机",exact:true}).click();
     await page.getByText("码流不兼容",{exact:true}).waitFor();
     await page.getByText(/覆盖天数未提供/).waitFor();
     await page.getByRole("button",{name:"监控批量配置",exact:true}).click();
+    await page.getByText("本现场默认 · 已记住",{exact:false}).waitFor();
+    assert.equal(await page.getByLabel("原密码",{exact:true}).inputValue(),"");
     await page.getByLabel("管理员账号",{exact:true}).fill("other-device");
     await page.getByLabel("原密码",{exact:true}).fill("not-the-recovery-camera");
     await page.getByRole("button",{name:"打开忘记密码",exact:true}).click();
@@ -929,7 +962,7 @@ try {
     await page.getByRole("dialog").getByText("已保存 PNG。",{exact:true}).waitFor();
     assert.deepEqual(await page.evaluate(()=>[window.savedQRSource,window.savedQRBytes]),["original",generated]);
     await page.getByRole("dialog").getByRole("button",{name:"关闭弹窗"}).click();
-    await recovery.getByRole("button",{name:"用此设备已保存的凭据读取邮箱二维码"}).click();
+    await recovery.getByRole("button",{name:"读取设备恢复邮箱二维码"}).click();
     await page.getByRole("dialog").getByText(/设备通过 ISAPI/).waitFor();
     assert.deepEqual(await page.evaluate(()=>window.recoveryLogin),{user:"",password:"",remember:false,newPassword:""});
     await page.getByRole("dialog").getByRole("button",{name:"关闭弹窗"}).click();
@@ -1033,6 +1066,8 @@ try {
     await page.getByLabel("设备 IP",{exact:true}).fill("192.0.2.50");
     await page.getByLabel("点位名",{exact:true}).fill("南门");
     await page.getByRole("button",{name:"加入列表"}).click();
+    await page.getByText(/目标不在本机直连网段 · 192\.0\.2\.50/).waitFor();
+    assert(await page.getByRole("button",{name:"打开工程网卡档案 / 加辅助 IP"}).isEnabled());
     const selectedCamera = page.getByRole("checkbox",{name:"本次下发 192.0.2.50"});
     await selectedCamera.uncheck();
     assert.equal(await page.getByRole("button",{name:"预览本批变更"}).isDisabled(), true);

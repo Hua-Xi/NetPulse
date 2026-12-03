@@ -4,13 +4,9 @@ package cameradesk
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"net"
 	"net/netip"
-	"strings"
 	"sync"
 	"time"
 
@@ -18,7 +14,6 @@ import (
 	"netpulse/internal/cctvprov"
 	"netpulse/internal/ipam"
 	"netpulse/internal/storage"
-	"netpulse/internal/vault"
 )
 
 type Login struct {
@@ -140,58 +135,6 @@ func (d *Desk) prepare(ctx context.Context, db *storage.Store, devices []cctvpro
 	return Preview{p.id, plan.Rows}, nil
 }
 
-func slot(dev cctvprov.Device, ip string) vault.Slot {
-	u, _ := dev.Endpoint() // All callers have validated the selected device.
-	port := u.Port()
-	if port == "" {
-		if u.Scheme == "https" {
-			port = "443"
-		} else {
-			port = "80"
-		}
-	}
-	authority := u.Scheme + "://" + net.JoinHostPort(ip, port)
-	sum := sha256.Sum256([]byte("camera-management/" + authority))
-	return vault.Slot{Namespace: "cctv", Name: hex.EncodeToString(sum[:])}
-}
-func Credentials(ctx context.Context, db *storage.Store, dev cctvprov.Device, login Login) (cctvprov.Credentials, error) {
-	if err := validDevice(dev); err != nil {
-		return cctvprov.Credentials{}, err
-	}
-	if len(login.User) > 256 || len(login.Password) > 1024 || len(login.NewPassword) > 1024 || strings.ContainsAny(login.User+login.Password+login.NewPassword, "\r\n\x00") {
-		return cctvprov.Credentials{}, errors.New("登录信息过长或含换行")
-	}
-	cred := cctvprov.Credentials{User: login.User, Password: login.Password, NewPassword: login.NewPassword}
-	if cred.Password != "" && cred.User == "" {
-		return cred, errors.New("输入密码时请同时填写账号")
-	}
-	if cred.Password != "" && cred.User != "" {
-		return cred, nil
-	}
-	if db == nil {
-		return cred, errors.New("当前现场没有可用的凭据库")
-	}
-	b, err := slot(dev, dev.IP).Get(ctx, db)
-	defer clear(b)
-	if err != nil {
-		return cred, errors.New("读取这台设备的凭据失败")
-	}
-	var saved struct{ User, Password string }
-	if len(b) == 0 || json.Unmarshal(b, &saved) != nil || saved.Password == "" || (cred.User != "" && cred.User != saved.User) {
-		return cred, errors.New("请填入这台设备的账号和原密码")
-	}
-	cred.User = saved.User
-	cred.Password = saved.Password
-	return cred, nil
-}
-func Remember(ctx context.Context, db *storage.Store, dev cctvprov.Device, ip, user, password string) error {
-	b, err := json.Marshal(struct{ User, Password string }{user, password})
-	if err != nil {
-		return err
-	}
-	defer clear(b)
-	return slot(dev, ip).Put(ctx, db, b)
-}
 func (d *Desk) Apply(ctx context.Context, db *storage.Store, ticket string, login Login) ([]cctvprov.Result, error) {
 	if db == nil {
 		return nil, errors.New("请先打开现场数据库")
@@ -263,19 +206,38 @@ func (d *Desk) Apply(ctx context.Context, db *storage.Store, ticket string, logi
 				return err
 			}
 		}
-		if r.PasswordChanged || (r.OK && (login.Remember || login.Password == "")) {
-			cred, err := Credentials(receiptCtx, db, target.dev, login)
+		if r.PasswordChanged || r.OK && (login.Remember || target.next != r.IP && login.Password == "") {
+			cred, source, err := credentials(receiptCtx, db, target.dev, login)
 			if err != nil {
 				return err
 			}
-			pw := cred.Password
-			if r.PasswordChanged {
-				pw = login.NewPassword
+			if !r.PasswordChanged && !login.Remember && source == siteSlot {
+				return nil
 			}
-			if err = Remember(receiptCtx, db, target.dev, target.next, cred.User, pw); err != nil {
+			if r.PasswordChanged || source.Name != "" && source != slot(target.dev, r.IP) {
+				dev := target.dev
+				dev.IP = target.next
+				if target.next != r.IP {
+					dev.BaseURL = ""
+				}
+				pw := cred.Password
+				if r.PasswordChanged {
+					pw = login.NewPassword
+				}
+				err = SetCredential(receiptCtx, db, dev, ScopeDevice, Login{User: cred.User, Password: pw})
+				if err == nil && target.next != r.IP {
+					old, keyErr := deviceSlot(target.dev)
+					if keyErr == nil && target.dev.MAC == "" && source == old {
+						err = old.Commit(receiptCtx, db, nil)
+					}
+				}
+			} else {
+				err = Remember(receiptCtx, db, target.dev, target.next, cred.User, cred.Password)
+			}
+			if err != nil {
 				return errors.New("设备已更新，本机凭据保存失败")
 			}
-			if target.next != r.IP {
+			if target.next != r.IP || r.PasswordChanged {
 				return slot(target.dev, r.IP).Commit(receiptCtx, db, nil)
 			}
 		}

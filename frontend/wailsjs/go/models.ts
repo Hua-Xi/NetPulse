@@ -710,6 +710,20 @@ export namespace blamesplit {
 
 export namespace cameradesk {
 	
+	export class CredentialStatus {
+	    site: boolean;
+	    device: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new CredentialStatus(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.site = source["site"];
+	        this.device = source["device"];
+	    }
+	}
 	export class Login {
 	    confirmReboot?: boolean;
 	    user: string;

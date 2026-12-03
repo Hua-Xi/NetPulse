@@ -20,7 +20,11 @@ func (a *App) PreviewCameraBatch(devices []cctvprov.Device, c cctvprov.Change, l
 		return cameradesk.Preview{}, err
 	}
 	defer end()
-	return a.cameraDesk.Prepare(ctx, a.store, devices, c, login)
+	selected := make([]cctvprov.Device, len(devices))
+	for i, device := range devices {
+		selected[i] = a.cameraDevice(device)
+	}
+	return a.cameraDesk.Prepare(ctx, a.store, selected, c, login)
 }
 func (a *App) ApplyCameraBatch(ticket string, login cameradesk.Login) ([]cctvprov.Result, error) {
 	ctx, end, err := a.fieldJobs.begin(a.ctx, "camera-config")
@@ -62,6 +66,15 @@ func (a *App) cameraFrames(devices []cctvprov.Device, login cameradesk.Login, ke
 		return nil, err
 	}
 	defer end()
+	ips := make([]string, len(devices))
+	for i, dev := range devices {
+		ips[i] = dev.IP
+	}
+	off, _ := a.CameraOffSubnet(ips)
+	offSubnet := make(map[string]bool, len(off))
+	for _, ip := range off {
+		offSubnet[ip] = true
+	}
 	jobs := make(chan int, len(devices))
 	frames := make([]CameraFrame, len(devices))
 	for i := range devices {
@@ -77,7 +90,7 @@ func (a *App) cameraFrames(devices []cctvprov.Device, login cameradesk.Login, ke
 				if ctx.Err() != nil {
 					return
 				}
-				dev := devices[i]
+				dev := a.cameraDevice(devices[i])
 				frame := CameraFrame{IP: dev.IP, Name: dev.Name}
 				timeout, cancel := context.WithTimeout(ctx, 8*time.Second)
 				cred, e := cameradesk.Credentials(timeout, a.store, dev, login)
@@ -101,6 +114,9 @@ func (a *App) cameraFrames(devices []cctvprov.Device, login cameradesk.Login, ke
 				cancel()
 				if e != nil {
 					frame.Message = e.Error()
+					if offSubnet[dev.IP] {
+						frame.Message = "目标不在本机直连网段 · " + frame.Message
+					}
 				}
 				frame.Captured = time.Now().Format("2006-01-02 15:04:05")
 				frames[i] = frame
@@ -130,7 +146,7 @@ func (a *App) OpenCameraStream(id string, dev cctvprov.Device, login cameradesk.
 		return "", errors.New("已有 16 路画面在播放")
 	}
 	release := func() { <-a.streamSlots; end() }
-	cred, err := cameradesk.Credentials(ctx, a.store, dev, login)
+	cred, err := cameradesk.Credentials(ctx, a.store, a.cameraDevice(dev), login)
 	if err != nil {
 		release()
 		return "", err

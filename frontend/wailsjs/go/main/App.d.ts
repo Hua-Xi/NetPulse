@@ -653,3 +653,11 @@ export function CameraSADPPlainReceiptReset(arg1:number,arg2:string,arg3:string,
 export function CameraSADPReceiptFormat(arg1:main.CameraRecoveryFile):Promise<string>;
 
 export function CameraSADPNetworkSDK(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string,arg9:boolean):Promise<string>;
+
+export function CameraCredentialStatus(arg1:cctvprov.Device):Promise<cameradesk.CredentialStatus>;
+
+export function CameraOffSubnet(arg1:Array<string>):Promise<Array<string>>;
+
+export function ClearCameraCredential(arg1:cctvprov.Device,arg2:string):Promise<void>;
+
+export function SaveCameraCredential(arg1:cctvprov.Device,arg2:string,arg3:string,arg4:string):Promise<void>;

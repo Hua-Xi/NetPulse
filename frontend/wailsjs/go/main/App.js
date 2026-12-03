@@ -1217,3 +1217,19 @@ export function CameraSADPReceiptFormat(...args) {
 export function CameraSADPNetworkSDK(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9) {
   return window['go']['main']['App']['CameraSADPNetworkSDK'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
 }
+
+export function CameraCredentialStatus(arg1) {
+  return window['go']['main']['App']['CameraCredentialStatus'](arg1);
+}
+
+export function CameraOffSubnet(arg1) {
+  return window['go']['main']['App']['CameraOffSubnet'](arg1);
+}
+
+export function ClearCameraCredential(arg1, arg2) {
+  return window['go']['main']['App']['ClearCameraCredential'](arg1, arg2);
+}
+
+export function SaveCameraCredential(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SaveCameraCredential'](arg1, arg2, arg3, arg4);
+}

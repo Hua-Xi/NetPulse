@@ -135,7 +135,7 @@ func (a *App) branchSpecial(ctx context.Context, action, target string, index in
 			return "yellow", "请先在 NVR 体检页选择厂家并保存设备账号"
 		}
 		dev := cctvprov.Device{IP: target, Vendor: vendor}
-		cr, e := cameradesk.Credentials(ctx, a.store, dev, cameradesk.Login{})
+		cr, e := cameradesk.Credentials(ctx, a.store, a.cameraDevice(dev), cameradesk.Login{})
 		if e != nil {
 			return "yellow", "未取得此录像机的已保存账号"
 		}

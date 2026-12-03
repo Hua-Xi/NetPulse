@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/url"
 	"netpulse/data"
+	"netpulse/internal/cameradesk"
 	"netpulse/internal/cctvprov"
 	"netpulse/internal/storage"
 	"netpulse/internal/vault"
@@ -31,12 +32,13 @@ func Rules() []Rule {
 }
 
 type Request struct {
-	Targets   []string `json:"targets"`
-	Seconds   int      `json:"seconds"`
-	Transport string   `json:"transport"`
-	User      string   `json:"user"`
-	Password  string   `json:"password"`
-	Remember  bool     `json:"remember"`
+	CameraMACs map[string]string `json:"-"`
+	Targets    []string          `json:"targets"`
+	Seconds    int               `json:"seconds"`
+	Transport  string            `json:"transport"`
+	User       string            `json:"user"`
+	Password   string            `json:"password"`
+	Remember   bool              `json:"remember"`
 }
 type Result struct {
 	Endpoint      string  `json:"endpoint"`
@@ -83,6 +85,18 @@ func one(ctx context.Context, db *storage.Store, raw string, cfg Request) (r Res
 	r.Endpoint = "rtsp://" + u.Host
 	sum := sha256.Sum256([]byte(u.String()))
 	slot := vault.Slot{Namespace: "cctv", Name: hex.EncodeToString(sum[:])}
+	if db != nil && cred.User == "" {
+		dev := cctvprov.Device{IP: u.Hostname(), MAC: cfg.CameraMACs[u.Hostname()]}
+		if _, endpointErr := dev.Endpoint(); endpointErr == nil {
+			managed, lookupErr := cameradesk.Credentials(ctx, db, dev, cameradesk.Login{})
+			if lookupErr == nil {
+				cred = credentials{managed.User, managed.Password}
+			} else if !errors.Is(lookupErr, cameradesk.ErrCredentialsMissing) {
+				r.Issue = "当前用户无法读取摄像头凭据"
+				return
+			}
+		}
+	}
 	if db != nil && cred.User == "" {
 		b, e := slot.Get(ctx, db)
 		defer clear(b)

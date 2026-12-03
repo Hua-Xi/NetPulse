@@ -26,16 +26,45 @@ import (
 )
 
 func Snapshot(ctx context.Context, d cctvprov.Device, c cctvprov.Credentials) ([]byte, error) {
-	uri, e := cctvprov.SnapshotURI(ctx, d, c)
-	if e != nil {
-		return nil, e
+	var vendorPath string
+	switch strings.ToLower(d.Vendor) {
+	case "hikvision":
+		vendorPath = "/ISAPI/Streaming/channels/101/picture"
+	case "dahua":
+		vendorPath = "/cgi-bin/snapshot.cgi"
 	}
-	b, e := cctvprov.Fetch(ctx, d, c, "GET", uri, "", nil, 8<<20)
-	if e != nil {
-		return nil, e
+	probe := ctx
+	if vendorPath != "" {
+		var cancel context.CancelFunc
+		probe, cancel = context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
 	}
-	info, e := jpeg.DecodeConfig(bytes.NewReader(b))
-	if e != nil || info.Width > 8192 || info.Height > 8192 || info.Width*info.Height > 32<<20 {
+	uri, err := cctvprov.SnapshotURI(probe, d, c)
+	if err == nil {
+		var image []byte
+		image, err = snapshotJPEG(probe, d, c, uri)
+		if err == nil {
+			return image, nil
+		}
+	}
+	if vendorPath == "" || ctx.Err() != nil || cctvprov.AuthenticationFailed(err) {
+		return nil, err
+	}
+	image, err := snapshotJPEG(ctx, d, c, vendorPath)
+	var status cctvprov.HTTPStatusError
+	if strings.EqualFold(d.Vendor, "hikvision") && errors.As(err, &status) && status.Status == http.StatusNotFound {
+		return snapshotJPEG(ctx, d, c, "/ISAPI/Streaming/channels/1/picture")
+	}
+	return image, err
+}
+
+func snapshotJPEG(ctx context.Context, d cctvprov.Device, c cctvprov.Credentials, uri string) ([]byte, error) {
+	b, err := cctvprov.Fetch(ctx, d, c, "GET", uri, "", nil, 8<<20)
+	if err != nil {
+		return nil, err
+	}
+	info, err := jpeg.DecodeConfig(bytes.NewReader(b))
+	if err != nil || info.Width > 8192 || info.Height > 8192 || info.Width*info.Height > 32<<20 {
 		return nil, errors.New("摄像头没有返回可用的 JPEG 抓图")
 	}
 	return b, nil
@@ -201,7 +230,7 @@ func play(ctx context.Context, d cctvprov.Device, cred cctvprov.Credentials, mai
 	}
 	cn, e := (&net.Dialer{Timeout: 4 * time.Second}).DialContext(ctx, "tcp", address(u))
 	if e != nil {
-		return errors.New("码流连接失败，请核对地址和端口")
+		return cctvprov.ConnectionError(e)
 	}
 	defer cn.Close()
 	stop := context.AfterFunc(ctx, func() { cn.Close() })

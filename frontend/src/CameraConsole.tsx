@@ -1,3 +1,4 @@
+import { CameraCredentialFields, CameraNetworkNotice } from "./CameraCredentialFields";
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import {main as desktop,cameradesk, cctvprov, discovery } from "../wailsjs/go/models";
@@ -39,7 +40,7 @@ const advice: Record<string, string> = {
   ntp: "填写现场可用的 NTP 服务器 IPv4 地址。",
 };
 
-export function CameraConsole({ wall = false, openRecovery }: { wall?: boolean; openRecovery: (origin?: RecoveryOrigin) => void }) {
+export function CameraConsole({ wall = false, openRecovery, openNetcard }: { wall?: boolean; openRecovery: (origin?: RecoveryOrigin) => void; openNetcard: () => void }) {
   const [oldIP,pickOld]=useState(""),[copyIP,setCopyIP]=useState(false),[link,setLink]=useState<desktop.CameraLink>();
   const [devices, setDevices] = useState<Device[]>(() => readBatch("camera").map(d => new cctvprov.Device(d)));
   const [excluded,setExcluded] = useState(new Set<string>());
@@ -61,8 +62,7 @@ export function CameraConsole({ wall = false, openRecovery }: { wall?: boolean; 
   const [user, setUser] = useState(""),
     [password, setPassword] = useState(""),
     [next, setNext] = useState("");
-  const [remember, setRemember] = useState(false),
-    [operation, setOperation] = useState("labels");
+  const [operation, setOperation] = useState("labels");
   const [change, setChange] = useState<Change>(initialChange);
   const [preview, setPreview] =
     useState<Awaited<ReturnType<typeof api.PreviewCameraBatch>>>();
@@ -76,7 +76,7 @@ export function CameraConsole({ wall = false, openRecovery }: { wall?: boolean; 
     user,
     password,
     newPassword: next,
-    remember,
+    remember: false,
   });
   useEffect(() => {
     setPreview(undefined);
@@ -250,39 +250,11 @@ export function CameraConsole({ wall = false, openRecovery }: { wall?: boolean; 
             ))}
           </ol></>
         )}
-        <div className="onsite-fields">
-          <label>
-            管理员账号
-            <input
-              autoComplete="off"
-              value={user}
-              onChange={(e) => setUser(e.target.value)}
-              placeholder="留空使用本机已存凭据"
-            />
-          </label>
-          <label>
-            原密码
-            <input
-              type="password"
-              autoComplete="off"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          {!wall && (
-            <label>
-              <input
-                type="checkbox"
-                checked={remember}
-                onChange={(e) => setRemember(e.target.checked)}
-              />
-              配置成功后在本机加密记住
-            </label>
-          )}
-        </div>
+        <CameraCredentialFields devices={wall ? devices : chosen} user={user} password={password} setUser={setUser} setPassword={setPassword} disabled={busy}/>
+        {!wall && <CameraNetworkNotice devices={chosen} openNetcard={openNetcard}/>}
       </fieldset>
       {wall ? (
-        <CameraWall devices={devices} login={login} />
+        <CameraWall devices={devices} login={login} openNetcard={openNetcard} />
       ) : (
         <>
           <fieldset disabled={busy}>

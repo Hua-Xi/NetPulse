@@ -1,3 +1,4 @@
+import { CameraCredentialFields } from "./CameraCredentialFields";
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { cameradesk, cctvprov, main } from "../wailsjs/go/models";
@@ -123,7 +124,6 @@ export function NVRPanel() {
     [base, url] = useState(""),
     [user, account] = useState(""),
     [password, secret] = useState(""),
-    [remember, keep] = useState(false),
     [busy, wait] = useState(false),
     [msg, say] = useState(""),
     [r, set] = useState<Awaited<ReturnType<typeof api.ReadNVR>>>();
@@ -133,6 +133,7 @@ export function NVRPanel() {
     },
     [],
   );
+  const device = camera(ip.trim(), vendor, base.trim());
   return (
     <section>
       <h2>录像机体检</h2>
@@ -149,7 +150,7 @@ export function NVRPanel() {
             set(
               await api.ReadNVR(
                 d,
-                new cameradesk.Login({ user, password, remember }),
+                new cameradesk.Login({ user, password, remember:false }),
               ),
             );
           } catch (err) {
@@ -179,32 +180,7 @@ export function NVRPanel() {
             placeholder="例如 https://192.168.1.8"
           />
         </label>
-        <label>
-          账号
-          <input
-            autoComplete="off"
-            value={user}
-            onChange={(e) => account(e.target.value)}
-          />
-        </label>
-        <label>
-          密码
-          <input
-            type="password"
-            autoComplete="off"
-            value={password}
-            onChange={(e) => secret(e.target.value)}
-            placeholder="留空使用已保存的凭据"
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={remember}
-            onChange={(e) => keep(e.target.checked)}
-          />
-          读到结果后加密记住
-        </label>
+        <CameraCredentialFields devices={ip.trim() ? [device] : []} user={user} password={password} setUser={account} setPassword={secret} disabled={busy}/>
         <button className="primary" disabled={busy}>
           {busy ? "读取中…" : "读取录像机"}
         </button>

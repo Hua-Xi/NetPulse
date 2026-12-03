@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"net/url"
 	"netpulse/internal/cctv"
+	"netpulse/internal/cctvprov"
 	"netpulse/internal/handover"
 	"netpulse/internal/perf"
 	"netpulse/internal/traffic"
+	"strings"
 	"sync"
 )
 
@@ -80,6 +83,14 @@ func (a *App) auditCameras(ctx context.Context, req cctv.Request) ([]cctv.Result
 		return nil, e
 	}
 	defer end()
+	req.CameraMACs = make(map[string]string)
+	for _, target := range req.Targets {
+		u, parseErr := url.Parse(strings.TrimSpace(target))
+		if parseErr == nil && u != nil {
+			ip := u.Hostname()
+			req.CameraMACs[ip] = a.cameraDevice(cctvprov.Device{IP: ip}).MAC
+		}
+	}
 	r, err := cctv.Audit(ctx, a.store, req)
 	if err == nil {
 		err = handover.SaveCameras(ctx, a.store, r)

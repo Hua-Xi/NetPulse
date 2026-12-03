@@ -5,18 +5,70 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha1"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 )
 
-var camHTTP = &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{MaxIdleConns: 16, IdleConnTimeout: 15 * time.Second, MaxResponseHeaderBytes: 32768}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var camHTTP = &http.Client{
+	Timeout: 8 * time.Second,
+	Transport: &http.Transport{
+		Proxy:                  nil,
+		DialContext:            (&net.Dialer{Timeout: 4 * time.Second}).DialContext,
+		TLSHandshakeTimeout:    4 * time.Second,
+		MaxIdleConns:           16,
+		IdleConnTimeout:        15 * time.Second,
+		MaxResponseHeaderBytes: 32768,
+	},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+type HTTPStatusError struct{ Status int }
+
+func (e HTTPStatusError) Error() string {
+	if e.Status == http.StatusForbidden {
+		return "设备返回 HTTP 403，账号没有访问此接口的权限"
+	}
+	return fmt.Sprintf("设备返回 HTTP %d，检查权限和接口支持情况", e.Status)
+}
+
+func AuthenticationFailed(err error) bool {
+	var status HTTPStatusError
+	return errors.Is(err, errLocked) || (errors.As(err, &status) && status.Status == http.StatusForbidden)
+}
+
+// ConnectionError reports the network cause without leaking request URLs or credentials.
+func ConnectionError(err error) error {
+	var certificate *tls.CertificateVerificationError
+	var record tls.RecordHeaderError
+	var network net.Error
+	switch {
+	case errors.Is(err, context.Canceled):
+		return context.Canceled
+	case errors.As(err, &certificate):
+		return errors.New("设备 HTTPS 证书校验失败，请检查信任链、有效期和设备地址")
+	case errors.As(err, &record):
+		return errors.New("设备端口未完成 HTTPS 握手，请核对 HTTP/HTTPS 和管理端口")
+	case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, syscall.Errno(10061)):
+		return errors.New("目标端口拒绝连接，请核对设备管理端口和服务是否开启")
+	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH),
+		errors.Is(err, syscall.Errno(10051)), errors.Is(err, syscall.Errno(10065)):
+		return errors.New("目标网络不可达，请核对直连网段、网关与 VLAN")
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &network) && network.Timeout():
+		return errors.New("连接设备超时，请核对供电、地址、网线和 VLAN")
+	default:
+		return errors.New("设备连接中断，请核对网线、管理协议和端口")
+	}
+}
 
 func Fetch(ctx context.Context, d Device, cr Credentials, method, raw, typ string, body []byte, maxBytes int64) ([]byte, error) {
 	base, e := d.Endpoint()
@@ -50,7 +102,7 @@ func Fetch(ctx context.Context, d Device, cr Credentials, method, raw, typ strin
 		}
 		res, e := camHTTP.Do(req)
 		if e != nil {
-			return nil, errors.New("设备连接失败，请检查管理地址和证书")
+			return nil, ConnectionError(e)
 		}
 		if LoginHeadersRejected(res.Header.Get) {
 			res.Body.Close()
@@ -70,7 +122,7 @@ func Fetch(ctx context.Context, d Device, cr Credentials, method, raw, typ strin
 				}
 				return nil, Trip(d.IP)
 			}
-			return nil, fmt.Errorf("设备返回 HTTP %d，检查权限和接口支持情况", res.StatusCode)
+			return nil, HTTPStatusError{Status: res.StatusCode}
 		}
 		data, e := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
 		res.Body.Close()
@@ -237,14 +289,9 @@ func mediaURI(ctx context.Context, d Device, c Credentials, live, main bool) (st
 	return uri, nil
 }
 func SnapshotURI(ctx context.Context, d Device, c Credentials) (string, error) {
-	switch strings.ToLower(d.Vendor) {
-	case "hikvision":
-		return "/ISAPI/Streaming/channels/101/picture", nil
-	case "dahua":
-		return "/cgi-bin/snapshot.cgi?channel=1", nil
-	}
 	return mediaURI(ctx, d, c, false, false)
 }
+
 func StreamURI(ctx context.Context, d Device, c Credentials, main bool) (string, error) {
 	if _, e := d.Endpoint(); e != nil {
 		return "", e

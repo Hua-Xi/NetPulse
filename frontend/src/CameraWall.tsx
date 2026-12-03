@@ -1,3 +1,4 @@
+import { CameraNetworkNotice } from "./CameraCredentialFields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import type { Device, Login } from "./CameraConsole";
@@ -58,9 +59,11 @@ function LiveTile({
 export function CameraWall({
   devices,
   login,
+  openNetcard,
 }: {
   devices: Device[];
   login: Login;
+  openNetcard: () => void;
 }) {
   const decide=useDecision();const [lensBusy,setLensBusy]=useState("");
   const [size, setSize] = useState(4),
@@ -166,6 +169,7 @@ export function CameraWall({
   }
   return (
     <section className="camera-wall">
+      <CameraNetworkNotice devices={visible} openNetcard={openNetcard}/>
       <div className="onsite-fields">
         <label>
           看图方式
