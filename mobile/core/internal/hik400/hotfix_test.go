@@ -7,7 +7,7 @@ import (
 
 func TestGetCodeQRAndPastedOfficialCode(t *testing.T) {
 	const raw = "CAAAAAAAAAAAAAAAAAAAAAAA"
-	const url = "Http://support.hikvision.com:8085/online/?code=B:DS-K1T6QT-F71AM**" + raw
+	const url = "https://support.hikvision.com/online?code=B:DS-K1T6QT-F71AM**" + raw
 	if result := GetCodeQR("DS-K1T6QT-F71AM", raw); result != url {
 		t.Fatal(result)
 	}

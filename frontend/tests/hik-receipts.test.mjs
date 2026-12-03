@@ -66,7 +66,7 @@ try {
   const challenge = "CAAAAAAAAAAAAAAAAAAAAAAA";
   const material = {qrText: challenge, challenge, requestType: "getcode"};
   const model = "DS-K1T6QT-F71AM";
-  assert.equal(recoveryQRText(material, model), "Http://support.hikvision.com:8085/online/?code=B:" + model + "**" + challenge);
+  assert.equal(recoveryQRText(material, model), "https://support.hikvision.com/online?code=B:" + model + "**" + challenge);
   assert.equal(recoveryQRText(material, undefined), challenge);
   assert.equal(recoveryQRText({...material, requestType:"getencryptstring"}, model), challenge);
   const valid = "TEST-SERIAL-A G0c700aB\r\n\n192.0.2.2\t00070001";

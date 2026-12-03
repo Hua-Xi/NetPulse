@@ -366,7 +366,7 @@ func TestSADPReadFallbackOrder(t *testing.T) {
 		out := <-done
 		want := code
 		if !scenario.goThird {
-			want = "Http://support.hikvision.com:8085/online/?code=B:DS-K1T6QT-F71AM**" + code
+			want = "https://support.hikvision.com/online?code=B:DS-K1T6QT-F71AM**" + code
 		}
 		if out.err != nil || out.r.QRText != want || out.r.Challenge != code || !out.r.QuestionsKnown {
 			t.Fatalf("unexpected fallback: %+v", out)

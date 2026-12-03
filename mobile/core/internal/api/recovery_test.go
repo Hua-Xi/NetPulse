@@ -143,7 +143,7 @@ func TestLocalSADPRecoveryOnlyReturnsSelectedLink(t *testing.T) {
 			if tc.label == "getcode-model-from-discovery" {
 				raw = "CAAAAAAAAAAAAAAAAAAAAAAA"
 				wireReply.QRText, wireReply.Challenge, wireReply.RequestType = raw, raw, "getcode"
-				wantQR = "Http://support.hikvision.com:8085/online/?code=B:DS-K1T6QT-F71AM**" + raw
+				wantQR = "https://support.hikvision.com/online?code=B:DS-K1T6QT-F71AM**" + raw
 			}
 			body, _ := json.Marshal(map[string]string{"adapter": adapter, "source": tc.reqSrc,
 				"mac": mac, "serial": serial, "model": "DS-K1T6QT-F71AM"})

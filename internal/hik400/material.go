@@ -41,7 +41,7 @@ func GetCodeQR(model, challenge string) string {
 	if !qrModel.MatchString(model) || ValidateChallenge(challenge) != nil {
 		return challenge
 	}
-	return "Http://support.hikvision.com:8085/online/?code=B:" + model + "**" + challenge
+	return "https://support.hikvision.com/online?code=B:" + model + "**" + challenge
 }
 
 func validateBase64(s string, minimum int, what string) error {
