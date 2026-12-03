@@ -125,7 +125,7 @@ func (s *Server) observeFabricSurvey(gen uint64, ds []site.Device, path, scope s
 		if state == "online" {
 			state = "up"
 		}
-		v.Devices = append(v.Devices, site.Device{IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Name: d.Name, State: state, Kind: d.Kind})
+		v.Devices = append(v.Devices, site.Device{Source: inventoryDiscoverySource(d), IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Name: d.Name, State: state, Kind: d.Kind})
 	}
 	var saved *site.Scan
 	for _, device := range v.Devices {
@@ -433,4 +433,11 @@ func (s *Server) handleFabric(r *http.Request, sub string) (any, error) {
 		return map[string]bool{"restored": e == nil}, e
 	}
 	return nil, errors.New("未知交换机操作")
+}
+
+func inventoryDiscoverySource(d network.Device) string {
+	if strings.EqualFold(strings.TrimSpace(d.Activation), "false") && strings.Contains(strings.ToUpper(d.Method), "SADP") {
+		return d.Method + " / 未激活设备"
+	}
+	return d.Method
 }

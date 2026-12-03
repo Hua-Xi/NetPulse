@@ -9,6 +9,7 @@ import (
 	"netpulse.mobile/internal/site"
 	"sort"
 	"strings"
+	"time"
 )
 
 func (s *Server) handleL3(r *http.Request, op string) (any, error) {
@@ -50,7 +51,7 @@ func (s *Server) handleL3(r *http.Request, op string) (any, error) {
 		if e := parse(r, &c); e != nil {
 			return nil, e
 		}
-		_, gen := s.store.Snapshot()
+		project, gen := s.store.Snapshot()
 		links := s.net.Links()
 		key := topologyScope(links)
 		if c.Source != "" {
@@ -65,6 +66,60 @@ func (s *Server) handleL3(r *http.Request, op string) (any, error) {
 				return nil, errors.New("所选网卡已变化")
 			}
 		}
+		selectedKey := key
+		if c.Source != "" {
+			for _, link := range links.Interfaces {
+				if link.IP == c.Source {
+					selectedKey = surveyNetworkKey(links, link)
+					break
+				}
+			}
+		}
+		latest := map[string]bool{}
+		for i := len(project.Scans) - 1; i >= 0; i-- {
+			scan := project.Scans[i]
+			at := site.ObservationTime(scan.Time)
+			if selectedKey == "" || scan.NetworkKey != selectedKey || (c.Source != "" && scan.LocalIP != c.Source) ||
+				time.Since(at) < 0 || time.Since(at) > 10*time.Minute {
+				continue
+			}
+			mode := ""
+			for _, prefix := range []string{"设备发现", "网段扫描"} {
+				if strings.HasPrefix(scan.Source, prefix) {
+					mode = prefix
+					break
+				}
+			}
+			if mode == "" || latest[mode] {
+				continue
+			}
+			latest[mode] = true
+			for _, row := range scan.Devices {
+				if row.IP == "" || !row.SeenOnline() {
+					continue
+				}
+				var evidence []string
+				d := l3inventory.Device{IP: row.IP, MAC: row.MAC, Name: row.Name, Vendor: row.Vendor, Kind: row.Kind}
+				for _, tag := range strings.Split(row.Source, " / ") {
+					if tag == "未激活设备" {
+						d.Activation = "false"
+					} else if tag != "" {
+						evidence = append(evidence, tag)
+					}
+				}
+				if mode == "网段扫描" && len(evidence) == 0 {
+					continue
+				}
+				if len(evidence) == 0 {
+					evidence = []string{"二层发现"}
+				}
+				d.Evidence = evidence
+				c.LinkRows = append(c.LinkRows, d)
+			}
+			if len(latest) == 2 {
+				break
+			}
+		}
 		e := s.l3.Start(context.Background(), c, 32, func(ctx context.Context, status l3inventory.Status) (string, error) {
 			if err := ctx.Err(); err != nil {
 				return "", err
@@ -76,13 +131,13 @@ func (s *Server) handleL3(r *http.Request, op string) (any, error) {
 			if e != nil {
 				return "", e
 			}
-			scan := site.Scan{ID: id, Time: status.Started, Source: "三层跨网段透视", NetworkKey: key, Scope: c.Scope, LocalIP: c.Source}
+			scan := site.Scan{ID: id, Time: status.Started, Source: "三层跨网段透视", NetworkKey: selectedKey, Scope: c.Scope, LocalIP: c.Source}
 			for _, row := range status.Devices {
 				state := "neighbor"
 				if row.RTT > 0 {
 					state = "up"
 				}
-				d := site.Device{Source: strings.Join(row.Evidence, " / "), IP: row.IP, MAC: row.MAC, Kind: row.Kind, Name: row.Name, Vendor: row.Vendor, State: state}
+				d := site.Device{Source: strings.Join(append(append([]string{}, row.Evidence...), row.Badges...), " / "), IP: row.IP, MAC: row.MAC, Kind: row.Kind, Name: row.Name, Vendor: row.Vendor, State: state}
 				for _, p := range row.Open {
 					d.Ports = append(d.Ports, site.Port{Protocol: "tcp", State: "open", Number: p})
 				}

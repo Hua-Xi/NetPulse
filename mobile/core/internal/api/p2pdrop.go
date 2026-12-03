@@ -12,6 +12,7 @@ func (s *Server) dropCommand(r *http.Request, op string) (any, error) {
 	var q struct {
 		Address, Text, ID, Name, IP string
 		Accept, Enabled             bool
+		Files                       []struct{ ID, Name, Problem string }
 	}
 	if err := parse(r, &q); err != nil {
 		return nil, err
@@ -22,7 +23,7 @@ func (s *Server) dropCommand(r *http.Request, op string) (any, error) {
 		for _, nic := range s.net.Links().Interfaces {
 			links = append(links, p2pdrop.Interface{Index: nic.Index, Name: nic.Name, IP: nic.IP, Bits: nic.Prefix})
 		}
-		e := s.drop.Start(filepath.Join(s.store.Directory(), "p2pdrop"), "", "android", "1.3.1", links...)
+		e := s.drop.Start(filepath.Join(s.store.Directory(), "p2pdrop"), "", "android", "1.4.0", links...)
 		if e == nil {
 			s.drop.Hint(q.IP)
 		}
@@ -33,6 +34,8 @@ func (s *Server) dropCommand(r *http.Request, op string) (any, error) {
 		return s.drop.Notices(), nil
 	case "status":
 		return s.drop.View(), nil
+	case "forget":
+		return true, s.drop.Forget(q.Address)
 	case "connect":
 		return s.drop.Connect(q.Address)
 	case "text":
@@ -43,6 +46,24 @@ func (s *Server) dropCommand(r *http.Request, op string) (any, error) {
 			return nil, e
 		}
 		return s.drop.Send(q.Address, q.Name, p, "", true)
+	case "files":
+		if len(q.Files) == 0 || len(q.Files) > p2pdrop.MaxQueueFiles {
+			return nil, errors.New("一次可选择 1 至 10 个文件")
+		}
+		files := make([]p2pdrop.QueuedFile, 0, len(q.Files))
+		for _, item := range q.Files {
+			f := p2pdrop.QueuedFile{Name: item.Name, Problem: item.Problem}
+			if f.Problem == "" {
+				p, err := s.drop.Outbox(item.ID, item.Name)
+				if err != nil {
+					f.Problem = err.Error()
+				} else {
+					f.Path, f.RemoveSource = p, true
+				}
+			}
+			files = append(files, f)
+		}
+		return true, s.drop.QueueFiles(q.Address, files)
 	case "decide":
 		return true, s.drop.Decide(q.ID, q.Accept)
 	case "cancel":

@@ -189,6 +189,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         // JS bridge calls are serialized off the UI thread.
         val info = when (kind) {
             "l3-json" -> "application/json" to "三层设备盘点.json"
+            "l3-csv" -> "text/csv" to "三层设备盘点.csv"
             "recovery-xml" -> "application/xml" to "设备找回申请.xml"
             "recovery-zip" -> "application/zip" to "海康400申请.zip"
             "handover-png" -> "image/png" to "现场验收汇总图.png"

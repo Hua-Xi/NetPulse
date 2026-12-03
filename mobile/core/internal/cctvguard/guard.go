@@ -63,6 +63,13 @@ func Acquire(ctx context.Context, host string) (func(), error) {
 	}
 	return release, nil
 }
+func Blocked(host string) bool {
+	gates.Lock()
+	defer gates.Unlock()
+	g := gates.entries[key(host)]
+	return g != nil && g.blocked
+}
+
 func Trip(host string) { gates.Lock(); defer gates.Unlock(); entry(key(host)).blocked = true }
 func Unlock(host string) {
 	ip := key(host)

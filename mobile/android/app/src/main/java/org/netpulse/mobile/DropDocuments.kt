@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -55,7 +56,8 @@ internal class DropDocuments(
     }
 
     fun pick() = attempt(FILE_EVENT) {
-        launch(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), PICK)
+        launch(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK)
     }
 
     fun action(id: String, name: String, action: String) = attempt(ACTION_EVENT) {
@@ -95,7 +97,7 @@ internal class DropDocuments(
         notify(ACTION_EVENT, JSONObject().put("ok", true))
     }
 
-    fun result(code: Int, uri: Uri?): Boolean {
+    fun result(code: Int, selection: Intent?): Boolean {
         if (code !in PICK..INSTALL) return false
         if (code != request) return true
         request = 0
@@ -106,16 +108,36 @@ internal class DropDocuments(
                 require(apk.isFile && apk.name.endsWith(".apk", true)) { "安装包已失效" }
                 install(apk, true)
             }
-        } else if (uri == null) notify(eventName, JSONObject().put("cancelled", true))
+        } else if (selection == null) notify(eventName, JSONObject().put("cancelled", true))
         else {
+            val clip = selection.clipData
+            val uris = if (clip != null) (0 until minOf(clip.itemCount, 11)).mapNotNull { clip.getItemAt(it).uri }.distinct()
+                else listOfNotNull(selection.data)
+            if (code == PICK && (uris.isEmpty() || uris.size > 10 || (clip?.itemCount ?: 0) > 10)) {
+                notify(FILE_EVENT, JSONObject().put("error", "一次可选择 1 至 10 个文件"))
+                return true
+            }
             val id = pendingId
             val name = pendingName
             copying = true
             worker.execute {
                 try { attempt(eventName) {
-                    require(uri.scheme == "content") { "请选择系统文档" }
-                    if (code == PICK) stage(uri)
-                    else {
+                    if (code == PICK) {
+                        val files = JSONArray()
+                        uris.forEachIndexed { index, uri ->
+                            val file = try {
+                                require(uri.scheme == "content") { "请选择系统文档" }
+                                stage(uri)
+                            } catch (e: Exception) {
+                                JSONObject().put("name", "第 ${index + 1} 个文件").put("problem",
+                                    if (e is IllegalArgumentException) e.message else "读取失败，请核对文件权限和可用空间")
+                            }
+                            files.put(file)
+                        }
+                        notify(FILE_EVENT, JSONObject().put("files", files))
+                    } else {
+                        val uri = requireNotNull(uris.firstOrNull()) { "请选择保存位置" }
+                        require(uri.scheme == "content") { "请选择系统文档" }
                         val source = DropFiles.resolve(inbox, id, name)
                         source.inputStream().use { input ->
                             requireNotNull(activity.contentResolver.openOutputStream(uri, "wt")).use { output ->
@@ -130,7 +152,7 @@ internal class DropDocuments(
         return true
     }
 
-    private fun stage(uri: Uri) {
+    private fun stage(uri: Uri): JSONObject {
         val resolver = activity.contentResolver
         val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
             require(it.moveToFirst()) { "无法读取文件资料" }
@@ -146,7 +168,7 @@ internal class DropDocuments(
                 dest.outputStream().use { output -> DropFiles.copy(input, output) }
             }
             if (closed) throw InterruptedException()
-            notify(FILE_EVENT, JSONObject().put("id", id).put("name", name))
+            return JSONObject().put("id", id).put("name", name)
         } catch (e: Exception) {
             dest.delete()
             dest.parentFile?.delete()

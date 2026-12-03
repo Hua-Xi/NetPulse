@@ -1,13 +1,13 @@
 import {useEffect,useState} from "react";
 
-export type L3Device = {services?:string[];ip:string;mac:string;name:string;vendor:string;kind:string;segment:string;interface:string;port:string;open:number[]|null;evidence:string[];urls:string[]|null;rtt:number};
+export type L3Device = {services?:string[];badges?:string[];vlan?:string;tls?:{cn?:string;organization?:string[];dnsNames?:string[];notBefore:string;notAfter:string;validity:string};smb?:{computer?:string;domain?:string;dnsHost?:string;version?:string};ip:string;mac:string;name:string;vendor:string;kind:string;segment:string;interface:string;port:string;open:number[]|null;evidence:string[];urls:string[]|null;rtt:number};
 type Config = {gatewayFirst:boolean;scope:string;switch:string;community:string;ports:boolean;confirmed:boolean;source:string};
 type Status = {skipped?:string[];running:boolean;started:string;done:number;total:number;devices:L3Device[];routes:string[];error:string;report:string};
 export type L3API = { candidates:()=>Promise<string[]|null>;start:(config:Config)=>Promise<unknown>;status:()=>Promise<Status>;stop:()=>Promise<unknown> };
 export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:L3API;source?:string;actions?:(device:L3Device)=>React.ReactNode;openReport?:(id:string)=>void;exportRows?:(rows:L3Device[])=>void}){
  const [gateways,setGateways]=useState(false);
  const [scope,setScope]=useState(""),[target,setTarget]=useState(""),[community,setCommunity]=useState(""),[ports,setPorts]=useState(false);
- const [candidates,setCandidates]=useState<string[]>([]),[status,setStatus]=useState<Status>(),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[group,setGroup]=useState("");
+ const [candidates,setCandidates]=useState<string[]>([]),[status,setStatus]=useState<Status>(),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[group,setGroup]=useState(""),[filter,setFilter]=useState("");
  useEffect(()=>{
   let live=true, timer:ReturnType<typeof setTimeout>;
   async function poll(){try{const next=await api.status();if(live)setStatus(next)}catch(e){if(live)setNote(String(e))}
@@ -18,7 +18,8 @@ export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:
  const toggle=(net:string)=>{const list=scope.split(/[,，;\s]+/).filter(Boolean);setScope((list.indexOf(net)>=0?list.filter(p=>p!==net):list.concat(net)).join(", "))};
  const devices=status?.devices||[], groups:string[]=[];
  for(const d of devices){const k=d.segment||d.interface||"未分组";if(groups.indexOf(k)<0)groups.push(k)}
- const visible=devices.filter(d=>!group||group===(d.segment||d.interface||"未分组"));
+ const visible=devices.filter(d=>(!group||group===(d.segment||d.interface||"未分组")) &&
+    (filter==="alerts"?!!d.badges?.length:filter==="cctv"?/监控|摄像|录像|门禁|对讲|视频/.test(d.kind) || d.evidence.some(source=>/SADP|ONVIF|DHIP/.test(source)):true));
  return <section data-task-controls="l3" className="panel" aria-label="三层跨网段透视">
  <h3>三层跨网段透视</h3>
  <fieldset disabled={busy||status?.running}>
@@ -28,7 +29,7 @@ export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:
  <label><input type="checkbox" checked={gateways} onChange={e=>setGateways(e.target.checked)}/>先探通网关再扫网段（推荐，省时间）</label>
  <details><summary>核心交换机 SNMP 全网透视</summary>
  <label>管理地址<input value={target} onChange={e=>setTarget(e.target.value)} placeholder="核心交换机 IPv4"/></label>
- <label>只读团体名（问网管要的 SNMP 只读密码，默认一般填 public）<input type="password" autoComplete="off" value={community} onChange={e=>setCommunity(e.target.value)}/></label>
+ <label>只读团体名（填写管理员提供的团体名）<input type="password" autoComplete="off" value={community} onChange={e=>setCommunity(e.target.value)}/></label>
  <label><input type="checkbox" checked={ports} onChange={e=>setPorts(e.target.checked)}/>关联交换机端口与 LLDP 邻居</label></details>
  <button type="button" disabled={!scope.trim()&&!target.trim()||!!target&&!community} onClick={()=>void run(async()=>{await api.start({scope,gatewayFirst:gateways,switch:target.trim(),community,ports,confirmed:true,source});setCommunity("");setGroup("")})}>开始盘点所选现场</button>
  </fieldset>
@@ -37,10 +38,14 @@ export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:
  {(note||status?.error)&&<p role="status">{note||status?.error}</p>}
  {status?.skipped?.length?<p>候选网关未回应，本轮跳过 {status.skipped.join("、")}。可关闭网关筛选再查。</p>:null}
  {devices.length>0&&<>
- <label>按网段筛选<select value={group} onChange={e=>setGroup(e.target.value)}><option value="">全部网段</option>{groups.sort().map(g=><option key={g}>{g}</option>)}</select></label>
+ <label>设备筛选<select aria-label="设备筛选" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">全部</option><option value="cctv">仅安防监控</option><option value="alerts">仅带安全提示</option></select></label>
+ <label>按网段筛选<select aria-label="按网段筛选" value={group} onChange={e=>setGroup(e.target.value)}><option value="">全部网段</option>{groups.sort().map(g=><option key={g}>{g}</option>)}</select></label>
  <p>SNMP 邻居表可能包含缓存记录。TCP 连接成功或明确被拒绝时会记录响应时间。</p>
  {visible.map((d,i)=><article key={d.ip+"/"+d.mac+"/"+i}><strong>{d.ip} {d.name}</strong>
- <p>{[d.kind,d.mac,d.vendor,d.segment,d.interface,d.port].filter(Boolean).join(" · ")}</p>
+ <p>{[d.kind,d.mac,d.vendor,d.segment,d.interface,d.port,d.vlan].filter(Boolean).join(" · ")}</p>
+ {d.badges?.map(b=><strong className="audit-warn" key={b} title={badgeHint(b)}> {b} </strong>)}
+ {d.tls&&<p>证书 · {[d.tls.cn,...(d.tls.organization||[]),...(d.tls.dnsNames||[]),d.tls.validity].filter(Boolean).join(" · ")} · {d.tls.notBefore.slice(0,10)} 至 {d.tls.notAfter.slice(0,10)}</p>}
+ {d.smb&&<p>计算机名 {d.smb.computer||d.smb.dnsHost||"未报告"}{d.smb.domain?" · 域或工作组 "+d.smb.domain:""}{d.smb.dnsHost&&d.smb.computer?" · "+d.smb.dnsHost:""}{d.smb.version?" · 协商版本 "+d.smb.version:""}</p>}
  <small>{d.evidence.join(" / ")}{d.rtt>0?" · "+d.rtt+" ms":""}{d.open?.length?" · TCP "+d.open.join(", "):""}</small>
  {d.services?.length?<p>{d.services.join(" · ")}</p>:null}
  {d.urls?.map(u=><small key={u}>{u} </small>)}
@@ -48,4 +53,14 @@ export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:
  {exportRows&&visible.length>0&&<button type="button" onClick={()=>{try{exportRows(visible)}catch(e){setNote(String(e))}}}>导出当前筛选清单</button>}
  {openReport&&status?.report&&<button type="button" onClick={()=>openReport(status.report)}>在扫描主表中查看与导出</button>}
  </section>;
+}
+
+function badgeHint(badge:string) {
+ switch(badge){
+  case "明文 Telnet 开放":return "检测到 TCP 23 可以连接，管理时可优先使用 SSH";
+  case "SNMP public 可读":return "本轮使用手工输入的团体名读取到了设备描述";
+  case "未激活设备":return "设备的发现回包标明尚未激活";
+  case "证书已过期":return "证书有效期已结束，可核对设备证书与本机时间";
+  default:return badge;
+ }
 }

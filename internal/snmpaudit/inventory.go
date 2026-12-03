@@ -13,10 +13,11 @@ import (
 	"time"
 )
 
-type InventoryNeighbor struct{ IP, MAC, Interface, Port, Network string }
+type InventoryNeighbor struct{ IP, MAC, Interface, Port, Network, VLAN string }
 type Inventory struct {
-	Routes    []string
-	Neighbors []InventoryNeighbor
+	PublicReadable bool
+	Routes         []string
+	Neighbors      []InventoryNeighbor
 }
 
 const (
@@ -24,6 +25,7 @@ const (
 	cidrRoute      = "1.3.6.1.2.1.4.24.4.1.2"
 	arpPhys        = "1.3.6.1.2.1.4.22.1.2"
 	ifDesc         = "1.3.6.1.2.1.2.2.1.2"
+	portPVID       = "1.3.6.1.2.1.17.7.1.4.5.1.1"
 	fdbPort        = "1.3.6.1.2.1.17.4.3.1.2"
 	bridgeIf       = "1.3.6.1.2.1.17.1.4.1.2"
 	lldpRemoteName = "1.0.8802.1.1.2.1.4.1.1.9"
@@ -66,7 +68,31 @@ func ReadInventory(parent context.Context, target, community string, ports bool)
 		}
 		columns[root] = data
 	}
-	return inventoryFromColumns(columns), nil
+	if ports {
+		if rows, err := c.walk(ctx, portPVID); err == nil {
+			columns[portPVID] = rows
+		}
+	}
+	out := inventoryFromColumns(columns)
+	if community == "public" && ctx.Err() == nil {
+		const sysDescr = "1.3.6.1.2.1.1.1.0"
+		c.id = nextID()
+		deadline := time.Now().Add(800 * time.Millisecond)
+		if limit, ok := ctx.Deadline(); ok && limit.Before(deadline) {
+			deadline = limit
+		}
+		if conn.SetDeadline(deadline) == nil {
+			packet := sequence(48, integer(1), tlv(4, key), sequence(0xa0, integer(c.id), integer(0), integer(0), sequence(48, sequence(48, oidBytes(sysDescr), tlv(5, nil)))))
+			if _, err := conn.Write(packet); err == nil {
+				var buffer [8192]byte
+				if n, err := conn.Read(buffer[:]); err == nil {
+					values, err := response(buffer[:n], key, c.id)
+					out.PublicReadable = err == nil && len(values) == 1 && values[0].name == sysDescr && values[0].value.tag == 4
+				}
+			}
+		}
+	}
+	return out, nil
 }
 func inventoryFromColumns(cols map[string]column) Inventory {
 	r := Inventory{}
@@ -127,6 +153,9 @@ func inventoryFromColumns(cols map[string]column) Inventory {
 		}
 		if bp, ok := cols[fdbPort][strings.Join(suffix, ".")].number(); ok && bp > 0 {
 			n.Port = fmt.Sprintf("桥端口 %d", bp)
+			if pvid, ok := cols[portPVID][strconv.FormatUint(bp, 10)].number(); ok && pvid > 0 && pvid < 4095 {
+				n.VLAN = fmt.Sprintf("端口 PVID %d", pvid)
+			}
 			if idx, ok := cols[bridgeIf][strconv.FormatUint(bp, 10)].number(); ok {
 				if name := cols[ifDesc][strconv.FormatUint(idx, 10)].text(); name != "" {
 					n.Port = name

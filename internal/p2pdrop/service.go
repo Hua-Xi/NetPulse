@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -52,14 +53,16 @@ type Item struct {
 	PartialFile string `json:"partialFile,omitempty"`
 }
 type View struct {
-	StartedAt int64    `json:"startedAt,omitempty"`
-	Active    bool     `json:"active"`
-	Addresses []string `json:"addresses"`
-	Self      Peer     `json:"self"`
-	Peers     []Peer   `json:"peers"`
-	Items     []Item   `json:"items"`
-	AutoUntil int64    `json:"autoUntil"`
-	Discovery string   `json:"discovery,omitempty"`
+	Recent    []RecentPeer  `json:"recent,omitempty"`
+	Queue     QueueProgress `json:"queue"`
+	StartedAt int64         `json:"startedAt,omitempty"`
+	Active    bool          `json:"active"`
+	Addresses []string      `json:"addresses"`
+	Self      Peer          `json:"self"`
+	Peers     []Peer        `json:"peers"`
+	Items     []Item        `json:"items"`
+	AutoUntil int64         `json:"autoUntil"`
+	Discovery string        `json:"discovery,omitempty"`
 }
 type transfer struct {
 	Item
@@ -67,6 +70,7 @@ type transfer struct {
 	cancel                           context.CancelFunc
 	decision                         chan bool
 	ticket, ip, digest, sender, path string
+	senderPeer                       RecentPeer
 	at, started                      time.Time
 }
 type seen struct {
@@ -74,6 +78,8 @@ type seen struct {
 	last time.Time
 }
 type Service struct {
+	recent    []RecentPeer
+	queue     QueueProgress
 	startedAt int64
 	mu        sync.Mutex
 	ctx       context.Context
@@ -129,6 +135,8 @@ func (s *Service) Start(dir, name, platform, version string, native ...Interface
 		return err
 	}
 	s.dir = dir
+	s.recent = readRecent(dir)
+	s.queue = QueueProgress{}
 	if s.transfers == nil {
 		s.transfers = make(map[string]*transfer)
 		// Received items and SAF staging are session cache. When the process restarts
@@ -194,7 +202,8 @@ func active(status string) bool {
 func (s *Service) View() View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := View{StartedAt: s.startedAt, Active: s.server != nil, Self: s.self, Addresses: append([]string{}, s.addresses...), Discovery: s.discovery}
+	v := View{Recent: slices.Clone(s.recent), Queue: s.queue, StartedAt: s.startedAt, Active: s.server != nil, Self: s.self, Addresses: append([]string{}, s.addresses...), Discovery: s.discovery}
+	v.Queue.Problems = slices.Clone(v.Queue.Problems)
 	if s.autoUntil.After(time.Now()) {
 		v.AutoUntil = s.autoUntil.Unix()
 	}

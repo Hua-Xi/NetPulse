@@ -596,8 +596,10 @@ export default function Wireless(props: {
         <Scanner {...props} />
       ) : tab===3 ? (props.masked?<p>关闭外发打码后可查看三层盘点地址。</p>:<L3Inventory api={l3API} exportRows={rows=>{
           const bridge=native();if(!bridge.saveFieldDocument)throw Error("当前设备未提供文档保存接口");
-          const text=JSON.stringify({source:"NetPulse L3",devices:rows},null,2);
-          bridge.saveFieldDocument("l3-json",btoa(unescape(encodeURIComponent(text))),false);
+          const cells = (v:unknown)=>{let s=String(v==null?"":v);if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+          const body=rows.map(row=>[row.ip,row.mac,row.name,row.vendor,row.kind,row.segment,row.port,row.vlan,(row.evidence||[]).join(" / "),(row.badges||[]).join(" / "),row.tls?.cn,row.tls?.organization?.join(" / "),row.tls?.dnsNames?.join(" / "),row.tls?.notBefore,row.tls?.notAfter,row.tls?.validity,row.smb?.computer,row.smb?.domain,row.smb?.dnsHost,row.smb?.version].map(cells).join(","));
+          const text="\ufeff"+["地址,MAC,名称,厂商,类型,网段,端口,VLAN,发现来源,安全提示,证书名称,证书组织,证书 DNS 名,证书生效,证书到期,证书状态,计算机名,域或工作组,DNS 主机名,协商版本",...body].join("\r\n");
+          bridge.saveFieldDocument("l3-csv",btoa(unescape(encodeURIComponent(text))),false);
         }} source={props.adapter?.ip} actions={d=><div className="buttons">
         <button onClick={()=>props.onProbe(d.ip)}>检测连通性</button><button onClick={()=>props.onCameras([l3Device(d)])}>监控预览</button>
         <button onClick={()=>props.onRecovery([l3Device(d)])}>忘记密码</button></div>}/>) : (

@@ -3,10 +3,11 @@ import {markTextSeen} from "./DropNotices";
 import type {ReactNode} from "react";
 export type Peer={name:string;address:string;os:string;pinHint:string;id:string};
 type Item={id:string;direction:string;peer:string;name:string;kind:string;size:number;bytes:number;rate:number;status:string;text?:string;detail?:string;partialFile?:string};
-export type Snapshot={active:boolean;addresses:string[];self:Peer;peers:Peer[];items:Item[];autoUntil:number;discovery?:string};
+type RecentPeer={name:string;address:string;os:string};
+export type Snapshot={recent?:RecentPeer[];queue?:{active:boolean;current:number;total:number;name:string;problems?:string[]};active:boolean;addresses:string[];self:Peer;peers:Peer[];items:Item[];autoUntil:number;discovery?:string};
 export type DropAPI={
   status():Promise<Snapshot>;start():Promise<unknown>;stop():Promise<unknown>;connect(a:string):Promise<Peer>;
-  text(a:string,t:string):Promise<unknown>;file(a:string):Promise<unknown>;decide(id:string,yes:boolean):Promise<unknown>;
+  text(a:string,t:string):Promise<unknown>;file(a:string):Promise<unknown>;forget(a:string):Promise<unknown>;decide(id:string,yes:boolean):Promise<unknown>;
   cancel(id:string):Promise<unknown>;auto(enabled:boolean):Promise<unknown>;
   openInbox?():Promise<void>;
   save(id:string,name:string):Promise<unknown>;copy(t:string):Promise<unknown>;link(url:string):void;
@@ -56,13 +57,21 @@ export default function DropPanel({api}:{api:DropAPI}){
  <details><summary>本机接收码 · {view.self.pinHint}</summary>{(view.addresses||[]).map(a=><div key={a}><button className="btn button secondary" onClick={()=>setQR(qr===a?"":a)}>{a} · 接收二维码</button>{qr===a&&api.qr("npdrop://"+a+"/"+view.self.pinHint)}</div>)}</details>
  <h4>附近设备</h4>{!(view.peers||[]).length&&<p>等待附近设备。也可扫码或手填对端接收地址。</p>}
  {(view.peers||[]).map(p=><button className="btn button secondary" key={p.id} aria-pressed={addr===p.address} onClick={()=>setAddr(p.address)}>{p.name} · {p.os} · {p.address} · {p.pinHint}</button>)}
+ {(view.recent||[]).length>0&&<section aria-label="常用设备"><h4>常用设备</h4><div className="buttons">
+ {(view.recent||[]).map(p=><span key={p.address}><button className="btn button secondary" aria-pressed={addr===p.address} onClick={()=>{setAddr(p.address);void run(async()=>{const peer=await api.connect(p.address);setNote("已连接 "+peer.name+"，接收码 "+peer.pinHint)})}}>{p.name} · {p.os} · {p.address}</button>{' '}
+ <button className="btn button secondary" aria-label={"删除常用设备 "+p.name} onClick={()=>void run(()=>api.forget(p.address))}>删除</button></span>)}
+ </div></section>}
  <div><label>接收地址 <input value={addr} onChange={e=>setAddr(e.target.value)} placeholder="192.168.1.10:37921"/></label>
  <button className="btn button secondary" disabled={!addr} onClick={()=>void run(async()=>{const p=await api.connect(addr);setNote("已连接 "+p.name+"，接收码 "+p.pinHint)})}>验证直连</button>
  {api.scan&&<button className="btn button secondary" onClick={()=>{scan.current=true;api.scan!()}}>扫描接收二维码</button>}</div>
  <label>发送文字或链接<textarea value={msg} maxLength={65536} onChange={e=>setMsg(e.target.value)}/></label>
  <div className="buttons"><button className="btn button primary" disabled={!addr||!msg} onClick={()=>void run(async()=>{await api.text(addr,msg);setMsg("")})}>发送文字</button>
- <button className="btn button primary" disabled={!addr} onClick={()=>void run(()=>api.file(addr))}>选择并发送文件</button></div>
+ <button className="btn button primary" disabled={!addr||view.queue?.active} onClick={()=>void run(()=>api.file(addr))}>选择并发送文件</button></div>
  <label><input type="checkbox" checked={view.autoUntil>Date.now()/1000} onChange={e=>{const yes=e.target.checked;void run(()=>api.auto(yes))}}/>同一发送方本次确认后，10 分钟内自动接收</label></>}
+ {view?.queue?.total ? <section aria-label="发送队列">
+ <p role="status">{view.queue.active ? "第 "+view.queue.current+" / "+view.queue.total+" 个文件 · "+view.queue.name : "本批队列已结束 · 共 "+view.queue.total+" 个文件"}</p>
+ {view.queue.problems?.map((error,i)=><p key={i}>{error}</p>)}
+ </section> : null}
  {!!view?.items?.length&&<p>最近 32 条传输记录。需要长期保留的文件请另存。</p>}
  <section className="drop-inbox" aria-label="收件箱">
    <h4>收件箱（收到的文字与文件）</h4>

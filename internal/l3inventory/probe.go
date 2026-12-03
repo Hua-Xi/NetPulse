@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,13 +22,15 @@ import (
 
 func lookupVendor(mac string) string { return diag.LookupVendor(mac) }
 
-var checkPorts = []int{80, 443, 554, 8000, 37777, 22, 23, 445, 3389, 9100}
+var checkPorts = []int{80, 443, 554, 8000, 8080, 8443, 37777, 22, 23, 445, 3389, 9100}
 
 func observe(parent context.Context, ip netip.Addr, source string) Device {
 	var d Device
 	d.IP = ip.String()
-	ctx, cancel := context.WithTimeout(parent, 600*time.Millisecond)
+	ctx, cancel := context.WithTimeout(parent, 800*time.Millisecond)
 	defer cancel()
+	portCtx, stopPorts := context.WithTimeout(ctx, 550*time.Millisecond)
+	defer stopPorts()
 	var wg sync.WaitGroup
 	var lock sync.Mutex
 	for _, port := range checkPorts {
@@ -36,7 +39,7 @@ func observe(parent context.Context, ip netip.Addr, source string) Device {
 			defer wg.Done()
 			dial := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(source)}}
 			start := time.Now()
-			conn, err := dial.DialContext(ctx, "tcp4", net.JoinHostPort(d.IP, strconv.Itoa(port)))
+			conn, err := dial.DialContext(portCtx, "tcp4", net.JoinHostPort(d.IP, strconv.Itoa(port)))
 			elapsed := max(1, time.Since(start).Milliseconds())
 			if err != nil && !errors.Is(err, syscall.ECONNREFUSED) {
 				return
@@ -58,17 +61,44 @@ func observe(parent context.Context, ip netip.Addr, source string) Device {
 		return d
 	}
 	d.Evidence = []string{"L3-TCP"}
+	baseline(&d)
 	var endpoints []string
 	var onvif []discovery.Device
 	var name, mac, group string
-	ctx2, stop := context.WithTimeout(parent, 600*time.Millisecond)
-	defer stop()
-	wg.Add(2)
+	var certificates [2]*TLSIdentity
+	var smb *SMBIdentity
+	var icons [4]fingerprintHint
+	var services Device
+	services.IP, services.Open = d.IP, d.Open
+	wg.Add(3)
+	go func() { defer wg.Done(); serviceInfo(ctx, &services, source) }()
+	for i, port := range [...]int{443, 8443} {
+		if slices.Contains(d.Open, port) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				certificates[i] = readCertificate(ctx, d.IP, source, port)
+			}()
+		}
+	}
+	if slices.Contains(d.Open, 445) {
+		wg.Add(1)
+		go func() { defer wg.Done(); smb = readSMBIdentity(ctx, d.IP, source) }()
+	}
+	for i, port := range [...]int{80, 8080, 8000, 443} {
+		if slices.Contains(d.Open, port) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				icons[i] = matchFavicon(readFavicon(ctx, d.IP, source, port))
+			}()
+		}
+	}
 	go func() {
 		defer wg.Done()
 		q := discovery.InventoryONVIFProbe()
 		if len(q) > 0 {
-			raw := udpRead(ctx2, source, ip, 3702, q)
+			raw := udpRead(ctx, source, ip, 3702, q)
 			onvif = discovery.Parse("ONVIF", raw, ip.String())
 			endpoints = serviceURLs(raw, ip)
 		}
@@ -77,7 +107,7 @@ func observe(parent context.Context, ip netip.Addr, source string) Device {
 		defer wg.Done()
 		q := nbQuery()
 		if q != nil {
-			name, mac, group = nbStatus(udpRead(ctx2, source, ip, 137, q), binary.BigEndian.Uint16(q))
+			name, mac, group = nbStatus(udpRead(ctx, source, ip, 137, q), binary.BigEndian.Uint16(q))
 		}
 	}()
 	wg.Wait()
@@ -93,6 +123,7 @@ func observe(parent context.Context, ip netip.Addr, source string) Device {
 		if dev.IP == d.IP {
 			d.Name, d.URLs = dev.Model, endpoints
 			d.Kind = dev.Kind
+			d.Activation = dev.Activation
 			if dev.Vendor != "" {
 				d.Vendor = dev.Vendor
 			}
@@ -100,7 +131,22 @@ func observe(parent context.Context, ip netip.Addr, source string) Device {
 			break
 		}
 	}
-	serviceInfo(parent, &d, source)
+	d.Services = services.Services
+	for _, hint := range d.Services {
+		applyHint(&d, hint)
+	}
+	cert := certificates[0]
+	if cert == nil {
+		cert = certificates[1]
+	}
+	var icon fingerprintHint
+	for _, match := range icons {
+		if match.vendor != "" {
+			icon = match
+			break
+		}
+	}
+	applyFingerprint(&d, cert, smb, icon)
 	return d
 }
 func udpRead(ctx context.Context, source string, ip netip.Addr, port int, q []byte) []byte {

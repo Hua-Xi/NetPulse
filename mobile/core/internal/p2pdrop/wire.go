@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -23,6 +24,8 @@ import (
 type offer struct {
 	Sender, Identity, Name, Kind, SHA256 string
 	Size                                 int64
+	Platform                             string `json:",omitempty"`
+	Port                                 int    `json:",omitempty"`
 }
 type grant struct{ ID, Ticket string }
 
@@ -63,6 +66,9 @@ func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		t.sender, t.ip, t.digest, t.ticket = o.Identity, ip, o.SHA256, token()
+		if o.Port > 0 && o.Port < 65536 && (o.Platform == "windows" || o.Platform == "android") {
+			t.senderPeer = RecentPeer{o.Sender, o.Platform, net.JoinHostPort(ip, strconv.Itoa(o.Port))}
+		}
 		if s.trusted[ip+"/"+o.Identity].After(time.Now()) {
 			t.Status = "approved"
 			t.decision <- true
@@ -107,6 +113,7 @@ func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 		t.Status = "transferring"
 		t.started = time.Now()
 		dir := filepath.Join(s.dir, "inbox", t.ID)
+		generation := s.ctx
 		s.mu.Unlock()
 		ctrl := http.NewResponseController(w)
 		_ = ctrl.SetReadDeadline(time.Now().Add(30 * time.Minute))
@@ -117,6 +124,9 @@ func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			http.Error(w, "接收失败："+transferError(err), 422)
 			return
+		}
+		if peer := t.senderPeer; peer.Address != "" {
+			s.remember(generation, Peer{Name: peer.Name, OS: peer.OS}, peer.Address)
 		}
 		response(w, true)
 	default:
@@ -267,12 +277,21 @@ func (s *Service) Connect(address string) (Peer, error) {
 	if !running {
 		return Peer{}, errors.New("请先开启局域网快传")
 	}
-	return verify(ctx, client(), base)
+	peer, err := verify(ctx, client(), base)
+	if err == nil {
+		s.remember(ctx, peer, address)
+	}
+	return peer, err
 }
 func (s *Service) Send(address, name, path, text string, removeSource bool) (string, error) {
+	id, _, err := s.sendWithCompletion(nil, address, name, path, text, removeSource)
+	return id, err
+}
+
+func (s *Service) sendWithCompletion(generation context.Context, address, name, path, text string, removeSource bool) (string, <-chan struct{}, error) {
 	base, e := endpoint(address)
 	if e != nil {
-		return "", e
+		return "", nil, e
 	}
 	kind := "text"
 	var size int64
@@ -280,40 +299,49 @@ func (s *Service) Send(address, name, path, text string, removeSource bool) (str
 	if path != "" {
 		kind = "file"
 		if !validName(name) {
-			return "", errors.New("文件名无效")
+			return "", nil, errors.New("文件名无效")
 		}
 		f, e = os.Open(path)
 		if e != nil {
-			return "", e
+			return "", nil, e
 		}
 		st, e := f.Stat()
 		if e != nil || !st.Mode().IsRegular() || st.Size() > maxSize {
 			f.Close()
-			return "", errors.New("请选择不超过 1 GiB 的普通文件")
+			return "", nil, errors.New("请选择不超过 1 GiB 的普通文件")
 		}
 		size = st.Size()
 	} else {
 		name = "文字"
 		size = int64(len(text))
 		if size == 0 || size > maxText || !utf8.ValidString(text) {
-			return "", errors.New("文字须为 1 至 65536 字节 UTF-8")
+			return "", nil, errors.New("文字须为 1 至 65536 字节 UTF-8")
 		}
 	}
 	s.mu.Lock()
+	if generation != nil && (s.ctx != generation || generation.Err() != nil) {
+		s.mu.Unlock()
+		if f != nil {
+			f.Close()
+		}
+		return "", nil, context.Canceled
+	}
 	t, e := s.newLocked(Item{Direction: "out", Peer: address, Name: name, Kind: kind, Size: size, Status: "preparing"})
-	me, identity := s.self, s.identity
+	me, identity, generation := s.self, s.identity, s.ctx
 	s.mu.Unlock()
 	if e != nil {
 		if f != nil {
 			f.Close()
 		}
-		return "", e
+		return "", nil, e
 	}
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		if f != nil {
 			defer f.Close()
 		}
-		err := s.send(t, base, f, text, me.Name, identity)
+		err := s.send(t, base, f, text, me, identity, generation)
 		s.finish(t, err)
 		if removeSource && f != nil {
 			f.Close()
@@ -321,7 +349,7 @@ func (s *Service) Send(address, name, path, text string, removeSource bool) (str
 			os.Remove(filepath.Dir(path))
 		}
 	}()
-	return t.ID, nil
+	return t.ID, done, nil
 }
 
 type contextual struct {
@@ -335,11 +363,12 @@ func (c contextual) Read(p []byte) (int, error) {
 	}
 	return c.r.Read(p)
 }
-func (s *Service) send(t *transfer, base string, f *os.File, text, name, identity string) error {
+func (s *Service) send(t *transfer, base string, f *os.File, text string, me Peer, identity string, generation context.Context) error {
 	c := client()
 	ctx, cancel := context.WithTimeout(t.ctx, 30*time.Minute)
 	defer cancel()
-	if _, e := verify(ctx, c, base); e != nil {
+	peer, e := verify(ctx, c, base)
+	if e != nil {
 		return e
 	}
 	var source io.ReadSeeker = strings.NewReader(text)
@@ -357,7 +386,7 @@ func (s *Service) send(t *transfer, base string, f *os.File, text, name, identit
 	if _, e = source.Seek(0, io.SeekStart); e != nil {
 		return e
 	}
-	b, _ := json.Marshal(offer{Sender: name, Identity: identity, Name: t.Name, Kind: t.Kind, Size: t.Size, SHA256: hex.EncodeToString(h.Sum(nil))})
+	b, _ := json.Marshal(offer{Sender: me.Name, Platform: me.OS, Port: me.Port, Identity: identity, Name: t.Name, Kind: t.Kind, Size: t.Size, SHA256: hex.EncodeToString(h.Sum(nil))})
 	s.mu.Lock()
 	if e = ctx.Err(); e == nil {
 		t.Status = "pending"
@@ -396,5 +425,6 @@ func (s *Service) send(t *transfer, base string, f *os.File, text, name, identit
 	if !ok {
 		return errors.New("对端未确认校验通过")
 	}
+	s.remember(generation, peer, t.Peer)
 	return nil
 }

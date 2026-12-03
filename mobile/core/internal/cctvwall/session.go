@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"netpulse.mobile/internal/cctv"
+	"netpulse.mobile/internal/cctvguard"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ type State struct {
 	FPS       float64 `json:"fps"`
 	Mbps      float64 `json:"mbps"`
 	Error     string  `json:"error,omitempty"`
+	Retryable bool    `json:"retryable,omitempty"`
 }
 type stream struct {
 	cancel context.CancelFunc
@@ -213,6 +215,7 @@ func (m *Manager) run(ctx context.Context, s *stream, d cctv.Device, main, h264 
 			if ctx.Err() == nil {
 				m.mu.Lock()
 				m.state.Error = err.Error() + "。" + fallbackAdvice
+				m.state.Retryable = !cctvguard.Blocked(m.state.Target) && err.Error() != "设备返回 HTTP 403"
 				m.mu.Unlock()
 			}
 			return

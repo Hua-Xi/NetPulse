@@ -15,28 +15,34 @@ import (
 )
 
 type Config struct {
-	GatewayFirst bool   `json:"gatewayFirst"`
-	Scope        string `json:"scope"`
-	Switch       string `json:"switch"`
-	Community    string `json:"community"`
-	Ports        bool   `json:"ports"`
-	Confirmed    bool   `json:"confirmed"`
-	Source       string `json:"source"`
+	LinkRows     []Device `json:"-"`
+	GatewayFirst bool     `json:"gatewayFirst"`
+	Scope        string   `json:"scope"`
+	Switch       string   `json:"switch"`
+	Community    string   `json:"community"`
+	Ports        bool     `json:"ports"`
+	Confirmed    bool     `json:"confirmed"`
+	Source       string   `json:"source"`
 }
 type Device struct {
-	Services  []string `json:"services,omitempty"`
-	IP        string   `json:"ip"`
-	MAC       string   `json:"mac"`
-	Vendor    string   `json:"vendor"`
-	Name      string   `json:"name"`
-	Kind      string   `json:"kind"`
-	Segment   string   `json:"segment"`
-	Interface string   `json:"interface"`
-	Port      string   `json:"port"`
-	RTT       int64    `json:"rtt"`
-	Open      []int    `json:"open"`
-	Evidence  []string `json:"evidence"`
-	URLs      []string `json:"urls"`
+	TLS        *TLSIdentity `json:"tls,omitempty"`
+	SMB        *SMBIdentity `json:"smb,omitempty"`
+	Badges     []string     `json:"badges,omitempty"`
+	VLAN       string       `json:"vlan,omitempty"`
+	Activation string       `json:"activation,omitempty"`
+	Services   []string     `json:"services,omitempty"`
+	IP         string       `json:"ip"`
+	MAC        string       `json:"mac"`
+	Vendor     string       `json:"vendor"`
+	Name       string       `json:"name"`
+	Kind       string       `json:"kind"`
+	Segment    string       `json:"segment"`
+	Interface  string       `json:"interface"`
+	Port       string       `json:"port"`
+	RTT        int64        `json:"rtt"`
+	Open       []int        `json:"open"`
+	Evidence   []string     `json:"evidence"`
+	URLs       []string     `json:"urls"`
 }
 type Status struct {
 	Skipped []string `json:"skipped"`
@@ -176,10 +182,35 @@ func (m *Manager) run(ctx context.Context, c Config, ips map[netip.Addr]string, 
 			if p := ips[netip.MustParseAddr(r.IP)]; p != "" {
 				segment = p
 			}
-			m.state.Devices = append(m.state.Devices, Device{IP: r.IP, MAC: r.MAC, Segment: segment, Vendor: lookupVendor(r.MAC), Interface: r.Interface, Port: r.Port, Evidence: []string{"L3-SNMP"}})
+			m.state.Devices = mergeDevice(m.state.Devices, Device{IP: r.IP, MAC: r.MAC, Segment: segment, Vendor: lookupVendor(r.MAC), Interface: r.Interface, Port: r.Port, VLAN: r.VLAN, Evidence: []string{"L3-SNMP"}})
+		}
+		if data.PublicReadable {
+			m.state.Devices = mergeDevice(m.state.Devices, Device{IP: c.Switch, Segment: ips[netip.MustParseAddr(c.Switch)], Evidence: []string{"L3-SNMP"}, Badges: []string{"SNMP public 可读"}})
 		}
 		m.mu.Unlock()
 	}
+	// Register known hardware before IP-only probes can claim an address.
+	m.mu.Lock()
+	knownSegments := make(map[netip.Addr]string, len(m.state.Devices))
+	for _, row := range m.state.Devices {
+		knownSegments[netip.MustParseAddr(row.IP)] = row.Segment
+	}
+	for _, row := range c.LinkRows {
+		ip, err := netip.ParseAddr(row.IP)
+		if err != nil || !privateIP(ip.String()) {
+			continue
+		}
+		segment, inScope := ips[ip]
+		if !inScope {
+			segment, inScope = knownSegments[ip]
+		}
+		if !inScope {
+			continue
+		}
+		row.IP, row.Segment = ip.String(), segment
+		m.state.Devices = mergeDevice(m.state.Devices, row)
+	}
+	m.mu.Unlock()
 	if c.GatewayFirst {
 		skipped := reachableScopes(ctx, ips, func(ctx context.Context, ip netip.Addr) bool { return gatewayReply(ctx, ip, c.Source) })
 		m.mu.Lock()
@@ -199,20 +230,7 @@ func (m *Manager) run(ctx context.Context, c Config, ips map[netip.Addr]string, 
 				m.state.Done++
 				if len(d.Evidence) > 0 {
 					d.Segment = ips[ip]
-					merged := false
-					// Multiple ARP entries for an IP can represent separate VLANs. Keep evidence distinct.
-					for i, old := range m.state.Devices {
-						if old.IP == d.IP && old.MAC != "" && old.MAC == d.MAC {
-							d.Interface, d.Port = old.Interface, old.Port
-							d.Evidence = append(d.Evidence, "L3-SNMP")
-							m.state.Devices[i] = d
-							merged = true
-							break
-						}
-					}
-					if !merged {
-						m.state.Devices = append(m.state.Devices, d)
-					}
+					m.state.Devices = mergeDevice(m.state.Devices, d)
 				}
 				m.mu.Unlock()
 			}

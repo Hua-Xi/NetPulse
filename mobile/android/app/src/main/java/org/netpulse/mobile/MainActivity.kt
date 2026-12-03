@@ -405,7 +405,7 @@ class MainActivity : ComponentActivity() {
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
         val selection = data.takeIf { result == RESULT_OK }
-        if (drops.result(code, selection?.data)) return
+        if (drops.result(code, selection)) return
         val clip = if (code == DocumentTransfer.PLAYBOOK_IMPORT) selection?.clipData else null
         documents.result(code, selection?.data ?: clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri, clip)
     }

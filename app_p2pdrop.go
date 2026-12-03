@@ -36,6 +36,18 @@ func (a *App) DropFile(address string) (string, error) {
 	}
 	return a.drop.Send(address, filepath.Base(p), p, "", false)
 }
+func (a *App) DropFiles(address string) error {
+	paths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{Title: "选择要依次快传的文件（最多 10 个）"})
+	if err != nil || len(paths) == 0 {
+		return err
+	}
+	files := make([]p2pdrop.QueuedFile, 0, len(paths))
+	for _, path := range paths {
+		files = append(files, p2pdrop.QueuedFile{Name: filepath.Base(path), Path: path})
+	}
+	return a.drop.QueueFiles(address, files)
+}
+func (a *App) DropForget(address string) error         { return a.drop.Forget(address) }
 func (a *App) DropDecide(id string, accept bool) error { return a.drop.Decide(id, accept) }
 func (a *App) DropCancel(id string)                    { a.drop.Cancel(id) }
 func (a *App) DropAuto(enabled bool)                   { a.drop.Auto(enabled) }

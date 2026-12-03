@@ -10,6 +10,7 @@ import (
 	"netpulse/internal/scanner"
 	"sort"
 	"strings"
+	"time"
 )
 
 func (a *App) L3InventoryStatus() l3inventory.Status { return a.l3.Status() }
@@ -57,6 +58,33 @@ func (a *App) L3InventoryCandidates() ([]string, error) {
 	return out, nil
 }
 func (a *App) StartL3Inventory(config l3inventory.Config) error {
+	last := a.DiscoveryLast()
+	if at, err := time.Parse(time.RFC3339Nano, last.At); err == nil && time.Since(at) >= 0 && time.Since(at) <= 10*time.Minute {
+		matches := config.Source == ""
+		if adapters, err := discovery.Adapters(); err == nil && config.Source != "" {
+			for _, nic := range adapters {
+				if nic.Index != last.Index {
+					continue
+				}
+				for _, raw := range nic.Prefixes {
+					if p, e := netip.ParsePrefix(raw); e == nil && p.Addr().String() == config.Source {
+						matches = true
+					}
+				}
+			}
+		}
+		if matches {
+			rows := last.CurrentDevices
+			if rows == nil && last.Rounds <= 1 {
+				rows = last.Devices
+			}
+			for _, row := range rows {
+				if row.IP != "" {
+					config.LinkRows = append(config.LinkRows, l3inventory.Device{IP: row.IP, MAC: row.MAC, Name: row.Model, Vendor: row.Vendor, Kind: row.Kind, Activation: row.Activation, Evidence: row.Protocols, Port: row.Port})
+				}
+			}
+		}
+	}
 	return a.l3.Start(a.ctx, config, 64, func(ctx context.Context, s l3inventory.Status) (string, error) {
 		var id [12]byte
 		if _, err := rand.Read(id[:]); err != nil {
@@ -68,7 +96,7 @@ func (a *App) StartL3Inventory(config l3inventory.Config) error {
 			if d.RTT > 0 {
 				state = "up"
 			}
-			h := scanner.Host{Address: d.IP, MAC: d.MAC, Name: d.Name, Vendor: d.Vendor, Kind: d.Kind, Discovery: strings.Join(d.Evidence, " / "), State: state}
+			h := scanner.Host{OS: d.Summary(), Address: d.IP, MAC: d.MAC, Name: d.Name, Vendor: d.Vendor, Kind: d.Kind, Discovery: strings.Join(d.Evidence, " / "), State: state}
 			for _, tag := range d.Evidence {
 				h.Evidence = append(h.Evidence, scanner.Evidence{ID: tag, Output: strings.TrimSpace(d.Segment + " " + d.Interface + " " + d.Port)})
 			}
