@@ -683,10 +683,10 @@ func wireRoundTrip(ctx context.Context, conn wireRoundTripSocket, index int, sou
 			_, _ = conn.WriteTo(packet, control, group)
 			continue
 		}
-		// Android bridges can report another interface. Match the random UUID,
-		// selected MAC and, when provided, command before consuming the reply.
+		// Android bridges can report another interface. Match the random UUID
+		// and require the reported MAC and command to match when present.
 		reply, ok := decodeWireReply(buf[:n])
-		if ok && strings.EqualFold(reply.UUID, id) && wireMAC(reply.MAC) == mac &&
+		if ok && strings.EqualFold(reply.UUID, id) && (strings.TrimSpace(reply.MAC) == "" || wireMAC(reply.MAC) == mac) &&
 			(reply.Type == "" || strings.EqualFold(reply.Type, command)) {
 			return reply, nil
 		}

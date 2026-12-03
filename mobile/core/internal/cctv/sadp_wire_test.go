@@ -25,7 +25,11 @@ import (
 const wireTestMAC = "aa-bb-cc-dd-ee-ff"
 
 func wireTestReply(id, mac, content string) []byte {
-	return []byte("<ProbeMatch><Uuid>" + id + "</Uuid><MAC>" + mac + "</MAC>" + content + "</ProbeMatch>")
+	macField := ""
+	if mac != "" {
+		macField = "<MAC>" + mac + "</MAC>"
+	}
+	return []byte("<ProbeMatch><Uuid>" + id + "</Uuid>" + macField + content + "</ProbeMatch>")
 }
 
 func TestWireValidation(t *testing.T) {
@@ -331,8 +335,14 @@ func assertSADPCipher(t *testing.T, value string, session []byte, password strin
 
 func TestSADPWireWriteRoundTrips(t *testing.T) {
 	keys := make(map[string]bool)
-	for _, operation := range []string{"reset", "activate", "reset", "activate"} {
-		t.Run(operation, func(t *testing.T) {
+	for _, tc := range []struct{ name, operation, replyMAC string }{
+		{"reset", "reset", wireTestMAC},
+		{"activate", "activate", wireTestMAC},
+		{"reset-again", "reset", wireTestMAC},
+		{"activate-without-mac", "activate", ""},
+	} {
+		operation := tc.operation
+		t.Run(tc.name, func(t *testing.T) {
 			pair := newWireTestPair(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
@@ -363,9 +373,9 @@ func TestSADPWireWriteRoundTrips(t *testing.T) {
 				}
 				return q, from
 			}
-			send := func(id, fields string, to *net.UDPAddr) {
+			send := func(id, mac, fields string, to *net.UDPAddr) {
 				t.Helper()
-				if _, err := pair.camera.WriteToUDP(wireTestReply(id, wireTestMAC, fields), to); err != nil {
+				if _, err := pair.camera.WriteToUDP(wireTestReply(id, mac, fields), to); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -374,7 +384,7 @@ func TestSADPWireWriteRoundTrips(t *testing.T) {
 				if key.Types != "inquiry" || key.MAC != "" {
 					t.Fatalf("expected activation status inquiry, got %s", key.Types)
 				}
-				send(key.UUID, "<Types>inquiry</Types><Activated>false</Activated>", from)
+				send(key.UUID, wireTestMAC, "<Types>inquiry</Types><Activated>false</Activated>", from)
 				key, from = read()
 			}
 			if key.Types != "exchangecode" || key.MAC != wireTestMAC || key.Password != "" || keys[key.Code] {
@@ -395,16 +405,16 @@ func TestSADPWireWriteRoundTrips(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			send("unrelated", "<Result>failed</Result>", from)
+			send("unrelated", tc.replyMAC, "<Result>failed</Result>", from)
 			encoded := base64.StdEncoding.EncodeToString(wrapped)
-			send(key.UUID, "<Types>exchangecode</Types><Result>success</Result><Code> \n"+
+			send(key.UUID, tc.replyMAC, "<Types>exchangecode</Types><Result>success</Result><Code> \n"+
 				encoded[:64]+"\r\n"+encoded[64:]+" \t</Code>", from)
 			write, from := read()
 			if write.UUID == key.UUID || write.MAC != wireTestMAC || write.Types != operation || write.Code != code {
 				t.Fatal("unexpected final write packet")
 			}
 			assertSADPCipher(t, write.Password, session, password)
-			send(write.UUID, "<Types>"+operation+"</Types><Result>success</Result>", from)
+			send(write.UUID, tc.replyMAC, "<Types>"+operation+"</Types><Result>success</Result>", from)
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}

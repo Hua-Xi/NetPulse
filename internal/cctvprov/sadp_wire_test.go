@@ -23,7 +23,11 @@ import (
 const wireTestMAC = "aa-bb-cc-dd-ee-ff"
 
 func wireTestReply(id, mac, content string) []byte {
-	return []byte("<ProbeMatch><Uuid>" + id + "</Uuid><MAC>" + mac + "</MAC>" + content + "</ProbeMatch>")
+	macField := ""
+	if mac != "" {
+		macField = "<MAC>" + mac + "</MAC>"
+	}
+	return []byte("<ProbeMatch><Uuid>" + id + "</Uuid>" + macField + content + "</ProbeMatch>")
 }
 
 func TestWireValidation(t *testing.T) {

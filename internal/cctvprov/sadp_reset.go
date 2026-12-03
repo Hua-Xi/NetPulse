@@ -171,7 +171,7 @@ func (p resetPeer) roundTrip(ctx context.Context, q sadpResetProbe) (wireReply, 
 			continue
 		}
 		r, ok := decodeWireReply(buf[:n])
-		if ok && strings.EqualFold(r.UUID, id) && wireMAC(r.MAC) == p.mac && (r.IP == "" || p.ip.Equal(net.ParseIP(r.IP))) {
+		if ok && strings.EqualFold(r.UUID, id) && (strings.TrimSpace(r.MAC) == "" || wireMAC(r.MAC) == p.mac) && (r.IP == "" || p.ip.Equal(net.ParseIP(r.IP))) {
 			return r, true, nil
 		}
 	}

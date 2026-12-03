@@ -369,7 +369,12 @@ func TestSADPReceiptCodeIsEscapedAndSentOnce(t *testing.T) {
 }
 
 func TestSADPActivationUsesFreshStateAndWritesOnce(t *testing.T) {
-	for _, active := range []string{"true", "", "false"} {
+	for _, tc := range []struct{ active, replyMAC string }{
+		{"true", wireTestMAC},
+		{"", wireTestMAC},
+		{"false", wireTestMAC},
+		{"false", ""}, // Some camera firmware omits MAC on exchange and activation replies.
+	} {
 		pair := newWireTestPair(t)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		done := make(chan error, 1)
@@ -379,17 +384,20 @@ func TestSADPActivationUsesFreshStateAndWritesOnce(t *testing.T) {
 			done <- exchangeSelectedSADPWrite(ctx, pair.radio, pair.nic.Index, loop, pair.group, wireTestMAC, loop, resetTestSerial, "", "Local123!", false, "activate")
 		}()
 		q, from := c.next(t, "inquiry")
-		c.send(t, q.Uuid, wireTestMAC, "<DeviceSN>"+resetTestSerial+"</DeviceSN><Activated>"+active+"</Activated>", from)
-		if active == "false" {
-			c.keyExchange(t, resetTestSession)
+		c.send(t, q.Uuid, wireTestMAC, "<DeviceSN>"+resetTestSerial+"</DeviceSN><Activated>"+tc.active+"</Activated>", from)
+		if tc.active == "false" {
+			q, from = c.next(t, "exchangecode")
+			pub := resetTestPublicKey(t, q)
+			c.send(t, q.Uuid, tc.replyMAC, resetTestExchangeReply(t, pub, resetTestSession), from)
 			q, from = c.next(t, "activate")
 			if q.Code != "" || q.Password == "" {
 				t.Fatal("invalid activation packet")
 			}
-			c.send(t, q.Uuid, wireTestMAC, "<Result>success</Result>", from)
+			c.send(t, q.Uuid, tc.replyMAC, "<IPv4Address>127.0.0.2</IPv4Address><Result>failed</Result>", from)
+			c.send(t, q.Uuid, tc.replyMAC, "<Result>success</Result>", from)
 		}
-		if err := <-done; (err == nil) != (active == "false") {
-			t.Fatalf("activation %q: %v", active, err)
+		if err := <-done; (err == nil) != (tc.active == "false") {
+			t.Fatalf("activation %q (reply MAC %q): %v", tc.active, tc.replyMAC, err)
 		}
 		c.assertQuiet(t)
 		cancel()
