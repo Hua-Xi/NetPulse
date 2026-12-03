@@ -58,7 +58,7 @@ func WriteSADPReceipt(ctx context.Context, nic *net.Interface, mac string, sourc
 	if err := ValidateSADPWrite("activate", password, ""); err != nil {
 		return err
 	}
-	return writeSADPSession(ctx, nic, mac, source, "reset", password, text, serial)
+	return writeSADPSession(ctx, nic, mac, source, "reset", password, text, serial, false)
 }
 
 func SADPReceiptFormat(data []byte, serial string) (string, error) {
@@ -86,5 +86,5 @@ func WriteSADPPlainReceipt(ctx context.Context, nic *net.Interface, mac string, 
 	if err := ValidateSADPWrite("activate", password, ""); err != nil {
 		return err
 	}
-	return writeSADPSession(ctx, nic, mac, source, "reset", password, string(data), serial)
+	return writeSADPSession(ctx, nic, mac, source, "reset", password, string(data), serial, true)
 }

@@ -185,9 +185,9 @@ func (s *Server) localSADPReceiptReset(r *http.Request,
 	case err == nil:
 		return map[string]string{"status": "success"}, nil
 	case errors.Is(err, cctv.ErrSADPReceiptRejected):
-		return map[string]string{"status": "rejected"}, nil
+		return map[string]string{"status": "rejected", "detail": err.Error()}, nil
 	case errors.Is(err, cctv.ErrSADPReceiptUnconfirmed):
-		return map[string]string{"status": "unconfirmed"}, nil
+		return map[string]string{"status": "unconfirmed", "detail": err.Error()}, nil
 	default:
 		return nil, err
 	}

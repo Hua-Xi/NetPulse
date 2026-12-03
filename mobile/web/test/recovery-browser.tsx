@@ -67,7 +67,7 @@ class FixtureXHR {
       reply={format:selectedReceipt===officialReceipt?"hikvision-receipt":"experimental"};
     } else if(this.url==="/api/cctv/sadp-receipt-reset"||this.url==="/api/cctv/sadp-experimental-receipt-reset"){
       receiptWrites.push({...JSON.parse(payload!),path:this.url});
-      reply={status:this.url.endsWith("/sadp-receipt-reset")?"success":"unconfirmed"};
+      reply=this.url.endsWith("/sadp-receipt-reset")?{status:"success"}:{status:"unconfirmed",detail:"结果待核对：超时未收到设备回包。"};
     } else if(this.url==="/api/cctv/sadp-400-zip"){
       const devices=JSON.parse(payload!);
       check(devices.length===2&&devices.every((d:{challenge:string})=>d.challenge===code),"ZIP 未使用选中的原申请");
@@ -251,7 +251,7 @@ async function exercise(){
   await until(()=>receiptDialog(),"未再次显示回执确认");
   const confirmReceipt=Array.from(receiptDialog()!.querySelectorAll("button")).find(b=>b.textContent==="确认执行");
   confirmReceipt!.click();
-  await until(()=>document.body.innerText.includes("待核对：未收到设备明确结果"),"回执结果未真实回显");
+  await until(()=>document.body.innerText.includes("待核对：超时未收到设备回包"),"回执结果未真实回显");
   check(receiptWrites.length===1 && receiptWrites[0].receipt===receipt && receiptWrites[0].confirmed && receiptWrites[0].serial===device.serial,"回执丢失、匹配错误或自动重试");
   selectedReceipt=officialReceipt;
   button("选择回执文件")!.click();

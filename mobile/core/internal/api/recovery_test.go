@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -273,7 +274,7 @@ func TestLocalSADPReceiptRequiresConfirmedAndReturnsExplicitStatus(t *testing.T)
 		status    string
 	}{
 		{false, nil, ""}, {true, nil, "success"},
-		{true, cctv.ErrSADPReceiptRejected, "rejected"}, {true, cctv.ErrSADPReceiptUnconfirmed, "unconfirmed"},
+		{true, cctv.ErrSADPReceiptRejected, "rejected"}, {true, fmt.Errorf("%w：超时未收到设备回包", cctv.ErrSADPReceiptUnconfirmed), "unconfirmed"},
 	} {
 		raw, _ := json.Marshal(map[string]any{"Adapter": adapter, "Source": source, "MAC": "aa-bb-cc-dd-ee-ff",
 			"Serial": "TEST", "Password": "Demo1234", "Receipt": []byte("fixture"), "Confirmed": tc.confirmed})
@@ -294,6 +295,9 @@ func TestLocalSADPReceiptRequiresConfirmedAndReturnsExplicitStatus(t *testing.T)
 		}
 		if err != nil || calls != 1 || got.(map[string]string)["status"] != tc.status {
 			t.Fatalf("want %s, got %v and error %v, %d calls", tc.status, got, err, calls)
+		}
+		if tc.result != nil && got.(map[string]string)["detail"] != tc.result.Error() {
+			t.Fatalf("receipt detail was lost: %v", got)
 		}
 	}
 }

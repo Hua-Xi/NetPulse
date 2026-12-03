@@ -45,10 +45,10 @@ export default function SADPReceiptReset({device,adapter,shared}:{
     const body={...sadpBody(adapter,device),serial,password,receipt:file.data,confirmed:true};
     setStatus("正在核对设备并提交回执…");setPassword("");setFile(undefined);
     native().enableDiscovery?.();
-    const result=await request<{status:"success"|"rejected"|"unconfirmed"}>(path,body,request=>{xhr.current=request;});
+    const result=await request<{status:"success"|"rejected"|"unconfirmed";detail?:string}>(path,body,request=>{xhr.current=request;});
     if(!active.current)return;
-    setStatus(result.status==="success"?"成功：设备已确认重置。":result.status==="rejected"?
-      "拒绝：设备未接受本次回执。":"结果待核对：未收到设备明确结果，请先核对登录状态。");
+    setStatus(result.status==="success"?"成功：设备已确认重置。":result.detail || (result.status==="rejected"?
+      "拒绝：设备未接受本次回执。":"结果待核对：未收到设备明确结果，请先核对登录状态。"));
   }
   const experimental=file?.format==="experimental";
   return <details className="entry">
@@ -69,7 +69,7 @@ export default function SADPReceiptReset({device,adapter,shared}:{
     <Notice>{job.error||status}</Notice>
     {confirm&&<Confirmation title={experimental?"确认实验性回执重置":"确认海康官方回执重置"} cancel={()=>setConfirm(false)} submit={()=>void job.run(submit)}>
       {experimental?<p>实验性功能：尚未针对这种回执格式完成实机抓包验证，将单次提交回执。失败后请先核对设备。</p>:
-        <p>确认用海康官方回执为这台设备设置新密码。回执只提交一次。</p>}
+        <p>确认用海康官方回执为这台设备设置新密码。若 2 秒内完全无回包，同一报文最多补发一次。结果待核对时，请先检查设备状态。</p>}
       <p>目标 {device.ip} · {device.mac} · {serial}</p>
     </Confirmation>}
   </details>;

@@ -13,6 +13,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"net"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -481,15 +482,20 @@ func TestSADPReceiptSessionReportsDeviceResult(t *testing.T) {
 	for _, tc := range []struct {
 		result string
 		err    error
+		detail string
 	}{
-		{"success", nil}, {"failed", ErrSADPReceiptRejected}, {"", ErrSADPReceiptUnconfirmed},
+		{"success", nil, ""},
+		{"failed", ErrSADPReceiptRejected, "failed"},
+		{"", ErrSADPReceiptUnconfirmed, "未提供有效的 <Result>"},
+		{"Pending-Firmware-7", ErrSADPReceiptUnconfirmed, "Pending-Firmware-7"},
+		{"no-packet", ErrSADPReceiptUnconfirmed, "超时未收到设备回包"},
 	} {
 		pair := newWireTestPair(t)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		done := make(chan error, 1)
 		go func() {
 			done <- exchangeSADPSession(ctx, pair.radio, pair.nic.Index, net.IPv4(127, 0, 0, 1),
-				pair.group, wireTestMAC, "reset", "Local123!", receipt, serial)
+				pair.group, wireTestMAC, "reset", "Local123!", receipt, serial, false)
 		}()
 		read := func(want string) (string, string, *net.UDPAddr) {
 			t.Helper()
@@ -533,9 +539,11 @@ func TestSADPReceiptSessionReportsDeviceResult(t *testing.T) {
 		if code != receipt {
 			t.Fatal("receipt is not intact")
 		}
-		send(id, "<Result>"+tc.result+"</Result>", from)
-		if err := <-done; !errors.Is(err, tc.err) {
-			t.Fatalf("outcome %q: %v, want %v", tc.result, err, tc.err)
+		if tc.result != "no-packet" {
+			send(id, "<Result>"+tc.result+"</Result>", from)
+		}
+		if err := <-done; !errors.Is(err, tc.err) || (tc.detail != "" && !strings.Contains(err.Error(), tc.detail)) {
+			t.Fatalf("outcome %q: %v, want %v with %q", tc.result, err, tc.err, tc.detail)
 		}
 		if err := pair.camera.SetReadDeadline(time.Now().Add(25 * time.Millisecond)); err != nil {
 			t.Fatal(err)
@@ -695,11 +703,11 @@ func (s bridgedWireSocket) readWire(buf []byte) (int, int, error) {
 	return n, index + 100, err
 }
 
-func TestWireRoundTripRetriesHandshakeOnly(t *testing.T) {
+func TestWireRoundTripRetransmitsTheSamePacket(t *testing.T) {
 	for _, command := range []string{"inquiry", "exchangecode", "reset", "activate"} {
 		t.Run(command, func(t *testing.T) {
 			pair := newWireTestPair(t)
-			ctx, cancel := context.WithTimeout(context.Background(), 2300*time.Millisecond)
+			ctx, cancel := context.WithTimeout(context.Background(), 3500*time.Millisecond)
 			defer cancel()
 			type outcome struct {
 				reply wireReply
@@ -707,7 +715,7 @@ func TestWireRoundTripRetriesHandshakeOnly(t *testing.T) {
 			}
 			done := make(chan outcome, 1)
 			go func() {
-				reply, err := wireRoundTrip(ctx, bridgedWireSocket{pair.radio}, pair.nic.Index, net.IPv4(127, 0, 0, 1), pair.group, wireTestMAC, command, "", "")
+				reply, err := wireRoundTrip(ctx, bridgedWireSocket{pair.radio}, pair.nic.Index, net.IPv4(127, 0, 0, 1), pair.group, wireTestMAC, command, "", "", true)
 				done <- outcome{reply, err}
 			}()
 			buf := make([]byte, 2048)
@@ -724,17 +732,10 @@ func TestWireRoundTripRetriesHandshakeOnly(t *testing.T) {
 				t.Fatal(request, err)
 			}
 			if command == "reset" || command == "activate" {
-				// Cross the retry boundary with no acknowledgment.
-				_ = pair.camera.SetReadDeadline(time.Now().Add(wireRetryAfter + 200*time.Millisecond))
-				_, _, err := pair.camera.ReadFromUDP(buf)
-				var timeout net.Error
-				if !errors.As(err, &timeout) || !timeout.Timeout() {
-					t.Fatalf("unexpected write retry or receive error: %v", err)
+				// The socket can receive its own multicast request.
+				if _, err := pair.camera.WriteToUDP(packet, from); err != nil {
+					t.Fatal(err)
 				}
-				if out := <-done; out.err == nil || errors.Is(out.err, errSADPNotSent) {
-					t.Fatal(out.err)
-				}
-				return
 			}
 			n, _, err = pair.camera.ReadFromUDP(buf)
 			if err != nil || !bytes.Equal(packet, buf[:n]) {
@@ -744,7 +745,7 @@ func TestWireRoundTripRetriesHandshakeOnly(t *testing.T) {
 				wireTestReply("wrong-uuid", wireTestMAC, "<Result>failed</Result>"),
 				wireTestReply(request.UUID, "aa-bb-cc-dd-ee-11", "<Result>failed</Result>"),
 				wireTestReply(request.UUID, wireTestMAC, "<Types>other</Types><Result>failed</Result>"),
-				wireTestReply(request.UUID, wireTestMAC, "<Types>"+command+"</Types><Result>success</Result>"),
+				wireTestReply(request.UUID, "", "<Types>"+command+"</Types><Result>success</Result>"),
 			} {
 				if _, err := pair.camera.WriteToUDP(reply, from); err != nil {
 					t.Fatal(err)
@@ -758,6 +759,95 @@ func TestWireRoundTripRetriesHandshakeOnly(t *testing.T) {
 				t.Fatal("unexpected third request")
 			}
 		})
+	}
+}
+
+func TestWireRoundTripDoesNotResendWriteAfterAnyReply(t *testing.T) {
+	for _, command := range []string{"reset", "activate"} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			pair := newWireTestPair(t)
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				_, err := wireRoundTrip(ctx, pair.radio, pair.nic.Index, net.IPv4(127, 0, 0, 1), pair.group, wireTestMAC, command, "cipher", "", true)
+				done <- err
+			}()
+			var buf [4096]byte
+			n, from, err := pair.camera.ReadFromUDP(buf[:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var probe struct{ Uuid string }
+			if err := xml.Unmarshal(buf[:n], &probe); err != nil || probe.Uuid == "" {
+				t.Fatal("expected request UUID", err)
+			}
+			if _, err := pair.camera.WriteToUDP(wireTestReply("another-uuid", "", "<Result>success</Result>"), from); err != nil {
+				t.Fatal(err)
+			}
+			if err := pair.camera.SetReadDeadline(time.Now().Add(sadpWriteRetryAfter + 120*time.Millisecond)); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := pair.camera.ReadFromUDP(buf[:]); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("write was resent after unrelated traffic: %v", err)
+			}
+			if _, err := pair.camera.WriteToUDP(wireTestReply(probe.Uuid, "", "<Result>success</Result>"), from); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal("late matching reply was discarded", err)
+			}
+		})
+	}
+}
+
+type silentWriteSocket struct {
+	deadline time.Time
+	reads    []time.Time
+	packets  [][]byte
+	retryErr error
+}
+
+func (s *silentWriteSocket) SetDeadline(deadline time.Time) error {
+	s.deadline = deadline
+	return nil
+}
+
+func (s *silentWriteSocket) SetReadDeadline(deadline time.Time) error {
+	s.reads = append(s.reads, deadline)
+	return nil
+}
+
+func (s *silentWriteSocket) WriteTo(packet []byte, _ *ipv4.ControlMessage, _ net.Addr) (int, error) {
+	s.packets = append(s.packets, bytes.Clone(packet))
+	if len(s.packets) == 2 && s.retryErr != nil {
+		return 0, s.retryErr
+	}
+	return len(packet), nil
+}
+
+func (*silentWriteSocket) readWire([]byte) (int, int, error) {
+	return 0, 0, os.ErrDeadlineExceeded
+}
+
+func TestWireRoundTripWriteDeadlinesAndRetryError(t *testing.T) {
+	retryErr := errors.New("fixture retransmission failure")
+	for _, command := range []string{"reset", "activate"} {
+		socket := &silentWriteSocket{retryErr: retryErr}
+		before := time.Now()
+		_, err := wireRoundTrip(context.Background(), socket, 1, net.IPv4(127, 0, 0, 1), sadpWireGroup(), wireTestMAC, command, "cipher", "code", true)
+		after := time.Now()
+		if !errors.Is(err, os.ErrDeadlineExceeded) || !errors.Is(err, retryErr) {
+			t.Fatalf("%s: lost receive or retransmission cause: %v", command, err)
+		}
+		if socket.deadline.Before(before.Add(7*time.Second)) || socket.deadline.After(after.Add(7*time.Second)) ||
+			len(socket.reads) != 2 || !socket.reads[0].Equal(socket.deadline.Add(-5*time.Second)) || !socket.reads[1].Equal(socket.deadline) {
+			t.Fatalf("%s: expected 2-second retry and 7-second total deadline", command)
+		}
+		if len(socket.packets) != 2 || !bytes.Equal(socket.packets[0], socket.packets[1]) {
+			t.Fatalf("%s: expected exactly two byte-identical datagrams", command)
+		}
 	}
 }
 
