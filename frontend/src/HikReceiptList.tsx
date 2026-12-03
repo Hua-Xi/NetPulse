@@ -16,9 +16,42 @@ export function validHikCode(code: string) {
   catch { return false; }
 }
 
+export function normalizeRecoveryIP(value: string) {
+  const ip = value.trim();
+  const parts = ip.split(".");
+  return parts.length === 4 && parts.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+    ? parts.map(Number).join(".") : ip;
+}
+
+export function normalizeRecoveryMAC(value?: string) {
+  const mac = (value || "").trim().toLowerCase().replace(/[-:.]/g, "");
+  return /^[a-f0-9]{12}$/.test(mac) && mac !== "000000000000" ? mac : "";
+}
+
 export function recoveryRowKey(d: Candidate) {
-  const mac = (d.mac || "").toLowerCase().replace(/[:-]/g, "");
-  return [d.index, d.ip, mac || d.serial].join("|");
+  const ip = normalizeRecoveryIP(d.ip);
+  const mac = normalizeRecoveryMAC(d.mac);
+  if (d.protocol === "SADP" && ip && mac) return ["SADP", ip, mac].join("|");
+  return [d.protocol, d.index, ip, mac || d.serial].join("|");
+}
+
+export function dedupeRecoveryCandidates(candidates: Candidate[], nic: number) {
+  const rows = new Map<string, Candidate>();
+  for (const device of candidates) {
+    const key = recoveryRowKey(device);
+    const old = rows.get(key);
+    if (!old || (nic > 0 && device.index === nic && old.index !== nic)) rows.set(key, device);
+  }
+  return [...rows.values()];
+}
+
+export function hasRecoveryIPConflict(device: Candidate, candidates: Candidate[]) {
+  const ip = normalizeRecoveryIP(device.ip);
+  const mac = normalizeRecoveryMAC(device.mac);
+  return !!(ip && mac) && candidates.some(other => {
+    const otherMAC = normalizeRecoveryMAC(other.mac);
+    return !!otherMAC && otherMAC !== mac && normalizeRecoveryIP(other.ip) === ip;
+  });
 }
 
 export function validHikResetPassword(password: string) {
@@ -28,9 +61,9 @@ export function validHikResetPassword(password: string) {
 
 export function matchHikReceipts(text: string, candidates: Candidate[]) {
   const identifiers = new Map<string, Candidate[]>();
-  for (const device of candidates) {
+  for (const device of dedupeRecoveryCandidates(candidates, 0)) {
     if (device.protocol !== "SADP") continue;
-    for (const id of new Set([device.serial, device.ip])) {
+    for (const id of new Set([device.serial, normalizeRecoveryIP(device.ip)])) {
       if (!id) continue;
       const rows = identifiers.get(id);
       if (rows) rows.push(device);
@@ -45,7 +78,7 @@ export function matchHikReceipts(text: string, candidates: Candidate[]) {
     const fields = raw.trim();
     if (!fields) return;
     const parts = /^(\S+)\s+(\S+)$/.exec(fields);
-    const rows = parts && identifiers.get(parts[1]);
+    const rows = parts && (identifiers.get(parts[1]) || identifiers.get(normalizeRecoveryIP(parts[1])));
     let issue = "";
     if (!parts || !validHikCode(parts[2])) issue = "应填写完整序列号或 IP，空格后填 8 位官方安全码或单行长口令。";
     else if (!rows?.length) issue = "当前设备列表没有匹配的海康设备。";

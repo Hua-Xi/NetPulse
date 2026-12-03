@@ -2,7 +2,7 @@
 
 NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版和命令行。摄像头跳帧时，可以把网关延迟、交换机端口计数和 RTSP 实收帧率放在一起看。故障发生在夜间时，可以让黑匣子在托盘持续记录，次日按时间回查。
 
-**当前源码版本为 V1.0.7。手机版源码版本为 1.2.7。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
+**当前源码版本为 V1.0.8。手机版源码版本为 1.2.8。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
 
 [下载已发布的 Windows x64 1.0.6](https://github.com/Hua-Xi/NetPulse/releases/tag/v1.0.6-final)
 
@@ -30,7 +30,7 @@ V0.7.0 可把当前现场的资产、254 格地址表、交换机与监控读数
 
 ### 海康官方回执
 
-在「忘记密码 → 更多找回方式」导入官方 Encrypt.xml 并设置 8–16 字节新密码。Windows x64 可从 `%ProgramFiles%\NetPulse\HikvisionSADP` 加载用户自备的官方 SADP SDK。单行 Base64 官方回执可直接使用纯 Go 提交。带 XML 标签的回执可通过官方 SDK 提交，也可单独进入纯 Go 实验通道。每次提交须二次确认，未收到明确结果时先核对设备登录状态。
+在「忘记密码 → 更多找回方式」导入官方 Encrypt.xml 并设置 8–16 字节新密码。Windows x64 可从 `%ProgramFiles%\NetPulse\HikvisionSADP` 加载用户自备的官方 SADP SDK。单行 Base64 和 UTF-8 官方 XML 回执可直接使用纯 Go 提交。官方 SDK 自备后可在高级选项中使用。每次提交须二次确认，未收到明确结果时先核对设备登录状态。
 
 保存重置二维码后，打开微信小程序「海康威视ONLINE」，依次进入「服务 → 密码重置 → 摄像机密码重置 → 扫码」，从相册选图。
 

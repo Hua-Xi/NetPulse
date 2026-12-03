@@ -97,7 +97,8 @@ func resetTestPublicKey(t *testing.T, q resetTestPacket) *rsa.PublicKey {
 		t.Fatal("invalid public key encoding")
 	}
 	pub, err := x509.ParsePKCS1PublicKey(pubDER)
-	if err != nil || pub.N.BitLen() != 1024 || q.Password != "" {
+	if err != nil || pub.N.BitLen() != 1024 || q.Password != "" ||
+		len(pubDER) != 140 || len(q.Code) != 188 || !strings.HasPrefix(q.Code, "MIGJAoGB") {
 		t.Fatal("expected a PKCS#1 1024-bit public key and no password at exchange")
 	}
 	return pub
@@ -111,7 +112,8 @@ func resetTestExchangeReply(t *testing.T, pub *rsa.PublicKey, session string) st
 	if err != nil {
 		t.Fatal(err)
 	}
-	return "<Result>success</Result><Code>" + base64.StdEncoding.EncodeToString(enc) + "</Code>"
+	encoded := base64.StdEncoding.EncodeToString(enc)
+	return "<Result>success</Result><Code> \n" + encoded[:64] + "\r\n" + encoded[64:] + "\t </Code>"
 }
 
 func (c *resetTestCamera) keyExchange(t *testing.T, session string) (resetTestPacket, *net.UDPAddr) {
@@ -140,7 +142,9 @@ func TestSADPResetOfficialCodeAndPasswordEncoding(t *testing.T) {
 	for i, pw := range []string{"Ab1!2345", "1234567890Ab!xyz", "Ab1!你好"} {
 		c := startResetTest(t, pw, 3*time.Second)
 		c.identify(t, resetTestSerial)
-		exchange, dst := c.keyExchange(t, resetTestSession)
+		sessions := []string{resetTestSession, "1234567890123456", "\xff\x00" + strings.Repeat("A", 17) + "\x00\x00"}
+		session := sessions[i]
+		exchange, dst := c.keyExchange(t, session)
 		if seenKeys[exchange.Code] {
 			t.Fatal("operation reused another operation's public key")
 		}
@@ -157,7 +161,7 @@ func TestSADPResetOfficialCodeAndPasswordEncoding(t *testing.T) {
 		if err != nil || len(ciphertext) != 32 {
 			t.Fatal("password encoding did not contain two AES blocks")
 		}
-		key := []byte(resetTestSession[:16])
+		key := []byte(session[:16])
 		cipher, err := aes.NewCipher(key)
 		if err != nil {
 			t.Fatal(err)
@@ -184,9 +188,10 @@ func TestSADPResetOfficialCodeAndPasswordEncoding(t *testing.T) {
 }
 
 func TestSADPResetRejectsUnusableExchange(t *testing.T) {
-	for _, scenario := range []string{"serial-mismatch", "refusal", "invalid-base64", "short-session", "non-ascii-session"} {
+	for _, scenario := range []string{"serial-mismatch", "refusal", "base64-length", "base64-format", "rsa-decrypt", "short-session"} {
 		t.Run(scenario, func(t *testing.T) {
 			c := startResetTest(t, "GoodPass9", 2*time.Second)
+			want := ""
 			if scenario == "serial-mismatch" {
 				c.identify(t, "OTHER-DEVICE")
 			} else {
@@ -197,18 +202,25 @@ func TestSADPResetRejectsUnusableExchange(t *testing.T) {
 				switch scenario {
 				case "refusal":
 					body = "<Result>failed</Result>"
-				case "invalid-base64":
-					body = "<Result>success</Result><Code>?</Code>"
+				case "base64-length":
+					body = "<Result>success</Result><Code>AAAA</Code>"
+					want = "Base64 密钥长度异常"
+				case "base64-format":
+					body = "<Result>success</Result><Code>" + strings.Repeat("?", base64.StdEncoding.EncodedLen(pub.Size())) + "</Code>"
+					want = "Base64 密钥格式无效"
+				case "rsa-decrypt":
+					bad := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0xff}, 128))
+					body = "<Result>success</Result><Code>" + bad + "</Code>"
+					want = "RSA 解密"
 				case "short-session":
-					body = resetTestExchangeReply(t, pub, resetTestSession[:31])
-				case "non-ascii-session":
-					body = resetTestExchangeReply(t, pub, resetTestSession[:30]+"é")
+					body = resetTestExchangeReply(t, pub, resetTestSession[:15])
+					want = "不足 16 字节"
 				}
 				c.send(t, q.Uuid, wireTestMAC, body, dst)
 			}
 			err := <-c.done
-			if err == nil || errors.Is(err, ErrSADPResetUnconfirmed) {
-				t.Fatal("failure before write did not abort cleanly", err)
+			if err == nil || errors.Is(err, ErrSADPResetUnconfirmed) || !strings.Contains(err.Error(), want) {
+				t.Fatal("failure before write did not abort with the right reason", err)
 			}
 			c.assertQuiet(t)
 		})

@@ -1,4 +1,4 @@
-# NetPulse Mobile 1.2.7 现场使用说明
+# NetPulse Mobile 1.2.8 现场使用说明
 
 ## 在现场找到正确的设备并带走申请文件
 

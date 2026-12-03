@@ -3,6 +3,7 @@
 package cctvprov
 
 import (
+	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/rand"
@@ -201,9 +202,9 @@ func exchangeSelectedSADPWrite(ctx context.Context, conn *wireSocket, index int,
 		return errors.New("已跳过：本轮应答显示已激活或未明确报告未激活")
 	}
 
-	privateKey, err := rsa.GenerateKey(rand.Reader, 1024) // The device's exchange format requires RSA-1024.
+	privateKey, err := newSADPExchangeKey(ctx)
 	if err != nil {
-		return errors.New("设备密钥交换所需的临时 RSA 密钥生成失败")
+		return err
 	}
 	publicCode := base64.StdEncoding.EncodeToString(x509.MarshalPKCS1PublicKey(&privateKey.PublicKey))
 	exchange, _, err := device.roundTrip(ctx, sadpResetProbe{MAC: mac, Command: "exchangecode", Code: publicCode})
@@ -235,30 +236,47 @@ func exchangeSelectedSADPWrite(ctx context.Context, conn *wireSocket, index int,
 	}
 }
 
+// SADP exchanges require a full-width RSA-1024 modulus.
+func newSADPExchangeKey(ctx context.Context) (*rsa.PrivateKey, error) {
+	const bits = 1024
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		private, err := rsa.GenerateKey(rand.Reader, bits)
+		if err != nil {
+			return nil, errors.New("无法生成本轮 SADP 临时 RSA 密钥")
+		}
+		if private.N.BitLen() == bits {
+			return private, nil
+		}
+	}
+}
+
 // sadpEncryptedPassword is specific to the camera recovery wire format.
 func sadpEncryptedPassword(priv *rsa.PrivateKey, encoded, password string) (string, error) {
-	badExchange := errors.New("设备返回的密钥交换材料无效，新密码尚未提交")
-	if len(encoded) != base64.StdEncoding.EncodedLen(priv.Size()) {
-		return "", badExchange
+	wrapped, err := base64.StdEncoding.Strict().DecodeString(strings.TrimSpace(encoded))
+	if err != nil {
+		return "", errors.New("设备返回的 Base64 密钥格式无效，新密码尚未提交")
 	}
-	wrapped, err := base64.StdEncoding.Strict().DecodeString(encoded)
-	if err != nil || len(wrapped) != priv.Size() {
-		return "", badExchange
+	if len(wrapped) != priv.Size() {
+		return "", fmt.Errorf("设备返回的 Base64 密钥长度异常（解码后 %d 字节，应为 %d 字节），新密码尚未提交", len(wrapped), priv.Size())
 	}
 	secret, err := rsa.DecryptPKCS1v15(rand.Reader, priv, wrapped)
 	defer clear(secret)
-	if err != nil || len(secret) != 32 {
-		return "", badExchange
+	if err != nil {
+		return "", errors.New("RSA 解密设备会话密钥失败，新密码尚未提交")
 	}
-	for _, c := range secret {
-		if c < 0x20 || c > 0x7e {
-			return "", badExchange
-		}
+	if len(secret) < aes.BlockSize {
+		return "", errors.New("设备返回的会话密钥不足 16 字节，新密码尚未提交")
+	}
+	if unpadded := bytes.TrimRight(secret, "\x00"); len(unpadded) >= aes.BlockSize {
+		secret = unpadded
 	}
 	key := secret[:aes.BlockSize]
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return "", badExchange
+		return "", err
 	}
 	var data [2 * aes.BlockSize]byte
 	defer clear(data[:])

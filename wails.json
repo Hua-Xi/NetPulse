@@ -7,5 +7,5 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": { "name": "NetPulse Contributors" },
-  "info": { "productName": "NetPulse 网脉", "productVersion": "1.0.7", "comments": "1.0.7" }
+  "info": { "productName": "NetPulse 网脉", "productVersion": "1.0.8", "comments": "1.0.8" }
 }

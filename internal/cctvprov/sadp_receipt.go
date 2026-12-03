@@ -53,7 +53,7 @@ func ResetSADPReceipt(ctx context.Context, index int, mac, ip, serial string, da
 	}
 	text := bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
 	if !utf8.Valid(text) || bytes.IndexByte(text, 0) != -1 {
-		return errors.New("实验通道需要 UTF-8 回执文件，可用 Windows 官方 SDK 提交原文件")
+		return errors.New("内置回执重置需要 UTF-8 文件，可用 Windows 官方 SDK 提交原文件")
 	}
 	if len(text) > sadpDatagramLimit {
 		return errors.New("回执无法放入单个 SADP 数据报，未提交")

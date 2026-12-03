@@ -612,7 +612,7 @@ try {
                     if(window.variable400) for(const len of [33,38,9]) rows.push({...d,model:"测试 "+len,ip:"192.0.2."+len,mac:"02:11:22:33:44:"+String(len).padStart(2,"0"),serial:"X".repeat(len-9)+"D62346169"});
                     return rows.map(row=>({...row,index:7,protocol:"SADP",details:row}));
                   }
-                  if(key==="CameraSADPReceiptSDKAvailable") return true;
+                  if(key==="CameraSADPReceiptSDKAvailable") return window.receiptSDK !== false;
                   if(key==="CameraSADPReceiptFormat"){
                     const plain=atob(args[0].payload);
                     if(plain==="<Receipt/>")return "xml";
@@ -625,7 +625,7 @@ try {
                   }
                   if(key==="CameraSADPReceiptReset"){
                     (window.receiptResetCalls ||= []).push(args);
-                    if(!args[6]) throw Error("设备明确拒绝了重置");
+                    if(window.rejectReceipt) throw Error("设备明确拒绝了重置");
                     return "";
                   }
                   if(key==="InspectCameraSADP")return {message:"已匹配目标，请使用原厂 XML。",fields:["ProbeMatch/BootTime"]};
@@ -881,27 +881,32 @@ try {
     const receiptFixture = {name:"Encrypt.xml",mimeType:"application/xml",buffer:Buffer.from("<Receipt/>")};
     await selectedReceipt.setInputFiles(receiptFixture);
     await recovery.getByLabel("新管理员密码（8–16 字节）",{exact:true}).fill("Fixture123!");
+    await recovery.getByText("高级选项 · 海康官方 SDK",{exact:true}).click();
     await recovery.getByRole("button",{name:"用海康官方 SDK 重置"}).click();
     const officialReceiptDialog = page.getByRole("dialog",{name:"确认操作"});
     await officialReceiptDialog.getByText(/使用本机海康官方 SDK/).waitFor();
     await officialReceiptDialog.getByRole("button",{name:"确认执行"}).click();
     await recovery.getByText("成功：设备已确认重置。",{exact:true}).waitFor();
+    await page.evaluate(()=>{window.receiptSDK=false});
+    await recovery.getByLabel("验证方式").selectOption("code");
+    await recovery.getByLabel("验证方式").selectOption("xml");
     await selectedReceipt.setInputFiles(receiptFixture);
     await recovery.getByLabel("新管理员密码（8–16 字节）",{exact:true}).fill("Fixture123!");
-    await recovery.getByText("导入回执文件提交重置（实验性）",{exact:true}).click();
-    const tryReceipt = recovery.getByRole("button",{name:"尝试单次提交"});
-    await tryReceipt.click();
-    await officialReceiptDialog.getByText(/尚未针对回执文件完成实机抓包验证/).waitFor();
+    assert.equal(await recovery.getByText("高级选项 · 海康官方 SDK",{exact:true}).count(),0);
+    assert.equal(await recovery.getByText("导入回执文件提交重置（实验性）",{exact:true}).count(),0);
+    const submitReceipt = recovery.getByRole("button",{name:"用官方回执重置",exact:true});
+    await submitReceipt.click();
+    await officialReceiptDialog.getByText(/使用内置通道/).waitFor();
     await officialReceiptDialog.getByRole("button",{name:"取消",exact:true}).click();
     assert.equal(await page.evaluate(()=>window.receiptResetCalls.length),1);
-    await tryReceipt.click();
+    await submitReceipt.click();
     await officialReceiptDialog.getByRole("button",{name:"确认执行"}).click();
-    await recovery.getByText(/设备明确拒绝了重置/).waitFor();
+    await recovery.getByText("成功：设备已确认重置。",{exact:true}).waitFor();
     assert.deepEqual(await page.evaluate(()=>window.receiptResetCalls.map(args=>[args[6],args[7]])),[[true,true],[false,true]]);
     await selectedReceipt.setInputFiles({name:"Encrypt_123.xml",mimeType:"application/xml",buffer:Buffer.from("QUJD".repeat(43))});
     await recovery.getByLabel("新管理员密码（8–16 字节）",{exact:true}).fill("Fixture123!");
-    await recovery.getByRole("button",{name:"用官方回执重置",exact:true}).click();
-    await officialReceiptDialog.getByText(/官方 Base64 回执/).waitFor();
+    await submitReceipt.click();
+    await officialReceiptDialog.getByText(/使用内置通道/).waitFor();
     await officialReceiptDialog.getByRole("button",{name:"确认执行"}).click();
     await recovery.getByText("成功：设备已确认重置。",{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.plainReceiptCalls.length),1);

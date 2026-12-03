@@ -13,7 +13,7 @@ import { cameraColumns, type CameraDetails } from "./CameraFields";
 import { takeRecovery } from "./DeviceSelection";
 import { HikRecoveryBatch } from "./HikRecoveryBatch";
 import { RosterPanel } from "./RosterPanel";
-import { HikReceiptList, recoveryRowKey as rowKey, validHikCode, validHikResetPassword } from "./HikReceiptList";
+import { HikReceiptList, dedupeRecoveryCandidates, hasRecoveryIPConflict, normalizeRecoveryIP, normalizeRecoveryMAC, recoveryRowKey as rowKey, validHikCode, validHikResetPassword } from "./HikReceiptList";
 import { guides, recoveryQRText, type Saved400 } from "./recoveryGuides";
 import HikSDKNetwork from "./HikSDKNetwork";
 import HikReceiptReset from "./HikReceiptReset";
@@ -87,7 +87,9 @@ export type RecoveryOrigin = {
   device: cctvprov.Device;
   login: Pick<cameradesk.Login, "user" | "password">;
 };
-const normalizeMAC = (value?: string) => (value || "").toLowerCase().replaceAll("-", ":");
+function recoveryCandidates(list: Candidate[], nic: number) {
+  return dedupeRecoveryCandidates(list, nic).filter(d => !nic || !d.index || d.index === nic);
+}
 
 export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
   const { device, login } = origin || {};
@@ -102,9 +104,9 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     incoming ? rowKey(fromSelection(incoming)) : "",
   );
   const [discoveredAt, setDiscoveredAt] = useState("");
-  const candidates = list.filter(d => !nic || !d.index || d.index === nic);
+  const candidates = recoveryCandidates(list, nic);
   const target = candidates.find(d => rowKey(d) === key);
-  const requestNIC = nic || target?.index || 0;
+  const requestNIC = target?.index || nic;
   const [busy, setBusy] = useState(false),
     [note, setNote] = useState(""),
     [fields, setFields] = useState<string[]>([]);
@@ -145,8 +147,8 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     [operation, setOperation] = useState("reset"),
     [version, setVersion] = useState("");
   const touched = useRef(false);
-  const sameCredentialTarget = !!target && device?.vendor === "hikvision" && device.ip === target.ip &&
-    !!device.mac && normalizeMAC(device.mac) === normalizeMAC(target.mac);
+  const sameCredentialTarget = !!target && device?.vendor === "hikvision" && normalizeRecoveryIP(device.ip) === normalizeRecoveryIP(target.ip) &&
+    !!normalizeRecoveryMAC(device.mac) && normalizeRecoveryMAC(device.mac) === normalizeRecoveryMAC(target.mac);
   const original = files.find(
     ({ file }) => target && file.ip === target.ip && !!target.serial && file.serial === target.serial,
   )?.file;
@@ -167,13 +169,14 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
         const combined = new Map<string, Candidate>();
         if (incoming) {
           const d = fromSelection(incoming);
-          combined.set(rowKey(d), d);
+          combined.set(JSON.stringify([d.index, rowKey(d)]), d);
         }
-        for (const d of rows || []) combined.set(rowKey(d), d);
+        for (const d of rows || []) combined.set(JSON.stringify([d.index, rowKey(d)]), d);
         const devices = [...combined.values()];
         setList(devices);
-        if (!incoming && device?.mac) {
-          const matches = devices.filter(row => row.ip === device.ip && normalizeMAC(row.mac) === normalizeMAC(device.mac));
+        if (!incoming && device && normalizeRecoveryMAC(device.mac)) {
+          const matches = dedupeRecoveryCandidates(devices, 0).filter(row =>
+            normalizeRecoveryIP(row.ip) === normalizeRecoveryIP(device.ip) && normalizeRecoveryMAC(row.mac) === normalizeRecoveryMAC(device.mac));
           if (matches.length === 1) {
             const row = matches[0];
             setKey(rowKey(row));
@@ -281,7 +284,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     if (source === "sdk" && files.length >= 64 && !original)
       throw Error("本批已满 64 台，请先保存并移除已处理的材料。");
     const revision = selectionRevision.current;
-    const binding = JSON.stringify([requestNIC, target.ip, normalizeMAC(target.mac), target.serial || ""]);
+    const binding = JSON.stringify([requestNIC, target.ip, normalizeRecoveryMAC(target.mac), target.serial || ""]);
     // Export and a cancelled file dialog share the current device's challenge.
     // Only the explicit QR action, a different device or a reset begins a new round.
     let result = export400 && wireMaterial.current?.binding === binding ? wireMaterial.current.result : undefined;
@@ -399,7 +402,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
               连接设备的网卡
               <select value={nic} onChange={e => {
                 const next = Number(e.target.value);
-                pick(target && (!next || !target.index || target.index === next) ? target : undefined);
+                pick(recoveryCandidates(list, next).find(d => rowKey(d) === key));
                 chooseNIC(next);
                 setDiscoveredAt("");
                 setBatch400([]);
@@ -418,16 +421,14 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
               onClick={() =>
                 void run(async () => {
                   touched.current = true;
-                  const rows = await api.ScanRecoveryCameras(nic);
-                  setList(rows || []);
+                  const rows = await api.ScanRecoveryCameras(nic) || [];
+                  const unique = recoveryCandidates(rows, nic);
+                  setList(rows);
                   setDiscoveredAt(new Date().toISOString());
-                  pick(
-                    rows?.find((d) => rowKey(d) === key) ||
-                      (rows?.length === 1 ? rows[0] : undefined),
-                  );
+                  pick(unique.find(d => rowKey(d) === key) || (unique.length === 1 ? unique[0] : undefined));
                   setNote(
-                    rows?.length
-                      ? "找到 " + rows.length + " 台设备。"
+                    unique.length
+                      ? "找到 " + unique.length + " 台设备。"
                       : "未收到海康或大华设备回包，请核对网卡和 VLAN。",
                   );
                 })
@@ -440,7 +441,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
               <select
                 value={key}
                 onChange={(e) =>
-                  pick(list.find((d) => rowKey(d) === e.target.value))
+                  pick(candidates.find((d) => rowKey(d) === e.target.value))
                 }
               >
                 <option value="">请选择</option>
@@ -454,6 +455,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
           </div>
           {adapterError && <p>{adapterError}</p>}
           {!target && <p role="status">{busy ? "正在处理…" : note || "将电脑接入设备所在的网络，扫描后从列表中选择要找回的设备。"}</p>}
+          {target && hasRecoveryIPConflict(target, candidates) && <p role="status">地址冲突 · 同一 IP 有不同 MAC，请按铭牌核对目标设备。</p>}
           {target && (
             <dl className="recovery-facts">
               {cameraColumns(target.details).map(([k, v]) => (

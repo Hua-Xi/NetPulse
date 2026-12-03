@@ -290,16 +290,22 @@ func TestSADP400FileFormat(t *testing.T) {
 	}
 }
 func TestSADPEncryptedPassword(t *testing.T) {
-	session := []byte("a1B2c3D4e5F6g7H8this-part-unused")
-	for _, password := range []string{"Demo1234", "AbCdEf0123456789"} {
-		got, err := sadpEncryptedPassword(session, password)
-		if err != nil {
-			t.Fatal(err)
+	for _, session := range []string{
+		"a1B2c3D4e5F6g7H8this-part-unused",
+		"a1B2c3D4e5F6g7H8",
+		"\xff\x00" + strings.Repeat("z", 19) + "\x00\x00",
+		"a1B2c3D4e5F6g7H\x00",
+	} {
+		for _, password := range []string{"Demo1234", "AbCdEf0123456789"} {
+			got, err := sadpEncryptedPassword([]byte(session), password)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertSADPCipher(t, got, []byte(session), password)
 		}
-		assertSADPCipher(t, got, session, password)
 	}
-	if _, err := sadpEncryptedPassword(session[:31], "Demo1234"); err == nil {
-		t.Fatal("accepted an incomplete session")
+	if _, err := sadpEncryptedPassword([]byte("012345678901234"), "Demo1234"); err == nil {
+		t.Fatal("accepted a session shorter than the AES key")
 	}
 }
 
@@ -380,17 +386,19 @@ func TestSADPWireWriteRoundTrips(t *testing.T) {
 				t.Fatal(err)
 			}
 			public, err := x509.ParsePKCS1PublicKey(der)
-			if err != nil || public.N.BitLen() != 1024 {
+			if err != nil || public.N.BitLen() != 1024 ||
+				len(der) != 140 || len(key.Code) != 188 || !strings.HasPrefix(key.Code, "MIGJAoGB") {
 				t.Fatal("expected a PKCS#1 RSA-1024 public key")
 			}
-			session := []byte("AbcDef7890ABCDEFthis-part-unused")
+			session := []byte("\xff\x00AbcDef7890ABCDEF\x00\x00")
 			wrapped, err := rsa.EncryptPKCS1v15(rand.Reader, public, session)
 			if err != nil {
 				t.Fatal(err)
 			}
 			send("unrelated", "<Result>failed</Result>", from)
-			send(key.UUID, "<Types>exchangecode</Types><Result>success</Result><Code>"+
-				base64.StdEncoding.EncodeToString(wrapped)+"</Code>", from)
+			encoded := base64.StdEncoding.EncodeToString(wrapped)
+			send(key.UUID, "<Types>exchangecode</Types><Result>success</Result><Code> \n"+
+				encoded[:64]+"\r\n"+encoded[64:]+" \t</Code>", from)
 			write, from := read()
 			if write.UUID == key.UUID || write.MAC != wireTestMAC || write.Types != operation || write.Code != code {
 				t.Fatal("unexpected final write packet")
@@ -663,5 +671,97 @@ func TestSADPReadRecoversFromFirstPacketLoss(t *testing.T) {
 	var tail [1024]byte
 	if _, _, err := pair.camera.ReadFromUDP(tail[:]); err == nil {
 		t.Fatal("received an extra request")
+	}
+}
+
+type bridgedWireSocket struct{ *wireSocket }
+
+func (s bridgedWireSocket) readWire(buf []byte) (int, int, error) {
+	n, index, err := s.wireSocket.readWire(buf)
+	return n, index + 100, err
+}
+
+func TestWireRoundTripRetriesHandshakeOnly(t *testing.T) {
+	for _, command := range []string{"inquiry", "exchangecode", "reset", "activate"} {
+		t.Run(command, func(t *testing.T) {
+			pair := newWireTestPair(t)
+			ctx, cancel := context.WithTimeout(context.Background(), 2300*time.Millisecond)
+			defer cancel()
+			type outcome struct {
+				reply wireReply
+				err   error
+			}
+			done := make(chan outcome, 1)
+			go func() {
+				reply, err := wireRoundTrip(ctx, bridgedWireSocket{pair.radio}, pair.nic.Index, net.IPv4(127, 0, 0, 1), pair.group, wireTestMAC, command, "", "")
+				done <- outcome{reply, err}
+			}()
+			buf := make([]byte, 2048)
+			n, from, err := pair.camera.ReadFromUDP(buf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			packet := bytes.Clone(buf[:n])
+			var request struct {
+				UUID  string `xml:"Uuid"`
+				Types string
+			}
+			if err := xml.Unmarshal(packet, &request); err != nil || request.UUID == "" || request.Types != command {
+				t.Fatal(request, err)
+			}
+			if command == "reset" || command == "activate" {
+				// Cross the retry boundary with no acknowledgment.
+				_ = pair.camera.SetReadDeadline(time.Now().Add(wireRetryAfter + 200*time.Millisecond))
+				_, _, err := pair.camera.ReadFromUDP(buf)
+				var timeout net.Error
+				if !errors.As(err, &timeout) || !timeout.Timeout() {
+					t.Fatalf("unexpected write retry or receive error: %v", err)
+				}
+				if out := <-done; out.err == nil || errors.Is(out.err, errSADPNotSent) {
+					t.Fatal(out.err)
+				}
+				return
+			}
+			n, _, err = pair.camera.ReadFromUDP(buf)
+			if err != nil || !bytes.Equal(packet, buf[:n]) {
+				t.Fatalf("retry changed the original datagram: %v", err)
+			}
+			for _, reply := range [][]byte{
+				wireTestReply("wrong-uuid", wireTestMAC, "<Result>failed</Result>"),
+				wireTestReply(request.UUID, "aa-bb-cc-dd-ee-11", "<Result>failed</Result>"),
+				wireTestReply(request.UUID, wireTestMAC, "<Types>other</Types><Result>failed</Result>"),
+				wireTestReply(request.UUID, wireTestMAC, "<Types>"+command+"</Types><Result>success</Result>"),
+			} {
+				if _, err := pair.camera.WriteToUDP(reply, from); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if out := <-done; out.err != nil || out.reply.Result != "success" {
+				t.Fatal(out)
+			}
+			_ = pair.camera.SetReadDeadline(time.Now().Add(60 * time.Millisecond))
+			if _, _, err := pair.camera.ReadFromUDP(buf); err == nil {
+				t.Fatal("unexpected third request")
+			}
+		})
+	}
+}
+
+func TestDecodeSADPSessionFailureReasons(t *testing.T) {
+	private, err := newSADPExchangeKey(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ code, want string }{
+		{"AAAA", "Base64 密钥长度异常"},
+		{strings.Repeat("?", base64.StdEncoding.EncodedLen(private.Size())), "Base64 密钥格式无效"},
+		{base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0xff}, 128)), "RSA 解密"},
+	} {
+		if _, err := decodeSADPSession(private, " \n"+tc.code+" \t"); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("expected %s, got %v", tc.want, err)
+		}
+	}
+	if _, err := sadpEncryptedPassword([]byte("too short"), "Demo1234"); err == nil || !strings.Contains(err.Error(), "不足 16 字节") {
+		t.Fatal(err)
 	}
 }

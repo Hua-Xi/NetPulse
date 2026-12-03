@@ -370,7 +370,7 @@ func exchangeWireCommands(ctx context.Context, conn *wireSocket, index int, sour
 			return result, fmt.Errorf("读取 SADP 回包失败：%w", err)
 		}
 		// Android bridges can report a different interface index. This read
-		// accepts only the matching UUID and MAC; writes keep their index check.
+		// accepts only the matching UUID and MAC.
 		reply, valid := decodeWireReply(buf[:n])
 		if !valid || wireMAC(reply.MAC) != mac {
 			continue
@@ -458,21 +458,51 @@ func wireProbe(id, mac, command, password, code string) []byte {
 	return []byte(packet.String())
 }
 
-func sadpEncryptedPassword(session []byte, password string) (string, error) {
-	if len(session) != 32 {
-		return "", errors.New("设备返回的会话密钥长度无效")
-	}
-	for _, ch := range session {
-		if ch < 0x20 || ch > 0x7e {
-			return "", errors.New("设备返回的会话密钥格式无效")
+// SADP exchanges require a full-width RSA-1024 modulus.
+func newSADPExchangeKey(ctx context.Context) (*rsa.PrivateKey, error) {
+	const bits = 1024
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		private, err := rsa.GenerateKey(rand.Reader, bits)
+		if err != nil {
+			return nil, errors.New("无法生成本轮 SADP 临时 RSA 密钥")
+		}
+		if private.N.BitLen() == bits {
+			return private, nil
 		}
 	}
-	block, err := aes.NewCipher(session[:16])
+}
+
+func decodeSADPSession(private *rsa.PrivateKey, encoded string) ([]byte, error) {
+	wrapped, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil {
+		return nil, errors.New("设备返回的 Base64 密钥格式无效，新密码尚未提交")
+	}
+	if len(wrapped) != private.Size() {
+		return nil, fmt.Errorf("设备返回的 Base64 密钥长度异常（解码后 %d 字节，应为 %d 字节），新密码尚未提交", len(wrapped), private.Size())
+	}
+	session, err := rsa.DecryptPKCS1v15(rand.Reader, private, wrapped)
+	if err != nil {
+		return nil, errors.New("RSA 解密设备会话密钥失败，新密码尚未提交")
+	}
+	return session, nil
+}
+
+func sadpEncryptedPassword(session []byte, password string) (string, error) {
+	if len(session) < aes.BlockSize {
+		return "", errors.New("设备返回的会话密钥不足 16 字节，新密码尚未提交")
+	}
+	if unpadded := bytes.TrimRight(session, "\x00"); len(unpadded) >= aes.BlockSize {
+		session = unpadded
+	}
+	block, err := aes.NewCipher(session[:aes.BlockSize])
 	if err != nil {
 		return "", err
 	}
 	var plain [32]byte
-	copy(plain[:16], session[:16])
+	copy(plain[:16], session[:aes.BlockSize])
 	copy(plain[16:], password)
 	var ciphertext [32]byte
 	block.Encrypt(ciphertext[:16], plain[:16])
@@ -539,9 +569,9 @@ func exchangeSADPSession(ctx context.Context, conn *wireSocket, index int, sourc
 		}
 	}
 
-	private, err := rsa.GenerateKey(rand.Reader, 1024)
+	private, err := newSADPExchangeKey(ctx)
 	if err != nil {
-		return errors.New("无法生成本轮 SADP 密钥")
+		return err
 	}
 	public := base64.StdEncoding.EncodeToString(x509.MarshalPKCS1PublicKey(&private.PublicKey))
 	keyReply, err := wireRoundTrip(ctx, conn, index, source, group, mac, "exchangecode", "", public)
@@ -551,13 +581,9 @@ func exchangeSADPSession(ctx context.Context, conn *wireSocket, index int, sourc
 	if keyReply.Result != "" && !strings.EqualFold(strings.TrimSpace(keyReply.Result), "success") {
 		return errors.New("设备拒绝了 SADP 密钥交换")
 	}
-	wrapped, err := base64.StdEncoding.DecodeString(strings.TrimSpace(keyReply.Code))
-	if err != nil || len(wrapped) != private.Size() {
-		return errors.New("设备返回的 SADP 密钥格式无效")
-	}
-	session, err := rsa.DecryptPKCS1v15(rand.Reader, private, wrapped)
+	session, err := decodeSADPSession(private, keyReply.Code)
 	if err != nil {
-		return errors.New("无法解开设备返回的本轮 SADP 密钥")
+		return err
 	}
 	defer clear(session)
 	encrypted, err := sadpEncryptedPassword(session, password)
@@ -583,7 +609,14 @@ func exchangeSADPSession(ctx context.Context, conn *wireSocket, index int, sourc
 
 var errSADPNotSent = errors.New("SADP 请求未发送")
 
-func wireRoundTrip(ctx context.Context, conn *wireSocket, index int, source net.IP,
+type wireRoundTripSocket interface {
+	SetDeadline(time.Time) error
+	SetReadDeadline(time.Time) error
+	WriteTo([]byte, *ipv4.ControlMessage, net.Addr) (int, error)
+	readWire([]byte) (int, int, error)
+}
+
+func wireRoundTrip(ctx context.Context, conn wireRoundTripSocket, index int, source net.IP,
 	group *net.UDPAddr, mac, command, password, code string) (wireReply, error) {
 	if err := ctx.Err(); err != nil {
 		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
@@ -599,28 +632,59 @@ func wireRoundTrip(ctx context.Context, conn *wireSocket, index int, source net.
 	if err = conn.SetDeadline(deadline); err != nil {
 		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
 	}
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
-	defer stop()
+	retryAt := time.Now().Add(wireRetryAfter)
+	retry := (command == "inquiry" || command == "exchangecode") && retryAt.Before(deadline)
+	if retry {
+		if err := conn.SetReadDeadline(retryAt); err != nil {
+			return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
+		}
+	}
+	deadlineSet := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()); close(deadlineSet) })
+	defer func() {
+		if !stop() {
+			<-deadlineSet
+		}
+	}()
+
 	target := mac
 	if command == "inquiry" {
 		target = ""
 	}
-	if _, err = conn.WriteTo(wireProbe(id, target, command, password, code),
-		&ipv4.ControlMessage{Src: source, IfIndex: index}, group); err != nil {
+	control := &ipv4.ControlMessage{Src: source, IfIndex: index}
+	packet := wireProbe(id, target, command, password, code)
+	defer clear(packet)
+	if err := ctx.Err(); err != nil {
+		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
+	}
+	if _, err = conn.WriteTo(packet, control, group); err != nil {
 		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
 	}
 	buf := make([]byte, wirePacketMax+1)
+	defer clear(buf)
 	for {
-		n, arrivingIndex, err := conn.readWire(buf)
-		if err != nil {
-			if ctx.Err() != nil {
-				return wireReply{}, ctx.Err()
-			}
-			return wireReply{}, err
+		n, _, err := conn.readWire(buf)
+		if ctx.Err() != nil {
+			return wireReply{}, ctx.Err()
 		}
-		if arrivingIndex != index {
+		if err != nil {
+			var timeout net.Error
+			if !retry || !errors.As(err, &timeout) || !timeout.Timeout() {
+				return wireReply{}, err
+			}
+			retry = false
+			if err := conn.SetReadDeadline(deadline); err != nil {
+				return wireReply{}, err
+			}
+			if err := ctx.Err(); err != nil {
+				return wireReply{}, err
+			}
+			// Keep waiting for the original reply even if the retry send fails.
+			_, _ = conn.WriteTo(packet, control, group)
 			continue
 		}
+		// Android bridges can report another interface. Match the random UUID,
+		// selected MAC and, when provided, command before consuming the reply.
 		reply, ok := decodeWireReply(buf[:n])
 		if ok && strings.EqualFold(reply.UUID, id) && wireMAC(reply.MAC) == mac &&
 			(reply.Type == "" || strings.EqualFold(reply.Type, command)) {

@@ -17,11 +17,11 @@ function TestForm() {
     <button onClick={()=>setDevices(rows=>rows.slice(1))}>更新设备</button></>;
 }
 window.chosen=[];
-const batchDevices = ${JSON.stringify([cameraA, {...cameraB, ip:cameraA.ip}])}.map(d => ({...d, details:{activation:"true"}}));
+const batchDevices = ${JSON.stringify([cameraA, {...cameraA,index:7,ip:"192.0.2.001",mac:"02:00:00:00:00:01",model:"当前网卡的设备"}, {...cameraB, ip:cameraA.ip,index:7}])}.map(d => ({...d, details:{activation:"true"}}));
 function Batch() {
   const [stored,setStored] = useState([]);
   const [busy,setBusy] = useState(false);
-  return <DecisionProvider><fieldset disabled={busy}><HikRecoveryBatch candidates={batchDevices} nic={1} observedAt="" busy={busy} setBusy={setBusy}
+  return <DecisionProvider><fieldset disabled={busy}><HikRecoveryBatch candidates={batchDevices} nic={7} observedAt="" busy={busy} setBusy={setBusy}
     invalidate={d=>setStored(s=>s.filter(i=>i.serial!==d.serial))} stored={stored} store={r=>setStored(s=>[...s,r])}
     showQR={(_,raw)=>window.viewed=raw}/></fieldset></DecisionProvider>;
 }
@@ -55,9 +55,16 @@ const server = await createServer({
 });
 let browser;
 try {
-  const {matchHikReceipts: match, validHikCode, validHikResetPassword: validPassword} = await server.ssrLoadModule("/src/HikReceiptList.tsx");
+  const {matchHikReceipts: match, dedupeRecoveryCandidates, hasRecoveryIPConflict, validHikCode, validHikResetPassword: validPassword} = await server.ssrLoadModule("/src/HikReceiptList.tsx");
   for (const valid of ["12345678", "安".repeat(5), "🎥".repeat(4), "a".repeat(16)]) assert(validPassword(valid));
   for (const invalid of ["a".repeat(7), "a".repeat(17), "安".repeat(6), "abcde\u0085xyz", "abcde\ud800xyz", "abcde\nxyz"]) assert(!validPassword(invalid));
+  const duplicate = {...cameraA,index:7,ip:"192.0.2.001",mac:"02:00:00:00:00:01"};
+  const another = {...cameraB,ip:cameraA.ip};
+  assert.deepEqual(dedupeRecoveryCandidates([cameraA,duplicate,another],7),[duplicate,another]);
+  assert.equal(hasRecoveryIPConflict(cameraA,[duplicate]),false);
+  assert.equal(hasRecoveryIPConflict(cameraA,[duplicate,{...another,mac:""}]),false);
+  assert.equal(hasRecoveryIPConflict(cameraA,[duplicate,another]),true);
+  assert.equal(match(cameraA.ip+" A1b2C3d4",[cameraA,duplicate]).matches.length,1);
   const longCode = "m25r".repeat(43);
   assert(validHikCode(longCode));
   assert.equal(match("TEST-SERIAL-A " + longCode, devices).matches[0]?.code, longCode);
@@ -77,7 +84,7 @@ try {
     [valid + "\n192.0.2.1 99990000", devices, /第 4 行.*第 1 行/],
     ["192.0.2.1 00070000\n192.0.2.1 00070000", devices, /第 2 行.*第 1 行/],
     ["192.0.2.1 00070000", [...devices, {...cameraB,ip:cameraA.ip,index:2}], /多台设备/],
-    ["TEST-SERIAL-A 00070000", [...devices, {...cameraB,serial:cameraA.serial}], /多台设备/],
+    ["TEST-SERIAL-A 00070000", [cameraA, {...cameraB,serial:cameraA.serial}], /多台设备/],
     ["192.0.2.1 00070000", [{...cameraA,serial:""}], /缺少序列号/],
     ["192.0.2.1 00070000", [{...cameraA,mac:""}], /缺少序列号/],
     ["OTHER 00070000", devices, /没有匹配/],
@@ -146,6 +153,8 @@ try {
     assert.equal(await page.getByRole("button", {name:"填入此设备"}).count(), 0);
     await page.goto(server.resolvedUrls.local[0] + "receipt-form/batch");
     await page.getByText("海康批量激活 / 重置", {exact:true}).click();
+    assert.equal(await page.getByRole("checkbox").count(),2);
+    assert.equal(await page.getByText(/当前网卡的设备/).count(),1);
     for (const row of [cameraA,cameraB]) await page.getByRole("checkbox", {name:new RegExp(row.serial)}).check();
     const text = page.getByLabel("粘贴安全码清单", {exact:false});
     const fill = page.getByRole("button", {name:"填入已勾选设备"});
@@ -170,7 +179,7 @@ try {
     await page.getByText(/结果待核对：已发出请求/).waitFor();
     await page.getByText("已受理，请用新密码登录核对。").waitFor();
     assert.deepEqual(await page.evaluate(()=>window.resets), [
-      [cameraA.mac,cameraA.serial,"12Ab34Cd"],[cameraB.mac,cameraB.serial,"d4b6e84a"],
+      ["02:00:00:00:00:01",cameraA.serial,"12Ab34Cd"],[cameraB.mac,cameraB.serial,"d4b6e84a"],
     ]);
     assert(await submit.isDisabled());
   }

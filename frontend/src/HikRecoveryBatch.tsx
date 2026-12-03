@@ -5,7 +5,7 @@ import * as api from "../wailsjs/go/main/App";
 import { cctvprov, type main } from "../wailsjs/go/models";
 import { activation } from "./CameraFields";
 import { useDecision } from "./Dialog";
-import { matchHikReceipts, recoveryRowKey, validHikCode, validHikResetPassword } from "./HikReceiptList";
+import { dedupeRecoveryCandidates, hasRecoveryIPConflict, matchHikReceipts, recoveryRowKey, validHikCode, validHikResetPassword } from "./HikReceiptList";
 
 type Device = main.RecoveryCandidate;
 type Props = {
@@ -21,7 +21,7 @@ type Props = {
 };
 
 export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, stored, invalidate, store, showQR }: Props) {
-  const rows = candidates.filter(d => d.protocol === "SADP");
+  const rows = dedupeRecoveryCandidates(candidates, nic).filter(d => d.protocol === "SADP");
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [progress, setProgress] = useState<Record<string, string>>({});
@@ -46,7 +46,7 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
   const selected = rows.filter(d => checked[recoveryRowKey(d)]);
   const ready = selected.length > 0 && selected.length <= 64 && selected.every(d =>
     !!d.serial && !!d.mac && !!d.ip && (nic || d.index) > 0 &&
-    candidates.filter(other => other.serial === d.serial).length === 1);
+    rows.filter(other => other.serial === d.serial).length === 1);
   const activated = (d: Device) => fresh[recoveryRowKey(d)] ? "已激活" : activation(d.details?.activation);
   const allInactive=ready&&selected.every(d=>activated(d)==="未激活");
   const allActive = ready && selected.every(d => activated(d) === "已激活");
@@ -56,7 +56,7 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
     if (mounted.current) setProgress(s => ({...s, [recoveryRowKey(d)]:message}));
   };
   function matchCodes() {
-    const result = matchHikReceipts(paste, candidates);
+    const result = matchHikReceipts(paste, rows);
     if (result.errors.length) { setNote(result.errors.join(" ")); return; }
     const matched: Record<string, string> = {};
     for (const {device, code} of result.matches) {
@@ -90,7 +90,7 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
       for (const d of selected) {
         if (!mounted.current) return;
         const key = recoveryRowKey(d);
-        const index = nic || d.index;
+        const index = d.index || nic;
         putProgress(d, kind === "materials" ? "核对设备并读取申请…" : "核对并提交中…");
         try {
           if (kind === "activate") {
@@ -171,7 +171,7 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
           setChecked(s => ({...s, [id]:e.target.checked}));
           setCodes(s => ({...s, [id]:""}));
         }}/> {d.model || "型号未获取"} · {d.ip} · {d.mac} · {d.serial || "序列号未获取"} · {activated(d)}</label>
-        {candidates.some(other => other.ip === d.ip && recoveryRowKey(other) !== id) && <strong>地址冲突</strong>}
+        {hasRecoveryIPConflict(d, candidates) && <strong>地址冲突</strong>}
         {checked[id] && activated(d) === "已激活" && <label>本机安全码或长口令
           <input type="password" maxLength={2048} aria-label={d.serial + " 安全码"} autoComplete="off" value={codes[id] || ""}
             onChange={e => setCodes(s => ({...s, [id]:e.target.value}))}/></label>}
