@@ -14,7 +14,7 @@ import { takeRecovery } from "./DeviceSelection";
 import { HikRecoveryBatch } from "./HikRecoveryBatch";
 import { RosterPanel } from "./RosterPanel";
 import { HikReceiptList, recoveryRowKey as rowKey, validHikCode, validHikResetPassword } from "./HikReceiptList";
-import { guides } from "./recoveryGuides";
+import { guides, recoveryQRText, type Saved400 } from "./recoveryGuides";
 import HikSDKNetwork from "./HikSDKNetwork";
 import HikReceiptReset from "./HikReceiptReset";
 import { VendorRecoveryDesk } from "./VendorRecoveryDesk";
@@ -126,7 +126,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
   const [qrText, setQRText] = useState("");
   const [exportName, setExportName] = useState("");
   const [formatNote, setFormatNote] = useState("");
-  const [batch400, setBatch400] = useState<cctvprov.Request400[]>([]);
+  const [batch400, setBatch400] = useState<Saved400[]>([]);
   const [savedQR, setSavedQR] = useState<{serial: string; image: string} | null>(null);
   const [questions, setQuestions] = useState("");
   const selectionRevision = useRef(0);
@@ -318,9 +318,9 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
         ? ids.length ? "已启用密保题号：" + ids.join("、") : "设备未启用密保问题。"
         : "未能确认密保问题是否启用。");
     }
-    show(result.qrText, source, export400);
+    show(recoveryQRText(result, target.model), source, export400);
     if (export400 && source === "wire" && result.filename400 && target.serial) {
-      await saveCurrent400(target.serial, result.qrText, revision);
+      await saveCurrent400(target.serial, result.challenge || result.qrText, revision);
     }
   }
   async function saveCurrent400(sn: string, challenge: string, revision: number) {
@@ -335,7 +335,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
   async function copyWireText() {
     const revision = selectionRevision.current;
     try {
-      const copied = await ClipboardSetText(qrText);
+      const copied = await ClipboardSetText(wireMaterial.current?.result.challenge || qrText);
       if (revision === selectionRevision.current) setDialogNote(copied ? "已复制设备返回的原始串。" : "写入剪贴板失败，请重试。");
     } catch {
       if (revision === selectionRevision.current) setDialogNote("写入剪贴板失败，请重试。");
@@ -523,10 +523,11 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
               <div className="recovery-qr"><img alt="设备找回二维码" width={320} src={qr}/></div>
               <p>保存到相册后，打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码）从相册选图获取 8 位安全码或回执 XML，回到本页即可直接完成重置。</p>
               <p>设备 {target.ip} · 序列号 {target.serial || "未获取"}</p>
+              {wireMaterial.current?.result.requestType === "getcode" && <p>扫码后按海康小程序提示下载重置口令。可导入回执 XML，或粘贴其中的单行长口令。</p>}
               {questions && <p>{questions}</p>}
               {formatNote && <p>400 文件暂不可导出：{formatNote}。仍可扫码申请。</p>}
               <div className="rel-toolbar">
-                {exportName && <button disabled={busy} onClick={()=>void saveCurrent400(target.serial,qrText,selectionRevision.current)}>保存本次申请 {exportName}</button>}
+                {exportName && <button disabled={busy} onClick={()=>void saveCurrent400(target.serial,wireMaterial.current?.result.challenge || qrText,selectionRevision.current)}>保存本次申请 {exportName}</button>}
                 <button disabled={busy} onClick={()=>void copyWireText()}>复制原始串</button>
               </div>
               {dialogNote && <p role="status">{dialogNote}</p>}
@@ -654,12 +655,12 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
               </label>
               {method === "code" ? (
                 <>
-                  <p>请输入海康为这台设备签发的 8 位安全码。新密码需为 8 至 16 字节，建议组合大小写字母、数字或符号。</p>
+                  <p>8 位安全码或长串重置口令均可直接粘贴。新密码需为 8 至 16 字节，建议组合大小写字母、数字或符号。</p>
                   {!canReset && <p>请核对所选网卡，以及设备返回的 IP、MAC 和完整序列号。</p>}
                   <div className="rel-toolbar">
                     <label>官方安全码
                       <input type="password" autoCapitalize="none" autoComplete="off" spellCheck={false}
-                        value={code} onChange={e => {setCode(e.target.value); setResetStatus("");}} />
+                        maxLength={2048} value={code} onChange={e => {setCode(e.target.value); setResetStatus("");}} />
                     </label>
                     <label>新管理员密码
                       <input type="password" autoComplete="new-password" value={password}
@@ -672,7 +673,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                     <button className="primary" disabled={!resetReady}
                       onClick={() => void resetSelected()}>重置所选设备密码</button>
                   </div>
-                  {code && !validHikCode(code) && <p>安全码需为 8 位半角英文字母或数字。</p>}
+                  {code && !validHikCode(code) && <p>请输入 8 位半角字母数字安全码，或海康官方单行长口令。</p>}
                   {password && !validPassword && <p>密码需为 8 至 16 字节，且不能含有控制字符。</p>}
                   {repeatPassword && repeatPassword !== password && <p>两次输入的密码不一致。</p>}
                   <p role="status">{resetStatus}</p>
@@ -695,7 +696,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
         {batch400.length>0 && <section>
           <h3>本轮 400 申请（{batch400.length} 台）</h3>
           {batch400.map(item=><div key={item.serial}>{item.serial} · {item.serial.slice(-9)}.xml{" "}
-            <button onClick={() => setSavedQR({serial:item.serial, image:pngFor(item.challenge)})}>查看已存二维码</button>
+            <button onClick={() => setSavedQR({serial:item.serial, image:pngFor(item.qrText || item.challenge)})}>查看已存二维码</button>
             <button onClick={()=>setBatch400(items=>items.filter(r=>r.serial!==item.serial))}>移除</button></div>)}
           <button onClick={()=>void run(async()=>{
             if(await api.SaveHik400Requests(batch400,true)) setNote("已保存 400 申请 ZIP。");
@@ -868,11 +869,11 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
             </button>
             {qrSource==="wire" && formatNote && <p>400 文件暂不可导出：{formatNote}。仍可扫码申请。</p>}
             {qrSource==="wire" && exportName && target?.serial && qrText && <>
-              <button disabled={busy} onClick={()=>void saveCurrent400(target.serial, qrText, selectionRevision.current)}>
+              <button disabled={busy} onClick={()=>void saveCurrent400(target.serial, wireMaterial.current?.result.challenge || qrText, selectionRevision.current)}>
                 保存 400 申请 {exportName}
               </button>
               <button disabled={batch400.length>=64 || batch400.some(r=>r.serial===target.serial)} onClick={()=>{
-                setBatch400(items=>[...items,new cctvprov.Request400({serial:target.serial,challenge:qrText})]);
+                setBatch400(items=>[...items,{serial:target.serial,challenge:wireMaterial.current?.result.challenge || qrText,qrText}]);
                 setDialogNote("已加入本轮 400 申请。可继续选择其他设备，最后导出 ZIP。");
               }}>加入本轮 ZIP</button>
             </>}

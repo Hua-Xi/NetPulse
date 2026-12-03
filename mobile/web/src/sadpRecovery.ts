@@ -3,6 +3,8 @@ import type { Adapter, Device } from "./types";
 export type SADPFile = {name:string; data:string};
 export type SADPReply = {
   qrText: string;
+  challenge?: string;
+  requestType?: string;
   questionsKnown: boolean;
   enabledQuestions?: number[] | null;
   questionError?: string;
@@ -13,7 +15,7 @@ export type SADPReply = {
 // Keep both original parts until the Android document bridge constructs the file.
 export function verifySADP400(reply: SADPReply, serial: string) {
   if (!reply.xml400) throw Error(reply.xml400Error || "未取得 400 申请文件，请核对完整设备序列号。");
-  const code=reply.qrText;
+  const code=reply.challenge || reply.qrText;
   if (code.length<16 || code.length>2048 || /[^A-Za-z0-9+/=]/.test(code)) throw Error("设备申请串格式不正确。");
   try { atob(code); } catch { throw Error("设备申请串不是有效 Base64。"); }
   if (serial.length<16 || serial.length>64 || /[^!-~]/.test(serial) || /[^A-Za-z0-9]/.test(serial.slice(-9))) {
@@ -34,7 +36,10 @@ export function inactiveSADP(device:Device) {
   return (device.activated||"").trim().toLowerCase()==="false";
 }
 export function validSADPCode(code:string) {
-  return /^[0-9A-Za-z]{8}$/.test(code);
+  if (/^[0-9A-Za-z]{8}$/.test(code)) return true;
+  if (code.length < 32 || code.length > 2048 || /[^A-Za-z0-9+/=]/.test(code)) return false;
+  try { return btoa(atob(code)).replace(/=+$/, "") === code.replace(/=+$/, ""); }
+  catch { return false; }
 }
 export function validSADPPassword(password:string) {
   if (!password || /[\x00-\x1f\x7f-\x9f]/.test(password)) return false;
@@ -51,7 +56,7 @@ export function matchSADPCodes(text:string, devices:Device[]) {
   text.split(/\r?\n/).forEach((line,i)=>{
     if(!line.trim()) return;
     const fields=line.trim().split(/\s+/);
-    if(fields.length!==2 || !validSADPCode(fields[1])) throw Error("第 "+(i+1)+" 行应为「序列号或 IP 空格 8 位安全码」。");
+    if(fields.length!==2 || !validSADPCode(fields[1])) throw Error("第 "+(i+1)+" 行应为「序列号或 IP 空格 安全码或长口令」。");
     const identifier=fields[0].toUpperCase();
     const targets=devices.filter(d=>d.ip===identifier || (!!d.serial &&
       (d.serial.toUpperCase()===identifier || d.serial.toUpperCase().slice(-9)===identifier)));

@@ -14,7 +14,7 @@ export function SADP400Buttons({reply, serial, shareOnly=false}: {reply:SADPRepl
       verifySADP400(reply,serial||"");
       const bridge=native();
       if(!bridge.exportHikvision400) throw Error("本机未提供申请文件保存入口。");
-      bridge.exportHikvision400(reply.qrText,serial!,share);
+      bridge.exportHikvision400(reply.challenge || reply.qrText,serial!,share);
     } catch(e) {say(message(e));}
   }
   return <div className="buttons">
@@ -47,7 +47,8 @@ export function SADPSingleReset({device,adapter}: {device:Device;adapter:Adapter
   const [confirm,setConfirm]=useState(false);
   const securityCode=code;
   return <div className="entry">
-    <Field label="海康官方 8 位安全码"><input autoComplete="off" maxLength={8} disabled={job.busy} value={code} onChange={e=>setCode(e.target.value)}/></Field>
+    <Field label="海康官方 8 位安全码"><input autoComplete="off" maxLength={2048} disabled={job.busy} value={code} onChange={e=>setCode(e.target.value)}/></Field>
+    <p>8 位安全码或长串重置口令均可直接粘贴。</p>
     <Field label="新密码（8–16 字节）"><input type="password" autoComplete="new-password" maxLength={16} disabled={job.busy} value={password} onChange={e=>setPassword(e.target.value)}/></Field>
     <button className="primary" disabled={job.busy || !validSADPPassword(password) || !validSADPCode(securityCode)}
       onClick={()=>setConfirm(true)}>{job.busy?"正在重置…":"一键重置摄像头密码"}</button>
@@ -59,7 +60,7 @@ export function SADPSingleReset({device,adapter}: {device:Device;adapter:Adapter
       native().enableDiscovery?.();
       await send("reset",body);
       if(live.current)setNote("设备已确认密码重置。");
-    })}><p>确认用官方安全码为 {device.ip} · {device.mac} · {device.serial} 设置新密码。</p></Confirmation>}
+    })}><p>确认用官方重置口令为 {device.ip} · {device.mac} · {device.serial} 设置新密码。</p></Confirmation>}
     <Notice>{job.error||note}</Notice>
   </div>;
 }
@@ -83,7 +84,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
     const items=exportable.map(d=>{
       const reply=results[sadpMAC(d)].reply!, serial=d.serial||"";
       verifySADP400(reply,serial);
-      return {serial,challenge:reply.qrText};
+      return {serial,challenge:reply.challenge || reply.qrText};
     });
     const file=await send<{name:string;data:string}>("400-zip",items);
     if(live.current)bridge.saveRecoveryFile("recovery-zip",file.data,file.name);

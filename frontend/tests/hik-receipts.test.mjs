@@ -55,9 +55,20 @@ const server = await createServer({
 });
 let browser;
 try {
-  const {matchHikReceipts: match, validHikResetPassword: validPassword} = await server.ssrLoadModule("/src/HikReceiptList.tsx");
+  const {matchHikReceipts: match, validHikCode, validHikResetPassword: validPassword} = await server.ssrLoadModule("/src/HikReceiptList.tsx");
   for (const valid of ["12345678", "安".repeat(5), "🎥".repeat(4), "a".repeat(16)]) assert(validPassword(valid));
   for (const invalid of ["a".repeat(7), "a".repeat(17), "安".repeat(6), "abcde\u0085xyz", "abcde\ud800xyz", "abcde\nxyz"]) assert(!validPassword(invalid));
+  const longCode = "m25r".repeat(43);
+  assert(validHikCode(longCode));
+  assert.equal(match("TEST-SERIAL-A " + longCode, devices).matches[0]?.code, longCode);
+  assert(!validHikCode(longCode + "\n"));
+  const {recoveryQRText} = await server.ssrLoadModule("/src/recoveryGuides.ts");
+  const challenge = "CAAAAAAAAAAAAAAAAAAAAAAA";
+  const material = {qrText: challenge, challenge, requestType: "getcode"};
+  const model = "DS-K1T6QT-F71AM";
+  assert.equal(recoveryQRText(material, model), "Http://support.hikvision.com:8085/online/?code=B:" + model + "**" + challenge);
+  assert.equal(recoveryQRText(material, undefined), challenge);
+  assert.equal(recoveryQRText({...material, requestType:"getencryptstring"}, model), challenge);
   const valid = "TEST-SERIAL-A G0c700aB\r\n\n192.0.2.2\t00070001";
   const result = match(valid, devices);
   assert.deepEqual(result.errors, []);
@@ -71,9 +82,9 @@ try {
     ["192.0.2.1 00070000", [{...cameraA,mac:""}], /缺少序列号/],
     ["OTHER 00070000", devices, /没有匹配/],
     ["192.0.2. 00070000", devices, /没有匹配/],
-    ["TEST-SERIAL-A 999900000", devices, /半角英文字母或数字/],
-    ["TEST-SERIAL-A ９９９９００００", devices, /半角英文字母或数字/],
-    ["TEST-SERIAL-A 00070000 trailing", devices, /半角英文字母或数字/],
+    ["TEST-SERIAL-A 999900000", devices, /8 位官方安全码或单行长口令/],
+    ["TEST-SERIAL-A ９９９９００００", devices, /8 位官方安全码或单行长口令/],
+    ["TEST-SERIAL-A 00070000 trailing", devices, /8 位官方安全码或单行长口令/],
     [" ", devices, /请先粘贴/],
   ]) {
     const invalid = match(text, rows);

@@ -25,6 +25,7 @@ export type Stage = {
   summary?: string;
 };
 export type Device = {
+  kind?: string;
   macFromNeighbor?:boolean;
   ipConflict?: boolean;
   identityAmbiguous?: boolean;

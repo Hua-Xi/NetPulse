@@ -129,6 +129,7 @@ func TestLocalSADPRecoveryOnlyReturnsSelectedLink(t *testing.T) {
 		wantReturn             bool
 	}{
 		{"same-link", source, "field", 321, false, true},
+		{"getcode-model-from-discovery", source, "field", 321, false, true},
 		{"source-mismatch", "10.8.7.9", "field", 321, false, false},
 		{"network-replaced", source, "new", 321, false, false},
 		{"index-changed", source, "field", 2, false, false},
@@ -136,7 +137,16 @@ func TestLocalSADPRecoveryOnlyReturnsSelectedLink(t *testing.T) {
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			setLink("field", 321)
-			body, _ := json.Marshal(map[string]string{"adapter": adapter, "source": tc.reqSrc, "mac": mac, "serial": serial})
+			wireReply := challenge
+			wantQR := challenge.QRText
+			raw := challenge.QRText
+			if tc.label == "getcode-model-from-discovery" {
+				raw = "CAAAAAAAAAAAAAAAAAAAAAAA"
+				wireReply.QRText, wireReply.Challenge, wireReply.RequestType = raw, raw, "getcode"
+				wantQR = "Http://support.hikvision.com:8085/online/?code=B:DS-K1T6QT-F71AM**" + raw
+			}
+			body, _ := json.Marshal(map[string]string{"adapter": adapter, "source": tc.reqSrc,
+				"mac": mac, "serial": serial, "model": "DS-K1T6QT-F71AM"})
 			req := httptest.NewRequest(http.MethodPost, "/api/cctv/sadp-recovery", bytes.NewReader(body))
 			called := false
 			out, err := s.localSADPRecovery(req, func(ctx context.Context, nic *net.Interface, target string, local net.IP) (cctv.SADPWireResult, error) {
@@ -148,7 +158,7 @@ func TestLocalSADPRecoveryOnlyReturnsSelectedLink(t *testing.T) {
 				if tc.failRead {
 					return challenge, errors.New("模拟设备拒绝")
 				}
-				return challenge, nil
+				return wireReply, nil
 			})
 			if called != (tc.reqSrc == source) {
 				t.Fatalf("wire invoked: %v", called)
@@ -160,10 +170,10 @@ func TestLocalSADPRecoveryOnlyReturnsSelectedLink(t *testing.T) {
 				return
 			}
 			resp, ok := out.(cctv.SADPWireResult)
-			if err != nil || !ok || resp.QRText != challenge.QRText || !resp.QuestionsKnown || len(resp.EnabledQuestions) != 1 || resp.EnabledQuestions[0] != 2 {
+			if err != nil || !ok || resp.QRText != wantQR || !resp.QuestionsKnown || len(resp.EnabledQuestions) != 1 || resp.EnabledQuestions[0] != 2 {
 				t.Fatalf("wrong response: %v, %v", out, err)
 			}
-			if resp.XML400 == nil || resp.XML400.Name != "D12345678.xml" || string(resp.XML400.Data) != challenge.QRText+serial {
+			if resp.XML400 == nil || resp.XML400.Name != "D12345678.xml" || string(resp.XML400.Data) != raw+serial {
 				t.Fatal("incorrect 400 XML response")
 			}
 		})

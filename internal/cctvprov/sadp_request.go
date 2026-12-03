@@ -41,6 +41,8 @@ func matchesV30Serial(reported, selected string) bool {
 type SADPMaterial struct {
 	Filename400      string `json:"filename400,omitempty"`
 	Note400          string `json:"note400,omitempty"`
+	Challenge        string `json:"challenge,omitempty"`
+	RequestType      string `json:"requestType,omitempty"`
 	QRText           string `json:"qrText,omitempty"`
 	XML              string `json:"xml,omitempty"`
 	Source           string `json:"source,omitempty"`
@@ -54,7 +56,7 @@ type SADPMaterial struct {
 func ReadSADPRequest(ctx context.Context, index int, mac, _, serial string) (SADPMaterial, error) {
 	material, err := readWireMaterial(ctx, index, mac, ReadSADPWire)
 	if err == nil {
-		name, _, formatErr := (Request400{Serial: serial, Challenge: material.QRText}).document()
+		name, _, formatErr := (Request400{Serial: serial, Challenge: material.Challenge}).document()
 		if formatErr != nil {
 			material.Note400 = formatErr.Error()
 		} else {
@@ -77,7 +79,7 @@ func readWireMaterial(ctx context.Context, index int, mac string, read func(cont
 		return SADPMaterial{}, err
 	}
 	return SADPMaterial{
-		Source: "wire", QRText: wire.QRText, QuestionsKnown: wire.QuestionsKnown,
+		Source: "wire", QRText: wire.QRText, Challenge: wire.Challenge, RequestType: wire.RequestType, QuestionsKnown: wire.QuestionsKnown,
 		EnabledQuestions: wire.EnabledQuestions, QuestionError: wire.QuestionError,
 	}, nil
 }

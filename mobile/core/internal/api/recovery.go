@@ -110,7 +110,7 @@ func selectedCameraLink(links network.Links, adapter, source string) (cameraLink
 // Local recovery uses one selected interface and camera. The returned challenge
 // is sent only to this request and is never added to the project or peer catalog.
 func (s *Server) localSADPRecovery(r *http.Request, read func(context.Context, *net.Interface, string, net.IP) (cctv.SADPWireResult, error)) (any, error) {
-	var q struct{ Adapter, Source, MAC, Serial string }
+	var q struct{ Adapter, Source, MAC, Serial, Model string }
 	if err := parse(r, &q); err != nil {
 		return nil, err
 	}
@@ -126,7 +126,12 @@ func (s *Server) localSADPRecovery(r *http.Request, read func(context.Context, *
 	if err != nil || current != link {
 		return nil, errors.New("读取期间现场网卡已切换，请重新选择摄像头")
 	}
-	result.XML400, err = cctv.BuildSADP400File(result.QRText, q.Serial)
+	result = result.WithRecoveryModel(q.Model)
+	challenge := result.Challenge
+	if challenge == "" {
+		challenge = result.QRText
+	}
+	result.XML400, err = cctv.BuildSADP400File(challenge, q.Serial)
 	if err != nil {
 		result.XML400Error = err.Error()
 	}

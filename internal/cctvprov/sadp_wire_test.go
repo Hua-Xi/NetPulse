@@ -117,6 +117,9 @@ func newWireTestPair(t *testing.T) wireTestPair {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { radio.Close() })
+	if !radio.udp.LocalAddr().(*net.UDPAddr).IP.IsUnspecified() {
+		t.Fatal("SADP receive socket must bind the wildcard IPv4 address")
+	}
 	for _, p := range []*ipv4.PacketConn{radio.PacketConn, ipv4.NewPacketConn(camera)} {
 		if err := p.SetMulticastLoopback(true); err != nil {
 			t.Fatal(err)
@@ -343,9 +346,13 @@ func TestSADPReadFallbackOrder(t *testing.T) {
 			done <- wireTestResult{r, err}
 		}()
 		q, from := c.next(t, wireChallenge)
-		_, _ = c.next(t, wireQuestions)
+		question, questionFrom := c.next(t, wireQuestions)
+		c.send(t, question.Uuid, wireTestMAC, "<Result>success</Result><QuestionList/>", questionFrom)
 		if scenario.primaryDenied {
 			c.send(t, q.Uuid, wireTestMAC, "<Result>failed</Result>", from)
+		}
+		if !scenario.primaryDenied {
+			readSADPRetry(t, pair, q.Uuid)
 		}
 		q, from = c.next(t, wireGetCode)
 		const code = "CAAAAAAAAAAAAAAAAAAAAAAA"
@@ -354,13 +361,59 @@ func TestSADPReadFallbackOrder(t *testing.T) {
 			q, from = c.next(t, wireGetQR)
 			c.send(t, q.Uuid, wireTestMAC, "<Types>GetQRcodes</Types><QrCodes>"+code+"</QrCodes>", from)
 		} else {
-			c.send(t, q.Uuid, wireTestMAC, "<Result>success</Result><Code>"+code+"</Code>", from)
+			c.send(t, q.Uuid, wireTestMAC, "<Result>success</Result><Code>"+code+"</Code><DeviceDescription>DS-K1T6QT-F71AM</DeviceDescription>", from)
 		}
 		out := <-done
-		if out.err != nil || out.r.QRText != code {
+		want := code
+		if !scenario.goThird {
+			want = "Http://support.hikvision.com:8085/online/?code=B:DS-K1T6QT-F71AM**" + code
+		}
+		if out.err != nil || out.r.QRText != want || out.r.Challenge != code || !out.r.QuestionsKnown {
 			t.Fatalf("unexpected fallback: %+v", out)
 		}
 		c.assertQuiet(t)
 		cancel()
+	}
+}
+
+func readSADPRetry(t *testing.T, pair wireTestPair, expected string) *net.UDPAddr {
+	t.Helper()
+	var b [1024]byte
+	n, from, err := pair.camera.ReadFromUDP(b[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<?xml version="1.0" encoding="utf-8"?><Probe><Uuid>` + expected +
+		`</Uuid><MAC>` + wireTestMAC + `</MAC><Types>getencryptstring</Types></Probe>`
+	if string(b[:n]) != want {
+		t.Fatal("retry did not repeat the exact original packet")
+	}
+	return from
+}
+
+func TestSADPReadRecoversFromFirstPacketLoss(t *testing.T) {
+	pair := newWireTestPair(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	done, ids, from := pair.start(t, ctx)
+	if _, err := pair.camera.WriteToUDP(wireTestReply(ids[wireQuestions], wireTestMAC,
+		"<Result>success</Result><QuestionList/>"), from); err != nil {
+		t.Fatal(err)
+	}
+	from = readSADPRetry(t, pair, ids[wireChallenge])
+	original := strings.Repeat("QUJD", 44)
+	if _, err := pair.camera.WriteToUDP(wireTestReply(ids[wireChallenge], wireTestMAC,
+		"<Result>success</Result><EncryptString>"+original+"</EncryptString><DeviceDescription>DS-7608NI</DeviceDescription>"), from); err != nil {
+		t.Fatal(err)
+	}
+	out := <-done
+	if out.err != nil || out.r.QRText != original || out.r.Challenge != original ||
+		out.r.RequestType != wireChallenge || !out.r.QuestionsKnown {
+		t.Fatalf("retry: %+v", out)
+	}
+	_ = pair.camera.SetReadDeadline(time.Now().Add(120 * time.Millisecond))
+	var tail [1024]byte
+	if _, _, err := pair.camera.ReadFromUDP(tail[:]); err == nil {
+		t.Fatal("received an extra request")
 	}
 }

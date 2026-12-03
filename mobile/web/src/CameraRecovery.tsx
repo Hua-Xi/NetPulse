@@ -70,7 +70,7 @@ function RecoverySession({adapter,incoming,sharedXML,dismissSharedXML}: Omit<Rec
         <option value="">请选择</option>{devices.map(d=><option key={deviceKey(d)} value={deviceKey(d)}>{d.ip} · {d.name||d.vendor}{d.mac && " · "+d.mac}{d.serial && " · "+d.serial}</option>)}
       </select></Field>
       {target && <dl className="camera-fields">
-        {[["型号",target.name],["IP",target.ip],["MAC",target.mac],["序列号",target.serial],
+        {[["型号",target.name],["设备类型",target.kind],["IP",target.ip],["MAC",target.mac],["序列号",target.serial],
           ["识别品牌",detected ? recoveryBrands[detected].name : "未识别"]].map(([label,value])=>
             <div key={label}><dt style={{width:"5em"}}>{label}</dt><dd style={{flex:"1",minWidth:0}}>{value || "未提供"}</dd></div>)}
       </dl>}
@@ -123,6 +123,7 @@ function RecoveryActions({adapter,target,vendor,sharedXML}: {
       <img className="field-share-qr" src={result.image} alt={result.label}/>
       {wire && <>
         <p>保存到相册后，打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码）从相册选图获取 8 位安全码或回执 XML，回到本页即可直接完成重置。</p>
+        {wire.requestType === "getcode" && <p>扫码后按海康小程序提示下载重置口令。可导入回执 XML，或粘贴其中的单行长口令。</p>}
         <p>{wire.questionsKnown
           ? wire.enabledQuestions?.length ? "已启用的密保题号："+wire.enabledQuestions.join("、") : "设备未启用密保问题。"
           : "密保启用状态未知。"+(wire.questionError || "")}</p>
@@ -130,7 +131,7 @@ function RecoveryActions({adapter,target,vendor,sharedXML}: {
       {!wire && <p>{result.label}</p>}
       <div className="buttons">
         <button className="primary" onClick={()=>{const bridge=native();if(bridge.saveQrImage){saving.current=true;bridge.saveQrImage(result.image);}else setNote("此设备未提供相册保存入口。");}}>一键保存到相册</button>
-        {wire && <button onClick={()=>{native().copyText(wire.qrText);setNote("已复制原文。");}}>复制原文</button>}
+        {wire && <button onClick={()=>{native().copyText(wire.challenge || wire.qrText);setNote("已复制原文。");}}>复制原文</button>}
       </div>
       <Notice>{note}</Notice>
     </>;

@@ -14,13 +14,13 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/net/ipv4"
+	"netpulse/internal/hik400"
 )
 
 // ErrSADPResetUnconfirmed means the write was sent but its outcome is unknown.
@@ -29,11 +29,9 @@ var ErrSADPResetUnconfirmed = errors.New("结果待核对：写入请求已发�
 
 var ErrSADPResetRejected = errors.New("设备明确拒绝了写入")
 
-var officialResetCode = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
-
 func validateResetSelection(index int, mac, ip, serial, securityCode, password string) error {
-	if !officialResetCode.MatchString(securityCode) {
-		return errors.New("请输入这台设备的 8 位半角英文字母或数字官方安全码")
+	if err := hik400.ValidateResetCode(securityCode); err != nil {
+		return err
 	}
 	return validateResetTarget(index, mac, ip, serial, password)
 }

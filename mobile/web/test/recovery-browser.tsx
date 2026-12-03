@@ -121,7 +121,7 @@ async function exercise(){
   await until(()=>!!picture() && exports400.length===1,"首次导出未同时打开保存和展示二维码");
   check(JSON.stringify(exports400[0])===JSON.stringify([code,device.serial,false]),"首次保存串或序列号与设备不同");
   check(button("一键重置摄像头密码") && body.length===1,"首次导出未保留安全码表单或重复请求");
-  check(locks===1 && JSON.stringify(body[0])===JSON.stringify({adapter:"wlan0",source:wlan.ip,mac:"aa-bb-cc-dd-ee-fe",serial:device.serial}),"使用了错误的接口或 MAC");
+  check(locks===1 && JSON.stringify(body[0])===JSON.stringify({adapter:"wlan0",source:wlan.ip,mac:"aa-bb-cc-dd-ee-fe",serial:device.serial,model:device.name}),"使用了错误的接口或 MAC");
   check(document.body.innerText.includes("已启用的密保题号：2、9"),"未显示密保题号");
   check(document.body.innerText.includes("海康威视ONLINE") && document.body.innerText.includes("从相册选图"),"缺少官方回件说明");
   await checkPNG(picture()!);
@@ -198,7 +198,10 @@ async function exercise(){
   const beforeReuse=body.length;
   button("一键导出 400 XML")!.click();button("分享 D12345678.xml")!.click();
   check(body.length===beforeReuse && JSON.stringify(exports400.slice(-2))===JSON.stringify([[code,device.serial,false],[code,device.serial,true]]),"400 XML 未复用当前材料或分享内容错误");
-  input("海康官方 8 位安全码","AABB1234");
+  const pastedCode="QUJD".repeat(43);
+  const codeField=Array.from(document.querySelectorAll("label.field")).find(l=>l.firstElementChild?.textContent==="海康官方 8 位安全码");
+  check(codeField?.querySelector("input")?.maxLength===2048,"找回输入仍会截断长口令");
+  input("海康官方 8 位安全码",pastedCode);
   input("新密码（8–16 字节）","Fixture123!");
   await until(()=>!button("一键重置摄像头密码")?.disabled,"单台写回入口不可用");
   button("一键重置摄像头密码")!.click();
@@ -206,7 +209,7 @@ async function exercise(){
   check(writes.length===0,"单台重置在确认前写入");
   button("确认执行")!.click();
   await until(()=>document.body.innerText.includes("设备已确认密码重置"),"单台重置未回显");
-  check(writes[0]?.mac==="aa-bb-cc-dd-ee-fe" && writes[0].code==="AABB1234","单台重置发送错误");
+  check(writes[0]?.mac==="aa-bb-cc-dd-ee-fe" && writes[0].code===pastedCode,"单台重置发送错误");
 
   const batch=summary("海康批量激活 / 重置").parentElement!;
   summary("海康批量激活 / 重置").click();

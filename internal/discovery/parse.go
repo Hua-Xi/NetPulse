@@ -12,6 +12,7 @@ import (
 )
 
 type Device struct {
+	Kind               string   `json:"kind,omitempty"`
 	ConflictingSerials []string `json:"conflictingSerials,omitempty"`
 	Serial             string   `json:"serial,omitempty"`
 	Firmware           string   `json:"firmware,omitempty"`

@@ -5,6 +5,7 @@ export type CameraDetails = {
   mac?: string;
   vendor?: string;
   model?: string;
+  kind?: string;
   mask?: string;
   activation?: string;
   httpPort?: string;
@@ -30,6 +31,7 @@ const yesNo = (s?: string) =>
 export function cameraColumns(d: CameraDetails) {
   return [
     ["型号", d.model],
+    ["设备类型", d.kind],
     ["IP", d.ip],
     ["HTTP 端口", d.httpPort],
     ["SDK 端口", d.sdkPort],

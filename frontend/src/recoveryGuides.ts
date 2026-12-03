@@ -1,3 +1,16 @@
+import type {cctvprov} from "../wailsjs/go/models";
+
+export type Saved400 = cctvprov.Request400 & {qrText?: string};
+
+export function recoveryQRText(result: cctvprov.SADPMaterial, model?: string): string {
+  const name = model?.trim() || "";
+  if (result.requestType === "getcode" && result.challenge && result.qrText === result.challenge &&
+      /^[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$/.test(name)) {
+    return "Http://support.hikvision.com:8085/online/?code=B:" + name + "**" + result.challenge;
+  }
+  return result.qrText || "";
+}
+
 export const guides = [
   [
     "海康",

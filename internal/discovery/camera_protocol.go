@@ -28,6 +28,7 @@ func decodeSADP(raw []byte, d *Device) bool {
 	d.Mask = validMask(m.Mask)
 	d.MAC = mac(m.MAC)
 	d.Model = textField(m.DeviceDescription)
+	d.Kind = advertisedKind(d.Model)
 	d.Vendor = "海康威视"
 	d.Activation = textField(m.Activated)
 	d.Serial = textField(m.DeviceSN)

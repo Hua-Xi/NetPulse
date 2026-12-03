@@ -1,3 +1,4 @@
+import { recoveryQRText, type Saved400 } from "./recoveryGuides";
 // SPDX-License-Identifier: GPL-3.0-only
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
@@ -13,9 +14,9 @@ type Props = {
   observedAt: string;
   busy: boolean;
   setBusy: (value: boolean) => void;
-  stored: cctvprov.Request400[];
+  stored: Saved400[];
   invalidate: (device: Device) => void;
-  store: (request: cctvprov.Request400) => void;
+  store: (request: Saved400) => void;
   showQR: (serial: string, raw: string) => void;
 };
 
@@ -118,12 +119,12 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
             if (!mounted.current) return;
             if (!result.qrText) throw Error("设备未返回申请串。");
             if (result.filename400) {
-              const request = new cctvprov.Request400({serial:d.serial, challenge:result.qrText});
+              const request = new cctvprov.Request400({serial:d.serial, challenge:result.challenge || result.qrText});
               files.push(request);
-              store(request);
+              store({...request, qrText:recoveryQRText(result, d.model)});
               putProgress(d, "已取得二维码与 400 申请");
             } else {
-              setQrOnly(s => ({...s, [key]:result.qrText!}));
+              setQrOnly(s => ({...s, [key]:recoveryQRText(result, d.model)}));
               putProgress(d, "已取得二维码，暂不能导出 XML。" + (result.note400 || ""));
             }
           }
@@ -163,15 +164,16 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
     <p>按铭牌核对 MAC 和完整序列号，勾选本轮设备。每次最多 64 台。</p>
     {rows.map(d => {
       const id = recoveryRowKey(d);
-      const raw = stored.find(r => r.serial === d.serial)?.challenge || qrOnly[id];
+      const saved = stored.find(r => r.serial === d.serial);
+      const raw = saved?.qrText || saved?.challenge || qrOnly[id];
       return <div className="rel-toolbar" key={id}>
         <label><input type="checkbox" checked={!!checked[id]} onChange={e => {
           setChecked(s => ({...s, [id]:e.target.checked}));
           setCodes(s => ({...s, [id]:""}));
         }}/> {d.model || "型号未获取"} · {d.ip} · {d.mac} · {d.serial || "序列号未获取"} · {activated(d)}</label>
         {candidates.some(other => other.ip === d.ip && recoveryRowKey(other) !== id) && <strong>地址冲突</strong>}
-        {checked[id] && activated(d) === "已激活" && <label>本机安全码
-          <input type="password" aria-label={d.serial + " 安全码"} autoComplete="off" value={codes[id] || ""}
+        {checked[id] && activated(d) === "已激活" && <label>本机安全码或长口令
+          <input type="password" maxLength={2048} aria-label={d.serial + " 安全码"} autoComplete="off" value={codes[id] || ""}
             onChange={e => setCodes(s => ({...s, [id]:e.target.value}))}/></label>}
         {raw && <button type="button" onClick={() => showQR(d.serial, raw)}>查看此设备二维码</button>}
         {progress[id] && <span role="status">{progress[id]}</span>}

@@ -11,8 +11,10 @@ import (
 )
 
 var (
-	serialPattern = regexp.MustCompile(`^[!-~]{7,55}[A-Za-z0-9]{9}$`)
-	modelStart    = regexp.MustCompile(`^[A-Za-z0-9]`)
+	serialPattern  = regexp.MustCompile(`^[!-~]{7,55}[A-Za-z0-9]{9}$`)
+	shortResetCode = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
+	qrModel        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$`)
+	modelStart     = regexp.MustCompile(`^[A-Za-z0-9]`)
 )
 
 func ValidSerial(s string) bool { return serialPattern.MatchString(s) }
@@ -23,6 +25,23 @@ func ValidateChallenge(s string) error {
 
 func ValidateReceipt(s string) error {
 	return validateBase64(s, 32, "官方回执")
+}
+
+// ValidateResetCode accepts either the short official code or a pasted receipt.
+func ValidateResetCode(s string) error {
+	if shortResetCode.MatchString(s) || ValidateReceipt(s) == nil {
+		return nil
+	}
+	return errors.New("请输入 8 位安全码或海康官方单行长口令")
+}
+
+// GetCodeQR wraps the original vendor challenge for the Hikvision Mini Program.
+func GetCodeQR(model, challenge string) string {
+	model = strings.TrimSpace(model)
+	if !qrModel.MatchString(model) || ValidateChallenge(challenge) != nil {
+		return challenge
+	}
+	return "Http://support.hikvision.com:8085/online/?code=B:" + model + "**" + challenge
 }
 
 func validateBase64(s string, minimum int, what string) error {

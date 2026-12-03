@@ -1309,6 +1309,8 @@ export namespace cctvprov {
 	    filename400?: string;
 	    note400?: string;
 	    qrText?: string;
+	    challenge?: string;
+	    requestType?: string;
 	    xml?: string;
 	    source?: string;
 	    questionsKnown: boolean;
@@ -1324,6 +1326,8 @@ export namespace cctvprov {
 	        this.filename400 = source["filename400"];
 	        this.note400 = source["note400"];
 	        this.qrText = source["qrText"];
+	        this.challenge = source["challenge"];
+	        this.requestType = source["requestType"];
 	        this.xml = source["xml"];
 	        this.source = source["source"];
 	        this.questionsKnown = source["questionsKnown"];
@@ -1443,6 +1447,7 @@ export namespace discovery {
 	    mac: string;
 	    vendor: string;
 	    model: string;
+	    kind?: string;
 	    mask: string;
 	    activation: string;
 	    urls: string[];
@@ -1472,6 +1477,7 @@ export namespace discovery {
 	        this.mac = source["mac"];
 	        this.vendor = source["vendor"];
 	        this.model = source["model"];
+	        this.kind = source["kind"];
 	        this.mask = source["mask"];
 	        this.activation = source["activation"];
 	        this.urls = source["urls"];

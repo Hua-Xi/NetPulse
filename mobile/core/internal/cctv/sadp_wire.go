@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -27,16 +26,19 @@ import (
 )
 
 const (
-	wireChallenge = "getencryptstring"
-	wireGetCode   = "getcode"
-	wireGetQR     = "GetQRcodes"
-	wireQuestions = "getsecurityquestion"
-	wirePacketMax = 32 * 1024
+	wireChallenge  = "getencryptstring"
+	wireGetCode    = "getcode"
+	wireGetQR      = "GetQRcodes"
+	wireQuestions  = "getsecurityquestion"
+	wirePacketMax  = 32 * 1024
+	wireRetryAfter = 1200 * time.Millisecond
 )
 
 // SADPWireResult contains the device's opaque request, not a reset authorization.
 // A valid request is still usable if this firmware does not report question status.
 type SADPWireResult struct {
+	Challenge        string       `json:"challenge,omitempty"`
+	RequestType      string       `json:"requestType,omitempty"`
 	QRText           string       `json:"qrText"`
 	QuestionsKnown   bool         `json:"questionsKnown"`
 	EnabledQuestions []int        `json:"enabledQuestions"`
@@ -76,6 +78,7 @@ type wireReply struct {
 	Text      string        `xml:"EncryptString"`
 	Type      string        `xml:"Types"`
 	Code      string        `xml:"Code"`
+	Model     string        `xml:"DeviceDescription"`
 	Activated string        `xml:"Activated"`
 	Serial    string        `xml:"DeviceSN"`
 	QRFields  []wireQRField `xml:",any"`
@@ -178,14 +181,16 @@ type wireSocket struct {
 	udp *net.UDPConn
 }
 
-// Passing the multicast address to ListenUDP creates a reusable wildcard port
-// for both unicast and multicast. JoinGroup uses the interface index on Linux
-// and Android, including when the handset restricts Go's netlink address lookup.
+// Bind a reusable wildcard port before joining so replies addressed to either
+// our unicast IPv4 or the multicast group reach the same receiver.
 func openWireSocket(nic *net.Interface, group *net.UDPAddr) (*wireSocket, error) {
-	conn, err := net.ListenUDP("udp4", group)
+	listener := net.ListenConfig{Control: wireReuseAddr}
+	packet, err := listener.ListenPacket(context.Background(), "udp4",
+		(&net.UDPAddr{IP: net.IPv4zero, Port: group.Port}).String())
 	if err != nil {
 		return nil, err
 	}
+	conn := packet.(*net.UDPConn)
 	port := ipv4.NewPacketConn(conn)
 	if err = port.JoinGroup(nic, group); err == nil {
 		err = port.SetMulticastInterface(nic)
@@ -203,8 +208,8 @@ func openWireSocket(nic *net.Interface, group *net.UDPAddr) (*wireSocket, error)
 	return &wireSocket{port, conn}, nil
 }
 
-// ReadSADPWire queries just the selected device on the specified LAN. Each
-// command is sent once: reissuing an opaque request can invalidate a prior one.
+// ReadSADPWire queries the selected device. A missing read reply allows
+// one retransmission of the same request; password writes never use this path.
 func ReadSADPWire(parent context.Context, nic *net.Interface, mac string, source net.IP) (SADPWireResult, error) {
 	mac = wireMAC(mac)
 	if mac == "" || nic == nil || nic.Index <= 0 {
@@ -240,6 +245,15 @@ func ReadSADPWire(parent context.Context, nic *net.Interface, mac string, source
 	}
 	defer conn.Close()
 	return readWireWithFallback(ctx, conn, nic.Index, source, group, mac)
+}
+
+// WithRecoveryModel uses the previously discovered model if the getcode
+// reply only includes the short challenge.
+func (r SADPWireResult) WithRecoveryModel(model string) SADPWireResult {
+	if r.RequestType == wireGetCode && r.QRText == r.Challenge {
+		r.QRText = hik400.GetCodeQR(model, r.Challenge)
+	}
+	return r
 }
 
 func readWireWithFallback(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string) (SADPWireResult, error) {
@@ -283,9 +297,13 @@ func exchangeWireCommands(ctx context.Context, conn *wireSocket, index int, sour
 		}
 	}()
 
-	// UUID -> command. Remove a UUID after accepting its first matching reply,
-	// so a second copy on the other delivery path cannot overwrite the result.
-	pending := make(map[string]string, 2)
+	// A reply removes its UUID before another delivery can overwrite the result.
+	type query struct {
+		command string
+		packet  []byte
+	}
+	pending := make(map[string]query, len(commands))
+	control := &ipv4.ControlMessage{Src: source, IfIndex: index}
 	for _, command := range commands {
 		if err := ctx.Err(); err != nil {
 			return result, err
@@ -295,23 +313,49 @@ func exchangeWireCommands(ctx context.Context, conn *wireSocket, index int, sour
 			return result, err
 		}
 		packet := wireProbe(id, mac, command, "", "")
-		if _, err = conn.WriteTo(packet, &ipv4.ControlMessage{Src: source, IfIndex: index}, group); err != nil {
+		if _, err = conn.WriteTo(packet, control, group); err != nil {
 			if command != wireQuestions {
 				return result, fmt.Errorf("所选网卡未能发送设备申请查询：%w", err)
 			}
 			result.QuestionError = "所选网卡未能发送密保状态查询"
 			break
 		}
-		pending[id] = command
+		pending[id] = query{command, packet}
+	}
+	retryAt := time.Now().Add(wireRetryAfter)
+	retry := retryAt.Before(deadline)
+	if retry {
+		if err := conn.SetReadDeadline(retryAt); err != nil {
+			return result, err
+		}
 	}
 	buf := make([]byte, wirePacketMax+1)
 	for len(pending) != 0 {
-		n, arrivingIndex, err := conn.readWire(buf)
+		if retry && !time.Now().Before(retryAt) && ctx.Err() == nil {
+			retry = false
+			if err := conn.SetReadDeadline(deadline); err != nil {
+				return result, err
+			}
+			for _, q := range pending {
+				if ctx.Err() != nil {
+					break
+				}
+				// Keep waiting for the first packet's reply even if this send fails.
+				_, _ = conn.WriteTo(q.packet, control, group)
+			}
+		}
+		if err := ctx.Err(); errors.Is(err, context.Canceled) {
+			return SADPWireResult{}, err
+		}
+		n, _, err := conn.readWire(buf)
 		if err != nil {
 			if errors.Is(ctx.Err(), context.Canceled) {
 				return SADPWireResult{}, ctx.Err()
 			}
 			var netErr net.Error
+			if retry && ctx.Err() == nil && errors.As(err, &netErr) && netErr.Timeout() {
+				continue
+			}
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.As(err, &netErr) && netErr.Timeout() {
 				if result.QRText == "" {
 					return result, fmt.Errorf("未在期限内收到匹配本轮申请与设备 MAC 的回复，请核对网卡和 VLAN：%w", context.DeadlineExceeded)
@@ -325,23 +369,27 @@ func exchangeWireCommands(ctx context.Context, conn *wireSocket, index int, sour
 			}
 			return result, fmt.Errorf("读取 SADP 回包失败：%w", err)
 		}
-		if arrivingIndex != index {
-			continue
-		}
+		// Android bridges can report a different interface index. This read
+		// accepts only the matching UUID and MAC; writes keep their index check.
 		reply, valid := decodeWireReply(buf[:n])
 		if !valid || wireMAC(reply.MAC) != mac {
 			continue
 		}
 		id := strings.ToUpper(reply.UUID)
-		cmd, ok := pending[id]
+		q, ok := pending[id]
 		if !ok {
 			continue
 		}
 		delete(pending, id)
-		if cmd != wireQuestions {
-			result.QRText, err = reply.requestText(cmd)
+		if q.command != wireQuestions {
+			result.Challenge, err = reply.requestText(q.command)
 			if err != nil {
 				return result, err
+			}
+			result.RequestType = q.command
+			result.QRText = result.Challenge
+			if q.command == wireGetCode {
+				result.QRText = hik400.GetCodeQR(reply.Model, result.Challenge)
 			}
 		} else {
 			result.EnabledQuestions, err = reply.enabledIDs()
@@ -363,10 +411,6 @@ type SADP400File struct {
 	Data []byte `json:"data"`
 }
 
-var (
-	sadpSecurityCode = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
-)
-
 func BuildSADP400File(challenge, serial string) (*SADP400File, error) {
 	name, data, err := (Request400{Serial: serial, Challenge: challenge}).document()
 	if err != nil {
@@ -386,8 +430,8 @@ func ValidateSADPWrite(operation, password, code string) error {
 			return errors.New("激活设备不需要重置安全码")
 		}
 	case "reset":
-		if !sadpSecurityCode.MatchString(code) {
-			return errors.New("请输入海康官方提供的 8 位安全码")
+		if err := hik400.ValidateResetCode(code); err != nil {
+			return err
 		}
 	default:
 		return errors.New("未知 SADP 写入操作")

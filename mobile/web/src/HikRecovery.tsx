@@ -46,7 +46,7 @@ export function SADPRecoveryRequest({device, adapter, current, ambiguous, begin,
       const id=begin();
       native().enableDiscovery?.();
       try {
-        reply=await request<SADPReply>("cctv/sadp-recovery",{...sadpBody(adapter,device),serial:device.serial},xhr=>{inflight.current=xhr});
+        reply=await request<SADPReply>("cctv/sadp-recovery",{...sadpBody(adapter,device),serial:device.serial,model:device.name},xhr=>{inflight.current=xhr});
       } finally { inflight.current=null; }
       if (!live.current) return;
       if (!reply.qrText) throw Error("设备未返回可生成二维码的申请串。");
@@ -58,7 +58,7 @@ export function SADPRecoveryRequest({device, adapter, current, ambiguous, begin,
     const bridge=native();
     if(!bridge.exportHikvision400) throw Error("本机未提供申请文件保存入口。");
     saving.current=true;
-    try {bridge.exportHikvision400(reply.qrText,serial,false);}
+    try {bridge.exportHikvision400(reply.challenge || reply.qrText,serial,false);}
     catch(e) {saving.current=false;throw e;}
   }
   const disabled=!adapter || !hasMAC || ambiguous || job.busy;

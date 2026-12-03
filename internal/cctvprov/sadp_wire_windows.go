@@ -6,11 +6,22 @@ import (
 	"encoding/binary"
 	"errors"
 	"net"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/net/ipv4"
 	"golang.org/x/sys/windows"
 )
+
+func wireReuseAddr(_, _ string, raw syscall.RawConn) error {
+	var sockErr error
+	if err := raw.Control(func(fd uintptr) {
+		sockErr = windows.SetsockoptInt(windows.Handle(fd), windows.SOL_SOCKET, windows.SO_REUSEADDR, 1)
+	}); err != nil {
+		return err
+	}
+	return sockErr
+}
 
 // x/net/ipv4 does not implement Windows IP_PKTINFO. Enable it on the socket
 // and let net.UDPConn.ReadMsgUDP receive the Winsock control message.
