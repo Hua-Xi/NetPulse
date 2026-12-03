@@ -1,0 +1,2 @@
+26cfcaf13a317b0d0ebac44158f497a04c3e8c4a6e63353d45369f0daca3c17d  NetPulse-1.0.8-SADP-No-MAC-Windows-x64.exe
+42c44610ebe0abee34bacee491c2eaf31d703d5f63bb0f49f61a280f28aa1909  NetPulse-Mobile-1.2.8-SADP-No-MAC-FieldTest-Debug.apk
