@@ -591,6 +591,18 @@ try {
                     return window.save400Mode==="cancel" ? "" : "fixture";
                   }
                   if(key==="CameraSADPSDKRequest"){window.sdkRequests=(window.sdkRequests || 0)+1;return {source:"sdk",qrText:"TEST-ONLY-DEVICE-REQUEST"}}
+                  if(key==="CheckRecoveryXML"){
+                    const {serial,payload}=args[0], body=atob(payload);
+                    const sn="DS-"+"X".repeat(24)+"D62346169";
+                    if(body==="QUJD".repeat(44)+sn){
+                      if(serial && serial!==sn)throw Error("文件序列号与所选设备不一致。");
+                      return {format:"hikvision-400",size:212,serial:sn,challenge:body.slice(0,176)};
+                    }
+                    if(body==="<Receipt/>") return {format:"xml",root:"Receipt",size:body.length};
+                    if(body==="<Challenge>test</Challenge>") return {format:"xml",root:"Challenge",size:body.length};
+                    throw Error("无法识别材料格式。");
+                  }
+                  if(key==="SaveRecoveryRequests"){window.savedImport=args[0];return "fixture.zip"}
                   if(key==="ReadSADPExportFolder")return {ip:args[0],serial:args[1],source:"vendor-export",payload:btoa("<Challenge>test</Challenge>")};
                   if(key==="LANLinkStatus")return {session:{peer:"192.0.2.42",pin:"testpin",origin:"http://192.0.2.1:1234",until:"2027-01-01T00:00:00Z"}};
                   if(key==="ShareRecoveryLANLink"){(window.recoveryShares ||= []).push(args[0].kind);window.sharedOrigin=[args[0].vendor,args[0].source];return}
@@ -735,8 +747,39 @@ try {
     const recovery=page.locator("section.camera-recovery");
     assert.equal(await page.getByLabel("管理员账号",{exact:true}).count(),0);
     assert.equal(await page.getByLabel("原密码",{exact:true}).count(),0);
+    const importedSerial="DS-"+"X".repeat(24)+"D62346169";
+    const payload400=Buffer.from("QUJD".repeat(44)+importedSerial);
+    const plain400={name:"D62346169.xml",mimeType:"application/xml",buffer:payload400};
+    const inspectFile=recovery.getByLabel("导入找回 XML 并预览",{exact:true});
+    const imported=recovery.getByRole("region",{name:"导入文件预览"});
+    await inspectFile.setInputFiles(plain400);
+    await imported.getByText("海康 400 申请文件（纯文本格式）",{exact:true}).waitFor();
+    await imported.getByText(importedSerial,{exact:true}).waitFor();
+    await imported.getByText("212 字节",{exact:true}).waitFor();
+    await inspectFile.setInputFiles({name:"Encrypt.xml",mimeType:"application/xml",buffer:Buffer.from("<Receipt/>")});
+    await imported.getByText("根元素 Receipt",{exact:true}).waitFor();
+    await imported.getByText("10 字节",{exact:true}).waitFor();
+    await inspectFile.setInputFiles({name:"garbage.xml",mimeType:"application/xml",buffer:Buffer.from("garbage")});
+    await recovery.getByText(/无法识别材料格式/).waitFor();
+    assert.equal(await imported.count(),0);
+    await recovery.getByText("高级 / 手工模式",{exact:true}).click();
+    await recovery.getByText("整理原厂 XML · 支持多台打包",{exact:true}).click();
+    await recovery.getByLabel("原设备 IP",{exact:true}).fill("192.0.2.107");
+    await recovery.getByLabel("原厂请求 XML",{exact:true}).setInputFiles(plain400);
+    await recovery.getByText("已校验并加入 XML，保存时保留原始字节。",{exact:true}).waitFor();
+    await recovery.getByRole("button",{name:"保存请求 ZIP",exact:true}).click();
+    await recovery.getByText("已保存请求 ZIP。",{exact:true}).waitFor();
+    const [zipped]=await page.evaluate(()=>window.savedImport);
+    assert.equal(zipped.payload,payload400.toString("base64"));
+    assert.equal(zipped.serial,importedSerial);
+    assert.equal(zipped.ip,"192.0.2.107");
+    await recovery.getByRole("button",{name:"移除",exact:true}).click();
+    await recovery.getByText("高级 / 手工模式",{exact:true}).click();
     await recovery.getByRole("button",{name:"扫局域网设备",exact:true}).click();
     await recovery.getByText("TESTMODEL0000TEST0000ABCDEFD62346169",{exact:true}).waitFor();
+    await inspectFile.setInputFiles(plain400);
+    await recovery.getByText(/文件序列号与所选设备不一致/).waitFor();
+    assert.equal(await imported.count(),0);
     await recovery.getByRole("button",{name:/忘记密码 · 获取/}).click();
     await recovery.getByText("已匹配目标，请使用原厂 XML。").waitFor();
     assert.equal(await page.getByRole("dialog").count(),0);

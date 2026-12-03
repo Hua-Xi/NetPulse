@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"netpulse/internal/hik400"
 )
 
 type Guide struct {
@@ -43,58 +45,95 @@ func ValidateRecoveryFiles(files []RecoveryFile) error {
 	seen := map[string]bool{}
 	total := 0
 	for _, f := range files {
+		if len(f.Serial) > 96 {
+			return errors.New("设备序列号过长")
+		}
 		ip, e := netip.ParseAddr(f.IP)
-		path := f.IP + "/" + f.Serial + ".xml"
+		path := strings.ToLower(f.archiveName())
 		total += len(f.XML)
-		if e != nil || !ip.Is4() || !serialName.MatchString(f.Serial) || len(f.XML) > 256<<10 || total > 8<<20 || seen[path] {
+		if e != nil || !ip.Is4() || len(f.XML) > 256<<10 || total > 8<<20 || seen[path] {
 			return errors.New("请检查 IP、序列号、文件大小和重复条目")
 		}
 		seen[path] = true
-		if err := validateRecoveryXMLSerial(f.XML, f.Serial); err != nil {
+		preview, err := InspectRecoveryXML(f.XML, f.Serial)
+		if err != nil {
 			return err
+		}
+		if !serialName.MatchString(f.Serial) && (preview.Format != "hikvision-400" || f.Serial != preview.Serial) {
+			return errors.New("请检查设备的完整序列号")
 		}
 	}
 	return nil
 }
 
-// ValidateRecoveryXML checks the document without modifying its original encoding or bytes.
-func ValidateRecoveryXML(data []byte) error {
-	return validateRecoveryXMLSerial(data, "")
+// RecoveryPreview describes the original bytes. Challenge is only present for a
+// recognized text-format request and excludes the appended device serial.
+type RecoveryPreview struct {
+	Format    string `json:"format"`
+	Root      string `json:"root"`
+	Size      int    `json:"size"`
+	Serial    string `json:"serial,omitempty"`
+	Challenge string `json:"challenge,omitempty"`
 }
 
-func validateRecoveryXMLSerial(data []byte, expected string) error {
+func InspectRecoveryXML(data []byte, expectedSerial string) (RecoveryPreview, error) {
 	if len(data) == 0 || len(data) > 256<<10 {
-		return errors.New("请使用不超过 256 KiB 的原厂 XML")
+		return RecoveryPreview{}, errors.New("文件为空或超过 256 KiB")
+	}
+	if bytes.IndexByte(data, '<') < 0 {
+		code, serial, err := hik400.Split(data, expectedSerial)
+		if err != nil {
+			return RecoveryPreview{}, err
+		}
+		return RecoveryPreview{Format: "hikvision-400", Size: len(data), Serial: serial, Challenge: code}, nil
+	}
+	root, err := standardRecoveryRoot(data, expectedSerial)
+	if err != nil {
+		return RecoveryPreview{}, err
+	}
+	return RecoveryPreview{Format: "xml", Size: len(data), Root: root}, nil
+}
+
+// ValidateRecoveryXML validates standard XML for workflows such as Dahua that require it.
+func ValidateRecoveryXML(data []byte) error {
+	_, err := standardRecoveryRoot(data, "")
+	return err
+}
+func standardRecoveryRoot(data []byte, expected string) (string, error) {
+	if len(data) == 0 || len(data) > 256<<10 {
+		return "", errors.New("请使用不超过 256 KiB 的原厂 XML")
 	}
 	dec, err := recoveryDecoder(data)
 	if err != nil {
-		return err
+		return "", err
 	}
 	depth, roots, snDepth := 0, 0, 0
 	var declared strings.Builder
+	var root string
 	for {
 		t, e := dec.Token()
 		if e == io.EOF {
 			break
 		}
 		if e != nil {
-			return errors.New("恢复请求不是完整 XML")
+			return "", errors.New("恢复请求不是完整 XML")
 		}
 		switch v := t.(type) {
 		case xml.StartElement:
 			if depth == 0 {
 				roots++
+				root = v.Name.Local
 				switch strings.ToLower(v.Name.Local) {
 				case "probe", "probematch", "probematches", "envelope", "responsestatus", "deviceinfo", "securitycap", "html", "error":
-					return errors.New("所选文件是发现、状态或网页回包，请导入厂商导出的密码找回申请 XML")
+					return "", errors.New("所选文件是发现、状态或网页回包，请导入厂商导出的密码找回申请 XML")
 				}
 			}
 			depth++
 			if depth > 96 {
-				return errors.New("XML 层数异常")
+				return "", errors.New("XML 层数异常")
 			}
 			if snDepth != 0 {
-				return errors.New("设备序列号字段应为单一文本")
+				return "", errors.New("设备序列号字段应为单一文本")
 			}
 			if expected != "" {
 				switch strings.ToLower(v.Name.Local) {
@@ -106,30 +145,34 @@ func validateRecoveryXMLSerial(data []byte, expected string) error {
 		case xml.EndElement:
 			if snDepth != 0 && depth == snDepth {
 				if sn := strings.TrimSpace(declared.String()); sn != "" && sn != expected {
-					return errors.New("XML 中声明的设备序列号与所选设备不符")
+					return "", errors.New("XML 中声明的设备序列号与所选设备不符")
 				}
 				snDepth = 0
 			}
 			depth--
 		case xml.ProcInst:
 			if v.Target != "xml" || roots != 0 {
-				return errors.New("XML 中含不支持的处理指令")
+				return "", errors.New("XML 中含不支持的处理指令")
 			}
 		case xml.Directive:
-			return errors.New("恢复请求不能包含 XML 声明块")
+			return "", errors.New("恢复请求不能包含 XML 声明块")
 		case xml.CharData:
 			if snDepth != 0 {
 				declared.Write(v)
 			}
 			if depth == 0 && strings.TrimSpace(string(v)) != "" {
-				return errors.New("请求根元素外有多余文字")
+				return "", errors.New("请求根元素外有多余文字")
 			}
 		}
 	}
 	if roots != 1 {
-		return errors.New("恢复请求需要一个 XML 根元素")
+		return "", errors.New("恢复请求需要一个 XML 根元素")
 	}
-	return nil
+	return root, nil
+}
+
+func (f RecoveryFile) archiveName() string {
+	return f.IP + "/" + folder400(f.Serial, false) + ".xml"
 }
 
 func PackRecovery(w io.Writer, files []RecoveryFile) error {
@@ -138,7 +181,7 @@ func PackRecovery(w io.Writer, files []RecoveryFile) error {
 	}
 	z := zip.NewWriter(w)
 	for _, f := range files {
-		entry, e := z.Create(f.IP + "/" + f.Serial + ".xml")
+		entry, e := z.Create(f.archiveName())
 		if e != nil {
 			return e
 		}

@@ -7,8 +7,6 @@ import (
 	"encoding/binary"
 	"encoding/xml"
 	"errors"
-	"github.com/makiuchi-d/gozxing"
-	"github.com/makiuchi-d/gozxing/qrcode"
 
 	"image"
 	_ "image/jpeg"
@@ -17,15 +15,48 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/makiuchi-d/gozxing"
+	"github.com/makiuchi-d/gozxing/qrcode"
+	"netpulse.mobile/internal/hik400"
 )
 
 const XMLLimit = 128 << 10
 const ImageLimit = 2 << 20
 
-func XML(raw []byte) (string, error) {
-	if len(raw) == 0 || len(raw) > XMLLimit {
-		return "", errors.New("XML 为空或超过 128 KiB")
+// RecoveryPreview describes the original bytes. Challenge is only present for a
+// recognized text-format request and excludes the appended device serial.
+type RecoveryPreview struct {
+	Format    string `json:"format"`
+	Root      string `json:"root"`
+	Size      int    `json:"size"`
+	Serial    string `json:"serial,omitempty"`
+	Challenge string `json:"challenge,omitempty"`
+}
+
+func InspectXML(data []byte, expectedSerial string) (RecoveryPreview, error) {
+	if len(data) == 0 || len(data) > XMLLimit {
+		return RecoveryPreview{}, errors.New("文件为空或超过 128 KiB")
 	}
+	if bytes.IndexByte(data, '<') < 0 {
+		code, serial, err := hik400.Split(data, expectedSerial)
+		if err != nil {
+			return RecoveryPreview{}, err
+		}
+		return RecoveryPreview{Format: "hikvision-400", Size: len(data), Serial: serial, Challenge: code}, nil
+	}
+	root, err := standardRoot(data)
+	if err != nil {
+		return RecoveryPreview{}, err
+	}
+	return RecoveryPreview{Format: "xml", Size: len(data), Root: root}, nil
+}
+
+func XML(raw []byte) (string, error) {
+	preview, err := InspectXML(raw, "")
+	return preview.Root, err
+}
+func standardRoot(raw []byte) (string, error) {
 	var order binary.ByteOrder
 	switch {
 	case bytes.HasPrefix(raw, []byte{0xff, 0xfe}):

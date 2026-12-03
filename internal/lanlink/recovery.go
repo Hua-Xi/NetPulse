@@ -86,6 +86,9 @@ func recoveryMeta(kind string, who RecoveryOrigin, data []byte) (RecoveryItem, e
 		if e := cctvprov.ValidateRecoveryFiles([]cctvprov.RecoveryFile{{IP: who.IP, Serial: who.Serial, XML: data}}); e != nil {
 			return meta, e
 		}
+		if who.Vendor != "hikvision" && bytes.IndexByte(data, '<') < 0 {
+			return meta, errors.New("所选厂商与海康 400 申请文件不符")
+		}
 		meta.Name, meta.MediaType = baseName+".xml", "application/xml"
 	case "qr":
 		if len(data) == 0 || len(data) > MaxRecoveryImage {

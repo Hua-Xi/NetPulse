@@ -260,6 +260,9 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun sharedRecoveryXml(token: String) = native(token) { documents.sharedXml() }
         @JavascriptInterface fun dismissSharedXml(token: String, id: String) = native(token) { documents.dismissXml(id); ok() }
         @JavascriptInterface fun pickRecoveryXml() = runOnUiThread { if (!closed && core.connection != null) documents.pick(DocumentTransfer.RECOVERY_XML) }
+        @JavascriptInterface fun shareRecoveryXml(encoded: String, name: String) {
+            if (!closed && core.connection != null) documents.fieldReport("recovery-xml", encoded, true, name)
+        }
         @JavascriptInterface fun saveRecoveryFile(kind: String, encoded: String, name: String) {
             if (!closed && core.connection != null && kind in setOf("recovery-xml", "recovery-png", "recovery-jpeg")) {
                 documents.fieldReport(kind, encoded, false, name)

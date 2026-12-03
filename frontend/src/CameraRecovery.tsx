@@ -22,6 +22,17 @@ const hikHelp = "https://www.hikvision.com/cn/password-reset/";
 const dahuaHelp = "https://dahuawiki.com/FAQ/Password_Reset_IPC_ConfigTool";
 type Candidate = main.RecoveryCandidate;
 type RequestFile = main.CameraRecoveryFile;
+type XMLPreview = Awaited<ReturnType<typeof api.CheckRecoveryXML>>;
+type RecoveryDocument = { file: RequestFile; preview: XMLPreview };
+
+function DocumentInfo({ preview }: { preview: XMLPreview }) {
+  return <>
+    <strong>{preview.format === "hikvision-400" ? "海康 400 申请文件（纯文本格式）" : "标准 XML"}</strong>
+    {preview.serial && <div>完整序列号 <span className="camera-serial">{preview.serial}</span></div>}
+    {preview.root && <div>根元素 {preview.root}</div>}
+    <div>{preview.size} 字节</div>
+  </>;
+}
 type ShareSource = "operator-selected" | "device-response" | "vendor-export";
 type QRSource = "manual" | "wire" | "sdk" | "email" | "original";
 const qrSourceLabel: Record<QRSource, string> = {
@@ -97,7 +108,8 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     [fields, setFields] = useState<string[]>([]);
   const [qr, setQR] = useState(""),
     [manual, setManual] = useState(""),
-    [files, setFiles] = useState<RequestFile[]>([]);
+    [files, setFiles] = useState<RecoveryDocument[]>([]);
+  const [preview, setPreview] = useState<{ name: string; details: XMLPreview }>();
   const [editIP, setIP] = useState(incoming?.ip || ""),
     [serial, setSerial] = useState(incoming?.serial || "");
   const [method, setMethod] = useState("code"),
@@ -135,8 +147,8 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
   const sameCredentialTarget = !!target && device?.vendor === "hikvision" && device.ip === target.ip &&
     !!device.mac && normalizeMAC(device.mac) === normalizeMAC(target.mac);
   const original = files.find(
-    (f) => f.ip === target?.ip && !!target.serial && f.serial === target.serial,
-  );
+    ({ file }) => target && file.ip === target.ip && !!target.serial && file.serial === target.serial,
+  )?.file;
   useEffect(() => {
     let live = true;
     api.FieldOptions().then(options => {
@@ -198,6 +210,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     setManual("");
     setNote("");
     setFields([]);
+    setPreview(undefined);
     setReceipt("");
     clearReset();
   }
@@ -247,7 +260,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
         }}));
         setResetStatus(`设备 ${target.ip} 已受理。请用新密码登录核对结果。` + (auditNote || ""));
         setBatch400(items => items.filter(item => item.serial !== target.serial));
-        setFiles(items => items.filter(item => item.serial !== target.serial || item.ip !== target.ip));
+        setFiles(items => items.filter(({ file }) => file.serial !== target.serial || file.ip !== target.ip));
       }
     } catch (e) {
       if (revision === selectionRevision.current) {
@@ -288,7 +301,10 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     if (revision !== selectionRevision.current) return;
     if (source === "sdk" && result.xml) {
       const xml = new main.CameraRecoveryFile({ip:target.ip, serial:target.serial, payload:result.xml, source:"device-response"});
-      setFiles(items => [...items.filter(f => f.ip !== xml.ip || f.serial !== xml.serial), xml]);
+      const details = await api.CheckRecoveryXML(xml);
+      if (revision !== selectionRevision.current) return;
+      setFiles(items => [...items.filter(({ file }) => file.ip !== xml.ip || file.serial !== xml.serial), {file: xml, preview: details}]);
+      setPreview({name: "SDK 申请材料", details});
       setNote("海康 SDK 返回了 XML，可原样保存或共享给工程宝。");
       return;
     }
@@ -347,19 +363,33 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     setDidShare(true);
     (kind === "qr" ? setDialogNote : setNote)("已共享给 " + session.peer + "，工程宝可在手机直连中读取。");
   }
-  async function addXML(file: File) {
-    if (!editIP || !serial)
-      throw Error("请先选设备，或在手工模式填原设备 IP 和序列号。");
-    if (file.size === 0 || file.size > 131072 || files.length >= 64)
-      throw Error("每份 XML 最大 128 KiB，每批最多 64 台。");
-    if (files.some((f) => f.ip === editIP && f.serial === serial))
+  async function importXML(input: File, mode: "preview" | "request" | "receipt") {
+    const revision = selectionRevision.current;
+    setPreview(undefined);
+    if (mode === "receipt") setReceipt("");
+    if (!input.size || input.size > 131072) throw Error("请选择不超过 128 KiB 的 XML 文件。");
+    const ip = mode === "request" ? editIP : target?.ip || "";
+    const selectedSerial = mode === "request" ? serial : target?.serial || "";
+    const bytes = new Uint8Array(await input.arrayBuffer());
+    const file = new main.CameraRecoveryFile({ip, serial: selectedSerial, payload: base64Bytes(bytes), source: "operator-selected"});
+    const details = await api.CheckRecoveryXML(file);
+    if (revision !== selectionRevision.current) return;
+    setPreview({name: input.name, details});
+    if (mode === "preview") return;
+    if (mode === "receipt") {
+      if (details.format === "hikvision-400") throw Error("此文件是海康 400 申请文件，请选择厂商返回的回执 XML。");
+      setReceipt(input.name);
+      return;
+    }
+    file.serial = selectedSerial || details.serial || "";
+    if (!ip || !file.serial) throw Error("已预览文件；加入批量清单前，请在手工模式填写原设备 IP 和完整序列号。");
+    if (details.format === "xml" && /^encrypt(?:[._-].*)?\.xml$/i.test(input.name))
+      throw Error("已预览官方回执。请在原厂工具中导入回执。");
+    if (files.length >= 64) throw Error("每批最多 64 台，请先保存并移除已处理的材料。");
+    if (files.some(item => item.file.ip === ip && item.file.serial === file.serial))
       throw Error("这台设备已有一份请求，请先移除旧文件。");
-    if (/^encrypt(?:[._-].*)?\.xml$/i.test(file.name))
-      throw Error("这是官方回执文件，请在原厂重置窗口导入。");
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const request = new main.CameraRecoveryFile({ ip: editIP, serial, payload: base64Bytes(bytes),source:"operator-selected" });
-    await api.CheckRecoveryXML(request);
-    setFiles((v) => [...v, request]);
+    if (!selectedSerial && details.serial) setSerial(details.serial);
+    setFiles(items => [...items, {file, preview: details}]);
     setNote("已校验并加入 XML，保存时保留原始字节。");
   }
   return (
@@ -446,7 +476,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
           nic={nic} busy={busy} setBusy={setBusy} stored={batch400}
           invalidate={d => {
             setBatch400(items => items.filter(i => i.serial !== d.serial));
-            setFiles(items => items.filter(i => i.serial !== d.serial || i.ip !== d.ip));
+            setFiles(items => items.filter(({ file }) => file.serial !== d.serial || file.ip !== d.ip));
             if (target && rowKey(d) === key) discardWireMaterial();
           }}
           store={item => setBatch400(rows => [...rows.filter(r => r.serial !== item.serial), item])}
@@ -527,9 +557,13 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                 <button disabled={!target?.serial || !!original || files.length >= 64}
                   onClick={() => void run(async () => {
                     if (!target) return;
+                    const revision = selectionRevision.current;
                     const file = await api.ReadSADPExportFolder(target.ip, target.serial);
-                    if (file?.payload) {
-                      setFiles((v) => [...v, file]);
+                    if (file?.payload && revision === selectionRevision.current) {
+                      const details = await api.CheckRecoveryXML(file);
+                      if (revision !== selectionRevision.current) return;
+                      setFiles(items => [...items, {file, preview: details}]);
+                      setPreview({name: "原厂导出材料", details});
                       setNote("已按设备序列号读取原厂导出的 XML，可保存或加入批量 ZIP。");
                     }
                   })}>从原厂导出目录读取 XML</button>
@@ -575,6 +609,16 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
           )}
           {original && !isDahua && <button onClick={() => void run(() => share("xml", original.payload, original.source === "device-response" ? "device-response" : original.source === "vendor-export" ? "vendor-export" : "operator-selected"))}>共享这份 XML 给工程宝</button>}
           </>}
+          <label>导入找回 XML 并预览
+            <input type="file" accept=".xml" onChange={e => {
+              const file = e.target.files?.[0]; e.target.value = "";
+              if (file) void run(() => importXML(file, "preview"));
+            }}/>
+          </label>
+          {preview && <section aria-label="导入文件预览">
+            <h4>{preview.name}</h4>
+            <DocumentInfo preview={preview.details}/>
+          </section>}
           {didShare && <button onClick={() => void run(async () => {
             await api.RevokeRecoveryLANLink(); setDidShare(false); setNote("已撤销本次配对中全部找回材料的下载。");
           })}>撤销找回材料共享</button>}
@@ -637,7 +681,10 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                 <>
                   <label>回执文件
                     <input type="file" accept=".xml" key={key}
-                      onChange={e => setReceipt(e.target.files?.[0]?.name || "")} />
+                      onChange={e => {
+                        const file = e.target.files?.[0]; e.target.value = "";
+                        if (file) void run(() => importXML(file, "receipt"));
+                      }} />
                   </label>
                   <p>{receipt ? "已选回执 " + receipt + "。" : ""}请在海康原厂工具中选择同一序列号并导入回执。</p>
                   <button onClick={() => void run(async () => { setNote(await api.OpenHikvisionRecoveryTool()); })}>
@@ -709,14 +756,15 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   e.target.value = "";
-                  if (f) void run(() => addXML(f));
+                  if (f) void run(() => importXML(f, "request"));
                 }}
               />
             </label>
           </div>
-          {files.map((f, i) => (
+          {files.map(({file: f, preview: details}, i) => (
             <div key={f.ip + "|" + f.serial}>
-              {f.ip} · <span className="camera-serial">{f.serial}</span>{" "}
+              <div>{f.ip}{!details.serial && <> · <span className="camera-serial">{f.serial}</span></>}</div>
+              <DocumentInfo preview={details}/>
               <button
                 onClick={() =>
                   void run(async () => {
@@ -735,7 +783,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
             disabled={!files.length || busy}
             onClick={() =>
               void run(async () => {
-                if (await api.SaveRecoveryRequests(files))
+                if (await api.SaveRecoveryRequests(files.map(item => item.file)))
                   setNote("已保存请求 ZIP。");
               })
             }

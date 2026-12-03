@@ -20,11 +20,7 @@ func (s *Server) recovery(r *http.Request, op string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		root, err := recovery.XML(raw)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]string{"root": root}, nil
+		return recovery.InspectXML(raw, r.URL.Query().Get("serial"))
 	}
 	if op != "list" && op != "xml" && op != "qr" {
 		return nil, errors.New("未知材料操作")

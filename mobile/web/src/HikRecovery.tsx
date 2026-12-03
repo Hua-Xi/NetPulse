@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import {describeMaterial,materialMismatch,type RecoveryItem} from "./recoveryBrands";
 import {recoveryBrands,recoveryDocumentLabel,type RecoveryBrand} from "./recoveryBrands";
 import { native, request } from "./api";
-import { bytesFrom64 } from "./xmlPreview";
+import {readRecoveryXML, type RecoveryXML} from "./xmlPreview";
+import {Plain400Preview} from "./Plain400Preview";
 import { discoveredOrigin } from "./cctvWall";
 import { Field, Notice, useJob } from "./ui";
 import type { Adapter, Device } from "./types";
@@ -101,7 +102,7 @@ export function DeviceRecoveryQR({device, begin, show}: {device: Device; begin: 
 }
 
 type Item = RecoveryItem;
-type Payload = { name: string; data: string; mediaType: string; size: number; root?: string; sha256?:string };
+type Payload = { name: string; data: string; mediaType: string; size: number; xml?: RecoveryXML; sha256?:string };
 export function RecoveryMaterials({brand,adapter,device, qrImage}: {brand:RecoveryBrand;adapter?: Adapter;device?:Device; qrImage: (text:string) => string}) {
   const [available,setAvailable] = useState<Item[]>([]);
   const [session,setSession] = useState("");
@@ -113,11 +114,10 @@ export function RecoveryMaterials({brand,adapter,device, qrImage}: {brand:Recove
   const job = useJob();
   const peer = {adapter: adapter?.name, source: adapter?.ip};
 
-  async function readXML(name:string, data:string, origin:string, sha256?:string) {
-    const bytes = bytesFrom64(data);
-    const r = await request<{root:string}>("link/recovery/check-xml", bytes.buffer);
+  async function readXML(name:string, data:string, origin:string, item?:Item) {
+    const {xml, size} = await readRecoveryXML(data, item?.serial);
     if (!live.current) return;
-    setFile({name, data, mediaType:"application/xml", size:bytes.byteLength, root:r.root,sha256});
+    setFile({name, data, mediaType:"application/xml", size, xml, sha256:item?.sha256});
     setSource(origin); setNote("");
   }
   useEffect(() => {
@@ -176,7 +176,7 @@ export function RecoveryMaterials({brand,adapter,device, qrImage}: {brand:Recove
       if (!live.current) return;
       if(result.mediaType!==item.mediaType || atob(result.data).length!==item.size)throw Error("电脑所选材料已变化，请重新读取目录。");
       const origin="已配对电脑 · "+describeMaterial(item);
-      if (item.kind==="xml"){await readXML(item.name,result.data,origin,item.sha256);return}
+      if (item.kind==="xml"){await readXML(item.name,result.data,origin,item);return}
       setFile({name:item.name,data:result.data,mediaType:result.mediaType,size:item.size,sha256:item.sha256});
       setSource(origin+" · 手机已离线识别出二维码"); setNote("");
     } catch(e) {
@@ -203,9 +203,10 @@ export function RecoveryMaterials({brand,adapter,device, qrImage}: {brand:Recove
         <button disabled={job.busy || !!materialMismatch(item,brand,device)} onClick={()=>void job.run(()=>fetchItem(item))}>取回 {item.name}（{Math.ceil(item.size/1024)} KiB）</button></div>)}
     </details>
     {file&&<section className="entry">
-      <strong>{file.name}</strong><p>{source} · {file.size} 字节</p>
+      <strong>{file.name}</strong><p>{source}{file.xml?.format !== "hikvision-400" && " · " + file.size + " 字节"}</p>
       {file.sha256 && <details><summary>查看已核对的 SHA-256</summary><code style={{overflowWrap:"anywhere"}}>{file.sha256}</code></details>}
-      {file.root ? <p>{recoveryDocumentLabel(brand,file.name)}，根元素 {file.root}。原件的来源和有效期以设备与原厂反馈为准。</p> :
+      {file.xml?.format === "hikvision-400" ? <Plain400Preview key={file.data} xml={file.xml} data={file.data} name={file.name} size={file.size}/> :
+        file.xml ? <p>{recoveryDocumentLabel(brand,file.name)}，根元素 {file.xml.root}。原件的来源和有效期以设备与原厂反馈为准。</p> :
         <img alt="所选恢复材料的二维码" className="field-share-qr" src={"data:"+file.mediaType+";base64,"+file.data} />}
       <div className="buttons">
         <button disabled={job.busy} onClick={()=>{

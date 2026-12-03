@@ -4,10 +4,11 @@ package cctvprov
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/base64"
 	"errors"
 	"regexp"
 	"strings"
+
+	"netpulse/internal/hik400"
 )
 
 // Request400 is the read-only application material for a single device.
@@ -18,17 +19,11 @@ type Request400 struct {
 }
 
 var reservedFolder400 = regexp.MustCompile(`(?i)^(CON|CONIN\$|CONOUT\$|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)`)
-var shortSerial400 = regexp.MustCompile("^[A-Za-z0-9]{9}$")
 
 func (r Request400) document() (string, []byte, error) {
 	n := len(r.Serial)
-	if n < 16 || n > 64 || !shortSerial400.MatchString(r.Serial[n-9:]) {
+	if !hik400.ValidSerial(r.Serial) {
 		return "", nil, errors.New("完整序列号须为 16–64 个可见 ASCII 字符，末尾 9 位须为英文字母或数字")
-	}
-	for _, ch := range []byte(r.Serial) {
-		if ch < 0x21 || ch > 0x7e {
-			return "", nil, errors.New("设备序列号含空白或非 ASCII 字符")
-		}
 	}
 	if err := validateWireChallenge(r.Challenge); err != nil {
 		return "", nil, err
@@ -36,17 +31,8 @@ func (r Request400) document() (string, []byte, error) {
 	return r.Serial[n-9:] + ".xml", []byte(r.Challenge + r.Serial), nil
 }
 
-func validateWireChallenge(value string) error {
-	if len(value) < 64 || len(value) > 2048 || strings.ContainsAny(value, "\r\n") {
-		return errors.New("申请串须为 64–2048 字节的单行 Base64")
-	}
-	if _, err := base64.StdEncoding.Strict().DecodeString(value); err != nil {
-		if _, rawErr := base64.RawStdEncoding.Strict().DecodeString(value); rawErr != nil {
-			return errors.New("设备申请串不是有效 Base64")
-		}
-	}
-	return nil
-}
+// Wire replies, local imports and exports require the same Base64 encoding.
+func validateWireChallenge(value string) error { return hik400.ValidateChallenge(value) }
 
 // folder400 keeps ordinary serials readable on Windows. Escape the literal
 // '%' as well, so decoding always recovers the exact original serial.

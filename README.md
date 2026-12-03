@@ -4,11 +4,11 @@ NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版�
 
 **当前源码版本为 V1.0.6。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
 
-[下载 Windows x64 桌面版 1.0.6](https://github.com/Hua-Xi/NetPulse/releases/tag/v1.0.6)
+[下载 Windows x64 桌面版 1.0.6](https://github.com/Hua-Xi/NetPulse/releases/tag/v1.0.6-xml-import)
 
 ## Android 手机版
 
-手机和工程宝可下载同一份已签名的 1.2.6 现场测试 APK，支持 Android 6.0（API 23）及以上的 ARM 32 位和 64 位设备。已安装同签名 1.2.5 的设备可直接覆盖升级，保留现场、IP 台账和自建排障树。[下载手机版 1.2.6](https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.2.6)
+手机和工程宝可下载同一份已签名的 1.2.6 现场测试 APK，支持 Android 6.0（API 23）及以上的 ARM 32 位和 64 位设备。已安装同签名 1.2.5 的设备可直接覆盖升级，保留现场、IP 台账和自建排障树。[下载手机版 1.2.6](https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.2.6-xml-import)
 
 在首页点「忘记密码」，选择网卡和设备后可获取二维码或直接保存海康 400 申请文件。扫描页支持清单对账、固定设备和上电计时。排障树支持续查卡和 169.254 自动地址排查。[手机版使用说明](mobile/docs/MOBILE_RELEASE.md) · [源码与构建](mobile/README.md) · [社区排障树](community-playbooks/README.md)
 

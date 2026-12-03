@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Package hik400 validates the two fields of a text-format Hikvision 400 request.
+package hik400
+
+import (
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"regexp"
+	"strings"
+)
+
+var (
+	serialPattern = regexp.MustCompile(`^[!-~]{7,55}[A-Za-z0-9]{9}$`)
+	modelStart    = regexp.MustCompile(`^[A-Za-z0-9]`)
+)
+
+func ValidSerial(s string) bool { return serialPattern.MatchString(s) }
+
+func ValidateChallenge(s string) error {
+	if len(s) < 64 || len(s) > 2048 || strings.ContainsAny(s, "\r\n") {
+		return errors.New("申请串须为 64–2048 字节的单行 Base64")
+	}
+	if _, err := base64.StdEncoding.Strict().DecodeString(s); err != nil {
+		if _, err := base64.RawStdEncoding.Strict().DecodeString(s); err != nil {
+			return errors.New("设备申请串不是有效 Base64")
+		}
+	}
+	return nil
+}
+
+// Split keeps both fields verbatim. There is no on-disk separator. A full serial
+// from the selected device supplies the boundary; a standalone import requires
+// either valid Base64 padding or a unique model prefix at a valid boundary.
+func Split(raw []byte, expectedSerial string) (string, string, error) {
+	if len(raw) < 64+16 || len(raw) > 2048+64 || bytes.IndexByte(raw, '<') >= 0 {
+		return "", "", errors.New("文件不符合海康 400 纯文本申请格式")
+	}
+	text := string(raw)
+	if expectedSerial != "" {
+		if ValidSerial(expectedSerial) && strings.HasSuffix(text, expectedSerial) {
+			code := text[:len(text)-len(expectedSerial)]
+			if ValidateChallenge(code) == nil {
+				return code, expectedSerial, nil
+			}
+		}
+		return "", "", errors.New("请核对 400 申请格式和所选设备的完整序列号")
+	}
+	// Canonical Base64 padding is a delimiter even for an unfamiliar model.
+	// Requiring a model letter or digit after it excludes excess '=' bytes.
+	if pad := strings.IndexByte(text, '='); pad >= 0 {
+		after := pad + 1
+		if after < len(text) && text[after] == '=' {
+			after++
+		}
+		code, sn := text[:after], text[after:]
+		if modelStart.MatchString(sn) && ValidSerial(sn) && ValidateChallenge(code) == nil {
+			return code, sn, nil
+		}
+	}
+	var split int
+	for i := max(64, len(text)-64); i <= min(2048, len(text)-16); i++ {
+		sn := text[i:]
+		if !strings.EqualFold(sn[:3], "DS-") && !strings.EqualFold(sn[:4], "iDS-") {
+			continue
+		}
+		if ValidSerial(sn) && ValidateChallenge(text[:i]) == nil {
+			if split != 0 {
+				return "", "", errors.New("400 申请串与序列号的边界不明确，请核对设备完整序列号")
+			}
+			split = i
+		}
+	}
+	if split == 0 {
+		return "", "", errors.New("无法识别海康 400 申请串和完整序列号")
+	}
+	return text[:split], text[split:], nil
+}

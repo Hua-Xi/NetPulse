@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"image/png"
+	"net/netip"
 	"path/filepath"
 	"time"
 
@@ -127,6 +128,9 @@ func (a *App) SaveOriginalRecoveryXML(f CameraRecoveryFile) (string, error) {
 	case "device-response":
 		name = "海康-SDK返回的找回材料"
 	}
+	if bytes.IndexByte(file.XML, '<') < 0 {
+		return a.saveDocument(file.Serial[len(file.Serial)-9:], "xml", file.XML)
+	}
 	return a.saveDocument(name+"-"+file.Serial, "xml", file.XML)
 }
 
@@ -222,12 +226,18 @@ func (a *App) resetSelectedCamera(index int, mac, ip, serial, securityCode, pass
 
 // CheckRecoveryXML validates an imported vendor file before labeling it as a
 // request in the UI. Saving and ZIP export independently repeat validation.
-func (a *App) CheckRecoveryXML(f CameraRecoveryFile) error {
+func (a *App) CheckRecoveryXML(f CameraRecoveryFile) (cctvprov.RecoveryPreview, error) {
 	file, err := decodeRecoveryFile(f)
 	if err != nil {
-		return err
+		return cctvprov.RecoveryPreview{}, err
 	}
-	return cctvprov.ValidateRecoveryFiles([]cctvprov.RecoveryFile{file})
+	if file.IP != "" {
+		ip, err := netip.ParseAddr(file.IP)
+		if err != nil || !ip.Is4() {
+			return cctvprov.RecoveryPreview{}, errors.New("请选择有效的 IPv4 设备")
+		}
+	}
+	return cctvprov.InspectRecoveryXML(file.XML, file.Serial)
 }
 
 func (a *App) ReadSADPExportFolder(ip, serial string) (CameraRecoveryFile, error) {

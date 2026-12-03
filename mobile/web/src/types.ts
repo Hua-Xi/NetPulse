@@ -123,6 +123,7 @@ export interface Native {
   sharedRecoveryXml?(token: string): string;
   dismissSharedXml?(token: string, id: string): string;
   exportHikvision400?(challenge: string, serial: string, share: boolean): void;
+  shareRecoveryXml?(base64: string, name: string): void;
   saveRecoveryFile?(kind: string, base64: string, name: string): void;
   scanPairQr?(): void;
   pickQrImage?(): void;

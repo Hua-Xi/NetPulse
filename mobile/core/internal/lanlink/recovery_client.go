@@ -137,7 +137,11 @@ func (c *Client) RecoveryFile(ctx context.Context, d Material) ([]byte, string, 
 		return nil, "", errors.New("材料格式、长度或 SHA-256 摘要与目录不符，请重新读取目录")
 	}
 	if d.Kind == "xml" {
-		_, err = recovery.XML(data)
+		var preview recovery.RecoveryPreview
+		preview, err = recovery.InspectXML(data, d.Serial)
+		if err == nil && preview.Format == "hikvision-400" && d.Vendor != "" && d.Vendor != "hikvision" {
+			return nil, "", errors.New("所选材料标记的厂商与海康 400 申请文件不符")
+		}
 	} else {
 		err = recovery.Image(data, typ)
 	}

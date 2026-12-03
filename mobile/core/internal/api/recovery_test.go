@@ -19,6 +19,7 @@ import (
 	"netpulse.mobile/internal/cctv"
 	"netpulse.mobile/internal/lanlink"
 	"netpulse.mobile/internal/network"
+	"netpulse.mobile/internal/recovery"
 	"netpulse.mobile/internal/site"
 )
 
@@ -210,6 +211,25 @@ func TestLocalSADPWriteChecksMethodLinkAndAuthorization(t *testing.T) {
 		})
 		if called != tc.ok || (err == nil) != tc.ok {
 			t.Fatalf("%s %s: called=%v, err=%v", tc.method, tc.op, called, err)
+		}
+	}
+}
+
+func TestCheckXMLUsesSelectedSerialToResolveUnpaddedMaterial(t *testing.T) {
+	const serial = "UNKNOWN-MODEL-D62346169"
+	code := strings.Repeat("A", 176)
+	for _, param := range []string{"", serial, "WRONG-MODEL-D62346169"} {
+		r := httptest.NewRequest("POST", "/api/link/recovery/check-xml?serial="+param, strings.NewReader(code+serial))
+		result, err := new(Server).recovery(r, "check-xml")
+		if param != serial {
+			if err == nil {
+				t.Fatal("accepted ambiguous or mismatching serial")
+			}
+			continue
+		}
+		preview, ok := result.(recovery.RecoveryPreview)
+		if err != nil || !ok || preview.Serial != serial || preview.Challenge != code || preview.Size != len(code+serial) {
+			t.Fatal(preview, err)
 		}
 	}
 }

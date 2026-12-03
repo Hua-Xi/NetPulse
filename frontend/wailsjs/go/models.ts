@@ -1215,6 +1215,26 @@ export namespace cctvprov {
 	        this.note = source["note"];
 	    }
 	}
+	export class RecoveryPreview {
+	    format: string;
+	    root: string;
+	    size: number;
+	    serial?: string;
+	    challenge?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RecoveryPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.format = source["format"];
+	        this.root = source["root"];
+	        this.size = source["size"];
+	        this.serial = source["serial"];
+	        this.challenge = source["challenge"];
+	    }
+	}
 	export class Request400 {
 	    serial: string;
 	    challenge: string;

@@ -155,7 +155,7 @@ export function CheckCertificate(arg1:string):Promise<speedtest.Certificate>;
 
 export function CheckEnvironment():Promise<envcheck.Report>;
 
-export function CheckRecoveryXML(arg1:main.CameraRecoveryFile):Promise<void>;
+export function CheckRecoveryXML(arg1:main.CameraRecoveryFile):Promise<cctvprov.RecoveryPreview>;
 
 export function CheckService(arg1:scanner.Endpoint):Promise<scanner.Report>;
 

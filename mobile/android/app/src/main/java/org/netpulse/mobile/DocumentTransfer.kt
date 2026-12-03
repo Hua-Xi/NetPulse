@@ -213,7 +213,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
             val result = runCatching {
                 val dir = File(activity.cacheDir, "field-reports").also { it.mkdirs() }
                 dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86400000L }?.forEach { it.deleteRecursively() }
-                val file = if (kind == "hikvision-400") {
+                val file = if (kind == "hikvision-400" || kind == "recovery-xml") {
                     val folder = File(dir, java.util.UUID.randomUUID().toString())
                     check(folder.mkdir())
                     File(folder, documentName)

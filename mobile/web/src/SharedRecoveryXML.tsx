@@ -1,8 +1,9 @@
 import {useCallback, useEffect, useRef, useState} from "react";
-import {native, request} from "./api";
+import {native} from "./api";
 import {Card, Field, Notice} from "./ui";
 import {ambiguousIdentity, deviceKey} from "./deviceIdentity";
-import {bytesFrom64, identityFromXML, xmlCandidates, type XMLIdentity} from "./xmlPreview";
+import {readRecoveryXML, xmlCandidates} from "./xmlPreview";
+import {Plain400Preview} from "./Plain400Preview";
 import type {Device} from "./types";
 
 export type SharedXML = {id: string; name?: string; data?: string; error?: string};
@@ -38,18 +39,15 @@ export function SharedXMLPreview(props: PreviewProps) {
 }
 
 function Preview({file, devices, onSelect, onDismiss}: PreviewProps) {
-  const [preview, setPreview] = useState<{root: string; size: number; fields: XMLIdentity}>();
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof readRecoveryXML>>>();
   const [error, setError] = useState(file.error || ""), [note, setNote] = useState("");
   const [picked, setPicked] = useState("");
   const saving = useRef(false);
   useEffect(() => {
     let alive = true;
     if (file.data && !file.error) {
-      (async () => {
-        const bytes = bytesFrom64(file.data!);
-        const result = await request<{root: string}>("link/recovery/check-xml", bytes.buffer);
-        if (alive) setPreview({root: result.root, size: bytes.length, fields: identityFromXML(bytes)});
-      })().catch((e: Error) => { if (alive) setError(e.message); });
+      readRecoveryXML(file.data).then(result => { if (alive) setPreview(result); })
+        .catch((e: Error) => { if (alive) setError(e.message); });
     }
     function saved(e: Event) {
       if (!saving.current) return;
@@ -66,8 +64,10 @@ function Preview({file, devices, onSelect, onDismiss}: PreviewProps) {
   return <Card title="收到分享的 XML">
     <strong>{file.name || "找回材料"}</strong>
     {preview && <>
-      <p>{preview.size} 字节 · 根元素 {preview.root}</p>
-      {preview.fields.serial.length > 0 && <p>文件中的序列号：{preview.fields.serial.join("、")}</p>}
+      {preview.xml.format === "hikvision-400" ?
+        <Plain400Preview xml={preview.xml} data={file.data!} name={file.name} size={preview.size}/> :
+        <><p>{preview.size} 字节 · 根元素 {preview.xml.root}</p>
+          {preview.fields.serial.length > 0 && <p>文件中的序列号：{preview.fields.serial.join("、")}</p>}</>}
       {preview.fields.mac.length > 0 && <p>文件中的 MAC：{preview.fields.mac.join("、")}</p>}
       <p>{!devices.length ? "发现设备后，可在此核对材料对应的设备。" :
         matches.length === 1 && !ambiguousIdentity(matches[0], devices) ? "一台设备与文件中的身份字段一致：" + describe(matches[0]) :
