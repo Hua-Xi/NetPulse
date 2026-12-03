@@ -1,0 +1,4 @@
+a0060085db5b6ca3d26dc6490da5be3ca01b32ca734483b5febb6214f8a8d6cf  NetPulse-1.0.8-Windows-x64.exe
+68bd7e789ec0d307950520d881ad1937d65310396c320a42292cf47e5b427887  NetPulse-1.0.8-final-source.zip
+53e52088b5bd7fdd550d448d93185d7d99d34c3acf9bd3bc1407e2fb10e1f693  NetPulse-Mobile-1.2.8-FieldTest-Debug.apk
+93b69cc2eacee6b33c712e3c76cfecd8fc11db1e8f8b75fff0ad15ad702b1f82  NetPulse-Mobile-1.2.8-final-source.zip
