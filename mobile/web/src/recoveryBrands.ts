@@ -46,9 +46,9 @@ function itemBrand(item:RecoveryItem): RecoveryBrand | "" {
   return Object.prototype.hasOwnProperty.call(recoveryBrands,item.vendor) ? item.vendor as RecoveryBrand : "";
 }
 
-export function materialMismatch(item:RecoveryItem, brand:RecoveryBrand, device?:Device) {
+export function materialMismatch(item:RecoveryItem, brand:RecoveryBrand|"", device?:Device) {
   const vendor = itemBrand(item);
-  if (vendor && vendor!==brand) return "共享材料的品牌与当前选择不同。";
+  if (brand && vendor && vendor!==brand) return "共享材料的品牌与当前选择不同。";
   if (device?.serial && item.serial && device.serial!==item.serial) return "共享材料的序列号与所选设备不同。";
   if (device?.ip && item.ip && device.ip!==item.ip) return "共享材料的 IP 与所选设备不同。";
   return "";

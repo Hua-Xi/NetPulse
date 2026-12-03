@@ -17,6 +17,9 @@ function render(adapter=wlan,masked=false) {
 }
 const check=(b:unknown,m:string)=>{if(!b)throw Error(m);};
 let saved="",copied="",locks=0;
+const peerXML="<Recovery/>";
+const sharedItem={kind:"xml",name:"paired.xml",mediaType:"application/xml",size:peerXML.length,etag:'"fixture"',sha256:"b".repeat(64),vendor:"hikvision",serial:device.serial,ip:device.ip,source:"operator-selected"};
+let revoked=false;
 const exports400:unknown[][]=[];
 const writes:{op:string;mac:string;code:string;password:string}[]=[];
 const receipt=btoa("<Encrypt>synthetic-auth</Encrypt>");
@@ -73,7 +76,12 @@ class FixtureXHR {
       check(devices.length===2&&devices.every((d:{challenge:string})=>d.challenge===code),"ZIP 未使用选中的原申请");
       reply={name:"海康400申请.zip",data:"UEs="};
     } else if (this.url==="/api/cctv/recovery-qr") reply={code:"fixture-email-qr"};
-    else if (this.url==="/api/link/recovery/list") reply={documents:[],session:"fixture"};
+    else if (this.url==="/api/link/recovery/list") reply={documents:revoked?[]:[sharedItem],session:"fixture"};
+    else if (this.url==="/api/link/recovery/xml") {
+      const q=JSON.parse(payload!);
+      check(q.session==="fixture"&&q.item.etag===sharedItem.etag,"配对目录与取件不一致");
+      reply={data:btoa(peerXML),mediaType:"application/xml"};
+    } else if (this.url.startsWith("/api/link/recovery/check-xml")) reply={format:"xml",root:"Recovery"};
     else throw Error("意外接口 "+this.url);
     this.responseText=JSON.stringify(reply);
     if(this.url==="/api/cctv/sadp-recovery" && blocked) pending=()=>this.onload();
@@ -116,6 +124,19 @@ async function exercise(){
   check(body.length===0,"选择设备时自动发出了恢复申请");
   check(!document.body.innerText.includes("生成官方入口二维码") && !document.body.innerText.includes("读取恢复邮箱二维码"),"高级功能未折叠");
   check(document.body.innerText.includes("海康威视") && document.body.innerText.includes("序列号"),"缺少设备摘要");
+  const materials=button("读取材料目录")!.closest("details")!;
+  check(!materials.open,"电脑共享入口应默认折叠");
+  materials.querySelector("summary")!.click();
+  button("读取材料目录")!.click();
+  await until(()=>button("取回 paired.xml"),"手机未显示配对电脑文件");
+  button("取回 paired.xml")!.click();
+  await until(()=>document.body.innerText.includes("XML 根元素 Recovery"),"XML 未预览");
+  button("选择位置并保存")!.click();
+  check(savedZips.pop()?.join("|")==="recovery-xml|"+btoa(peerXML)+"|paired.xml","保存内容应与电脑共享内容完全相同");
+  revoked=true;button("读取材料目录")!.click();
+  await until(()=>document.body.innerText.includes("电脑当前没有共享材料"),"没有显示材料撤销");
+  check(!button("选择位置并保存")&&!button("取回 paired.xml"),"刷新目录时应清理旧预览");
+  materials.querySelector("summary")!.click();
   const first=button("一键导出 400 XML")!;
   const partner=first.closest("details")!;
   check(!partner.open && partner.querySelector("summary")?.textContent==="合作伙伴 400 XML 导出（可选）","XML 导出未默认收起");

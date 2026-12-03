@@ -1,3 +1,4 @@
+import PeerRecoveryMaterials from "./PeerRecoveryMaterials";
 import {SADPRecoveryRequest,type SADPReply} from "./HikRecovery";
 import {SADPBatch} from "./SADPWrite";
 import {deviceKey,hasIPConflict,ambiguousIdentity,normalizedMAC} from "./deviceIdentity";
@@ -84,6 +85,7 @@ function RecoverySession({adapter,incoming,sharedXML,dismissSharedXML}: Omit<Rec
       <Notice>{job.error||discoveryNote}</Notice>
     </Card>
     {verified && vendor && <RecoveryActions key={JSON.stringify([selected,vendor])} adapter={adapter} target={target} vendor={vendor} sharedXML={sharedXML}/>}
+    <PeerRecoveryMaterials key={"peer-materials-"+JSON.stringify([selected,vendor])} adapter={adapter} brand={vendor} device={target}/>
     {adapter && verified && <SADPBatch key={JSON.stringify(hikvision.map(deviceKey))} adapter={adapter} devices={hikvision} qrImage={makeQR}
       onChanged={device=>setDevices(previous=>previous.map(d=>deviceKey(d)===deviceKey(device)?{...d,activated:"true"}:d))}/>}
   </>;
