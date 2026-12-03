@@ -13,14 +13,14 @@ import {normalizedMAC} from "./deviceIdentity";
 
 export type XMLIdentity = {serial: string[]; mac: string[]};
 
-export type RecoveryXML = {format: "hikvision-400"; challenge: string; serial: string} | {format: "xml"; root: string};
+export type RecoveryXML = {format: "hikvision-400"; challenge: string; serial: string} | {format: "xml"; root: string} | {format: "hikvision-receipt"};
 
 export async function readRecoveryXML(data: string, expectedSerial?: string) {
   const bytes = bytesFrom64(data);
   const path = "link/recovery/check-xml" + (expectedSerial ? "?serial=" + encodeURIComponent(expectedSerial) : "");
   const reply = await request<RecoveryXML>(path, bytes.buffer);
   const fields: XMLIdentity = reply.format === "hikvision-400" ?
-    {serial: [reply.serial.toUpperCase()], mac: []} : identityFromXML(bytes);
+    {serial: [reply.serial.toUpperCase()], mac: []} : reply.format === "xml" ? identityFromXML(bytes) : {serial: [], mac: []};
   return {xml: reply, size: bytes.byteLength, fields};
 }
 

@@ -21,7 +21,7 @@ const batchDevices = ${JSON.stringify([cameraA, {...cameraB, ip:cameraA.ip}])}.m
 function Batch() {
   const [stored,setStored] = useState([]);
   const [busy,setBusy] = useState(false);
-  return <DecisionProvider><fieldset disabled={busy}><HikRecoveryBatch candidates={batchDevices} nic={1} busy={busy} setBusy={setBusy}
+  return <DecisionProvider><fieldset disabled={busy}><HikRecoveryBatch candidates={batchDevices} nic={1} observedAt="" busy={busy} setBusy={setBusy}
     invalidate={d=>setStored(s=>s.filter(i=>i.serial!==d.serial))} stored={stored} store={r=>setStored(s=>[...s,r])}
     showQR={(_,raw)=>window.viewed=raw}/></fieldset></DecisionProvider>;
 }

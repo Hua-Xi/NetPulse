@@ -17,13 +17,21 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// First four fields of the vendor's SADP_DEVICE_INFO. The V30 callback only
-// borrows the record during the call. Do not retain the SDK's pointer.
+// The V30 callback borrows the SADP_DEVICE_INFO record during the call.
 type sadpDevicePrefix struct {
-	Series [12]byte
-	Serial [48]byte
-	MAC    [20]byte
-	IPv4   [16]byte
+	Series   [12]byte
+	Serial   [48]byte
+	MAC      [20]byte
+	IPv4     [16]byte
+	_        [20]byte // Mask and device type
+	Port     uint32
+	_        [204]byte // Counts, versions, result, model and OEM
+	Gateway  [16]byte
+	IPv6     [46]byte
+	IPv6GW   [46]byte
+	IPv6Bits byte
+	_        [3]byte
+	HTTPPort uint16
 }
 
 type sadpEncryptedString struct {
@@ -32,7 +40,8 @@ type sadpEncryptedString struct {
 	Reserved [128]byte
 }
 
-var _ [96]byte = [unsafe.Sizeof(sadpDevicePrefix{})]byte{}
+var _ [440]byte = [unsafe.Sizeof(sadpDevicePrefix{})]byte{}
+var _ [436]byte = [unsafe.Offsetof(sadpDevicePrefix{}.HTTPPort)]byte{}
 var _ [388]byte = [unsafe.Sizeof(sadpEncryptedString{})]byte{}
 
 // The vendor's search/stop APIs share one process-wide SDK instance.
@@ -56,9 +65,48 @@ func sadpText(s []byte) string {
 	return string(s)
 }
 
-// ReadSADPSDKRequest asks the independent, locally installed Hikvision SDK for a
-// single device's request string. The SDK owns the complete device exchange.
+func sadpSDKPath() (string, error) {
+	root, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return "", errors.New("读取 Windows 程序目录失败")
+	}
+	path := filepath.Join(root, "NetPulse", "HikvisionSADP", "Sadp.dll")
+	realPath, err := filepath.EvalSymlinks(path)
+	if err != nil || !strings.EqualFold(filepath.Clean(realPath), filepath.Clean(path)) {
+		return "", fmt.Errorf("请将自备海康官方 Win64 SADP SDK 和配套依赖安装到 %s，或单独选择实验通道", path)
+	}
+	return path, nil
+}
+
+func SADPReceiptSDKAvailable() bool {
+	_, err := sadpSDKPath()
+	return err == nil
+}
+
 func ReadSADPSDKRequest(ctx context.Context, index int, mac, ip, serial string) (SADPMaterial, error) {
+	return withSADPSDKDevice(ctx, index, mac, ip, serial, func(dll *windows.DLL, lastError func(string) error) (func() (SADPMaterial, error), error) {
+		proc, err := dll.FindProc("SADP_GetDeviceConfig")
+		if err != nil {
+			return nil, errors.New("海康 SDK 缺少 SADP_GetDeviceConfig")
+		}
+		return func() (SADPMaterial, error) {
+			sn, err := windows.BytePtrFromString(serial)
+			if err != nil {
+				return SADPMaterial{}, err
+			}
+			var out sadpEncryptedString
+			const getEncryptedString = 2
+			ok, _, _ := proc.Call(uintptr(unsafe.Pointer(sn)), getEncryptedString, 0, 0, uintptr(unsafe.Pointer(&out)), unsafe.Sizeof(out))
+			if ok == 0 {
+				return SADPMaterial{}, lastError("读取设备密码找回请求串")
+			}
+			return sdkMaterial(out.Value[:], out.Length, ip, serial)
+		}, nil
+	})
+}
+
+func withSADPSDKDevice(ctx context.Context, index int, mac, ip, serial string,
+	prepare func(*windows.DLL, func(string) error) (func() (SADPMaterial, error), error), observe ...func(sadpDevicePrefix, SADPObservation)) (SADPMaterial, error) {
 	if !sadpSDKMu.TryLock() {
 		return SADPMaterial{}, errors.New("另一个海康设备请求正在处理")
 	}
@@ -66,14 +114,9 @@ func ReadSADPSDKRequest(ctx context.Context, index int, mac, ip, serial string) 
 	if sadpStopFailed {
 		return SADPMaterial{}, errors.New("海康 SDK 上次未能停止，请重新启动 NetPulse")
 	}
-	root, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	path, err := sadpSDKPath()
 	if err != nil {
-		return SADPMaterial{}, errors.New("读取 Windows 程序目录失败")
-	}
-	path := filepath.Join(root, "NetPulse", "HikvisionSADP", "Sadp.dll")
-	realPath, resolveErr := filepath.EvalSymlinks(path)
-	if resolveErr != nil || !strings.EqualFold(filepath.Clean(realPath), filepath.Clean(path)) {
-		return SADPMaterial{}, fmt.Errorf("海康官方 Win64 SADP SDK 未安装在 %s，或该路径是重解析链接。请在指定目录安装原厂 SDK 和配套依赖", path)
+		return SADPMaterial{}, err
 	}
 	h, err := windows.LoadLibraryEx(path, 0, windows.LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|windows.LOAD_LIBRARY_SEARCH_SYSTEM32)
 	if err != nil {
@@ -85,7 +128,7 @@ func ReadSADPSDKRequest(ctx context.Context, index int, mac, ip, serial string) 
 			dll.Release()
 		}
 	}()
-	names := []string{"SADP_Start_V30", "SADP_Stop", "SADP_GetDeviceConfig", "SADP_GetLastError"}
+	names := []string{"SADP_Start_V30", "SADP_Stop", "SADP_GetLastError"}
 	proc := make(map[string]*windows.Proc, len(names))
 	for _, name := range names {
 		proc[name], err = dll.FindProc(name)
@@ -104,14 +147,17 @@ func ReadSADPSDKRequest(ctx context.Context, index int, mac, ip, serial string) 
 	}
 	address, _ := net.ParseMAC(mac) // InspectSADP checked this above.
 	found := make(chan struct{}, 1)
+	var notify sync.Once
 	sadpCallbackMu.Lock()
 	sadpOnDevice = func(d *sadpDevicePrefix) {
 		seenMAC, err := net.ParseMAC(sadpText(d.MAC[:]))
 		if err == nil && bytes.Equal(address, seenMAC) && sadpText(d.IPv4[:]) == ip && matchesV30Serial(sadpText(d.Serial[:]), serial) {
-			select {
-			case found <- struct{}{}:
-			default:
-			}
+			notify.Do(func() {
+				for _, note := range observe {
+					note(*d, r)
+				}
+				found <- struct{}{}
+			})
 		}
 	}
 	sadpCallbackMu.Unlock()
@@ -143,18 +189,9 @@ func ReadSADPSDKRequest(ctx context.Context, index int, mac, ip, serial string) 
 		}
 		return nil
 	}
-	query := func() (SADPMaterial, error) {
-		sn, err := windows.BytePtrFromString(serial)
-		if err != nil {
-			return SADPMaterial{}, err
-		}
-		var out sadpEncryptedString
-		const getEncryptedString = 2 // SADP_GET_ENCRYPT_STRING, SADP SDK 4.4
-		ok, _, _ := proc["SADP_GetDeviceConfig"].Call(uintptr(unsafe.Pointer(sn)), getEncryptedString, 0, 0, uintptr(unsafe.Pointer(&out)), unsafe.Sizeof(out))
-		if ok == 0 {
-			return SADPMaterial{}, lastError("读取设备密码找回请求串")
-		}
-		return sdkMaterial(out.Value[:], out.Length, ip, serial)
+	query, err := prepare(&dll, lastError)
+	if err != nil {
+		return SADPMaterial{}, err
 	}
 	return runSADPQuery(ctx, found, start, stop, query)
 }

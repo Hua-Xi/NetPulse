@@ -21,6 +21,8 @@ func applyOne(ctx context.Context, o operation, cr Credentials) error {
 		}
 		return dahuaSetNetwork(ctx, d, cr, c)
 	}
+	hikNetwork := (c.StartIP != "" || c.UseDHCP) && strings.EqualFold(d.Vendor, "hikvision")
+
 	if c.Reboot {
 		return rebootDevice(ctx, d, cr)
 	}
@@ -55,7 +57,7 @@ func applyOne(ctx context.Context, o operation, cr Credentials) error {
 			return errors.New("没查到原账号权限，已跳过改密")
 		}
 	}
-	if c.StartIP != "" || c.UseDHCP {
+	if !hikNetwork && (c.StartIP != "" || c.UseDHCP) {
 		token = d.Interface
 		if token == "" {
 			b, e := soap(ctx, d, cr, "/onvif/device_service", devNS, "GetNetworkInterfaces", "")
@@ -124,12 +126,12 @@ func applyOne(ctx context.Context, o operation, cr Credentials) error {
 			return e
 		}
 	}
-	if c.DNS != "" {
+	if c.DNS != "" && !hikNetwork {
 		if e := do("SetDNS", "<FromDHCP>false</FromDHCP><DNSManual><tt:Type>IPv4</tt:Type><tt:IPv4Address>"+c.DNS+"</tt:IPv4Address></DNSManual>"); e != nil {
 			return e
 		}
 	}
-	if c.Gateway != "" {
+	if c.Gateway != "" && !hikNetwork {
 		if e := do("SetNetworkDefaultGateway", "<IPv4Address>"+c.Gateway+"</IPv4Address>"); e != nil {
 			return e
 		}
@@ -139,6 +141,9 @@ func applyOne(ctx context.Context, o operation, cr Credentials) error {
 			return e
 		}
 		cr.Password = cr.NewPassword
+	}
+	if hikNetwork {
+		return hikSetNetwork(ctx, d, cr, c)
 	}
 	if c.UseDHCP {
 		return do("SetNetworkInterfaces", "<InterfaceToken>"+esc(token)+"</InterfaceToken><NetworkInterface><tt:IPv4><tt:Enabled>true</tt:Enabled><tt:DHCP>true</tt:DHCP></tt:IPv4></NetworkInterface>")

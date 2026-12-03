@@ -311,7 +311,7 @@ export function CameraConsole({ wall = false, openRecovery }: { wall?: boolean; 
             {advice[operation]&&<p>{advice[operation]}</p>}
             {(operation==="network"||operation==="dhcp")&&<label>改参方式
               <select value={change.dahuaNIC||0} onChange={e=>field("dahuaNIC",Number(e.target.value))}>
-                <option value={0}>标准 ONVIF</option>
+                <option value={0}>海康 ISAPI / 其他设备 ONVIF</option>
                 {adapters.map(n=><option key={n.index} value={n.index}>大华 · {n.name}（DHIP 发现，CGI 写入）</option>)}
               </select>{adapterError}
             </label>}

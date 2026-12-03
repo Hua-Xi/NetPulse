@@ -14,7 +14,7 @@ export type SADPReply = {
 export function verifySADP400(reply: SADPReply, serial: string) {
   if (!reply.xml400) throw Error(reply.xml400Error || "未取得 400 申请文件，请核对完整设备序列号。");
   const code=reply.qrText;
-  if (code.length<64 || code.length>2048 || /[^A-Za-z0-9+/=]/.test(code)) throw Error("设备申请串格式不正确。");
+  if (code.length<16 || code.length>2048 || /[^A-Za-z0-9+/=]/.test(code)) throw Error("设备申请串格式不正确。");
   try { atob(code); } catch { throw Error("设备申请串不是有效 Base64。"); }
   if (serial.length<16 || serial.length>64 || /[^!-~]/.test(serial) || /[^A-Za-z0-9]/.test(serial.slice(-9))) {
     throw Error("请核对完整设备序列号及末 9 位短序列号。");
@@ -37,7 +37,7 @@ export function validSADPCode(code:string) {
   return /^[0-9A-Za-z]{8}$/.test(code);
 }
 export function validSADPPassword(password:string) {
-  if (!password || password.indexOf("\0")>=0) return false;
+  if (!password || /[\x00-\x1f\x7f-\x9f]/.test(password)) return false;
   try {
     // Encode as UTF-8 without relying on TextEncoder in Android 6 WebView.
     const length=encodeURIComponent(password).replace(/%[0-9a-f]{2}/gi,"x").length;

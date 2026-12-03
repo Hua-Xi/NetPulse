@@ -19,11 +19,18 @@ const check=(b:unknown,m:string)=>{if(!b)throw Error(m);};
 let saved="",copied="",locks=0;
 const exports400:unknown[][]=[];
 const writes:{op:string;mac:string;code:string;password:string}[]=[];
+const receipt=btoa("<Encrypt>synthetic-auth</Encrypt>");
+const officialReceipt=btoa("m25r".repeat(43));
+let selectedReceipt=receipt;
+const receiptWrites:{receipt:string;confirmed:boolean;serial:string;path:string}[]=[];
+const savedZips:unknown[][]=[];
 window.NetPulseNative={
   getConnection:()=>JSON.stringify({port:location.port,token:"test"}),
   saveQrImage:(data:string)=>{saved=data;window.dispatchEvent(new CustomEvent("netpulse-qr-saved",{detail:"二维码已保存至相册"}));},
   copyText:(value:string)=>{copied=value;},
   enableDiscovery:()=>{locks++;},
+  pickRecoveryXml:()=>setTimeout(()=>window.dispatchEvent(new CustomEvent("netpulse-recovery-xml",{detail:JSON.stringify({name:"Encrypt.xml",data:selectedReceipt})})),0),
+  saveRecoveryFile:(...args:unknown[])=>{savedZips.push(args);},
   exportHikvision400:(...args:unknown[])=>{exports400.push(args);setTimeout(()=>window.dispatchEvent(new CustomEvent("netpulse-document",{detail:JSON.stringify({ok:true})})),0);},
 } as typeof window.NetPulseNative;
 const code=btoa("mobile-fixture".repeat(7)+String.fromCharCode(255,255,254,253,252,251,1));
@@ -56,6 +63,15 @@ class FixtureXHR {
       if(write.mac===second.mac && write.op==="reset"){
         this.status=400;reply={error:"模拟设备拒绝"};
       }else reply={ok:true};
+    } else if(this.url.indexOf("/api/link/recovery/check-receipt?")===0) {
+      reply={format:selectedReceipt===officialReceipt?"hikvision-receipt":"experimental"};
+    } else if(this.url==="/api/cctv/sadp-receipt-reset"||this.url==="/api/cctv/sadp-experimental-receipt-reset"){
+      receiptWrites.push({...JSON.parse(payload!),path:this.url});
+      reply={status:this.url.endsWith("/sadp-receipt-reset")?"success":"unconfirmed"};
+    } else if(this.url==="/api/cctv/sadp-400-zip"){
+      const devices=JSON.parse(payload!);
+      check(devices.length===2&&devices.every((d:{challenge:string})=>d.challenge===code),"ZIP 未使用选中的原申请");
+      reply={name:"海康400申请.zip",data:"UEs="};
     } else if (this.url==="/api/cctv/recovery-qr") reply={code:"fixture-email-qr"};
     else if (this.url==="/api/link/recovery/list") reply={documents:[],session:"fixture"};
     else throw Error("意外接口 "+this.url);
@@ -107,7 +123,7 @@ async function exercise(){
   check(button("一键重置摄像头密码") && body.length===1,"首次导出未保留安全码表单或重复请求");
   check(locks===1 && JSON.stringify(body[0])===JSON.stringify({adapter:"wlan0",source:wlan.ip,mac:"aa-bb-cc-dd-ee-fe",serial:device.serial}),"使用了错误的接口或 MAC");
   check(document.body.innerText.includes("已启用的密保题号：2、9"),"未显示密保题号");
-  check(document.body.innerText.includes("海康威视客户服务") && document.body.innerText.includes("选择相册扫码"),"缺少官方回件说明");
+  check(document.body.innerText.includes("海康威视ONLINE") && document.body.innerText.includes("从相册选图"),"缺少官方回件说明");
   await checkPNG(picture()!);
   button("一键保存到相册")!.click();check(saved===picture()!.src,"相册收到的 PNG 与显示不同");
   button("复制原文")!.click();check(copied===code,"复制时更改了设备返回的密文");
@@ -186,6 +202,9 @@ async function exercise(){
   input("新密码（8–16 字节）","Fixture123!");
   await until(()=>!button("一键重置摄像头密码")?.disabled,"单台写回入口不可用");
   button("一键重置摄像头密码")!.click();
+  await until(()=>button("确认执行"),"单台重置未显示确认");
+  check(writes.length===0,"单台重置在确认前写入");
+  button("确认执行")!.click();
   await until(()=>document.body.innerText.includes("设备已确认密码重置"),"单台重置未回显");
   check(writes[0]?.mac==="aa-bb-cc-dd-ee-fe" && writes[0].code==="AABB1234","单台重置发送错误");
 
@@ -202,6 +221,9 @@ async function exercise(){
   batch.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1].click();
   button("批量获取二维码和 400 XML")!.click();
   await until(()=>batch.querySelectorAll("img").length===2,"批量取件未逐台显示二维码");
+  button("批量导出 400 ZIP")!.click();
+  await until(()=>savedZips.length===1,"批量 ZIP 未交给系统保存");
+  check(JSON.stringify(savedZips[0])===JSON.stringify(["recovery-zip","UEs=","海康400申请.zip"]),"批量 ZIP 保存格式错误");
   input("统一密码（8–16 字节，建议含大小写和数字）","Changed123!",batch);
   input("重置安全码（每行：序列号或 IP 空格 8 位安全码）","D12345678 AAAB1234\nD12345679 BBBA1234",batch);
   await until(()=>!button("批量重置")?.disabled,"批量重置入口不可用");
@@ -210,6 +232,34 @@ async function exercise(){
   button("确认执行")!.click();
   await until(()=>document.body.innerText.includes("模拟设备拒绝"),"批量失败未回显");
   check(writes.length===4 && writes[2].code==="AAAB1234" && writes[3].code==="BBBA1234" && writes[3].mac===second.mac,"批量匹配或执行顺序错误");
+  summary("更多找回方式（XML / 电脑直传 / 手工原文）").click();
+  summary("导入海康官方回执（Encrypt_*.xml）").click();
+  button("选择回执文件")!.click();
+  await until(()=>document.body.innerText.includes("已选择 Encrypt.xml"),"没有载入回执");
+  input("回执重置的新密码（8–16 字节）","Receipt123!");
+  button("实验性提交回执")!.click();
+  await until(()=>document.body.innerText.includes("尚未针对这种回执格式完成实机抓包验证"),"缺少实验二次确认");
+  check(receiptWrites.length===0,"未经确认即提交");
+  const receiptDialog=()=>document.querySelector('[aria-label="确认实验性回执重置"]');
+  (receiptDialog()!.querySelector("button") as HTMLButtonElement).click();
+  await until(()=>!receiptDialog(),"取消未关闭回执确认");
+  check(receiptWrites.length===0,"取消后发去了请求");
+  button("实验性提交回执")!.click();
+  await until(()=>receiptDialog(),"未再次显示回执确认");
+  const confirmReceipt=Array.from(receiptDialog()!.querySelectorAll("button")).find(b=>b.textContent==="确认执行");
+  confirmReceipt!.click();
+  await until(()=>document.body.innerText.includes("待核对：未收到设备明确结果"),"回执结果未真实回显");
+  check(receiptWrites.length===1 && receiptWrites[0].receipt===receipt && receiptWrites[0].confirmed && receiptWrites[0].serial===device.serial,"回执丢失、匹配错误或自动重试");
+  selectedReceipt=officialReceipt;
+  button("选择回执文件")!.click();
+  await until(()=>document.body.innerText.includes("海康官方单行回执"),"正式回执未识别");
+  input("回执重置的新密码（8–16 字节）","Receipt123!");
+  button("提交回执重置")!.click();
+  await until(()=>document.querySelector('[aria-label="确认海康官方回执重置"]'),"缺少正式通道确认");
+  check(receiptWrites.length===1,"正式回执未经确认即提交");
+  button("确认执行")!.click();
+  await until(()=>document.body.innerText.includes("成功：设备已确认重置。"),"正式回执设备结果未展示");
+  check(receiptWrites.length===2&&receiptWrites[1].receipt===officialReceipt&&receiptWrites[1].path.endsWith("/sadp-receipt-reset"),"正式回执未按原文单次提交");
   document.body.dataset.result="RECOVERY_PASS";
 }
 exercise().catch(error=>{document.body.dataset.result=String(error);});

@@ -44,18 +44,22 @@ function useSADPRequest() {
 export function SADPSingleReset({device,adapter}: {device:Device;adapter:Adapter}) {
   const [password,setPassword]=useState(""), [code,setCode]=useState(""), [note,setNote]=useState("");
   const job=useJob(), {send,live}=useSADPRequest();
-  const securityCode=code.trim();
+  const [confirm,setConfirm]=useState(false);
+  const securityCode=code;
   return <div className="entry">
     <Field label="海康官方 8 位安全码"><input autoComplete="off" maxLength={8} disabled={job.busy} value={code} onChange={e=>setCode(e.target.value)}/></Field>
     <Field label="新密码（8–16 字节）"><input type="password" autoComplete="new-password" maxLength={16} disabled={job.busy} value={password} onChange={e=>setPassword(e.target.value)}/></Field>
-    <button className="primary" disabled={job.busy || !validSADPPassword(password) || !validSADPCode(securityCode)} onClick={()=>void job.run(async()=>{
+    <button className="primary" disabled={job.busy || !validSADPPassword(password) || !validSADPCode(securityCode)}
+      onClick={()=>setConfirm(true)}>{job.busy?"正在重置…":"一键重置摄像头密码"}</button>
+    {confirm&&<Confirmation title="确认单台重置摄像头密码" cancel={()=>setConfirm(false)} submit={()=>void job.run(async()=>{
+      setConfirm(false);
       setNote("");
       const body={...sadpBody(adapter,device),password,code:securityCode};
       setPassword("");setCode("");
       native().enableDiscovery?.();
       await send("reset",body);
       if(live.current)setNote("设备已确认密码重置。");
-    })}>{job.busy?"正在重置…":"一键重置摄像头密码"}</button>
+    })}><p>确认用官方安全码为 {device.ip} · {device.mac} · {device.serial} 设置新密码。</p></Confirmation>}
     <Notice>{job.error||note}</Notice>
   </div>;
 }
@@ -71,7 +75,19 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
   const job=useJob(),{send,live}=useSADPRequest();
   if(!devices.length)return null;
   const selected=devices.filter(d=>picked.includes(sadpMAC(d)));
-  const canActivate=selected.length>0 && selected.every(inactiveSADP);
+  const canActivate=selected.some(inactiveSADP);
+  const exportable=selected.filter(d=>results[sadpMAC(d)]?.reply?.xml400);
+  async function exportZip() {
+    const bridge=native();
+    if(!bridge.saveRecoveryFile)throw Error("本机未提供申请文件保存入口。");
+    const items=exportable.map(d=>{
+      const reply=results[sadpMAC(d)].reply!, serial=d.serial||"";
+      verifySADP400(reply,serial);
+      return {serial,challenge:reply.qrText};
+    });
+    const file=await send<{name:string;data:string}>("400-zip",items);
+    if(live.current)bridge.saveRecoveryFile("recovery-zip",file.data,file.name);
+  }
   async function run(operation:Operation) {
     let codes:Record<string,string>={};
     if(operation==="reset"){
@@ -84,6 +100,11 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
     for(const device of selected){
       if(!live.current)break;
       const mac=sadpMAC(device), body=sadpBody(adapter,device);
+      if(operation==="activate"&&!inactiveSADP(device)){
+        const text=device.activated?.trim().toLowerCase()==="true"?"设备已激活，本次跳过。":"设备激活状态未获取，本次跳过。";
+        setResults(prev=>({...prev,[mac]:{text}}));
+        continue;
+      }
       setResults(prev=>({...prev,[mac]:{text:"处理中…"}}));
       let outcome:BatchResult;
       try {
@@ -122,6 +143,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
     })}
     <div className="buttons">
       <button disabled={job.busy||!selected.length} onClick={()=>void job.run(()=>run("materials"))}>批量获取二维码和 400 XML</button>
+      <button disabled={job.busy||!exportable.length||exportable.length>64} onClick={()=>void job.run(exportZip)}>批量导出 400 ZIP</button>
     </div>
     <Field label="统一密码（8–16 字节，建议含大小写和数字）">
       <input type="password" maxLength={16} autoComplete="new-password" disabled={job.busy} value={password} onChange={e=>setPassword(e.target.value)}/>

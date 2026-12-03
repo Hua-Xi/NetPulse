@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -49,6 +50,11 @@ func xmlValue(b []byte, parent, name string) (string, int, int, error) {
 	}
 	return "", 0, 0, errors.New("设备未提供此配置项")
 }
+
+const hikIPAddressPath = "/ISAPI/System/Network/interfaces/1/ipAddress"
+
+func addressEdit(field string) bool { return field == "ip" || field == "dhcp" }
+
 func (c *camera) setXML(ctx context.Context, path string, b []byte, parent, name, value string) error {
 	out, e := modify(b, parent, name, value)
 	if e != nil {
@@ -56,13 +62,22 @@ func (c *camera) setXML(ctx context.Context, path string, b []byte, parent, name
 	}
 	resp, e := c.request(ctx, "PUT", path, "application/xml", out, 1<<20)
 	if e != nil {
+		if path == hikIPAddressPath && (errors.Is(e, errCameraConnection) || errors.Is(e, errCameraResponse)) {
+			return errors.New("结果待核对：设备未返回完整改参回执，请重新发现设备")
+		}
 		return e
 	}
 	var s struct {
 		Code string `xml:"statusCode"`
 	}
-	if xml.Unmarshal(resp, &s) != nil || s.Code != "1" {
+	if xml.Unmarshal(resp, &s) != nil || s.Code == "" {
+		if path == hikIPAddressPath {
+			return errors.New("结果待核对：设备未返回明确的改参回执，请重新发现设备")
+		}
 		return errors.New("设备没有确认配置写入")
+	}
+	if s.Code != "1" && !(path == hikIPAddressPath && s.Code == "7") {
+		return errors.New("设备拒绝配置写入")
 	}
 	return nil
 }
@@ -108,7 +123,9 @@ func (c *camera) config(ctx context.Context, field string) (configEntry, error) 
 		case "osd":
 			path, parent, name = fmt.Sprintf("/ISAPI/System/Video/inputs/channels/%d/overlays/channelNameOverlay", c.Channel), "ChannelNameOverlay", "name"
 		case "ip":
-			path, parent, name = "/ISAPI/System/Network/interfaces/1/ipAddress", "IPAddress", "ipAddress"
+			path, parent, name = hikIPAddressPath, "IPAddress", "ipAddress"
+		case "dhcp":
+			path, parent, name = hikIPAddressPath, "IPAddress", "addressingType"
 		default:
 			return ent, errors.New("未知配置项")
 		}
@@ -143,7 +160,16 @@ func (c *camera) config(ctx context.Context, field string) (configEntry, error) 
 			return ent, e
 		}
 		ent.before = val
-		ent.write = func(ctx context.Context, s string) error { return c.setXML(ctx, path, b, parent, name, s) }
+		ent.write = func(ctx context.Context, s string) error {
+			if field == "dhcp" && s == "static" {
+				ip, _, _, _ := xmlValue(b, "IPAddress", "ipAddress")
+				mask, _, _, _ := xmlValue(b, "IPAddress", "subnetMask")
+				if net.ParseIP(ip).To4() == nil || ip == "0.0.0.0" || net.ParseIP(mask).To4() == nil || mask == "0.0.0.0" {
+					return errors.New("设备未报告可保留的 IPv4 和掩码，请从设备管理页设置固定地址")
+				}
+			}
+			return c.setXML(ctx, path, b, parent, name, s)
+		}
 	case "dahua":
 		var g, k string
 		switch field {
@@ -175,6 +201,12 @@ func (c *camera) config(ctx context.Context, field string) (configEntry, error) 
 	return ent, nil
 }
 func validateValue(field, value string) error {
+	if field == "dhcp" {
+		if value != "dynamic" && value != "static" {
+			return errors.New("请选择自动获取地址或固定地址")
+		}
+		return nil
+	}
 	if field == "ip" {
 		ip, e := netip.ParseAddr(value)
 		if e != nil || !ip.Is4() || !(ip.IsPrivate() || ip.IsLinkLocalUnicast()) {

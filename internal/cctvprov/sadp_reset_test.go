@@ -318,3 +318,68 @@ func TestBatchResetRequiresLiveActivatedState(t *testing.T) {
 		})
 	}
 }
+
+func TestSADPReceiptCodeIsEscapedAndSentOnce(t *testing.T) {
+	const receipt = "<Encrypt>Sample&amp;Data</Encrypt>\r\n"
+	if err := CheckSADPReceipt([]byte(receipt), resetTestSerial); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSADPReceipt([]byte(base64.StdEncoding.EncodeToString(make([]byte, 130))+resetTestSerial), resetTestSerial); err == nil {
+		t.Fatal("accepted an outgoing application as a receipt")
+	}
+	for _, tc := range []struct {
+		result string
+		err    error
+	}{
+		{"success", nil}, {"rejected", ErrSADPResetRejected}, {"", ErrSADPResetUnconfirmed},
+	} {
+		pair := newWireTestPair(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		done := make(chan error, 1)
+		c := &resetTestCamera{pair, done, cancel, make(map[string]bool)}
+		go func() {
+			loop := net.IPv4(127, 0, 0, 1)
+			done <- exchangeSADPReset(ctx, pair.radio, pair.nic.Index, loop, pair.group, wireTestMAC, loop, resetTestSerial, receipt, "Demo1234", false)
+		}()
+		c.identify(t, resetTestSerial)
+		c.keyExchange(t, resetTestSession)
+		q, from := c.next(t, "reset")
+		if q.Code != receipt {
+			t.Fatal("receipt changed in transit")
+		}
+		c.send(t, q.Uuid, wireTestMAC, "<Result>"+tc.result+"</Result>", from)
+		if err := <-done; !errors.Is(err, tc.err) {
+			t.Fatalf("result %q, got %v, want %v", tc.result, err, tc.err)
+		}
+		c.assertQuiet(t)
+		cancel()
+	}
+}
+
+func TestSADPActivationUsesFreshStateAndWritesOnce(t *testing.T) {
+	for _, active := range []string{"true", "", "false"} {
+		pair := newWireTestPair(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		done := make(chan error, 1)
+		c := &resetTestCamera{pair, done, cancel, make(map[string]bool)}
+		go func() {
+			loop := net.IPv4(127, 0, 0, 1)
+			done <- exchangeSelectedSADPWrite(ctx, pair.radio, pair.nic.Index, loop, pair.group, wireTestMAC, loop, resetTestSerial, "", "Local123!", false, "activate")
+		}()
+		q, from := c.next(t, "inquiry")
+		c.send(t, q.Uuid, wireTestMAC, "<DeviceSN>"+resetTestSerial+"</DeviceSN><Activated>"+active+"</Activated>", from)
+		if active == "false" {
+			c.keyExchange(t, resetTestSession)
+			q, from = c.next(t, "activate")
+			if q.Code != "" || q.Password == "" {
+				t.Fatal("invalid activation packet")
+			}
+			c.send(t, q.Uuid, wireTestMAC, "<Result>success</Result>", from)
+		}
+		if err := <-done; (err == nil) != (active == "false") {
+			t.Fatalf("activation %q: %v", active, err)
+		}
+		c.assertQuiet(t)
+		cancel()
+	}
+}

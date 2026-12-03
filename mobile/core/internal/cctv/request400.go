@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package cctv
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"regexp"
+	"strings"
+
+	"netpulse.mobile/internal/hik400"
+)
+
+// Request400 is the read-only application material for a single device.
+// The .xml extension is part of the vendor workflow; the body is plain ASCII.
+type Request400 struct {
+	Serial    string `json:"serial"`
+	Challenge string `json:"challenge"`
+}
+
+var reservedFolder400 = regexp.MustCompile(`(?i)^(CON|CONIN\$|CONOUT\$|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)`)
+
+func (r Request400) document() (string, []byte, error) {
+	n := len(r.Serial)
+	if !hik400.ValidSerial(r.Serial) {
+		return "", nil, errors.New("完整序列号须为 16–64 个可见 ASCII 字符，末尾 9 位须为英文字母或数字")
+	}
+	if err := hik400.ValidateChallenge(r.Challenge); err != nil {
+		return "", nil, err
+	}
+	return r.Serial[n-9:] + ".xml", []byte(r.Challenge + r.Serial), nil
+}
+
+// folder400 keeps ordinary serials readable on Windows. Escape the literal
+// '%' as well, so decoding always recovers the exact original serial.
+func folder400(serial string, caseCollision bool) string {
+	const hex = "0123456789ABCDEF"
+	reserved := reservedFolder400.MatchString(serial)
+	var b strings.Builder
+	for i := 0; i < len(serial); i++ {
+		c := serial[i]
+		doubleDot := c == '.' && (i > 0 && serial[i-1] == '.' || i+1 < len(serial) && serial[i+1] == '.')
+		if caseCollision || reserved && i == 0 || doubleDot || strings.IndexByte(`%<>:"/\|?*`, c) >= 0 {
+			b.WriteByte('%')
+			b.WriteByte(hex[c>>4])
+			b.WriteByte(hex[c&15])
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+func Export400ZIP(items []Request400) (string, []byte, error) {
+	if len(items) == 0 || len(items) > 64 {
+		return "", nil, errors.New("请选择 1–64 份本轮申请")
+	}
+	type document struct {
+		name   string
+		serial string
+		body   []byte
+	}
+	docs := make([]document, 0, len(items))
+	counts := map[string]int{}
+	serials := map[string]bool{}
+	foldedSerials := map[string]int{}
+	for _, item := range items {
+		name, body, err := item.document()
+		if err != nil {
+			return "", nil, err
+		}
+		serial := item.Serial
+		foldedSerials[strings.ToLower(serial)]++
+		if serials[serial] {
+			return "", nil, errors.New("完整序列号重复，请核对所选设备后导出")
+		}
+		serials[serial] = true
+		counts[strings.ToLower(name)]++
+		docs = append(docs, document{name, item.Serial, body})
+	}
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for _, doc := range docs {
+		name := doc.name
+		if counts[strings.ToLower(name)] > 1 {
+			name = folder400(doc.serial, foldedSerials[strings.ToLower(doc.serial)] > 1) + "/" + name
+		}
+		entry, err := zw.Create(name)
+		if err != nil {
+			return "", nil, err
+		}
+		if _, err = entry.Write(doc.body); err != nil {
+			return "", nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return "", nil, err
+	}
+	return "海康400申请.zip", out.Bytes(), nil
+}

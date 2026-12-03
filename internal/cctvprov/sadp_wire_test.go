@@ -330,3 +330,37 @@ func TestWire400DocumentAndZIP(t *testing.T) {
 		t.Fatal("duplicate serial accepted")
 	}
 }
+
+func TestSADPReadFallbackOrder(t *testing.T) {
+	for _, scenario := range []struct{ primaryDenied, goThird bool }{{true, false}, {false, false}, {true, true}} {
+		pair := newWireTestPair(t)
+		_ = pair.camera.SetDeadline(time.Now().Add(5 * time.Second))
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		done := make(chan wireTestResult, 1)
+		c := &resetTestCamera{wireTestPair: pair, ids: map[string]bool{}}
+		go func() {
+			r, err := readWireWithFallback(ctx, pair.radio, pair.nic.Index, net.IPv4(127, 0, 0, 1), pair.group, wireTestMAC)
+			done <- wireTestResult{r, err}
+		}()
+		q, from := c.next(t, wireChallenge)
+		_, _ = c.next(t, wireQuestions)
+		if scenario.primaryDenied {
+			c.send(t, q.Uuid, wireTestMAC, "<Result>failed</Result>", from)
+		}
+		q, from = c.next(t, wireGetCode)
+		const code = "CAAAAAAAAAAAAAAAAAAAAAAA"
+		if scenario.goThird {
+			c.send(t, q.Uuid, wireTestMAC, "<Result>failed</Result>", from)
+			q, from = c.next(t, wireGetQR)
+			c.send(t, q.Uuid, wireTestMAC, "<Types>GetQRcodes</Types><QrCodes>"+code+"</QrCodes>", from)
+		} else {
+			c.send(t, q.Uuid, wireTestMAC, "<Result>success</Result><Code>"+code+"</Code>", from)
+		}
+		out := <-done
+		if out.err != nil || out.r.QRText != code {
+			t.Fatalf("unexpected fallback: %+v", out)
+		}
+		c.assertQuiet(t)
+		cancel()
+	}
+}

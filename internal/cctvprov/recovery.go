@@ -83,6 +83,14 @@ func InspectRecoveryXML(data []byte, expectedSerial string) (RecoveryPreview, er
 	if bytes.IndexByte(data, '<') < 0 {
 		code, serial, err := hik400.Split(data, expectedSerial)
 		if err != nil {
+			if expectedSerial != "" {
+				if _, actual, e := hik400.Split(data, ""); e == nil && actual != expectedSerial {
+					return RecoveryPreview{}, errors.New("400 申请中的完整序列号与所选设备不符")
+				}
+			}
+			if hik400.ValidateReceipt(string(data)) == nil {
+				return RecoveryPreview{Format: "hikvision-receipt", Size: len(data)}, nil
+			}
 			return RecoveryPreview{}, err
 		}
 		return RecoveryPreview{Format: "hikvision-400", Size: len(data), Serial: serial, Challenge: code}, nil

@@ -19,12 +19,17 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/ipv4"
+	"netpulse.mobile/internal/hik400"
 )
 
 const (
 	wireChallenge = "getencryptstring"
+	wireGetCode   = "getcode"
+	wireGetQR     = "GetQRcodes"
 	wireQuestions = "getsecurityquestion"
 	wirePacketMax = 32 * 1024
 )
@@ -58,15 +63,22 @@ func newWireUUID() (string, error) {
 	return fmt.Sprintf("%X-%X-%X-%X-%X", id[:4], id[4:6], id[6:8], id[8:10], id[10:]), nil
 }
 
+type wireQRField struct {
+	XMLName xml.Name
+	Text    string `xml:",chardata"`
+}
+
 type wireReply struct {
-	XMLName   xml.Name `xml:"ProbeMatch"`
-	UUID      string   `xml:"Uuid"`
-	MAC       string   `xml:"MAC"`
-	Result    string   `xml:"Result"`
-	Text      string   `xml:"EncryptString"`
-	Type      string   `xml:"Types"`
-	Code      string   `xml:"Code"`
-	Activated string   `xml:"Activated"`
+	XMLName   xml.Name      `xml:"ProbeMatch"`
+	UUID      string        `xml:"Uuid"`
+	MAC       string        `xml:"MAC"`
+	Result    string        `xml:"Result"`
+	Text      string        `xml:"EncryptString"`
+	Type      string        `xml:"Types"`
+	Code      string        `xml:"Code"`
+	Activated string        `xml:"Activated"`
+	Serial    string        `xml:"DeviceSN"`
+	QRFields  []wireQRField `xml:",any"`
 	Questions *struct {
 		Items []struct {
 			ID   int    `xml:"ID"`
@@ -99,19 +111,37 @@ func decodeWireReply(raw []byte) (wireReply, bool) {
 	}
 }
 
+var errWireChallengeDenied = errors.New("设备未同意返回找回申请，请核对设备状态或使用海康官方工具")
+
 func (r wireReply) challenge() (string, error) {
-	if !strings.EqualFold(strings.TrimSpace(r.Result), "success") {
-		return "", errors.New("设备未同意返回找回申请，请核对设备状态或使用海康官方工具")
+	return r.requestText(wireChallenge)
+}
+
+func (r wireReply) requestText(command string) (string, error) {
+	result := strings.ToLower(strings.TrimSpace(r.Result))
+	if result != "success" && (result != "" || command == wireChallenge) {
+		return "", errWireChallengeDenied
 	}
-	if len(r.Text) < 64 || len(r.Text) > 2048 || strings.ContainsAny(r.Text, "\r\n") {
-		return "", errors.New("设备返回的 EncryptString 须为 64–2048 字节的单行 Base64 申请串")
-	}
-	if _, err := base64.StdEncoding.DecodeString(r.Text); err != nil {
-		if _, err = base64.RawStdEncoding.DecodeString(r.Text); err != nil {
-			return "", errors.New("设备返回的 EncryptString 不是有效的 Base64 申请串")
+	text := r.Text
+	switch command {
+	case wireGetCode:
+		text = r.Code
+	case wireGetQR:
+		text = ""
+		for _, f := range r.QRFields {
+			switch strings.ToLower(f.XMLName.Local) {
+			case "qrcode", "qrcodes":
+				if text != "" && text != f.Text {
+					return "", errors.New("设备返回了多份不同二维码，请在海康工具核对")
+				}
+				text = f.Text
+			}
 		}
 	}
-	return r.Text, nil
+	if err := hik400.ValidateChallenge(text); err != nil {
+		return "", fmt.Errorf("%w：%v", errWireChallengeDenied, err)
+	}
+	return text, nil
 }
 
 func (r wireReply) enabledIDs() ([]int, error) {
@@ -201,7 +231,7 @@ func ReadSADPWire(parent context.Context, nic *net.Interface, mac string, source
 	if source == nil || source.IsUnspecified() || source.IsMulticast() || source.Equal(net.IPv4bcast) {
 		return SADPWireResult{}, errors.New("所选网卡没有可用的本机 IPv4 地址")
 	}
-	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	group := sadpWireGroup()
 	conn, err := openWireSocket(nic, group)
@@ -209,10 +239,34 @@ func ReadSADPWire(parent context.Context, nic *net.Interface, mac string, source
 		return SADPWireResult{}, fmt.Errorf("所选网卡无法监听 SADP 组播端口 37020：%w", err)
 	}
 	defer conn.Close()
-	return exchangeWire(ctx, conn, nic.Index, source, group, mac)
+	return readWireWithFallback(ctx, conn, nic.Index, source, group, mac)
+}
+
+func readWireWithFallback(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string) (SADPWireResult, error) {
+	primary, cancel := context.WithTimeout(ctx, 3*time.Second)
+	first, err := exchangeWire(primary, conn, index, source, group, mac)
+	cancel()
+	result := first
+	for _, command := range []string{wireGetCode, wireGetQR} {
+		if err == nil || ctx.Err() != nil || (!errors.Is(err, errWireChallengeDenied) && !errors.Is(err, context.DeadlineExceeded)) {
+			break
+		}
+		attempt, stop := context.WithTimeout(ctx, 3*time.Second)
+		result, err = exchangeWireCommands(attempt, conn, index, source, group, mac, []string{command})
+		stop()
+	}
+	result.QuestionsKnown, result.EnabledQuestions, result.QuestionError = first.QuestionsKnown, first.EnabledQuestions, first.QuestionError
+	if err == nil && !result.QuestionsKnown && result.QuestionError == "" {
+		result.QuestionError = "本轮未取得密保状态"
+	}
+	return result, err
 }
 
 func exchangeWire(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string) (SADPWireResult, error) {
+	return exchangeWireCommands(ctx, conn, index, source, group, mac, []string{wireChallenge, wireQuestions})
+}
+
+func exchangeWireCommands(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string, commands []string) (SADPWireResult, error) {
 	var result SADPWireResult
 	deadline, ok := ctx.Deadline()
 	if !ok {
@@ -221,13 +275,18 @@ func exchangeWire(ctx context.Context, conn *wireSocket, index int, source net.I
 	if err := conn.SetDeadline(deadline); err != nil {
 		return result, err
 	}
-	stop := context.AfterFunc(ctx, func() { conn.SetDeadline(time.Now()) })
-	defer stop()
+	deadlineSet := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()); close(deadlineSet) })
+	defer func() {
+		if !stop() {
+			<-deadlineSet
+		}
+	}()
 
 	// UUID -> command. Remove a UUID after accepting its first matching reply,
 	// so a second copy on the other delivery path cannot overwrite the result.
 	pending := make(map[string]string, 2)
-	for _, command := range []string{wireChallenge, wireQuestions} {
+	for _, command := range commands {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
@@ -237,7 +296,7 @@ func exchangeWire(ctx context.Context, conn *wireSocket, index int, source net.I
 		}
 		packet := wireProbe(id, mac, command, "", "")
 		if _, err = conn.WriteTo(packet, &ipv4.ControlMessage{Src: source, IfIndex: index}, group); err != nil {
-			if command == wireChallenge {
+			if command != wireQuestions {
 				return result, fmt.Errorf("所选网卡未能发送设备申请查询：%w", err)
 			}
 			result.QuestionError = "所选网卡未能发送密保状态查询"
@@ -279,8 +338,8 @@ func exchangeWire(ctx context.Context, conn *wireSocket, index int, source net.I
 			continue
 		}
 		delete(pending, id)
-		if cmd == wireChallenge {
-			result.QRText, err = reply.challenge()
+		if cmd != wireQuestions {
+			result.QRText, err = reply.requestText(cmd)
 			if err != nil {
 				return result, err
 			}
@@ -305,27 +364,21 @@ type SADP400File struct {
 }
 
 var (
-	sadpSerial       = regexp.MustCompile(`^[!-~]{7,55}[A-Za-z0-9]{9}$`)
 	sadpSecurityCode = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
 )
 
 func BuildSADP400File(challenge, serial string) (*SADP400File, error) {
-	if !sadpSerial.MatchString(serial) {
-		return nil, errors.New("导出 400 XML 需要完整设备序列号：16–64 位可见非空白 ASCII 字符，末 9 位为字母或数字")
-	}
-	if _, err := (wireReply{Result: "success", Text: challenge}).challenge(); err != nil {
+	name, data, err := (Request400{Serial: serial, Challenge: challenge}).document()
+	if err != nil {
 		return nil, err
 	}
-	return &SADP400File{
-		Name: serial[len(serial)-9:] + ".xml",
-		Data: []byte(challenge + serial),
-	}, nil
+	return &SADP400File{Name: name, Data: data}, nil
 }
 
 // ValidateSADPWrite checks the input before opening the multicast socket.
 func ValidateSADPWrite(operation, password, code string) error {
-	if len(password) < 8 || len(password) > 16 || strings.ContainsRune(password, 0) {
-		return errors.New("密码须为 8–16 字节，且不能包含空字符")
+	if len(password) < 8 || len(password) > 16 || !utf8.ValidString(password) || strings.ContainsFunc(password, unicode.IsControl) {
+		return errors.New("密码须为 8–16 字节，且不能包含控制字符")
 	}
 	switch operation {
 	case "activate":
@@ -353,7 +406,9 @@ func wireProbe(id, mac, command, password, code string) []byte {
 		packet.WriteString("<Password>" + password + "</Password>")
 	}
 	if code != "" {
-		packet.WriteString("<Code>" + code + "</Code>")
+		packet.WriteString("<Code>")
+		_ = xml.EscapeText(&packet, []byte(code))
+		packet.WriteString("</Code>")
 	}
 	packet.WriteString("</Probe>")
 	return []byte(packet.String())
@@ -388,6 +443,11 @@ func WriteSADPWire(parent context.Context, nic *net.Interface, mac string, sourc
 	if err := ValidateSADPWrite(operation, password, code); err != nil {
 		return err
 	}
+	return writeSADPSession(parent, nic, mac, source, operation, password, code, "")
+}
+
+func writeSADPSession(parent context.Context, nic *net.Interface, mac string, source net.IP,
+	operation, password, code, receiptSerial string) error {
 	mac = wireMAC(mac)
 	source = source.To4()
 	if mac == "" || nic == nil || nic.Index <= 0 || source == nil ||
@@ -402,19 +462,36 @@ func WriteSADPWire(parent context.Context, nic *net.Interface, mac string, sourc
 		return fmt.Errorf("所选网卡无法监听 SADP 端口：%w", err)
 	}
 	defer conn.Close()
-	return exchangeSADPWrite(ctx, conn, nic.Index, source, group, mac, operation, password, code)
+	return exchangeSADPSession(ctx, conn, nic.Index, source, group, mac, operation, password, code, receiptSerial)
 }
 
 func exchangeSADPWrite(ctx context.Context, conn *wireSocket, index int, source net.IP,
 	group *net.UDPAddr, mac, operation, password, code string) error {
+	return exchangeSADPSession(ctx, conn, index, source, group, mac, operation, password, code, "")
+}
+
+func exchangeSADPSession(ctx context.Context, conn *wireSocket, index int, source net.IP,
+	group *net.UDPAddr, mac, operation, password, code, receiptSerial string) error {
+	if receiptSerial != "" {
+		reply, err := wireRoundTrip(ctx, conn, index, source, group, mac, "inquiry", "", "")
+		if err != nil {
+			return fmt.Errorf("未能核对设备序列号，未提交：%w", err)
+		}
+		if reply.Serial != receiptSerial || (reply.Result != "" && !strings.EqualFold(strings.TrimSpace(reply.Result), "success")) {
+			return errors.New("设备回报序列号或状态与所选设备不符，未提交")
+		}
+	}
 	if operation == "activate" {
 		reply, err := wireRoundTrip(ctx, conn, index, source, group, mac, "inquiry", "", "")
 		if err != nil {
 			return fmt.Errorf("未能核对设备激活状态：%w", err)
 		}
+		if strings.EqualFold(strings.TrimSpace(reply.Activated), "true") {
+			return errors.New("设备已激活，本次跳过")
+		}
 		if !strings.EqualFold(strings.TrimSpace(reply.Activated), "false") ||
 			(reply.Result != "" && !strings.EqualFold(strings.TrimSpace(reply.Result), "success")) {
-			return errors.New("设备已激活或未明确报告未激活，未写入")
+			return errors.New("设备激活状态未确认，本次跳过")
 		}
 	}
 
@@ -445,29 +522,38 @@ func exchangeSADPWrite(ctx context.Context, conn *wireSocket, index int, source 
 	}
 	reply, err := wireRoundTrip(ctx, conn, index, source, group, mac, operation, encrypted, code)
 	if err != nil {
-		return fmt.Errorf("未确认设备是否已写入，请先核对设备状态再操作：%v", err)
+		if errors.Is(err, errSADPNotSent) {
+			return err
+		}
+		return ErrSADPReceiptUnconfirmed
 	}
-	if !strings.EqualFold(strings.TrimSpace(reply.Result), "success") {
-		return errors.New("设备拒绝了操作，请核对设备状态或本轮官方安全码")
+	switch strings.ToLower(strings.TrimSpace(reply.Result)) {
+	case "success":
+		return nil
+	case "failed", "failure", "denied", "refused", "forbidden", "rejected":
+		return ErrSADPReceiptRejected
+	default:
+		return ErrSADPReceiptUnconfirmed
 	}
-	return nil
 }
+
+var errSADPNotSent = errors.New("SADP 请求未发送")
 
 func wireRoundTrip(ctx context.Context, conn *wireSocket, index int, source net.IP,
 	group *net.UDPAddr, mac, command, password, code string) (wireReply, error) {
 	if err := ctx.Err(); err != nil {
-		return wireReply{}, err
+		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
 	}
 	id, err := newWireUUID()
 	if err != nil {
-		return wireReply{}, err
+		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
 	}
 	deadline := time.Now().Add(4 * time.Second)
 	if limit, ok := ctx.Deadline(); ok && limit.Before(deadline) {
 		deadline = limit
 	}
 	if err = conn.SetDeadline(deadline); err != nil {
-		return wireReply{}, err
+		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stop()
@@ -477,7 +563,7 @@ func wireRoundTrip(ctx context.Context, conn *wireSocket, index int, source net.
 	}
 	if _, err = conn.WriteTo(wireProbe(id, target, command, password, code),
 		&ipv4.ControlMessage{Src: source, IfIndex: index}, group); err != nil {
-		return wireReply{}, err
+		return wireReply{}, fmt.Errorf("%w：%v", errSADPNotSent, err)
 	}
 	buf := make([]byte, wirePacketMax+1)
 	for {

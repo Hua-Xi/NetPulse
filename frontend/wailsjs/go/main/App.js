@@ -1189,3 +1189,31 @@ export function WirelessScan() {
 export function WorkspaceNames() {
   return window['go']['main']['App']['WorkspaceNames']();
 }
+
+export function CameraSADPReceiptSDKAvailable() {
+  return window['go']['main']['App']['CameraSADPReceiptSDKAvailable']();
+}
+
+export function CheckCameraSADPReceipt(arg1) {
+  return window['go']['main']['App']['CheckCameraSADPReceipt'](arg1);
+}
+
+export function CameraSADPReceiptReset(arg1,arg2,arg3,arg4,arg5,arg6,arg7,arg8) {
+  return window['go']['main']['App']['CameraSADPReceiptReset'](arg1,arg2,arg3,arg4,arg5,arg6,arg7,arg8);
+}
+
+export function CameraSADPActivate(...args) {
+  return window['go']['main']['App']['CameraSADPActivate'](...args);
+}
+
+export function CameraSADPPlainReceiptReset(...args) {
+  return window['go']['main']['App']['CameraSADPPlainReceiptReset'](...args);
+}
+
+export function CameraSADPReceiptFormat(...args) {
+  return window['go']['main']['App']['CameraSADPReceiptFormat'](...args);
+}
+
+export function CameraSADPNetworkSDK(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9) {
+  return window['go']['main']['App']['CameraSADPNetworkSDK'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
+}

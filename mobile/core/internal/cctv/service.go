@@ -229,6 +229,9 @@ func (s *Service) preview(ctx context.Context, changes []change, replacement boo
 		if ch.Field == "osd" {
 			key += fmt.Sprint(c.Channel)
 		}
+		if addressEdit(ch.Field) {
+			key = c.origin.Hostname() + "/network"
+		}
 		if seen[key] {
 			return nil, errors.New("同一设备的配置项重复")
 		}
@@ -294,7 +297,7 @@ func (s *Service) apply(ctx context.Context, id string) (any, error) {
 	if p == nil || time.Now().After(p.expires) {
 		return nil, errors.New("预览已过期或已执行，请重新读取配置")
 	}
-	sort.SliceStable(p.edits, func(i, j int) bool { return p.edits[i].Field != "ip" && p.edits[j].Field == "ip" })
+	sort.SliceStable(p.edits, func(i, j int) bool { return !addressEdit(p.edits[i].Field) && addressEdit(p.edits[j].Field) })
 	results := []result{}
 	for _, op := range p.edits {
 		c, e := op.Device.open(s.allowLocal)

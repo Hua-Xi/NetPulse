@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Package hik400 validates the two fields of a text-format Hikvision 400 request.
+// Package hik400 validates Hikvision requests and opaque vendor receipts.
 package hik400
 
 import (
@@ -18,12 +18,20 @@ var (
 func ValidSerial(s string) bool { return serialPattern.MatchString(s) }
 
 func ValidateChallenge(s string) error {
-	if len(s) < 64 || len(s) > 2048 || strings.ContainsAny(s, "\r\n") {
-		return errors.New("申请串须为 64–2048 字节的单行 Base64")
+	return validateBase64(s, 16, "申请串")
+}
+
+func ValidateReceipt(s string) error {
+	return validateBase64(s, 32, "官方回执")
+}
+
+func validateBase64(s string, minimum int, what string) error {
+	if len(s) < minimum || len(s) > 2048 || strings.ContainsAny(s, "\r\n") {
+		return errors.New(what + "须为规定长度的单行 Base64")
 	}
 	if _, err := base64.StdEncoding.Strict().DecodeString(s); err != nil {
 		if _, err := base64.RawStdEncoding.Strict().DecodeString(s); err != nil {
-			return errors.New("设备申请串不是有效 Base64")
+			return errors.New(what + "不是有效 Base64")
 		}
 	}
 	return nil
@@ -33,7 +41,7 @@ func ValidateChallenge(s string) error {
 // from the selected device supplies the boundary; a standalone import requires
 // either valid Base64 padding or a unique model prefix at a valid boundary.
 func Split(raw []byte, expectedSerial string) (string, string, error) {
-	if len(raw) < 64+16 || len(raw) > 2048+64 || bytes.IndexByte(raw, '<') >= 0 {
+	if len(raw) < 16+16 || len(raw) > 2048+64 || bytes.IndexByte(raw, '<') >= 0 {
 		return "", "", errors.New("文件不符合海康 400 纯文本申请格式")
 	}
 	text := string(raw)
@@ -59,7 +67,7 @@ func Split(raw []byte, expectedSerial string) (string, string, error) {
 		}
 	}
 	var split int
-	for i := max(64, len(text)-64); i <= min(2048, len(text)-16); i++ {
+	for i := max(16, len(text)-64); i <= min(2048, len(text)-16); i++ {
 		sn := text[i:]
 		if !strings.EqualFold(sn[:3], "DS-") && !strings.EqualFold(sn[:4], "iDS-") {
 			continue

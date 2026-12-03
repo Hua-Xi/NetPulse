@@ -206,6 +206,7 @@ export function RecoveryMaterials({brand,adapter,device, qrImage}: {brand:Recove
       <strong>{file.name}</strong><p>{source}{file.xml?.format !== "hikvision-400" && " · " + file.size + " 字节"}</p>
       {file.sha256 && <details><summary>查看已核对的 SHA-256</summary><code style={{overflowWrap:"anywhere"}}>{file.sha256}</code></details>}
       {file.xml?.format === "hikvision-400" ? <Plain400Preview key={file.data} xml={file.xml} data={file.data} name={file.name} size={file.size}/> :
+        file.xml?.format === "hikvision-receipt" ? <p>海康官方回执（单行 Base64）。请到「设置新密码」选择对应设备并提交。</p> :
         file.xml ? <p>{recoveryDocumentLabel(brand,file.name)}，根元素 {file.xml.root}。原件的来源和有效期以设备与原厂反馈为准。</p> :
         <img alt="所选恢复材料的二维码" className="field-share-qr" src={"data:"+file.mediaType+";base64,"+file.data} />}
       <div className="buttons">

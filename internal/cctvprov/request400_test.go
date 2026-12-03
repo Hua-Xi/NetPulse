@@ -50,7 +50,7 @@ func Test400VariableSerialAndChallenge(t *testing.T) {
 			t.Fatalf("accepted serial %q", sn)
 		}
 	}
-	for _, q := range []string{strings.Repeat("A", 63), strings.Repeat("A", 2049), good[:50] + "\r\n" + good[50:], " " + good, good + "\t", good + "!", good + "=", strings.Repeat("A", 62) + "B="} {
+	for _, q := range []string{strings.Repeat("A", 15), strings.Repeat("A", 2049), good[:50] + "\r\n" + good[50:], " " + good, good + "\t", good + "!", good + "=", strings.Repeat("A", 62) + "B="} {
 		if _, _, e := (Request400{strings.Repeat("x", 16), q}).document(); e == nil {
 			t.Fatalf("accepted malformed challenge %q", q)
 		}

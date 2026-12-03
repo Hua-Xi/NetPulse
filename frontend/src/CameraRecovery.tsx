@@ -15,6 +15,8 @@ import { HikRecoveryBatch } from "./HikRecoveryBatch";
 import { RosterPanel } from "./RosterPanel";
 import { HikReceiptList, recoveryRowKey as rowKey, validHikCode, validHikResetPassword } from "./HikReceiptList";
 import { guides } from "./recoveryGuides";
+import HikSDKNetwork from "./HikSDKNetwork";
+import HikReceiptReset from "./HikReceiptReset";
 import { VendorRecoveryDesk } from "./VendorRecoveryDesk";
 import "./v050.css";
 
@@ -27,7 +29,7 @@ type RecoveryDocument = { file: RequestFile; preview: XMLPreview };
 
 function DocumentInfo({ preview }: { preview: XMLPreview }) {
   return <>
-    <strong>{preview.format === "hikvision-400" ? "海康 400 申请文件（纯文本格式）" : "标准 XML"}</strong>
+    <strong>{preview.format === "hikvision-400" ? "海康 400 申请文件（纯文本格式）" : preview.format==="hikvision-receipt" ? "海康官方回执（单行 Base64）" : "标准 XML"}</strong>
     {preview.serial && <div>完整序列号 <span className="camera-serial">{preview.serial}</span></div>}
     {preview.root && <div>根元素 {preview.root}</div>}
     <div>{preview.size} 字节</div>
@@ -37,7 +39,7 @@ type ShareSource = "operator-selected" | "device-response" | "vendor-export";
 type QRSource = "manual" | "wire" | "sdk" | "email" | "original";
 const qrSourceLabel: Record<QRSource, string> = {
   manual: "手工输入的请求串",
-  wire: "已免密生成设备重置二维码。请使用微信「海康威视客户服务」扫码获取安全码。取得 8 位安全码后，关闭二维码，在第 3 步设置新密码。",
+  wire: "已免密生成设备重置二维码。保存到相册后，打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码）从相册选图获取 8 位安全码或回执 XML，回到本页即可直接完成重置。",
   sdk: "海康 SDK 返回的请求串。请与原厂工具核对本机型的扫码兼容性。",
   email: "设备通过 ISAPI 返回的找回邮箱二维码",
   original: "操作员选取的二维码原图。已在本机解码；请按设备屏幕或原厂工具核对来源。",
@@ -113,7 +115,6 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
   const [editIP, setIP] = useState(incoming?.ip || ""),
     [serial, setSerial] = useState(incoming?.serial || "");
   const [method, setMethod] = useState("code"),
-    [receipt, setReceipt] = useState(""),
     [code, setCode] = useState(""),
     [password, setPassword] = useState(""),
     [repeatPassword, setRepeatPassword] = useState(""),
@@ -211,7 +212,6 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     setNote("");
     setFields([]);
     setPreview(undefined);
-    setReceipt("");
     clearReset();
   }
   function clearReset() {
@@ -363,10 +363,9 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     setDidShare(true);
     (kind === "qr" ? setDialogNote : setNote)("已共享给 " + session.peer + "，工程宝可在手机直连中读取。");
   }
-  async function importXML(input: File, mode: "preview" | "request" | "receipt") {
+  async function importXML(input: File, mode: "preview" | "request") {
     const revision = selectionRevision.current;
     setPreview(undefined);
-    if (mode === "receipt") setReceipt("");
     if (!input.size || input.size > 131072) throw Error("请选择不超过 128 KiB 的 XML 文件。");
     const ip = mode === "request" ? editIP : target?.ip || "";
     const selectedSerial = mode === "request" ? serial : target?.serial || "";
@@ -376,13 +375,9 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
     if (revision !== selectionRevision.current) return;
     setPreview({name: input.name, details});
     if (mode === "preview") return;
-    if (mode === "receipt") {
-      if (details.format === "hikvision-400") throw Error("此文件是海康 400 申请文件，请选择厂商返回的回执 XML。");
-      setReceipt(input.name);
-      return;
-    }
     file.serial = selectedSerial || details.serial || "";
     if (!ip || !file.serial) throw Error("已预览文件；加入批量清单前，请在手工模式填写原设备 IP 和完整序列号。");
+    if (details.format === "hikvision-receipt") throw Error("请在设置新密码处提交所选设备的回执文件。");
     if (details.format === "xml" && /^encrypt(?:[._-].*)?\.xml$/i.test(input.name))
       throw Error("已预览官方回执。请在原厂工具中导入回执。");
     if (files.length >= 64) throw Error("每批最多 64 台，请先保存并移除已处理的材料。");
@@ -473,7 +468,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
           )}
         </section>
         {discoveredAt && <HikRecoveryBatch key={nic + "|" + discoveredAt} candidates={candidates}
-          nic={nic} busy={busy} setBusy={setBusy} stored={batch400}
+          nic={nic} busy={busy} setBusy={setBusy} stored={batch400} observedAt={discoveredAt}
           invalidate={d => {
             setBatch400(items => items.filter(i => i.serial !== d.serial));
             setFiles(items => items.filter(({ file }) => file.serial !== d.serial || file.ip !== d.ip));
@@ -526,7 +521,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
             <section aria-label="本次 400 申请二维码">
               <h4>本次申请的重置二维码</h4>
               <div className="recovery-qr"><img alt="设备找回二维码" width={320} src={qr}/></div>
-              <p>微信「海康威视客户服务」可扫描此码。取得安全码后，直接在第 3 步输入。</p>
+              <p>保存到相册后，打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码）从相册选图获取 8 位安全码或回执 XML，回到本页即可直接完成重置。</p>
               <p>设备 {target.ip} · 序列号 {target.serial || "未获取"}</p>
               {questions && <p>{questions}</p>}
               {formatNote && <p>400 文件暂不可导出：{formatNote}。仍可扫码申请。</p>}
@@ -578,11 +573,17 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                 </label>
               </div>
               <details>
-                <summary>备用 SDK 与原厂 XML</summary>
+                <summary>更多找回方式（SDK / 原厂 XML）</summary>
                 <button disabled={!target?.serial || !target.mac || !requestNIC}
                   onClick={() => void run(() => readRequest("sdk"))}>读取海康 SDK 申请（请求串 / XML）</button>
+                <button disabled={!canReset} onClick={()=>{
+                  clearReset();
+                  setMethod("xml");
+                  requestAnimationFrame(()=>document.getElementById("hik-receipt-reset")?.scrollIntoView());
+                }}>导入官方回执文件（Encrypt.xml）重置</button>
                 <p>SDK 方式需要 Windows x64、已就绪的抓包驱动及海康官方 Win64 SADP SDK。将官方 Sadp.dll 和配套依赖放在 Windows 程序目录下的 <code>NetPulse\HikvisionSADP</code>。NetPulse 原样保留 SDK 返回的 XML，也可将设备请求串绘成二维码。请在现场核对固件支持的格式。</p>
                 <p>使用 XML 申请时，在海康 SADP 或交付助手中选同一序列号，点击「忘记密码」并导出特征码文件，随后选择导出目录。文件已改名或目录有多份申请时，可在手工模式中指定一份 XML。</p>
+                {canReset && target && <HikSDKNetwork key={key+"|"+requestNIC} nic={requestNIC} device={target}/>}
                 <button onClick={() => BrowserOpenURL("https://open.hikvision.com/osp")}>获取海康官方 SDK</button>
                 <button onClick={() => BrowserOpenURL("https://partners.hikvision.com/tools/")}>下载海康交付助手</button>
               </details>
@@ -645,7 +646,6 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                 验证方式
                 <select value={method} onChange={e => {
                   setMethod(e.target.value);
-                  setReceipt("");
                   clearReset();
                 }}>
                   <option value="code">使用海康官方安全码</option>
@@ -678,19 +678,10 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                   <p role="status">{resetStatus}</p>
                 </>
               ) : (
-                <>
-                  <label>回执文件
-                    <input type="file" accept=".xml" key={key}
-                      onChange={e => {
-                        const file = e.target.files?.[0]; e.target.value = "";
-                        if (file) void run(() => importXML(file, "receipt"));
-                      }} />
-                  </label>
-                  <p>{receipt ? "已选回执 " + receipt + "。" : ""}请在海康原厂工具中选择同一序列号并导入回执。</p>
-                  <button onClick={() => void run(async () => { setNote(await api.OpenHikvisionRecoveryTool()); })}>
-                    打开原厂工具导入回执
-                  </button>
-                </>
+                <div id="hik-receipt-reset">
+                  {canReset ? <HikReceiptReset key={key+"|"+requestNIC} device={target} nic={requestNIC}/> :
+                    <p>请先核对海康设备的网卡、IP、MAC 和完整序列号。</p>}
+                </div>
               )}
             </>
           )}

@@ -19,10 +19,11 @@ import (
 )
 
 type SADPObservation struct {
-	Message  string   `json:"message"`
-	Fields   []string `json:"fields"`
-	Serial   string   `json:"serial,omitempty"`
-	Firmware string   `json:"firmware,omitempty"`
+	Message    string   `json:"message"`
+	Fields     []string `json:"fields"`
+	Serial     string   `json:"serial,omitempty"`
+	Firmware   string   `json:"firmware,omitempty"`
+	sdkTLSPort uint32
 }
 
 var tagName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,39}$`)
@@ -33,6 +34,7 @@ func readInquiry(raw []byte, ip, mac, uuid string) (SADPObservation, bool) {
 		XMLName                                           xml.Name
 		Uuid, IPv4Address, MAC, DeviceSN, SoftwareVersion string
 		Result                                            string
+		SDKOverTLSPort                                    uint32
 	}
 	if len(raw) > 32768 || xml.Unmarshal(raw, &data) != nil || (data.IPv4Address != "" && data.IPv4Address != ip) || (data.Uuid != "" && !strings.EqualFold(uuid, data.Uuid)) {
 		return SADPObservation{}, false
@@ -41,7 +43,7 @@ func readInquiry(raw []byte, ip, mac, uuid string) (SADPObservation, bool) {
 	if e != nil || address.String() != mac {
 		return SADPObservation{}, false
 	}
-	r := SADPObservation{Message: "设备已响应发现。此回包没有经验证的原厂找回材料；请在 SADP 的「忘记密码」页导出 XML 或二维码。"}
+	r := SADPObservation{sdkTLSPort: data.SDKOverTLSPort, Message: "设备已响应发现。此回包没有经验证的原厂找回材料；请在 SADP 的「忘记密码」页导出 XML 或二维码。"}
 	if data.XMLName.Local != "ProbeMatch" {
 		r.Message = "收到目标设备的其他格式回包，下面仅展示标签。请用原厂工具核对这台设备支持的方式。"
 	}

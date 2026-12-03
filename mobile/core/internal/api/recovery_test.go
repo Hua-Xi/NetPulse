@@ -233,3 +233,47 @@ func TestCheckXMLUsesSelectedSerialToResolveUnpaddedMaterial(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalSADPReceiptRequiresConfirmedAndReturnsExplicitStatus(t *testing.T) {
+	st, err := site.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New("localhost", "local", st)
+	defer s.Close()
+	const source, adapter = "10.8.7.6", "bench1"
+	if err := s.net.SetNative(network.Links{Interfaces: []network.Interface{
+		{Name: adapter, IP: source, Prefix: 24, Transport: "wifi", Index: 321},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		confirmed bool
+		result    error
+		status    string
+	}{
+		{false, nil, ""}, {true, nil, "success"},
+		{true, cctv.ErrSADPReceiptRejected, "rejected"}, {true, cctv.ErrSADPReceiptUnconfirmed, "unconfirmed"},
+	} {
+		raw, _ := json.Marshal(map[string]any{"Adapter": adapter, "Source": source, "MAC": "aa-bb-cc-dd-ee-ff",
+			"Serial": "TEST", "Password": "Demo1234", "Receipt": []byte("fixture"), "Confirmed": tc.confirmed})
+		r := httptest.NewRequest(http.MethodPost, "/api/cctv/sadp-receipt-reset", bytes.NewReader(raw))
+		calls := 0
+		got, err := s.localSADPReceiptReset(r, func(_ context.Context, n *net.Interface, mac string, ip net.IP, serial, password string, data []byte) error {
+			calls++
+			if n.Index != 321 || mac != "aa-bb-cc-dd-ee-ff" || !ip.Equal(net.ParseIP(source)) || serial != "TEST" || password != "Demo1234" || string(data) != "fixture" {
+				t.Fatal("unexpected parameters for selected device")
+			}
+			return tc.result
+		})
+		if !tc.confirmed {
+			if err == nil || calls != 0 {
+				t.Fatal("unconfirmed request reached device")
+			}
+			continue
+		}
+		if err != nil || calls != 1 || got.(map[string]string)["status"] != tc.status {
+			t.Fatalf("want %s, got %v and error %v, %d calls", tc.status, got, err, calls)
+		}
+	}
+}

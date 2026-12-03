@@ -519,3 +519,35 @@ func TestRebootDahuaAndONVIFWire(t *testing.T) {
 		})
 	}
 }
+
+func TestHikDHCPUsesISAPIPlanAndPreservesAddress(t *testing.T) {
+	const saved = `<IPAddress><addressingType>dynamic</addressingType><ipAddress>192.168.1.90</ipAddress><subnetMask>255.255.255.0</subnetMask><ipVersion>dual</ipVersion></IPAddress>`
+	var writes atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != hikIPAddressPath {
+			t.Errorf("unexpected route %s", r.URL.Path)
+		}
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, saved)
+			return
+		}
+		writes.Add(1)
+		b, _ := io.ReadAll(r.Body)
+		if string(b) != strings.Replace(saved, "dynamic", "static", 1) {
+			t.Errorf("incorrect network payload %q", b)
+		}
+		fmt.Fprint(w, `<ResponseStatus><statusCode>1</statusCode></ResponseStatus>`)
+	}))
+	defer server.Close()
+	service := local()
+	d := Device{URL: server.URL, Vendor: "hikvision"}
+	plan, err := call(t, service, "preview", map[string]any{"changes": []change{{d, "dhcp", "static"}}})
+	if err != nil || writes.Load() != 0 {
+		t.Fatal(plan, err)
+	}
+	id := plan.(map[string]any)["id"].(string)
+	out, err := call(t, service, "apply", map[string]any{"id": id, "confirmed": true})
+	if err != nil || writes.Load() != 1 || !out.(map[string]any)["results"].([]result)[0].OK {
+		t.Fatal(out, err)
+	}
+}

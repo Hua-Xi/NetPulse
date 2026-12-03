@@ -69,7 +69,7 @@ func TestImportedRecoveryMaterial(t *testing.T) {
 		t.Fatal(p, err)
 	}
 	for _, bad := range []string{
-		"garbage", strings.Repeat("A", 212), strings.Repeat("A", 63) + serial,
+		"garbage", strings.Repeat("A", 31), strings.Repeat("A", 15) + serial,
 		strings.Repeat("A", 2049) + serial, strings.Repeat("A", 62) + "A!" + serial,
 		strings.Repeat("A", 64) + "B/==" + serial, code + "DS-D62346169",
 		code + serial + "\n", code + "DS-X YD62346169", code + "DS-中ABCDEF123456789",
@@ -130,5 +130,24 @@ func TestImportShortNamedFileChecksFullSerialAndEscapesArchivePath(t *testing.T)
 	}
 	if err := ValidateRecoveryXML(file.XML); err == nil {
 		t.Fatal("Dahua-only standard XML path accepted a Hikvision request")
+	}
+}
+
+func TestPlainHikvisionReceiptAndShortRequest(t *testing.T) {
+	receipt := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 129))
+	serial := "DS-EXAMPLE2CD2622FWD-202601BCDDD62346169"
+	shortCode := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 18))
+	for _, fixture := range []struct{ data, want string }{
+		{receipt, "hikvision-receipt"}, {shortCode + serial, "hikvision-400"},
+	} {
+		got, err := InspectRecoveryXML([]byte(fixture.data), serial)
+		if err != nil || got.Format != fixture.want {
+			t.Fatalf("want %s, got %+v: %v", fixture.want, got, err)
+		}
+	}
+	for _, invalid := range []string{receipt + "\n", receipt[:len(receipt)-3] + "abc?"} {
+		if got, err := InspectRecoveryXML([]byte(invalid), serial); err == nil {
+			t.Fatalf("unexpected format: %+v", got)
+		}
 	}
 }

@@ -15,6 +15,18 @@ import (
 )
 
 func (s *Server) recovery(r *http.Request, op string) (any, error) {
+	if op == "check-receipt" {
+		raw, err := io.ReadAll(io.LimitReader(r.Body, recovery.XMLLimit+1))
+		if err != nil {
+			return nil, err
+		}
+		defer clear(raw)
+		format, err := cctv.SADPReceiptFormat(raw, r.URL.Query().Get("serial"))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"format": format}, nil
+	}
 	if op == "check-xml" {
 		raw, err := io.ReadAll(io.LimitReader(r.Body, recovery.XMLLimit+1))
 		if err != nil {
@@ -142,4 +154,51 @@ func (s *Server) localSADPWrite(r *http.Request, op string, write func(context.C
 		return nil, err
 	}
 	return map[string]bool{"ok": true}, nil
+}
+
+func (s *Server) localSADPReceiptReset(r *http.Request,
+	write func(context.Context, *net.Interface, string, net.IP, string, string, []byte) error) (any, error) {
+	var q struct {
+		Adapter, Source, MAC, Serial, Password string
+		Receipt                                []byte
+		Confirmed                              bool
+	}
+	if err := parse(r, &q); err != nil {
+		return nil, err
+	}
+	defer clear(q.Receipt)
+	if !q.Confirmed {
+		return nil, errors.New("请先确认回执单次提交")
+	}
+	link, err := selectedCameraLink(s.net.Links(), q.Adapter, q.Source)
+	if err != nil {
+		return nil, err
+	}
+	err = write(r.Context(), &net.Interface{Name: link.name, Index: link.index}, q.MAC,
+		net.ParseIP(q.Source).To4(), q.Serial, q.Password, q.Receipt)
+	switch {
+	case err == nil:
+		return map[string]string{"status": "success"}, nil
+	case errors.Is(err, cctv.ErrSADPReceiptRejected):
+		return map[string]string{"status": "rejected"}, nil
+	case errors.Is(err, cctv.ErrSADPReceiptUnconfirmed):
+		return map[string]string{"status": "unconfirmed"}, nil
+	default:
+		return nil, err
+	}
+}
+
+func sadp400Zip(r *http.Request) (any, error) {
+	var items []cctv.Request400
+	if err := parse(r, &items); err != nil {
+		return nil, err
+	}
+	name, data, err := cctv.Export400ZIP(items)
+	if err != nil {
+		return nil, err
+	}
+	return struct {
+		Name string `json:"name"`
+		Data []byte `json:"data"`
+	}{name, data}, nil
 }

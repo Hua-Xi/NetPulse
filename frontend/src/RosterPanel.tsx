@@ -5,6 +5,7 @@ export type RosterDevice = { ip: string; mac?: string; serial?: string; name?: s
 type Row = { ip: string; serial: string; name: string; lookup?: string; state: string; deviceIndex: number; media: boolean };
 type Comparison = { rows: Row[]; extra: number[] };
 type RosterAPI = {
+  ImportRosterExcel(encoded:string):Promise<string>;
   ComparePointRoster(text: string, devices: RosterDevice[], observed: string): Promise<Comparison>;
   SavePointLedger(entries: (RosterDevice & { spot: string })[], observed: string): Promise<void>;
 };
@@ -36,10 +37,19 @@ export function RosterPanel({ devices, observedAt = "" }: { devices: RosterDevic
   }
   async function readFile(file?: File) {
     if (!file) return;
-    if (file.size > 1024 * 1024) { setStatus("清单文本超过 1 MiB"); return; }
+    const excel=/\.xlsx$/i.test(file.name);
+    if (file.size > (excel ? 4 : 1)*1024*1024) { setStatus(excel?"Excel 文件超过 4 MiB":"清单文本超过 1 MiB"); return; }
     const ticket = ++request.current;
     try {
-      const contents = await file.text();
+      let contents:string;
+      if (excel) {
+        const backend=api();
+        if(!backend)throw Error("现场数据库未打开");
+        const data=new Uint8Array(await file.arrayBuffer());
+        let binary="";
+        for(const byte of data)binary+=String.fromCharCode(byte);
+        contents=await backend.ImportRosterExcel(btoa(binary));
+      } else contents=await file.text();
       if (ticket === request.current) edit(contents);
     } catch (e) { if (ticket === request.current) setStatus(String(e)); }
   }
@@ -74,10 +84,10 @@ export function RosterPanel({ devices, observedAt = "" }: { devices: RosterDevic
 
   return <details className="rel" onToggle={e => setOpen(e.currentTarget.open)}><summary>施工清单与点位台账</summary>
     {open && <>
-    <p>粘贴 Excel 表格，或导入 UTF-8 CSV / TSV。可用表头「IP、序列号、点位名」指定列顺序。</p>
+    <p>粘贴 Excel 表格，或导入 UTF-8 CSV / TSV。可用表头「IP、序列号、点位名」指定列顺序。原生 .xlsx 读取首张工作表的 A 列。</p>
     <label>施工清单<textarea rows={4} value={text} disabled={busy} onChange={e => edit(e.target.value)} /></label>
     <div className="rel-toolbar">
-      <label>导入清单文本<input type="file" accept=".csv,.tsv,.txt" disabled={busy} onChange={e => { void readFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
+      <label>导入清单文件<input type="file" accept=".csv,.tsv,.txt,.xlsx" disabled={busy} onChange={e => { void readFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
       <button disabled={busy || !text.trim()} onClick={() => void compare()}>核对清单</button>
     </div>
     {result && <>

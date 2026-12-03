@@ -268,6 +268,9 @@ func Preview(devices []Device, c Change, occupied map[string]bool) (Plan, error)
 		if c.DahuaNIC > 0 {
 			add("写入接口", "", "DHIP 核对网口 → 大华 CGI 认证改参，收到回执后请重新发现", false)
 		}
+		if (v.StartIP != "" || v.UseDHCP) && strings.EqualFold(d.Vendor, "hikvision") {
+			add("写入接口", "", "海康 ISAPI 登录改参", false)
+		}
 		if c.Reboot {
 			add("软重启", "", "重启设备，录像和实时画面将短暂中断", false)
 		}

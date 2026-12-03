@@ -12,7 +12,7 @@ export type Slot = {
   needsLogin?: boolean;
 };
 export type Frame = { image: string; at: number; problem: string };
-export type EditField = "ip" | "name" | "osd";
+export type EditField = "ip" | "name" | "osd" | "dhcp";
 export type Edit = { id: number; field: EditField; value: string };
 export type Evidence = { label: string; status: string; image: string };
 
@@ -134,6 +134,7 @@ export function buildChanges(edits: Edit[], slots: Slot[]) {
     const slot = slots.find((s) => s.id === id);
     if (!slot || slot.device.vendor === "onvif")
       throw Error("请重新选择支持配置的设备。");
+    if (field === "dhcp" && slot.device.vendor !== "hikvision") throw Error("请先选择海康 ISAPI 设备。");
     if (field === "ip" && !value.trim()) throw Error("新 IP 不能为空。");
     return { device: slot.device, field, value: value.trim() };
   });

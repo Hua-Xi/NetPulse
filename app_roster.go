@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"errors"
 	"net"
 	"netpulse/internal/inventory"
@@ -75,4 +76,15 @@ func attachPointNames(devices []roster.Device, assets []inventory.Asset) {
 			devices[i].KnownNames = []string{a.Spot, a.Name}
 		}
 	}
+}
+
+func (a *App) ImportRosterExcel(encoded string) (string, error) {
+	if len(encoded) > base64.StdEncoding.EncodedLen(4<<20) {
+		return "", errors.New("Excel 文件超过 4 MiB")
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return "", errors.New("无法读取 Excel 文件")
+	}
+	return roster.FirstExcelColumn(data)
 }

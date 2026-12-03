@@ -138,6 +138,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	limit := int64(128 << 10)
+	if path == "cctv/sadp-receipt-reset" || path == "cctv/sadp-experimental-receipt-reset" || path == "cctv/sadp-400-zip" {
+		limit = 192 << 10
+	}
 	if path == "trees/import-files" || path == "trees/library/merge" {
 		limit = 6 << 20
 	}
@@ -255,6 +258,15 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 	if sub, found := strings.CutPrefix(path, "cctv/"); found {
 		if sub == "sadp-recovery" {
 			return s.localSADPRecovery(r, cctv.ReadSADPWire)
+		}
+		if sub == "sadp-receipt-reset" {
+			return s.localSADPReceiptReset(r, cctv.WriteSADPPlainReceipt)
+		}
+		if sub == "sadp-experimental-receipt-reset" {
+			return s.localSADPReceiptReset(r, cctv.WriteSADPReceipt)
+		}
+		if sub == "sadp-400-zip" {
+			return sadp400Zip(r)
 		}
 		if sub == "sadp-reset" || sub == "sadp-activate" {
 			return s.localSADPWrite(r, strings.TrimPrefix(sub, "sadp-"), cctv.WriteSADPWire)

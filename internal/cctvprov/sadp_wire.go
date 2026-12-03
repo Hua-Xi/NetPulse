@@ -17,10 +17,13 @@ import (
 	"time"
 
 	"golang.org/x/net/ipv4"
+	"netpulse/internal/hik400"
 )
 
 const (
 	wireChallenge = "getencryptstring"
+	wireGetCode   = "getcode"
+	wireGetQR     = "GetQRcodes"
 	wireQuestions = "getsecurityquestion"
 	wirePacketMax = 32 * 1024
 )
@@ -52,16 +55,22 @@ func newWireUUID() (string, error) {
 	return fmt.Sprintf("%X-%X-%X-%X-%X", id[:4], id[4:6], id[6:8], id[8:10], id[10:]), nil
 }
 
+type wireQRField struct {
+	XMLName xml.Name
+	Text    string `xml:",chardata"`
+}
+
 type wireReply struct {
-	XMLName   xml.Name `xml:"ProbeMatch"`
-	UUID      string   `xml:"Uuid"`
-	MAC       string   `xml:"MAC"`
-	Result    string   `xml:"Result"`
-	Text      string   `xml:"EncryptString"`
-	Code      string   `xml:"Code"`
-	Serial    string   `xml:"DeviceSN"`
-	IP        string   `xml:"IPv4Address"`
-	Activated string   `xml:"Activated"`
+	XMLName   xml.Name      `xml:"ProbeMatch"`
+	UUID      string        `xml:"Uuid"`
+	MAC       string        `xml:"MAC"`
+	Result    string        `xml:"Result"`
+	Text      string        `xml:"EncryptString"`
+	Code      string        `xml:"Code"`
+	Serial    string        `xml:"DeviceSN"`
+	IP        string        `xml:"IPv4Address"`
+	Activated string        `xml:"Activated"`
+	QRFields  []wireQRField `xml:",any"`
 	Questions *struct {
 		Items []struct {
 			ID   int    `xml:"ID"`
@@ -94,14 +103,37 @@ func decodeWireReply(raw []byte) (wireReply, bool) {
 	}
 }
 
+var errWireChallengeDenied = errors.New("设备未同意返回找回申请，请核对设备状态或使用海康官方工具")
+
 func (r wireReply) challenge() (string, error) {
-	if !strings.EqualFold(strings.TrimSpace(r.Result), "success") {
-		return "", errors.New("设备未同意返回找回申请，请核对设备状态或使用海康官方工具")
+	return r.requestText(wireChallenge)
+}
+
+func (r wireReply) requestText(command string) (string, error) {
+	result := strings.ToLower(strings.TrimSpace(r.Result))
+	if result != "success" && (result != "" || command == wireChallenge) {
+		return "", errWireChallengeDenied
 	}
-	if err := validateWireChallenge(r.Text); err != nil {
-		return "", err
+	text := r.Text
+	switch command {
+	case wireGetCode:
+		text = r.Code
+	case wireGetQR:
+		text = ""
+		for _, f := range r.QRFields {
+			switch strings.ToLower(f.XMLName.Local) {
+			case "qrcode", "qrcodes":
+				if text != "" && text != f.Text {
+					return "", errors.New("设备返回了多份不同二维码，请在海康工具核对")
+				}
+				text = f.Text
+			}
+		}
 	}
-	return r.Text, nil
+	if err := hik400.ValidateChallenge(text); err != nil {
+		return "", fmt.Errorf("%w：%v", errWireChallengeDenied, err)
+	}
+	return text, nil
 }
 
 func (r wireReply) enabledIDs() ([]int, error) {
@@ -199,7 +231,7 @@ func ReadSADPWire(parent context.Context, nic *net.Interface, mac string, source
 	if err != nil {
 		return SADPWireResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	group := &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250), Port: 37020}
 	conn, err := openWireSocket(nic, group)
@@ -207,10 +239,34 @@ func ReadSADPWire(parent context.Context, nic *net.Interface, mac string, source
 		return SADPWireResult{}, fmt.Errorf("所选网卡无法监听 SADP 组播端口 37020：%w", err)
 	}
 	defer conn.Close()
-	return exchangeWire(ctx, conn, nic.Index, source, group, mac)
+	return readWireWithFallback(ctx, conn, nic.Index, source, group, mac)
+}
+
+func readWireWithFallback(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string) (SADPWireResult, error) {
+	primary, cancel := context.WithTimeout(ctx, 3*time.Second)
+	first, err := exchangeWire(primary, conn, index, source, group, mac)
+	cancel()
+	result := first
+	for _, command := range []string{wireGetCode, wireGetQR} {
+		if err == nil || ctx.Err() != nil || (!errors.Is(err, errWireChallengeDenied) && !errors.Is(err, context.DeadlineExceeded)) {
+			break
+		}
+		attempt, stop := context.WithTimeout(ctx, 3*time.Second)
+		result, err = exchangeWireCommands(attempt, conn, index, source, group, mac, []string{command})
+		stop()
+	}
+	result.QuestionsKnown, result.EnabledQuestions, result.QuestionError = first.QuestionsKnown, first.EnabledQuestions, first.QuestionError
+	if err == nil && !result.QuestionsKnown && result.QuestionError == "" {
+		result.QuestionError = "本轮未取得密保状态"
+	}
+	return result, err
 }
 
 func exchangeWire(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string) (SADPWireResult, error) {
+	return exchangeWireCommands(ctx, conn, index, source, group, mac, []string{wireChallenge, wireQuestions})
+}
+
+func exchangeWireCommands(ctx context.Context, conn *wireSocket, index int, source net.IP, group *net.UDPAddr, mac string, commands []string) (SADPWireResult, error) {
 	var result SADPWireResult
 	deadline, ok := ctx.Deadline()
 	if !ok {
@@ -219,13 +275,18 @@ func exchangeWire(ctx context.Context, conn *wireSocket, index int, source net.I
 	if err := conn.SetDeadline(deadline); err != nil {
 		return result, err
 	}
-	stop := context.AfterFunc(ctx, func() { conn.SetDeadline(time.Now()) })
-	defer stop()
+	deadlineSet := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()); close(deadlineSet) })
+	defer func() {
+		if !stop() {
+			<-deadlineSet
+		}
+	}()
 
 	// UUID -> command. Remove a UUID after accepting its first matching reply,
 	// so a second copy on the other delivery path cannot overwrite the result.
 	pending := make(map[string]string, 2)
-	for _, command := range []string{wireChallenge, wireQuestions} {
+	for _, command := range commands {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
@@ -236,7 +297,7 @@ func exchangeWire(ctx context.Context, conn *wireSocket, index int, source net.I
 		packet := []byte(`<?xml version="1.0" encoding="utf-8"?><Probe><Uuid>` + id +
 			`</Uuid><MAC>` + mac + `</MAC><Types>` + command + `</Types></Probe>`)
 		if _, err = conn.WriteTo(packet, &ipv4.ControlMessage{Src: source, IfIndex: index}, group); err != nil {
-			if command == wireChallenge {
+			if command != wireQuestions {
 				return result, fmt.Errorf("所选网卡未能发送设备申请查询：%w", err)
 			}
 			result.QuestionError = "所选网卡未能发送密保状态查询"
@@ -278,8 +339,8 @@ func exchangeWire(ctx context.Context, conn *wireSocket, index int, source net.I
 			continue
 		}
 		delete(pending, id)
-		if cmd == wireChallenge {
-			result.QRText, err = reply.challenge()
+		if cmd != wireQuestions {
+			result.QRText, err = reply.requestText(cmd)
 			if err != nil {
 				return result, err
 			}

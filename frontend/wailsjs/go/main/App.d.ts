@@ -644,3 +644,12 @@ export function WakeDevice(arg1:string,arg2:boolean):Promise<void>;
 export function WirelessScan():Promise<wifi.Report>;
 
 export function WorkspaceNames():Promise<Array<string>>;
+
+export function CameraSADPReceiptSDKAvailable():Promise<boolean>;
+export function CheckCameraSADPReceipt(arg1:main.CameraRecoveryFile):Promise<void>;
+export function CameraSADPReceiptReset(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:boolean,arg8:boolean):Promise<string>;
+export function CameraSADPActivate(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:boolean):Promise<string>;
+export function CameraSADPPlainReceiptReset(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:boolean):Promise<string>;
+export function CameraSADPReceiptFormat(arg1:main.CameraRecoveryFile):Promise<string>;
+
+export function CameraSADPNetworkSDK(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:string,arg9:boolean):Promise<string>;

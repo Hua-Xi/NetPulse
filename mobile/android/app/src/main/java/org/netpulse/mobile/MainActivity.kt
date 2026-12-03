@@ -264,7 +264,7 @@ class MainActivity : ComponentActivity() {
             if (!closed && core.connection != null) documents.fieldReport("recovery-xml", encoded, true, name)
         }
         @JavascriptInterface fun saveRecoveryFile(kind: String, encoded: String, name: String) {
-            if (!closed && core.connection != null && kind in setOf("recovery-xml", "recovery-png", "recovery-jpeg")) {
+            if (!closed && core.connection != null && kind in setOf("recovery-xml", "recovery-png", "recovery-jpeg", "recovery-zip")) {
                 documents.fieldReport(kind, encoded, false, name)
             }
         }

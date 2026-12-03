@@ -49,7 +49,9 @@ const actions = {
   flip: "180° 倒装",
 };
 type Lens = keyof typeof actions;
-const fields = { ip: "IP 地址", name: "点位名称", osd: "OSD 文字" };
+const fields = { ip: "IP 地址", name: "点位名称", osd: "OSD 文字", dhcp: "地址分配（DHCP）" };
+const configValue = (field: EditField, value: string) => field === "dhcp" ?
+  value === "dynamic" ? "自动获取地址" : value === "static" ? "保留当前 IP 为固定地址" : value : value;
 type Diff = { target: string; field: EditField; before: string; after: string };
 type Plan = { id: string; expires: string; changes: Diff[] };
 type Health = {
@@ -910,7 +912,7 @@ function Maintenance({
   const stage = () => {
     if (!slot) return;
     setEdits((old) => [
-      ...old.filter((e) => !(e.id === slot.id && e.field === field)),
+      ...old.filter((e) => e.id !== slot.id || e.field !== field && !(field === "ip" && e.field === "dhcp") && !(field === "dhcp" && e.field === "ip")),
       { id: slot.id, field, value },
     ]);
     setPlan(null);
@@ -953,7 +955,7 @@ function Maintenance({
         }
       }
       const moved = r.results
-        .filter((entry) => entry.ok && entry.field === "ip")
+        .filter((entry) => entry.ok && (entry.field === "ip" || entry.field === "dhcp"))
         .map((entry) => entry.target);
       if (moved.length) onAddressChange(moved);
       const text =
@@ -1028,9 +1030,9 @@ function Maintenance({
           <Field label="修改项目">
             <select
               value={field}
-              onChange={(e) => setField(e.target.value as EditField)}
+              onChange={(e) => { setField(e.target.value as EditField); setValue(""); }}
             >
-              {(Object.keys(fields) as EditField[]).map((f) => (
+              {(Object.keys(fields) as EditField[]).filter(f => f !== "dhcp" || slot.device.vendor === "hikvision").map((f) => (
                 <option value={f} key={f}>
                   {fields[f]}
                 </option>
@@ -1038,11 +1040,11 @@ function Maintenance({
             </select>
           </Field>
           <Field label="新值">
-            <input
-              value={value}
-              maxLength={160}
-              onChange={(e) => setValue(e.target.value)}
-            />
+            {field === "dhcp" ? <select value={value} onChange={(e) => setValue(e.target.value)}>
+              <option value="">请选择</option>
+              <option value="dynamic">自动获取地址</option>
+              <option value="static">保留当前 IP 为固定地址</option>
+            </select> : <input value={value} maxLength={160} onChange={(e) => setValue(e.target.value)}/>}
           </Field>
           {field==="ip" && <OccupancyCheck target={value} adapter={adapter} site={siteId}/>}
           <button
@@ -1061,7 +1063,7 @@ function Maintenance({
             <div className="entry" key={edit.id + edit.field}>
               <p>
                 {slots.find((s) => s.id === edit.id)?.device.url} ·{" "}
-                {fields[edit.field]} → {edit.value}
+                {fields[edit.field]} → {configValue(edit.field, edit.value)}
               </p>
               <button
                 disabled={job.busy}
@@ -1099,14 +1101,14 @@ function Maintenance({
                       <td>
                         {c.target} · {fields[c.field]}
                       </td>
-                      <td>{c.before || "（空）"}</td>
-                      <td>{c.after || "（空）"}</td>
+                      <td>{configValue(c.field, c.before) || "（空）"}</td>
+                      <td>{configValue(c.field, c.after) || "（空）"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {plan.changes.some((c) => c.field === "ip") && (
-                <p>改 IP 后当前地址将断开，请在新地址重新添加点位。</p>
+              {plan.changes.some((c) => c.field === "ip" || c.field === "dhcp") && (
+                <p>修改地址或 DHCP 后，当前地址可能断开。请重新发现设备，并核对后添加点位。</p>
               )}
             </Confirmation>
           )}

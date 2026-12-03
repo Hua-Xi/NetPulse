@@ -147,6 +147,10 @@ func (c *camera) request(ctx context.Context, method, path, ct string, data []by
 		if e != nil {
 			return nil, e
 		}
+		if method == http.MethodPut && path == hikIPAddressPath {
+			req.GetBody = nil
+			req.Close = true
+		}
 		if ct != "" {
 			req.Header.Set("Content-Type", ct)
 		}
@@ -157,7 +161,7 @@ func (c *camera) request(ctx context.Context, method, path, ct string, data []by
 		}
 		res, e := c.client.Do(req)
 		if e != nil {
-			return nil, errors.New("连接设备失败或超时")
+			return nil, errCameraConnection
 		}
 		return res, nil
 	}
@@ -195,7 +199,7 @@ func (c *camera) request(ctx context.Context, method, path, ct string, data []by
 	defer res.Body.Close()
 	payload, e := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if e != nil || int64(len(payload)) > limit {
-		return nil, errors.New("设备响应过大或读取失败")
+		return nil, errCameraResponse
 	}
 	sample := payload
 	if len(sample) > 8192 {
@@ -227,6 +231,9 @@ func (c *camera) reject() error {
 	cctvguard.Trip(c.origin.Hostname())
 	return errors.New("设备拒绝认证或已锁定，已停止该设备后续请求")
 }
+
+var errCameraConnection = errors.New("连接设备失败或超时")
+var errCameraResponse = errors.New("设备响应过大或读取失败")
 
 var errUnsupported = errors.New("设备拒绝此功能或配置")
 

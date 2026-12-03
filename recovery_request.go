@@ -321,3 +321,101 @@ func (a *App) SaveHik400Requests(items []cctvprov.Request400, bundle bool) (stri
 	}
 	return path, projectio.Write(path, data)
 }
+
+func (a *App) CameraSADPReceiptSDKAvailable() bool {
+	return cctvprov.SADPReceiptSDKAvailable()
+}
+
+func (a *App) CheckCameraSADPReceipt(file CameraRecoveryFile) error {
+	material, err := decodeRecoveryFile(file)
+	if err != nil {
+		return err
+	}
+	defer clear(material.XML)
+	return cctvprov.CheckSADPReceipt(material.XML, file.Serial)
+}
+
+func (a *App) CameraSADPReceiptReset(index int, mac, ip, serial, payload, password string, official bool, confirmed bool) (string, error) {
+	if !confirmed {
+		return "", errors.New("请先确认提交本次回执")
+	}
+	file, err := decodeRecoveryFile(CameraRecoveryFile{IP: ip, Serial: serial, Payload: payload})
+	if err != nil {
+		return "", err
+	}
+	defer clear(file.XML)
+	return a.resetSelectedCamera(index, mac, ip, serial, "", password, func(ctx context.Context, index int, mac, ip, serial, unused, password string) error {
+		if official {
+			return cctvprov.ResetSADPReceiptSDK(ctx, index, mac, ip, serial, file.XML, password)
+		}
+		return cctvprov.ResetSADPReceipt(ctx, index, mac, ip, serial, file.XML, password)
+	})
+}
+
+func (a *App) CameraSADPActivate(index int, mac, ip, serial, password string, confirmed bool) (string, error) {
+	if !confirmed {
+		return "", errors.New("请先确认激活所选设备")
+	}
+	return a.resetSelectedCamera(index, mac, ip, serial, "", password,
+		func(ctx context.Context, index int, mac, ip, serial, _, password string) error {
+			return cctvprov.ActivateSADPDevice(ctx, index, mac, ip, serial, password)
+		})
+}
+
+func (a *App) CameraSADPPlainReceiptReset(index int, mac, ip, serial, payload, password string, confirmed bool) (string, error) {
+	if !confirmed {
+		return "", errors.New("请先确认提交本次官方回执")
+	}
+	file, err := decodeRecoveryFile(CameraRecoveryFile{IP: ip, Serial: serial, Payload: payload})
+	if err != nil {
+		return "", err
+	}
+	defer clear(file.XML)
+	return a.resetSelectedCamera(index, mac, ip, serial, "", password,
+		func(ctx context.Context, index int, mac, ip, serial, _, password string) error {
+			return cctvprov.ResetSADPPlainReceipt(ctx, index, mac, ip, serial, file.XML, password)
+		})
+}
+
+func (a *App) CameraSADPReceiptFormat(file CameraRecoveryFile) (string, error) {
+	material, err := decodeRecoveryFile(file)
+	if err != nil {
+		return "", err
+	}
+	defer clear(material.XML)
+	if err := cctvprov.CheckSADPReceipt(material.XML, file.Serial); err != nil {
+		return "", err
+	}
+	preview, err := cctvprov.InspectRecoveryXML(material.XML, file.Serial)
+	if err != nil {
+		return "unknown", nil
+	}
+	return preview.Format, nil
+}
+
+// CameraSADPNetworkSDK submits a confirmed static address through the operator's installed SDK.
+func (a *App) CameraSADPNetworkSDK(index int, mac, ip, serial, password, next, mask, gateway string, confirmed bool) (string, error) {
+	if !confirmed {
+		return "", errors.New("请先确认海康 SDK 改参")
+	}
+	ctx, end, err := a.fieldJobs.begin(a.ctx, "camera-sadp-network")
+	if err != nil {
+		return "", err
+	}
+	defer end()
+	if !a.cameraRecoveryMu.TryLock() {
+		return "", errors.New("另一项海康设备操作正在进行")
+	}
+	defer a.cameraRecoveryMu.Unlock()
+	device := cctvprov.Device{IP: ip, MAC: mac, Vendor: "hikvision"}
+	change := cctvprov.Change{StartIP: next, Mask: mask, Gateway: gateway}
+	err = cctvprov.ConfigureSADPNetworkSDK(ctx, index, device, serial, password, change)
+	auditErr := a.auditAction(ctx, "camera-sadp-network", err)
+	if err == nil && auditErr != nil {
+		return "设备已确认改参，本次现场流水未保存。请重新发现设备。", nil
+	}
+	if auditErr != nil {
+		return "", auditErr
+	}
+	return "设备已确认改参。请重新发现设备并核对新地址。", nil
+}

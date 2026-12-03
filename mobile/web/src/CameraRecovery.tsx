@@ -2,6 +2,7 @@ import {DeviceRecoveryQR,RecoveryMaterials,SADPRecoveryRequest,type SADPReply} f
 import {SADP400Buttons,SADPBatch,SADPSingleReset} from "./SADPWrite";
 import {deviceKey,hasIPConflict,ambiguousIdentity,normalizedMAC} from "./deviceIdentity";
 import {SharedXMLPreview,type SharedXML} from "./SharedRecoveryXML";
+import SADPReceiptReset from "./SADPReceiptReset";
 import {sadpMAC} from "./sadpRecovery";
 import {useEffect,useRef,useState} from "react";
 import {makeQR} from "./recoveryQR";
@@ -83,12 +84,12 @@ function RecoverySession({adapter,incoming,sharedXML,dismissSharedXML}: Omit<Rec
     </Card>
     {adapter && verified && <SADPBatch key={JSON.stringify(hikvision.map(deviceKey))} adapter={adapter} devices={hikvision} qrImage={makeQR}
       onChanged={device=>setDevices(previous=>previous.map(d=>deviceKey(d)===deviceKey(device)?{...d,activated:"true"}:d))}/>}
-    {verified && vendor && <RecoveryActions key={JSON.stringify([selected,vendor])} adapter={adapter} target={target} vendor={vendor}/>}
+    {verified && vendor && <RecoveryActions key={JSON.stringify([selected,vendor])} adapter={adapter} target={target} vendor={vendor} sharedXML={sharedXML}/>}
   </>;
 }
 type QRResult = {label:string; image:string; wire?:SADPReply};
-function RecoveryActions({adapter,target,vendor}: {
-  adapter?:Adapter;target?:Device;vendor:RecoveryBrand
+function RecoveryActions({adapter,target,vendor,sharedXML}: {
+  adapter?:Adapter;target?:Device;vendor:RecoveryBrand;sharedXML?:SharedXML
 }) {
   const brand=recoveryBrands[vendor];
   const textCode=vendor==="mercury" || vendor==="tplink";
@@ -121,7 +122,7 @@ function RecoveryActions({adapter,target,vendor}: {
     return <>
       <img className="field-share-qr" src={result.image} alt={result.label}/>
       {wire && <>
-        <p>保存到相册后，打开微信「海康威视客户服务」选择相册扫码即可拿安全码。</p>
+        <p>保存到相册后，打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码）从相册选图获取 8 位安全码或回执 XML，回到本页即可直接完成重置。</p>
         <p>{wire.questionsKnown
           ? wire.enabledQuestions?.length ? "已启用的密保题号："+wire.enabledQuestions.join("、") : "设备未启用密保问题。"
           : "密保启用状态未知。"+(wire.questionError || "")}</p>
@@ -143,8 +144,12 @@ function RecoveryActions({adapter,target,vendor}: {
     {qr?.wire && <div ref={wireResult}><Card title="第 3 步 · 保存并扫码">
       {resultView(qr)}
       <SADP400Buttons reply={qr.wire} serial={target?.serial} shareOnly/>
-      {adapter&&target&&!target.identityAmbiguous&&<SADPSingleReset device={target} adapter={adapter}/>}
     </Card></div>}
+    {vendor==="hikvision"&&adapter&&target&&!target.identityAmbiguous&&sadpMAC(target)&&
+      <Card title="设置新密码">
+        <SADPSingleReset device={target} adapter={adapter}/>
+        {target.serial&&<SADPReceiptReset adapter={adapter} device={target} shared={sharedXML}/>}
+      </Card>}
     <details><summary>更多找回方式（XML / 电脑直传 / 手工原文）</summary>
       <div className="buttons">
         {vendor==="hikvision" && <button onClick={()=>native().openCameraHelp?.(vendor)}>打开官方指引</button>}

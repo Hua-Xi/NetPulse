@@ -169,6 +169,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         // JS bridge calls are serialized off the UI thread.
         val info = when (kind) {
             "recovery-xml" -> "application/xml" to "设备找回申请.xml"
+            "recovery-zip" -> "application/zip" to "海康400申请.zip"
             "handover-png" -> "image/png" to "现场交差图.png"
             "recovery-png" -> "image/png" to "设备恢复二维码.png"
             "recovery-jpeg" -> "image/jpeg" to "设备恢复二维码.jpg"
@@ -180,7 +181,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
             "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "现场交接台账.xlsx"
             else -> { notifyFile(REPORT, false, "不支持此报告格式"); return }
         }
-        val limit = when (kind) { "recovery-xml" -> 128 * 1024; "recovery-png", "recovery-jpeg" -> 2 * 1024 * 1024; else -> LIMIT }
+        val limit = when (kind) { "recovery-xml" -> 128 * 1024; "recovery-zip" -> 256 * 1024; "recovery-png", "recovery-jpeg" -> 2 * 1024 * 1024; else -> LIMIT }
         val documentName = originalName?.takeIf {
             it.length in 1..160 && it.none { ch -> ch.isISOControl() || ch in "/\\:*?\"<>|" } &&
                 (it.substringAfterLast('.', "").equals(info.second.substringAfterLast('.'), ignoreCase = true) ||
@@ -194,9 +195,9 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
     }
 
     fun hikvision400(challenge: String, serial: String, share: Boolean) {
-        if (challenge.length !in 64..2048 || !Regex("[A-Za-z0-9+/]+={0,2}").matches(challenge) ||
+        if (challenge.length !in 16..2048 || !Regex("[A-Za-z0-9+/]+={0,2}").matches(challenge) ||
             runCatching { android.util.Base64.decode(challenge, android.util.Base64.NO_WRAP) }.isFailure) {
-            notifyFile(REPORT, false, "设备申请串须为 64–2048 字节的单行 Base64")
+            notifyFile(REPORT, false, "设备申请串须为 16–2048 字节的单行 Base64")
             return
         }
         if (!Regex("[!-~]{7,55}[A-Za-z0-9]{9}").matches(serial)) {

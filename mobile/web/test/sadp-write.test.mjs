@@ -22,6 +22,7 @@ test("密码按 UTF-8 字节数计数，激活状态与设备 MAC 要求明确",
   assert.equal(validSADPPassword("新密码1234567"),true);
   assert.equal(validSADPPassword("新密码12345678"),false);
   assert.equal(validSADPPassword("12345678\u0000"),false);
+  assert.equal(validSADPPassword("12345678\u0009"),false);
   assert.equal(validSADPCode("AbCd1234"),true);
   assert.equal(validSADPCode("AbCd123!"),false);
   assert.equal(inactiveSADP(devices[0]),true);
@@ -42,7 +43,8 @@ test("400 XML 按当前材料和完整序列号逐字节核对，保留可见标
     assert.throws(()=>verifySADP400({...reply,xml400:{...reply.xml400,name:"else.xml"}},serial));
   }
   const serial="ABCDEFGD62346169";
-  for(const invalid of ["A".repeat(60),"A".repeat(2049),"A".repeat(65),code+"\n",code+"*",code+"=A"])
+  assert.doesNotThrow(()=>verifySADP400(file("QUJD".repeat(6),serial),serial));
+  for(const invalid of ["A".repeat(15),"A".repeat(2049),"A".repeat(65),code+"\n",code+"*",code+"=A"])
     assert.throws(()=>verifySADP400(file(invalid,serial),serial));
   for(const invalid of [serial.slice(1),serial+"!",serial.repeat(5),serial+"\r","A B/678D62346169"])
     assert.throws(()=>verifySADP400(file(code,invalid),invalid));

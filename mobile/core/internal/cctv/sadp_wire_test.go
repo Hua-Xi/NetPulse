@@ -272,7 +272,7 @@ func TestSADP400FileFormat(t *testing.T) {
 		}
 	}
 	valid := strings.Repeat("QUJD", 16)
-	for _, bad := range []string{valid[:63], valid + "9", strings.Repeat("A", 2049), valid[:40] + "\n" + valid[40:], valid + "\r", valid[:50] + " " + valid[51:], valid[:50] + "!" + valid[51:], valid + "===A"} {
+	for _, bad := range []string{valid[:15], valid + "9", strings.Repeat("A", 2049), valid[:40] + "\n" + valid[40:], valid + "\r", valid[:50] + " " + valid[51:], valid[:50] + "!" + valid[51:], valid + "===A"} {
 		if _, err := BuildSADP400File(bad, strings.Repeat("A", 16)); err == nil {
 			t.Fatal("accepted malformed challenge")
 		}
@@ -427,5 +427,182 @@ func TestSADPActivationDoesNotWriteToActivatedDevice(t *testing.T) {
 	}
 	if err := <-done; err == nil || !strings.Contains(err.Error(), "设备已激活") {
 		t.Fatalf("activation was not rejected: %v", err)
+	}
+}
+
+func TestSADPReceiptTextAndPacketLimit(t *testing.T) {
+	serial := strings.Repeat("A", 27) + "D12345678"
+	xmlText := "<?xml version=\"1.0\"?><Encrypted><Payload>AA&amp;X</Payload></Encrypted>\r\n"
+	text, err := SADPReceiptText([]byte(xmlText), serial)
+	if err != nil || text != xmlText {
+		t.Fatalf("receipt format: %v", err)
+	}
+	var p struct{ Code, Types string }
+	if err := xml.Unmarshal(wireProbe("uuid", wireTestMAC, "reset", "cipher", text), &p); err != nil || p.Code != xmlText || p.Types != "reset" {
+		t.Fatalf("receipt was not isolated in Code: %v", err)
+	}
+	challenge := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 130))
+	for _, invalid := range []string{challenge + serial, strings.Repeat("A", 68*1024),
+		"<!DOCTYPE receipt [<!ENTITY foo 'bar'>]><receipt>&foo;</receipt>", "<Probe><Types>reset</Types></Probe>", ""} {
+		if _, err := SADPReceiptText([]byte(invalid), serial); err == nil {
+			t.Fatal("invalid or oversized receipt accepted")
+		}
+	}
+}
+
+func TestSADPReceiptSessionReportsDeviceResult(t *testing.T) {
+	const receipt = "<Encrypt>Sample&amp;Data</Encrypt>"
+	const serial = "AAAAAAAAAAAAAAAAAAAAAAAAAAAD12345678"
+	for _, tc := range []struct {
+		result string
+		err    error
+	}{
+		{"success", nil}, {"failed", ErrSADPReceiptRejected}, {"", ErrSADPReceiptUnconfirmed},
+	} {
+		pair := newWireTestPair(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		done := make(chan error, 1)
+		go func() {
+			done <- exchangeSADPSession(ctx, pair.radio, pair.nic.Index, net.IPv4(127, 0, 0, 1),
+				pair.group, wireTestMAC, "reset", "Local123!", receipt, serial)
+		}()
+		read := func(want string) (string, string, *net.UDPAddr) {
+			t.Helper()
+			var buf [4096]byte
+			n, from, err := pair.camera.ReadFromUDP(buf[:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var q struct {
+				UUID        string `xml:"Uuid"`
+				Types, Code string
+			}
+			if err := xml.Unmarshal(buf[:n], &q); err != nil || q.Types != want {
+				t.Fatalf("expected %s, got %s: %v", want, q.Types, err)
+			}
+			return q.UUID, q.Code, from
+		}
+		send := func(id string, fields string, from *net.UDPAddr) {
+			t.Helper()
+			if _, err := pair.camera.WriteToUDP(wireTestReply(id, wireTestMAC, fields), from); err != nil {
+				t.Fatal(err)
+			}
+		}
+		id, _, from := read("inquiry")
+		send(id, "<Types>inquiry</Types><DeviceSN>"+serial+"</DeviceSN>", from)
+		id, code, from := read("exchangecode")
+		der, err := base64.StdEncoding.DecodeString(code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := x509.ParsePKCS1PublicKey(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrapped, err := rsa.EncryptPKCS1v15(rand.Reader, key, []byte("AbcDef7890ABCDEFthis-part-unused"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		send(id, "<Result>success</Result><Code>"+base64.StdEncoding.EncodeToString(wrapped)+"</Code>", from)
+		id, code, from = read("reset")
+		if code != receipt {
+			t.Fatal("receipt is not intact")
+		}
+		send(id, "<Result>"+tc.result+"</Result>", from)
+		if err := <-done; !errors.Is(err, tc.err) {
+			t.Fatalf("outcome %q: %v, want %v", tc.result, err, tc.err)
+		}
+		if err := pair.camera.SetReadDeadline(time.Now().Add(25 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		var buf [1024]byte
+		_, _, err = pair.camera.ReadFromUDP(buf[:])
+		var timeout net.Error
+		if !errors.As(err, &timeout) || !timeout.Timeout() {
+			t.Fatalf("unexpected second send: %v", err)
+		}
+		cancel()
+	}
+}
+
+func TestSADPReadFallbackOrder(t *testing.T) {
+	for _, scenario := range []struct{ primaryDenied, goThird bool }{{true, false}, {false, false}, {true, true}} {
+		pair := newWireTestPair(t)
+		_ = pair.camera.SetDeadline(time.Now().Add(5 * time.Second))
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		done := make(chan wireTestResult, 1)
+		go func() {
+			r, err := readWireWithFallback(ctx, pair.radio, pair.nic.Index, net.IPv4(127, 0, 0, 1), pair.group, wireTestMAC)
+			done <- wireTestResult{r, err}
+		}()
+		next := func(want string) (string, *net.UDPAddr) {
+			t.Helper()
+			var buf [2048]byte
+			var req struct {
+				UUID  string `xml:"Uuid"`
+				Types string
+			}
+			n, from, err := pair.camera.ReadFromUDP(buf[:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := xml.Unmarshal(buf[:n], &req); err != nil || req.Types != want {
+				t.Fatalf("wanted %s; got %s, %v", want, req.Types, err)
+			}
+			return req.UUID, from
+		}
+		id, from := next(wireChallenge)
+		_, _ = next(wireQuestions)
+		if scenario.primaryDenied {
+			if _, err := pair.camera.WriteToUDP(wireTestReply(id, wireTestMAC, "<Result>failed</Result>"), from); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fallbackID, from := next(wireGetCode)
+		if fallbackID == id {
+			t.Fatal("getcode reused the challenge UUID")
+		}
+		const code = "CAAAAAAAAAAAAAAAAAAAAAAA"
+		response := "<Code>" + code + "</Code>"
+		if scenario.goThird {
+			if _, err := pair.camera.WriteToUDP(wireTestReply(fallbackID, wireTestMAC, "<Result>failed</Result>"), from); err != nil {
+				t.Fatal(err)
+			}
+			fallbackID, from = next(wireGetQR)
+			response = "<Types>GetQRcodes</Types><QRCodes>" + code + "</QRCodes>"
+		}
+		if _, err := pair.camera.WriteToUDP(wireTestReply(fallbackID, wireTestMAC, response), from); err != nil {
+			t.Fatal(err)
+		}
+		out := <-done
+		if out.err != nil || out.r.QRText != code {
+			t.Fatalf("unexpected fallback: %+v", out)
+		}
+		_ = pair.camera.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		var tail [2048]byte
+		if _, _, err := pair.camera.ReadFromUDP(tail[:]); err == nil {
+			t.Fatal("unexpected additional request")
+		}
+	}
+}
+
+func TestSADPFormalReceiptClassification(t *testing.T) {
+	const serial = "DS-K1T6QT-F71AM20250318A12345678"
+	var receipt = strings.Repeat("m25r", 43)
+	for _, fixture := range []struct{ body, format string }{
+		{receipt, "hikvision-receipt"},
+		{"<Encrypt>sample</Encrypt>", "experimental"},
+		{receipt + "\n", "experimental"},
+	} {
+		format, err := SADPReceiptFormat([]byte(fixture.body), serial)
+		if err != nil || format != fixture.format {
+			t.Fatal(format, err)
+		}
+	}
+	for _, raw := range []string{strings.Repeat("QUJD", 6) + serial, "<Encrypt/>", receipt + "\n"} {
+		if err := WriteSADPPlainReceipt(context.Background(), nil, "", nil, serial, "Sample123!", []byte(raw)); err == nil {
+			t.Fatal("formal path accepted invalid material")
+		}
 	}
 }

@@ -65,7 +65,7 @@ func TestImportedRecoveryMaterial(t *testing.T) {
 		t.Fatal(p, err)
 	}
 	for _, bad := range []string{
-		"garbage", strings.Repeat("A", 212), strings.Repeat("A", 63) + serial,
+		"garbage", strings.Repeat("A", 31), strings.Repeat("A", 15) + serial,
 		strings.Repeat("A", 2049) + serial, strings.Repeat("A", 62) + "A!" + serial,
 		strings.Repeat("A", 64) + "B/==" + serial, code + "DS-D62346169",
 		code + serial + "\n", code + "DS-X YD62346169", code + "DS-中ABCDEF123456789",
@@ -78,5 +78,21 @@ func TestImportedRecoveryMaterial(t *testing.T) {
 	}
 	if _, err := InspectXML(raw, "DS-OTHER-WITH-SAME-TAIL-D62346169"); err == nil {
 		t.Fatal("accepted a different full serial with the same short serial")
+	}
+}
+
+func TestInspectPlainOfficialReceipt(t *testing.T) {
+	const serial = "DS-K1T6QT-F71AM20250318A12345678"
+	raw := []byte(strings.Repeat("m25r", 43))
+	for _, target := range []string{"", serial} {
+		p, err := InspectXML(raw, target)
+		if err != nil || p.Format != "hikvision-receipt" || p.Size != 172 || p.Challenge != "" {
+			t.Fatalf("receipt preview: %+v, %v", p, err)
+		}
+	}
+	code := strings.Repeat("QUJD", 6)
+	p, err := InspectXML([]byte(code+serial), serial)
+	if err != nil || p.Format != "hikvision-400" || p.Challenge != code || p.Serial != serial {
+		t.Fatalf("request preview: %+v, %v", p, err)
 	}
 }

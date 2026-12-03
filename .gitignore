@@ -10,3 +10,7 @@
 /reports/
 *.exe
 *.test
+
+# User-installed Hikvision SDK binaries
+[Ss][Aa][Dd][Pp].[Dd][Ll][Ll]
+HikvisionSADP/
