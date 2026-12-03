@@ -207,9 +207,12 @@ export function HandoverPage({ masked }: { masked: boolean }) {
         <button disabled={busy} onClick={() => void act(() => save("csv"))}>
           导出标签机 CSV
         </button>
-        <button disabled={!rows.length || busy} onClick={() => P(true)}>
+        <button aria-describedby={!rows.length || busy ? "asset-print-note" : undefined} disabled={!rows.length || busy} onClick={() => P(true)}>
           A4 资产二维码打印单
         </button>
+        {(!rows.length || busy) && <small id="asset-print-note" className="subtle">
+          {busy ? "正在处理交付明细，请稍候。" : "暂无资产点位，请先完成扫描并入库。"}
+        </small>}
       </div>
       <p role="status">
         {msg ||

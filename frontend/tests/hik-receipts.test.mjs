@@ -138,7 +138,7 @@ try {
     const common = page.getByLabel("为清单中的设备使用同一新密码");
     assert.equal(await page.locator("input[type=password]").count(), 0);
     await common.check();
-    const first = page.getByLabel("共用新密码（8–16 字节）", {exact:true});
+    const first = page.getByLabel("共用新密码（8–16 位字母/数字/符号）", {exact:true});
     const repeat = page.getByLabel("确认共用新密码", {exact:true});
     const fillRow = page.getByRole("button", {name:"填入此设备"}).first();
     await first.fill("安".repeat(6));
@@ -180,7 +180,7 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.archive.map(r=>r.serial)), [cameraA.serial,cameraB.serial]);
     await text.fill("TEST-SERIAL-A 12Ab34Cd\nTEST-SERIAL-B d4b6e84a");
     await fill.click();
-    await page.getByLabel("本批新密码（8–16 字节）",{exact:true}).fill("Test!Secure9");
+    await page.getByLabel("本批新密码（8–16 位字母/数字/符号）",{exact:true}).fill("Test!Secure9");
     await page.getByLabel("再次输入本批新密码",{exact:true}).fill("Test!Secure9");
     const submit = page.getByRole("button",{name:"提交所选设备重置"});
     await submit.click();

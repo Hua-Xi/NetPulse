@@ -10,10 +10,12 @@ import (
 	"netpulse/internal/ai"
 	"netpulse/internal/discovery"
 	"netpulse/internal/scanner"
+	"netpulse/internal/session"
 	"netpulse/internal/storage"
 	"os"
 	"sort"
 	"strings"
+	"time"
 )
 
 type LiveStatus struct {
@@ -28,7 +30,7 @@ func (a *App) LiveScanStatus() LiveStatus {
 	defer a.scanMu.Unlock()
 	return a.scanStatus
 }
-func (a *App) runScan(ctx context.Context, live bool, measure func(context.Context) (scanner.Report, error)) (r scanner.Report, e error) {
+func (a *App) runScan(ctx context.Context, live bool, target string, measure func(context.Context) (scanner.Report, error)) (r scanner.Report, e error) {
 	a.scanMu.Lock()
 	if a.scanClosing || a.scanCancel != nil {
 		a.scanMu.Unlock()
@@ -36,6 +38,7 @@ func (a *App) runScan(ctx context.Context, live bool, measure func(context.Conte
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	a.scanCancel = cancel
+	a.scanActivity = session.Activity{ID: "scanner", Kind: "scanner", Target: target, StartedAt: time.Now().UnixMilli()}
 	a.scanWG.Add(1)
 	if live {
 		a.scanStatus = LiveStatus{Running: true, Progress: scanner.Progress{Stage: "准备扫描"}}
@@ -69,18 +72,18 @@ func (a *App) runScan(ctx context.Context, live bool, measure func(context.Conte
 	return
 }
 func (a *App) checkOne(ctx context.Context, c scanner.Endpoint) (scanner.Report, error) {
-	return a.runScan(ctx, false, func(ctx context.Context) (scanner.Report, error) { return (scanner.ConnectEngine{}).Check(ctx, c) })
+	return a.runScan(ctx, false, c.Target, func(ctx context.Context) (scanner.Report, error) { return (scanner.ConnectEngine{}).Check(ctx, c) })
 }
 func (a *App) scanBatch(ctx context.Context, c scanner.BatchConfig) (scanner.Report, error) {
 	return scanner.RunBatchWithHistory(ctx, c, func(p scanner.Progress) { a.scanMu.Lock(); a.scanStatus.Progress = p; a.scanMu.Unlock() }, a.store.KnownOnline)
 }
 func (a *App) live(ctx context.Context, c scanner.BatchConfig) (scanner.Report, error) {
-	return a.runScan(ctx, true, func(ctx context.Context) (scanner.Report, error) {
+	return a.runScan(ctx, true, c.Targets, func(ctx context.Context) (scanner.Report, error) {
 		return a.scanBatch(ctx, c)
 	})
 }
 func (a *App) RunLiveScan(c scanner.BatchConfig) (string, error) {
-	r, e := a.runScan(a.ctx, true, func(ctx context.Context) (scanner.Report, error) {
+	r, e := a.runScan(a.ctx, true, c.Targets, func(ctx context.Context) (scanner.Report, error) {
 		before, _ := discovery.Adapters()
 		r, e := a.scanBatch(ctx, c)
 		if e != nil {

@@ -114,3 +114,55 @@ func TestMobileToolRoutesRequireLocalToken(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchActivityDetailsAndKeepaliveAgree(t *testing.T) {
+	st, err := site.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const host = "127.0.0.1:12345"
+	s := New(host, "fixture", st)
+	defer s.Close()
+	get := func(path string, out any) {
+		t.Helper()
+		req := httptest.NewRequest("GET", "http://"+host+"/api/activities"+path, nil)
+		req.Header.Set("X-NetPulse-Token", "fixture")
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.batchPing.Start("127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	started := s.batchPing.Status().StartedAt
+	if started <= 0 {
+		t.Fatal(started)
+	}
+	var flags map[string]bool
+	get("", &flags)
+	if !flags["batch"] {
+		t.Fatal(flags)
+	}
+	for range 2 {
+		var rows []activityDetail
+		get("?details=1", &rows)
+		if len(rows) != 1 || rows[0].Kind != "batch" || rows[0].Target != "127.0.0.1" || rows[0].StartedAt != started || !strings.Contains(rows[0].Progress, "轮") {
+			t.Fatal(rows)
+		}
+	}
+	s.batchPing.Close()
+	get("", &flags)
+	if flags["batch"] {
+		t.Fatal(flags)
+	}
+	var rows []activityDetail
+	get("?details=1", &rows)
+	if len(rows) != 0 {
+		t.Fatal(rows)
+	}
+}

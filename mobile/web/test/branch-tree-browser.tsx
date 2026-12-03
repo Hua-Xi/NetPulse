@@ -121,11 +121,16 @@ function Workspace() {
 
 async function exercise() {
   createRoot(document.getElementById("root")!).render(<Workspace/>);
-  await until(() => button("运行检查") && !button("运行检查")!.disabled, "运行视图");
+  await until(() => button("开始查这一步") && !button("开始查这一步")!.disabled, "运行视图");
+  const manage = document.querySelector<HTMLDetailsElement>("details.tree-manage")!;
+  assert(!manage.open && manage.contains(button("编辑")!), "管理操作默认收起");
+  manage.querySelector("summary")!.click();
+  assert(manage.open && manage.contains(button("编辑")!), "管理菜单可展开");
+
   await enter("现场证据", "运行中留下的记录");
   await clickButton("编辑");
   assert(editor() && $(".tree-editor h2")?.textContent === "编辑排障树", "缺少编辑页标题");
-  for (const text of ["新建", "导出剧本", "分享剧本", "导入剧本", "运行检查"])
+  for (const text of ["新建", "导出剧本", "分享剧本", "导入剧本", "开始查这一步"])
     assert(!button(text), "编辑页混入运行区按钮：" + text);
   for (const text of ["手工粘贴剧本 JSON", "已走路径", "观测状态", "现场证据"])
     assert(!document.body.textContent!.includes(text), "编辑页混入运行区内容：" + text);
@@ -226,7 +231,7 @@ async function exercise() {
   assert(inserted && $('path[data-from="check"][data-to="' + inserted + '"]'), "没有连接兜底去向");
   await changeTarget(destinations()[0], "result");
   await clickButton("保存剧本");
-  await until(() => !editor() && button("运行检查"), "保存返回运行视图");
+  await until(() => !editor() && button("开始查这一步"), "保存返回运行视图");
   const saved = JSON.parse(localStorage.getItem("netpulse.branch-trees")!) as Tree[];
   const playbook = saved.find(item => item.name === "独立保存检查");
   assert(playbook?.schema === "netpulse.playbook/2" && playbook.start === "check" && playbook.nodes.length === 3,
@@ -240,7 +245,7 @@ async function exercise() {
 
   // A receiver may currently be on a different page of this playbook.
   await enter("检查目标","192.0.2.1");
-  await clickButton("运行检查");
+  await clickButton("开始查这一步");
   await until(()=>button("有信号"),"观察节点");
   await enter("下一步观察项","接班时检查链路灯");
   await clickButton("导出续查卡 JSON");

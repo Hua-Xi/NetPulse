@@ -140,7 +140,7 @@ export function SessionBench(){
   const validPorts=(start:string,n:string)=>validCount(start,1,65535)&&validCount(n,1,16)&&Number(start)+Number(n)-1<=65535;
   const sink=state?.sink, probe=state?.probe;
   return <>
-    <h3>NAT / 宽带会话诊断</h3>
+    <h3 data-task-controls="bench sink">NAT / 宽带会话诊断</h3>
     <p>两端配对后逐条建立短 TCP 连接，检查所选端口的建连延迟与失败情况。</p>
     <label>现场网卡<select value={nic?.label||""} disabled={working||sink?.running||probe?.running} onChange={e=>choose(e.target.value)}>
       {!nics.length&&<option value="">未发现可用 IPv4 网卡</option>}{nics.map(n=><option key={n.index+":"+n.prefix} value={n.label}>{n.label}</option>)}

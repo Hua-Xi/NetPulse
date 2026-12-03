@@ -204,7 +204,7 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
     </div>
   );
   return (
-    <div className="measure-page">
+    <div data-task-controls="speed lan-server" className="measure-page">
       <Tabs
         labels={["广域测速", "局域网双端", "DNS / DoH", "TLS 证书"]}
         value={tab}

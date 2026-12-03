@@ -39,9 +39,12 @@ jobs:
               unzip -p "$apk" "$item" | wc -c | awk '{if ($1==0) exit 1}'
             done
           done
+      - name: Read the build version
+        id: version
+        run: echo "number=$(cat VERSION)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: NetPulse-Mobile-apks
+          name: NetPulse-Mobile-${{ steps.version.outputs.number }}-apks
           path: android/app/build/outputs/apk/*/*.apk
           if-no-files-found: error
 

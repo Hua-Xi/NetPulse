@@ -151,7 +151,7 @@ function ReceiptEntry({ candidates, onApply }: Props) {
         else clearPassword();
       }}/> 为清单中的设备使用同一新密码</label>
       {useCommon && <div className="rel-toolbar">
-        <label>共用新密码（8–16 字节）<input type="password" autoComplete="new-password"
+        <label>共用新密码（8–16 位字母/数字/符号）<input type="password" autoComplete="new-password"
           value={password} onChange={e => setPassword(e.target.value)}/></label>
         <label>确认共用新密码<input type="password" autoComplete="new-password"
           value={repeat} onChange={e => setRepeat(e.target.value)}/></label>

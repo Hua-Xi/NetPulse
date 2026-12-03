@@ -225,6 +225,8 @@ export function DropFile(arg1:string):Promise<string>;
 
 export function DropNotices():Promise<Array<p2pdrop.Notice>>;
 
+export function DropOpenInbox():Promise<void>;
+
 export function DropReadQR():Promise<string>;
 
 export function DropSave(arg1:string):Promise<void>;

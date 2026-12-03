@@ -3,7 +3,7 @@ import {native,message,request} from "./api";
 import type {Camera} from "./cctvWall";
 import {Card,Notice} from "./ui";
 
-type Status={active:boolean; id?:string; rtsp?:string; mode?:"fMP4"|"MJPEG";codec?:string;width?:number;height?:number;fps:number;mbps:number;error?:string};
+type Status={active:boolean; id?:string; rtsp?:string; mode?:"fMP4"|"MJPEG";codec?:string;fallback?:boolean;width?:number;height?:number;fps:number;mbps:number;error?:string};
 const endpoint="cctv/live/";
 const canStream=()=>typeof MediaSource!=="undefined" && typeof window.fetch==="function" && typeof ReadableStream!=="undefined" && typeof AbortController!=="undefined";
 function Player({state,onFail}:{state:Status;onFail:()=>void}){
@@ -71,7 +71,8 @@ export default function LiveVideo({devices,site}:{devices:Camera[];site:string})
  }
  const touch=()=>{if(state.active)void request(endpoint+"touch",{id:state.id}).catch(()=>{})};
  async function capture(){try{const res=await request<{image:string}>(endpoint+"capture",{id:state.id});if(!native().saveCameraImage)throw Error("未找到系统相册入口");native().saveCameraImage!(res.image)}catch(e){setNote(message(e))}}
- return <Card title="实时视频"><section onClick={touch}>
+ return <Card title="实时视频"><section data-task-controls="video" onClick={touch}>
+ <p>单路连续预览，支持高清抓拍</p>
  <label>监控点位 <select value={index} onChange={e=>setIndex(Number(e.target.value))}>{devices.map((d,i)=><option key={d.url+":"+d.channel} value={i}>{d.url} · 通道 {d.channel}</option>)}</select></label>
  <label>码流 <select value={main?"main":"sub"} onChange={e=>setMain(e.target.value==="main")}><option value="sub">子码流</option><option value="main">主码流</option></select></label>
  <label>播放模式 <select value={compat?"compat":"auto"} onChange={e=>setCompat(e.target.value==="compat")}><option value="auto">自动 · 优先流畅模式</option><option value="compat">兼容模式</option></select></label>
@@ -79,7 +80,8 @@ export default function LiveVideo({devices,site}:{devices:Camera[];site:string})
  {!devices.length&&<small>先在点位设置中添加摄像头。</small>}
  {state.active&&<button onClick={()=>void request<Status>(endpoint+"stop",{}).then(setState,e=>setNote(message(e)))}>停止预览</button>}
  {state.active&&state.mode&&<Player state={state} onFail={()=>{setNote("当前 WebView 无法播放该视频，正在切换兼容模式");void request<Status>(endpoint+"compat",{id:state.id}).then(setState,e=>setNote(message(e)))}}/>}
- {state.active&&<p>{state.mode?state.mode+" · "+state.width+"×"+state.height+" · "+state.fps.toFixed(1)+" fps · "+state.mbps.toFixed(2)+" Mbps":"正在连接摄像头…"}</p>}
+ {state.active&&<p>{state.mode?(state.mode==="fMP4"?"高清流畅流 (fMP4)":"通用兼容流 (MJPEG)")+" · "+state.width+"×"+state.height+" · "+state.fps.toFixed(1)+" fps · "+state.mbps.toFixed(2)+" Mbps":"正在连接摄像头…"}</p>}
+ {state.active&&state.mode==="MJPEG"&&!compat&&(state.fallback||!canStream())&&<p>手机不支持直接硬解该画面，已自动切换兼容画面</p>}
  {state.rtsp&&<button onClick={()=>native().copyText(state.rtsp!)}>复制 RTSP 地址</button>}
  {state.active&&<button onClick={()=>void capture()}>高清抓拍存相册</button>}
  <Notice>{state.error||note}</Notice>

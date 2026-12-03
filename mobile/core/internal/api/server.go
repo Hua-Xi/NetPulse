@@ -310,6 +310,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 	case "link":
 		return s.link(r)
 	case "activities":
+		if r.URL.Query().Get("details") == "1" {
+			return s.activityDetails(), nil
+		}
 		field := s.fieldStatus()
 		s.measure.mu.Lock()
 		active := map[string]bool{
@@ -355,6 +358,10 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			s.lamp.Stop()
 		case "ghost":
 			s.measure.stop(&s.measure.ghost)
+		case "speed":
+			s.measure.stop(&s.measure.speed)
+		case "lan-server":
+			s.measure.stop(&s.measure.lan)
 		case "lan":
 			s.measure.stop(&s.measure.lan)
 			s.measure.stop(&s.measure.speed)

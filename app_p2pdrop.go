@@ -21,7 +21,7 @@ func (a *App) DropStart() error {
 	if a.dataDir == "" {
 		return errors.New("工作台尚未就绪")
 	}
-	return a.drop.Start(filepath.Join(a.dataDir, "p2pdrop"), "", "windows", "1.1.0")
+	return a.drop.Start(filepath.Join(a.dataDir, "p2pdrop"), "", "windows", a.GetVersion())
 }
 func (a *App) DropStop()                                        { a.drop.Stop() }
 func (a *App) DropStatus() p2pdrop.View                         { return a.drop.View() }
@@ -39,6 +39,19 @@ func (a *App) DropFile(address string) (string, error) {
 func (a *App) DropDecide(id string, accept bool) error { return a.drop.Decide(id, accept) }
 func (a *App) DropCancel(id string)                    { a.drop.Cancel(id) }
 func (a *App) DropAuto(enabled bool)                   { a.drop.Auto(enabled) }
+
+// DropOpenInbox opens only the current site's transfer cache in the system file manager.
+func (a *App) DropOpenInbox() error {
+	if a.dataDir == "" {
+		return errors.New("工作台尚未就绪")
+	}
+	inbox := filepath.Join(a.dataDir, "p2pdrop", "inbox")
+	if err := os.MkdirAll(inbox, 0700); err != nil {
+		return err
+	}
+	return openDropFolder(inbox)
+}
+
 func (a *App) DropSave(id string) error {
 	p, e := a.drop.Received(id)
 	if e != nil {

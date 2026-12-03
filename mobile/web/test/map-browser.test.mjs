@@ -11,6 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { build } from "esbuild";
 
 const fixtures = [
+  ["Chromium 后台任务：跨页去重而保活、长 Ping 目标与计时、停止","activity-browser","ACTIVITY_PASS"],
   ["Chromium Root 抓包：实时摘要、切页恢复、停止并原样保存","root-capture-browser","CAPTURE_PASS"],
   ["Chromium 快传后台收件：接收、拒绝、查看文字和打码隐藏","drop-notice-browser","DROP_NOTICE_PASS"],
   ["Chromium 快传中断显示两端字节与已知的清理结果","drop-progress-browser","DROP_PROGRESS_PASS"],

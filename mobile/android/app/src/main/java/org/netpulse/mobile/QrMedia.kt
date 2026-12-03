@@ -22,7 +22,7 @@ internal class QrMedia(private val activity: MainActivity, private val event: (S
     private val worker = Executors.newSingleThreadExecutor()
     private data class Output(val bytes: ByteArray, val handover: Boolean, val camera: Boolean) {
         val eventName get() = if (camera) "netpulse-camera-saved" else if (handover) "netpulse-handover-saved" else "netpulse-qr-saved"
-        val title get() = if (camera) "监控抓图" else if (handover) "现场交差图" else "二维码"
+        val title get() = if (camera) "监控抓图" else if (handover) "现场验收汇总图" else "二维码"
     }
     private var pending: Output? = null
 
@@ -102,7 +102,7 @@ internal class QrMedia(private val activity: MainActivity, private val event: (S
         worker.execute {
             val ok = runCatching {
                 val mime = if (output.camera) "image/jpeg" else "image/png"
-                val name = (if (output.camera) "NetPulse-监控抓图-" else if (output.handover) "NetPulse-现场交差图-" else "NetPulse-QR-") + System.currentTimeMillis() + (if (output.camera) ".jpg" else ".png")
+                val name = (if (output.camera) "NetPulse-监控抓图-" else if (output.handover) "NetPulse-现场验收汇总图-" else "NetPulse-QR-") + System.currentTimeMillis() + (if (output.camera) ".jpg" else ".png")
                 if (Build.VERSION.SDK_INT >= 29) {
                     val resolver = activity.contentResolver
                     val values = ContentValues().apply {

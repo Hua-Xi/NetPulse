@@ -1,6 +1,6 @@
 export type Params = {target?:string;port?:number;url?:string;dns?:string;match?:string;expectStatus?:number;size?:number;timeoutSec?:number;note?:string};
 export const actionNames: Record<string,string> = {
-  health:"分层体检",dhcp_rogue:"多 DHCP",cloud_check:"摄像头云平台",dns_race:"DNS 对照",discover:"协议发现",
+  health:"分层体检",dhcp_rogue:"检查是不是有两个路由器抢着发 IP",cloud_check:"摄像头云平台",dns_race:"DNS 对照",discover:"协议发现",
   scan:"网段扫活",radar:"流量雷达",snmp:"SNMP",port_check:"TCP 端口",ssl_check:"TLS 证书",ping_check:"ICMP 连通",
   http_check:"网页检查",arp_guard:"网关 ARP",ghost_sample:"同步丢包采样",mtr:"逐跳追踪",snmp_ddm:"光模块 DDM",
   mactrace:"MAC 溯源",cctv_check:"RTSP 检查",nvr_check:"录像机检查",printer_check:"网络打印机",office_check:"办公网络检查",wifi_check:"无线连接"

@@ -98,6 +98,16 @@ function RecoveryActions({adapter,target,vendor,sharedXML}: {
   const [qr,setQR]=useState<QRResult>(), [note,setNote]=useState("");
   const generation=useRef(0), saving=useRef(false);
   const [showQR,setShowQR]=useState(false);
+  const canReset=vendor==="hikvision"&&!!adapter&&!!target&&!target.identityAmbiguous&&!!sadpMAC(target);
+  const resetStep=useRef<HTMLDivElement>(null);
+  const jumpToReset=useRef(false);
+  useEffect(()=>{
+    if(!showQR && jumpToReset.current){
+      jumpToReset.current=false;
+      resetStep.current?.focus();
+      resetStep.current?.scrollIntoView(true);
+    }
+  },[showQR]);
   function begin() {
     setQR(undefined);setShowQR(false);setNote("");
     return ++generation.current;
@@ -119,6 +129,11 @@ function RecoveryActions({adapter,target,vendor,sharedXML}: {
     const wire=result.wire;
     return <>
       <img className="field-share-qr" src={result.image} alt={result.label}/>
+      <div className="buttons">
+        <button className="primary" onClick={()=>{const bridge=native();if(bridge.saveQrImage){saving.current=true;bridge.saveQrImage(result.image);}else setNote("此设备未提供相册保存入口。");}}>保存到相册（发给微信/海康小程序）</button>
+        {wire && canReset && <button className="primary" onClick={()=>{jumpToReset.current=true;setShowQR(false);}}>拿到安全码了 → 下一步设新密码</button>}
+        {wire && <button onClick={()=>{native().copyText(wire.challenge || wire.qrText);setNote("已复制原文。");}}>复制原文</button>}
+      </div>
       {wire && <>
         <p>可先用微信扫一扫。若未直达，请打开微信小程序「海康威视ONLINE」（服务 → 密码重置 → 摄像机密码重置 → 扫码），从相册选图。取得安全码或回执 XML 后回到本页。</p>
         {wire.requestType === "getcode" && <p>扫码后按海康小程序提示下载重置口令。可导入回执 XML，或粘贴其中的单行长口令。</p>}
@@ -127,10 +142,6 @@ function RecoveryActions({adapter,target,vendor,sharedXML}: {
           : "密保启用状态未知。"+(wire.questionError || "")}</p>
       </>}
       {!wire && <p>{result.label}</p>}
-      <div className="buttons">
-        <button className="primary" onClick={()=>{const bridge=native();if(bridge.saveQrImage){saving.current=true;bridge.saveQrImage(result.image);}else setNote("此设备未提供相册保存入口。");}}>一键保存到相册</button>
-        {wire && <button onClick={()=>{native().copyText(wire.challenge || wire.qrText);setNote("已复制原文。");}}>复制原文</button>}
-      </div>
       <Notice>{note}</Notice>
     </>;
   }
@@ -143,9 +154,9 @@ function RecoveryActions({adapter,target,vendor,sharedXML}: {
     </Card>
     {qr && showQR && <Confirmation title="本次设备重置二维码" cancelLabel="关闭二维码"
       cancel={()=>setShowQR(false)}>{resultView(qr)}</Confirmation>}
-    {vendor==="hikvision"&&adapter&&target&&!target.identityAmbiguous&&sadpMAC(target)&&
-      <Card title="第 3 步 · 设置新密码">
+    {canReset&&adapter&&target&&
+      <div ref={resetStep} tabIndex={-1}><Card title="第 3 步 · 设置新密码">
         <SADPReceiptReset adapter={adapter} device={target} shared={sharedXML}/>
-      </Card>}
+      </Card></div>}
   </>;
 }

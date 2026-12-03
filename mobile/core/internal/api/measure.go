@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -20,6 +21,7 @@ import (
 
 // Each task has one owner. Switching pages does not cancel an in-flight field test.
 type measureTask struct {
+	target    string
 	Running   bool              `json:"running"`
 	Kind      string            `json:"kind,omitempty"`
 	StartedAt int64             `json:"startedAt,omitempty"`
@@ -105,13 +107,14 @@ func (m *measureService) begin(t *measureTask, kind string, fn func(context.Cont
 		cancel()
 	}()
 }
-func (m *measureService) startSpeed(kind string, fn func(context.Context) (any, error)) (any, error) {
+func (m *measureService) startSpeed(kind, target string, fn func(context.Context) (any, error)) (any, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.ready(&m.speed); err != nil {
 		return nil, err
 	}
 	m.begin(&m.speed, kind, fn)
+	m.speed.target = target
 	return m.speed, nil
 }
 func (m *measureService) stop(t *measureTask) map[string]bool {
@@ -258,19 +261,23 @@ func (m *measureService) handle(r *http.Request, sub string) (any, error) {
 		if err := parse(r, &c); err != nil {
 			return nil, err
 		}
-		return m.startSpeed(sub, func(ctx context.Context) (any, error) { return engine.Run(ctx, c) })
+		endpoint := c.Source
+		if u, e := url.Parse(c.DownloadURL); e == nil && u.Hostname() != "" {
+			endpoint = u.Hostname()
+		}
+		return m.startSpeed(sub, endpoint, func(ctx context.Context) (any, error) { return engine.Run(ctx, c) })
 	case "dns":
 		var c speedtest.DNSConfig
 		if err := parse(r, &c); err != nil {
 			return nil, err
 		}
-		return m.startSpeed(sub, func(ctx context.Context) (any, error) { return engine.DNS(ctx, c) })
+		return m.startSpeed(sub, c.Host, func(ctx context.Context) (any, error) { return engine.DNS(ctx, c) })
 	case "tls":
 		var c struct{ Target string }
 		if err := parse(r, &c); err != nil {
 			return nil, err
 		}
-		return m.startSpeed(sub, func(ctx context.Context) (any, error) { return engine.SSL(ctx, c.Target) })
+		return m.startSpeed(sub, c.Target, func(ctx context.Context) (any, error) { return engine.SSL(ctx, c.Target) })
 	case "lan-client":
 		var c struct {
 			Config perf.Config `json:"config"`
@@ -279,7 +286,7 @@ func (m *measureService) handle(r *http.Request, sub string) (any, error) {
 		if err := parse(r, &c); err != nil {
 			return nil, err
 		}
-		return m.startSpeed(sub, func(ctx context.Context) (any, error) { return perf.Test(ctx, c.Config, c.Token) })
+		return m.startSpeed(sub, c.Config.Target, func(ctx context.Context) (any, error) { return perf.Test(ctx, c.Config, c.Token) })
 	case "lan-start":
 		var c struct {
 			IP       string

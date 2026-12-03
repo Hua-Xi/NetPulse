@@ -26,6 +26,8 @@ type ProbeConfig struct {
 }
 
 type ProbeStatus struct {
+	StartedAt      int64   `json:"startedAt,omitempty"`
+	Target         string  `json:"target,omitempty"`
 	Running        bool    `json:"running"`
 	Phase          string  `json:"phase"`
 	Samples        int     `json:"samples"`
@@ -68,7 +70,7 @@ func (m *Manager) StartProbe(cfg ProbeConfig) (ProbeStatus, error) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	st := ProbeStatus{Running: true, Phase: "preflight", GatewayState: "unknown", Total: max(4, 2*cfg.Ports)}
+	st := ProbeStatus{StartedAt: time.Now().UnixMilli(), Target: cfg.Target, Running: true, Phase: "preflight", GatewayState: "unknown", Total: max(4, 2*cfg.Ports)}
 	m.cancel = cancel
 	m.done = make(chan struct{})
 	m.update(func(s *ProbeStatus) { *s = st })

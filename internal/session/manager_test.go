@@ -95,3 +95,42 @@ func TestManagerLifetimeAndLimit(t *testing.T) {
 		t.Fatal("closed manager accepted task")
 	}
 }
+
+func TestPingActivityUsesSessionStartAndProbeCount(t *testing.T) {
+	m := New(context.Background(), nil)
+	defer m.Close()
+	ready := make(chan struct{})
+	id, err := m.start("ping", "192.0.2.15", nil, func(ctx context.Context, update updateFn) error {
+		update(func(s *Session) { s.Stats.Sent = 7 })
+		close(ready)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-ready
+	state, err := m.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, err := time.Parse(time.RFC3339Nano, state.StartedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		rows := m.Activity()
+		if len(rows) != 1 || rows[0].ID != id || rows[0].StartedAt != start.UnixMilli() || rows[0].Target != "192.0.2.15" || rows[0].Progress != "已探测 7 次" {
+			t.Fatal(rows)
+		}
+	}
+	m.Stop(id)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := m.Wait(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if rows := m.Activity(); len(rows) != 0 {
+		t.Fatal(rows)
+	}
+}

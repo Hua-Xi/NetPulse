@@ -289,7 +289,7 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
           adapter?.name ? (masked ? "当前网卡" : adapter.name) + (unsupportedLink ? " · 在「现场诊断」切换网卡。" : " · 请检查网线或 Wi-Fi 的地址分配。") :
           "请先连接现场网络，在「现场诊断」选择网卡。"}</small>
       </div>
-      <Field label="目标 IPv4 网段（CIDR）">
+      <Field label="网段范围（如 192.168.1.0/24 或 10.10.20.1-50）">
         <input value={cidr} type={masked ? "password" : "text"} disabled={job.busy} placeholder="192.168.1.0/24"
           onChange={e => { setCidr(e.target.value); setPicked([]); setCopyNote(""); }}/>
       </Field>

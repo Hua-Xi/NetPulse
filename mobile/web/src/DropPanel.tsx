@@ -14,7 +14,7 @@ export type DropAPI={
 const labels:Record<string,string>={preparing:"校验文件中",pending:"等待接收确认",approved:"已同意",transferring:"正在传输",done:"已校验完成",cancelled:"已取消",failed:"失败",rejected:"已拒绝"};
 function bytes(n:number){return n<1024?n+" B":n<1048576?Math.round(n/1024)+" KiB":(n/1048576).toFixed(1)+" MiB"}
 function running(s:string){return ["preparing","pending","approved","transferring"].indexOf(s)>=0}
-let background=false;
+let background=true;
 export default function DropPanel({api}:{api:DropAPI}){
  const [view,setView]=useState<Snapshot>(),[addr,setAddr]=useState(""),[note,setNote]=useState(""),[msg,setMsg]=useState(""),[bg,setBG]=useState(background),[qr,setQR]=useState("");
  const refs=useRef(api);refs.current=api;
@@ -30,7 +30,24 @@ export default function DropPanel({api}:{api:DropAPI}){
    return ()=>{live.current=false;disposed=true;clearTimeout(timer);window.removeEventListener("netpulse-qr-image",read);window.removeEventListener("netpulse-drop-action",nativeResult);if(!background)void refs.current.stop().catch(()=>{})};
  },[]);
  async function run(action:()=>Promise<unknown>){try{setNote("");await action();await refresh()}catch(e){if(live.current)setNote(String(e))}}
- return <section aria-label="局域网快传"><h3>局域网快传</h3>
+ const items=view?.items||[];
+ const received=items.filter(item=>item.direction==="in");
+ const sent=items.filter(item=>item.direction==="out");
+ const renderItem=(t:Item)=><article key={t.id} className="entry"><strong>{t.direction==="in"?"收件":"发件"} · {t.name}</strong><p>{t.peer} · {labels[t.status]} · {t.status==="failed"||t.status==="cancelled"||t.status==="transferring"
+   ? (t.direction==="in"?"已接收 ":"本机已提交 ")+bytes(t.bytes)+" / 共 "+bytes(t.size)
+   : bytes(t.size)}</p>
+ {t.detail&&<p>{t.detail}</p>}
+ {t.direction==="in"&&t.partialFile==="removed"&&<p>本次接收的临时文件已清理。</p>}
+ {t.direction==="in"&&t.partialFile==="cleanupFailed"&&<p>临时文件清理失败，请检查接收目录。</p>}
+ {(t.status==="failed"||t.status==="cancelled")&&<p>{t.direction==="in"?"请发送方重新发送。":"请先核对接收端记录，若未收到，请重新发送。"}</p>}
+ {t.status==="transferring"&&<p>{Math.floor(t.bytes*100/Math.max(1,t.size))}% · {bytes(t.rate)}/s</p>}
+ {t.status==="pending"&&t.direction==="in"?<div className="buttons"><button onClick={()=>void run(()=>api.decide(t.id,true))}>接收</button><button onClick={()=>void run(()=>api.decide(t.id,false))}>拒绝</button></div>:running(t.status)&&<button onClick={()=>void run(()=>api.cancel(t.id))}>取消传输</button>}
+ {t.status==="done"&&t.direction==="in"&&(t.kind==="text"?<><pre style={{whiteSpace:"pre-wrap",wordBreak:"break-all"}}>{t.text}</pre><button onClick={()=>void run(()=>api.copy(t.text||""))}>一键复制</button>
+ {/^https?:\/\/[^\s]+$/i.test(t.text||"")&&<button onClick={()=>api.link(t.text!)}>打开链接</button>}{/^(?:[A-Za-z0-9]{8}|[A-Za-z0-9+/=]{172})$/.test(t.text||"")&&<button onClick={()=>api.recover(t.text!)}>直接去忘记密码</button>}</>:
+ <div className="buttons"><button onClick={()=>void run(()=>api.save(t.id,t.name))}>另存文件</button>
+ {api.install&&/\.apk$/i.test(t.name)&&<button onClick={()=>api.install!(t.id,t.name)}>安装更新</button>}
+ {api.xml&&/\.xml$/i.test(t.name)&&<button onClick={()=>api.xml!(t.id,t.name)}>送去忘记密码</button>}</div>)}</article>;
+ return <section className="drop-panel" data-task-controls="drop" aria-label="局域网快传"><h3>局域网快传（传文字/文件）</h3>
  <div className="buttons"><button onClick={()=>void run(()=>view?.active?api.stop():api.start())}>{view?.active?"关闭快传监听":"开启快传监听"}</button>
  <label><input type="checkbox" checked={bg} onChange={e=>{background=e.target.checked;setBG(background)}}/>切页后继续监听</label></div>
  {view?.active&&<>
@@ -46,19 +63,10 @@ export default function DropPanel({api}:{api:DropAPI}){
  <button disabled={!addr} onClick={()=>void run(()=>api.file(addr))}>选择并发送文件</button></div>
  <label><input type="checkbox" checked={view.autoUntil>Date.now()/1000} onChange={e=>{const yes=e.target.checked;void run(()=>api.auto(yes))}}/>同一发送方本次确认后，10 分钟内自动接收</label></>}
  {!!view?.items?.length&&<p>最近 32 条传输记录。需要长期保留的文件请另存。</p>}
- {(view?.items||[]).map(t=><article key={t.id} className="entry"><strong>{t.direction==="in"?"收件":"发件"} · {t.name}</strong><p>{t.peer} · {labels[t.status]} · {t.status==="failed"||t.status==="cancelled"||t.status==="transferring"
-   ? (t.direction==="in"?"已接收 ":"本机已提交 ")+bytes(t.bytes)+" / 共 "+bytes(t.size)
-   : bytes(t.size)}</p>
- {t.detail&&<p>{t.detail}</p>}
- {t.direction==="in"&&t.partialFile==="removed"&&<p>本次接收的临时文件已清理。</p>}
- {t.direction==="in"&&t.partialFile==="cleanupFailed"&&<p>临时文件清理失败，请检查接收目录。</p>}
- {(t.status==="failed"||t.status==="cancelled")&&<p>{t.direction==="in"?"请发送方重新发送。":"请先核对接收端记录，若未收到，请重新发送。"}</p>}
- {t.status==="transferring"&&<p>{Math.floor(t.bytes*100/Math.max(1,t.size))}% · {bytes(t.rate)}/s</p>}
- {t.status==="pending"&&t.direction==="in"?<div className="buttons"><button onClick={()=>void run(()=>api.decide(t.id,true))}>接收</button><button onClick={()=>void run(()=>api.decide(t.id,false))}>拒绝</button></div>:running(t.status)&&<button onClick={()=>void run(()=>api.cancel(t.id))}>取消传输</button>}
- {t.status==="done"&&t.direction==="in"&&(t.kind==="text"?<><pre style={{whiteSpace:"pre-wrap",wordBreak:"break-all"}}>{t.text}</pre><button onClick={()=>void run(()=>api.copy(t.text||""))}>一键复制</button>
- {/^https?:\/\/[^\s]+$/i.test(t.text||"")&&<button onClick={()=>api.link(t.text!)}>打开链接</button>}{/^(?:[A-Za-z0-9]{8}|[A-Za-z0-9+/=]{172})$/.test(t.text||"")&&<button onClick={()=>api.recover(t.text!)}>直接去忘记密码</button>}</>:
- <div className="buttons"><button onClick={()=>void run(()=>api.save(t.id,t.name))}>另存文件</button>
- {api.install&&/\.apk$/i.test(t.name)&&<button onClick={()=>api.install!(t.id,t.name)}>安装更新</button>}
- {api.xml&&/\.xml$/i.test(t.name)&&<button onClick={()=>api.xml!(t.id,t.name)}>送去忘记密码</button>}</div>)}</article>)}
+ <section className="drop-inbox card" aria-label="收件箱">
+   <h4>收件箱（收到的文字与文件）</h4>
+   {received.length ? received.map(renderItem) : <p>对方发来的文字、链接、APK 或海康回执 XML 会显示在这里，收到后可点击接收、一键复制或另存。</p>}
+ </section>
+ {sent.length>0&&<section aria-label="发件记录"><h4>发件记录</h4>{sent.map(renderItem)}</section>}
  {note&&<p role="status">{note}</p>}</section>
 }

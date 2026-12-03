@@ -155,7 +155,7 @@ export function GhostPanel({
         按实际线路填写，可留空。运营商第一跳可从 MTR
         确认。页面切走后继续记录，最长 30 分钟。
       </p>
-      <form
+      <form data-task-controls="ghostloss"
         onSubmit={(e) => {
           e.preventDefault();
           void action(async () => {

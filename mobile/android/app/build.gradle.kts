@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val releaseVersion = rootProject.file("../VERSION").readText().trim()
 val targetAbis = if (providers.gradleProperty("netpulseArm64Only").orNull == "true")
     setOf("arm64-v8a") else setOf("arm64-v8a", "armeabi-v7a")
 
@@ -12,11 +13,11 @@ android {
     defaultConfig {
         val fieldTest = providers.gradleProperty("netpulseFieldTest").orNull == "true"
         applicationId = if (fieldTest) "org.netpulse.mobile.fieldtest" else "org.netpulse.mobile"
-        manifestPlaceholders["netpulseAppName"] = if (fieldTest) "NetPulse 现场测试" else "NetPulse Mobile"
+        manifestPlaceholders["netpulseAppName"] = if (fieldTest) "NetPulse 现场测试 · $releaseVersion" else "NetPulse Mobile · $releaseVersion"
         minSdk = 23
         targetSdk = 34
-        versionCode = 19
-        versionName = "1.3.0"
+        versionCode = 20
+        versionName = releaseVersion
         ndk { abiFilters += targetAbis }
     }
     signingConfigs {

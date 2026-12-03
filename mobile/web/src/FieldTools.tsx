@@ -158,7 +158,7 @@ function Share({ adapter, masked }: Props) {
     });
   }
   return (
-    <Card title="局域网临时文件分享">
+    <Card title="发给没装 App 的设备（网页扫码下载）">
       <p>只分享你选择的一份文件，最多 32 MiB。接收设备需连接同一局域网。</p>
       {share?.name && (
         <p>
@@ -510,7 +510,7 @@ function Toolbox({ adapter, masked }: Props) {
                     : "计算子网"}
       </button>
       {(running || status?.morse) && (
-        <button
+        <button data-task-controls="morse"
           onClick={() => {
             void request(path + "morse/stop", {})
               .then(refresh)

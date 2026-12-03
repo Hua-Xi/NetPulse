@@ -1,3 +1,4 @@
+import {activityText,useTaskControls} from "./activityDisplay";
 import { presentedText } from "./sharePrivacy";
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
@@ -6,7 +7,7 @@ import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { SentinelToggle } from "./Netcard";
 import { routes } from "./navigation";
-export type Activity = { id: string; kind: string; target: string };
+export type Activity = { id: string; kind: string; target: string; startedAt?:number; progress?:string };
 import {VoiceToggle} from "./VoiceToggle";
 export function useActivity() {
   const [rows, set] = useState<Activity[]>([]);
@@ -20,7 +21,7 @@ export function useActivity() {
         if (live) set(v || []);
       } catch {
       } finally {
-        if (live) t = window.setTimeout(poll, 1800);
+        if (live) t = window.setTimeout(poll, 1000);
       }
     }
     void poll();
@@ -96,7 +97,7 @@ export function StatusBar({
                   <strong>
                     {routes[r.kind as keyof typeof routes]?.title || r.kind}
                   </strong>
-                  <small>{r.target}</small>
+                  <small>{masked?"目标已打码":r.target}</small>
                 </span>
                 <button onClick={() => void stopTask(r,notify)}>停止</button>
               </div>
@@ -140,15 +141,20 @@ async function stopTask(r: Activity,notify:(s:string,error?:boolean)=>void) {
       notify(String(e));
     }
   }
-export function ActiveTaskBar({rows,go,notify,masked}:{rows:Activity[];go:(mode:Mode,tab?:string)=>void;notify:(s:string,error?:boolean)=>void;masked:boolean}){
-  if(!rows.length)return null;
+export function ActiveTaskBar({rows,go,notify,masked,mode,currentID}:{rows:Activity[];go:(mode:Mode,tab?:string,id?:string)=>void;notify:(s:string,error?:boolean)=>void;masked:boolean;mode:Mode;currentID?:string}){
+  const controls=useTaskControls();
   const mapping:Record<string,[Mode,string,string]>={
-    power:["cctv","batch","设备上电计时"],bench:["perf","sessionbench","会话诊断"],sink:["perf","sessionbench","会话接收端"],capture:["capture","","抓包中"],
-    video:["cctv","wall","监控预览"],l3:["scanner","","三层透视"],drop:["lanlink","","局域网快传"],ghostloss:["blame","","断网取证"]
+    power:["cctv","batch","设备上电计时"],bench:["perf","sessionbench","会话诊断"],sink:["perf","sessionbench","会话接收端"],capture:["capture","","抓包"],
+    video:["cctv","wall","监控预览"],l3:["scanner","","三层透视"],drop:["lanlink","","局域网快传"],ghostloss:["monitor","ghost","断网取证"],ping:["ping","","Ping"]
   };
-  return <aside className="background-tasks" aria-label="运行中任务">{rows.map(r=>{
+  const sessionKinds=["ping","mtr","mtu","size","sweep"];
+  const owners=["capture","monitor","scanner","discovery","ai"];
+  const visible=rows.filter(r=>controls.indexOf(r.kind)<0 &&
+    !(r.kind===mode && (owners.indexOf(mode)>=0 || (sessionKinds.indexOf(mode)>=0 && currentID===r.id))));
+  if(!visible.length)return null;
+  return <aside className="background-tasks" aria-label="运行中任务">{visible.map(r=>{
     const [page,tab,label]=mapping[r.kind] || [r.kind in routes?r.kind as Mode:"history","",routes[r.kind as Mode]?.title||"诊断会话"];
-    return <span key={r.kind+r.id}><button onClick={()=>{go(page,tab);if(r.kind==="l3")setTimeout(()=>window.dispatchEvent(new Event("netpulse-open-l3")),0);}}>{label}{!masked&&r.target&&r.target!==label?" · "+r.target:""}</button>
+    return <span key={r.kind+r.id}><button onClick={()=>{go(page,tab,sessionKinds.indexOf(r.kind)>=0?r.id:undefined);if(r.kind==="l3")setTimeout(()=>window.dispatchEvent(new Event("netpulse-open-l3")),0);}}>{activityText(label,r.target,r.progress,r.startedAt||Date.now(),masked)}</button>
       <button aria-label={"停止"+label} onClick={()=>void stopTask(r,notify)}>停止</button></span>;
   })}</aside>;
 }

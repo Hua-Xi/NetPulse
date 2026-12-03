@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"netpulse/internal/session"
 	"strconv"
 	"strings"
@@ -20,58 +21,59 @@ func (a *App) UIActivity() []session.Activity {
 				count++
 			}
 		}
-		rows = append(rows, session.Activity{ID: "drop", Kind: "drop", Target: "待确认 " + strconv.Itoa(count) + " 项"})
+		rows = append(rows, session.Activity{ID: "drop", Kind: "drop", StartedAt: d.StartedAt, Target: strings.Join(d.Addresses, ", "), Progress: fmt.Sprintf("待接收 %d 项", count)})
 	}
 	if v := a.PowerTaskStatus(); v.Active {
-		rows = append(rows, session.Activity{Kind: "power", ID: "power", Target: v.IP})
+		rows = append(rows, session.Activity{Kind: "power", ID: "power", Target: v.IP, StartedAt: v.Started})
 	}
 	a.fieldJobs.mu.Lock()
-	for key := range a.fieldJobs.jobs {
+	for key, job := range a.fieldJobs.jobs {
 		if key == "capture" {
-			rows = append(rows, session.Activity{ID: key, Kind: "capture", Target: a.captureProgress()})
+			rows = append(rows, session.Activity{ID: key, Kind: "capture", StartedAt: job.startedAt, Target: job.target, Progress: a.captureProgress()})
 		}
 		if strings.HasPrefix(key, "camera-stream-") {
-			rows = append(rows, session.Activity{ID: key, Kind: "video", Target: "监控预览"})
+			rows = append(rows, session.Activity{ID: key, Kind: "video", StartedAt: job.startedAt, Target: job.target})
 		}
 	}
 	a.fieldJobs.mu.Unlock()
 	a.bench.mu.Lock()
 	if m := a.bench.manager; m != nil {
 		id := strconv.FormatUint(uint64(a.bench.id), 10)
-		if m.ProbeStatus().Running {
-			rows = append(rows, session.Activity{ID: id, Kind: "bench", Target: "会话诊断"})
+		if s := m.ProbeStatus(); s.Running {
+			rows = append(rows, session.Activity{ID: id, Kind: "bench", StartedAt: s.StartedAt, Target: s.Target, Progress: fmt.Sprintf("%d/%d", s.Samples, s.Total)})
 		}
-		if m.SinkStatus().Running {
-			rows = append(rows, session.Activity{ID: id, Kind: "sink", Target: "本机接收端"})
+		if s := m.SinkStatus(); s.Running {
+			rows = append(rows, session.Activity{ID: id, Kind: "sink", StartedAt: s.StartedAt, Target: fmt.Sprintf("%s:%d", s.Listen, s.BasePort)})
 		}
 	}
 	a.bench.mu.Unlock()
 	if v := a.L3InventoryStatus(); v.Running {
-		rows = append(rows, session.Activity{ID: "l3", Kind: "l3", Target: "三层跨网段透视"})
+		started, _ := time.Parse(time.RFC3339Nano, v.Started)
+		rows = append(rows, session.Activity{ID: "l3", Kind: "l3", StartedAt: started.UnixMilli(), Target: fmt.Sprintf("%d/%d 个地址", v.Done, v.Total)})
 	}
 	a.ghost.mu.Lock()
 	if a.ghost.running {
-		rows = append(rows, session.Activity{ID: "ghostloss", Kind: "ghostloss", Target: "四点同轴丢包取证"})
+		rows = append(rows, session.Activity{ID: "ghostloss", Kind: "ghostloss", StartedAt: a.ghost.startedAt, Target: strings.Join(a.ghost.report.Config.Targets, ", "), Progress: fmt.Sprintf("%d 次", len(a.ghost.report.Frames))})
 	}
 	a.ghost.mu.Unlock()
 	a.scanMu.Lock()
 	if a.scanCancel != nil {
-		rows = append(rows, session.Activity{ID: "scanner", Kind: "scanner", Target: "设备与端口核验"})
+		rows = append(rows, a.scanActivity)
 	}
 	if a.discoveryCancel != nil {
-		rows = append(rows, session.Activity{ID: "discovery", Kind: "discovery", Target: "二层设备发现"})
+		rows = append(rows, a.discoveryActivity)
 	}
 	a.scanMu.Unlock()
 	if a.monitor != nil {
 		if v := a.monitor.View(time.Now().Unix() + 1); v.Running {
-			rows = append(rows, session.Activity{ID: "monitor", Kind: "monitor", Target: v.Workspace.Name})
+			rows = append(rows, session.Activity{ID: "monitor", Kind: "monitor", StartedAt: v.StartedAt, Target: v.Workspace.Name, Progress: fmt.Sprintf("%d 个目标", len(v.Workspace.Targets))})
 		}
 	}
 	if a.agent != nil {
 		v := a.agent.View()
 		switch v.State {
 		case "thinking", "approval", "measuring":
-			rows = append(rows, session.Activity{ID: strconv.Itoa(v.TurnID), Kind: "ai", Target: "AI 诊断会话"})
+			rows = append(rows, session.Activity{ID: strconv.Itoa(v.TurnID), Kind: "ai", StartedAt: v.StartedAt, Target: fmt.Sprintf("第 %d 轮", v.TurnID)})
 		}
 	}
 	return rows
@@ -83,5 +85,5 @@ func (a *App) captureProgress() string {
 	if a.console.started.IsZero() {
 		return "抓包准备中"
 	}
-	return strconv.Itoa(a.console.count) + " 包 · " + time.Since(a.console.started).Truncate(time.Second).String()
+	return strconv.Itoa(a.console.count) + " 包"
 }

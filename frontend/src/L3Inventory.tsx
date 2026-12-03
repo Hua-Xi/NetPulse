@@ -19,16 +19,16 @@ export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:
  const devices=status?.devices||[], groups:string[]=[];
  for(const d of devices){const k=d.segment||d.interface||"未分组";if(groups.indexOf(k)<0)groups.push(k)}
  const visible=devices.filter(d=>!group||group===(d.segment||d.interface||"未分组"));
- return <section className="panel" aria-label="三层跨网段透视">
+ return <section data-task-controls="l3" className="panel" aria-label="三层跨网段透视">
  <h3>三层跨网段透视</h3>
  <fieldset disabled={busy||status?.running}>
  <label>本次授权网段或 IP<input value={scope} onChange={e=>setScope(e.target.value)} placeholder="10.10.1.0/24, 10.10.2.8"/></label>
  <button type="button" onClick={()=>void run(async()=>{const v=await api.candidates()||[];setCandidates(v);if(!v.length)setNote("未发现可用候选，请手工填写现场网段。")})}>读取本机候选网段</button>
  {(candidates.concat(status?.routes||[])).filter((x,i,a)=>a.indexOf(x)===i).map(net=><button type="button" key={net} aria-pressed={scope.split(/[,，;\s]+/).indexOf(net)>=0} onClick={()=>toggle(net)}>{net}</button>)}
- <label><input type="checkbox" checked={gateways} onChange={e=>setGateways(e.target.checked)}/>仅展开首末候选网关有 TCP 回应的所选网段</label>
+ <label><input type="checkbox" checked={gateways} onChange={e=>setGateways(e.target.checked)}/>先探通网关再扫网段（推荐，省时间）</label>
  <details><summary>核心交换机 SNMP 全网透视</summary>
  <label>管理地址<input value={target} onChange={e=>setTarget(e.target.value)} placeholder="核心交换机 IPv4"/></label>
- <label>只读团体名<input type="password" autoComplete="off" value={community} onChange={e=>setCommunity(e.target.value)}/></label>
+ <label>只读团体名（问网管要的 SNMP 只读密码，默认一般填 public）<input type="password" autoComplete="off" value={community} onChange={e=>setCommunity(e.target.value)}/></label>
  <label><input type="checkbox" checked={ports} onChange={e=>setPorts(e.target.checked)}/>关联交换机端口与 LLDP 邻居</label></details>
  <button type="button" disabled={!scope.trim()&&!target.trim()||!!target&&!community} onClick={()=>void run(async()=>{await api.start({scope,gatewayFirst:gateways,switch:target.trim(),community,ports,confirmed:true,source});setCommunity("");setGroup("")})}>开始盘点所选现场</button>
  </fieldset>

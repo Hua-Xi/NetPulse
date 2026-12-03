@@ -234,7 +234,7 @@ export function FieldAudit({
                 />
               </label>
               <label>
-                只读团体名
+                只读团体名（问网管要的 SNMP 只读密码，默认一般填 public）
                 <input
                   type="password"
                   autoComplete="off"

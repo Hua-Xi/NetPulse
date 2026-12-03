@@ -44,14 +44,15 @@ export const groups: {
     entry: "toolbox",
   },
 ];
-type Route = { title: string; sub: string; icon: string; group: Group };
+type Route = { menuTitle?:string; title: string; sub: string; icon: string; group: Group };
 export const routes: Record<Mode, Route> = {
   printer: {title:"打印机与共享急救", sub:"先选打印机怎么接，再查队列和报错", icon:"printer", group:"home"},
   office: {title:"办公网排障", sub:"查共享权限、网页转圈、锁屏掉线和网络小黄叹号", icon:"network", group:"home"},
   fiber: {title:"光纤与线缆体检",sub:"光功率、OTDR 曲线与铜缆测距",icon:"route",group:"toolbox"},
   lanlink: {
-    title: "局域网直连同步",
-    sub: "手机配对、现场包、排障树与 DXF 底图",
+    title: "跨端直传",
+    menuTitle: "跨端直传（局域网快传）",
+    sub: "和手机/工程宝互传文字、图片、文件及同步现场包",
     icon: "network",
     group: "toolbox",
   },
@@ -95,7 +96,7 @@ export const routes: Record<Mode, Route> = {
   },
   fieldserv: {
     title: "临时现场服务",
-    sub: "Syslog · TFTP · HTTP 共享",
+    sub: "给交换机/摄像头收日志与刷固件专用（Syslog · TFTP · 临时网页下载）",
     icon: "folder",
     group: "toolbox",
   },
@@ -322,7 +323,7 @@ export const toolGroups: { title: string; items: Mode[] }[] = [
 ];
 export const searchRoutes = (q: string) =>
   (Object.keys(routes) as Mode[]).filter((k) =>
-    (routes[k].title + routes[k].sub + k)
+    ((routes[k].menuTitle || routes[k].title) + routes[k].sub + k)
       .toLowerCase()
       .includes(q.trim().toLowerCase()),
   );
@@ -350,5 +351,5 @@ const shortcuts: (SearchDestination & {aliases:string[]})[] = [
 export function commandHits(query:string):SearchDestination[]{
  const key=query.trim().toLowerCase();
  const hits=key?shortcuts.filter(s=>s.aliases.some(a=>a===key)||s.title.toLowerCase().includes(key)):[];
- return [...hits,...searchRoutes(query).filter(page=>!hits.some(h=>h.page===page&&!h.tab)).map(page=>({page,title:routes[page].title}))];
+ return [...hits,...searchRoutes(query).filter(page=>!hits.some(h=>h.page===page&&!h.tab)).map(page=>({page,title:routes[page].menuTitle || routes[page].title}))];
 }

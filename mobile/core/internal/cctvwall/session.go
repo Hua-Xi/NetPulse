@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"netpulse.mobile/internal/cctv"
 	"strings"
 	"sync"
@@ -14,16 +15,19 @@ import (
 )
 
 type State struct {
-	Active bool    `json:"active"`
-	ID     string  `json:"id,omitempty"`
-	RTSP   string  `json:"rtsp,omitempty"`
-	Mode   string  `json:"mode,omitempty"`
-	Codec  string  `json:"codec,omitempty"`
-	Width  int     `json:"width,omitempty"`
-	Height int     `json:"height,omitempty"`
-	FPS    float64 `json:"fps"`
-	Mbps   float64 `json:"mbps"`
-	Error  string  `json:"error,omitempty"`
+	StartedAt int64   `json:"startedAt,omitempty"`
+	Target    string  `json:"target,omitempty"`
+	Active    bool    `json:"active"`
+	ID        string  `json:"id,omitempty"`
+	RTSP      string  `json:"rtsp,omitempty"`
+	Mode      string  `json:"mode,omitempty"`
+	Fallback  bool    `json:"fallback,omitempty"`
+	Codec     string  `json:"codec,omitempty"`
+	Width     int     `json:"width,omitempty"`
+	Height    int     `json:"height,omitempty"`
+	FPS       float64 `json:"fps"`
+	Mbps      float64 `json:"mbps"`
+	Error     string  `json:"error,omitempty"`
 }
 type stream struct {
 	cancel context.CancelFunc
@@ -76,7 +80,14 @@ func (m *Manager) Compatible(id string) (State, error) {
 	if !ok {
 		return State{}, errors.New("预览已切换")
 	}
-	return m.start(s.device, s.main, false)
+	state, err := m.start(s.device, s.main, false)
+	if err == nil {
+		m.mu.Lock()
+		m.state.Fallback = true
+		state = m.state
+		m.mu.Unlock()
+	}
+	return state, err
 }
 func (m *Manager) start(d cctv.Device, main, h264 bool) (State, error) {
 	var nonce [20]byte
@@ -88,7 +99,8 @@ func (m *Manager) start(d cctv.Device, main, h264 bool) (State, error) {
 	s := &stream{cancel: cancel, done: make(chan struct{}), device: d, main: main}
 	m.mu.Lock()
 	m.session = s
-	m.state = State{Active: true, ID: hex.EncodeToString(nonce[:])}
+	u, _ := url.Parse(d.URL) // ValidateLive has checked this address.
+	m.state = State{StartedAt: time.Now().UnixMilli(), Target: u.Hostname(), Active: true, ID: hex.EncodeToString(nonce[:])}
 	m.touched = time.Now()
 	m.mu.Unlock()
 	go m.run(ctx, s, d, main, h264)
@@ -180,6 +192,11 @@ func (m *Manager) run(ctx context.Context, s *stream, d cctv.Device, main, h264 
 		m.state.Error = errDenied.Error()
 		m.mu.Unlock()
 		return
+	}
+	if errors.Is(e, errFormat) {
+		m.mu.Lock()
+		m.state.Fallback = true
+		m.mu.Unlock()
 	}
 	// Some cameras expose MJPEG over HTTP even when the RTSP substream is HEVC.
 	d.LiveMJPEG(ctx, main, func(b []byte) error {

@@ -12,7 +12,8 @@ import {
 } from "../wailsjs/go/models";
 import { Dialog, useDecision } from "./Dialog";
 import { cameraColumns, type CameraDetails } from "./CameraFields";
-import { takeRecovery } from "./DeviceSelection";
+import { knownRecoveryVendor, recoveryVendors, type RecoveryVendor } from "./vendorRecovery";
+import { takeRecovery, takeVendorRecovery } from "./DeviceSelection";
 import { HikRecoveryBatch } from "./HikRecoveryBatch";
 import { RosterPanel } from "./RosterPanel";
 import { HikReceiptList, dedupeRecoveryCandidates, hasRecoveryIPConflict, normalizeRecoveryIP, normalizeRecoveryMAC, recoveryRowKey as rowKey, validHikCode, validHikResetPassword } from "./HikReceiptList";
@@ -23,7 +24,10 @@ import { VendorRecoveryDesk } from "./VendorRecoveryDesk";
 import "./v050.css";
 
 const hikHelp = "https://www.hikvision.com/cn/password-reset/";
-const dahuaHelp = "https://dahuawiki.com/FAQ/Password_Reset_IPC_ConfigTool";
+type Brand = "hikvision" | RecoveryVendor | "";
+function matchesBrand(row: Candidate, brand: Brand) {
+  return (brand === "hikvision" && row.protocol === "SADP") || (brand === "dahua" && row.protocol === "DHIP");
+}
 type Candidate = main.RecoveryCandidate;
 function base64Bytes(bytes: Uint8Array) {
   let raw = "";
@@ -76,6 +80,9 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
   const { device } = origin || {};
   const [transferCode, setTransferCode] = useState(consumeDropCode);
   const [incoming] = useState(() => takeRecovery());
+  const [vendorDevice] = useState(takeVendorRecovery);
+  const vendorOfIncoming = knownRecoveryVendor(vendorDevice || incoming);
+  const [brand, setBrand] = useState<Brand>(vendorOfIncoming || (vendorDevice ? "" : "hikvision"));
   const [adapters, setAdapters] = useState<discovery.Adapter[]>([]);
   const [nic, chooseNIC] = useState(incoming?.interface || 0);
   const [adapterError, setAdapterError] = useState("");
@@ -87,7 +94,8 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
   );
   const [discoveredAt, setDiscoveredAt] = useState("");
   const candidates = recoveryCandidates(list, nic);
-  const target = candidates.find(d => rowKey(d) === key);
+  const brandCandidates = candidates.filter(d => matchesBrand(d,brand));
+  const target = brandCandidates.find(d => rowKey(d) === key);
   const requestNIC = target?.index || nic;
   const [busy,setBusy] = useState(false), [note,setNote] = useState("");
   const [qr,setQR] = useState("");
@@ -142,6 +150,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
             normalizeRecoveryIP(row.ip) === normalizeRecoveryIP(device.ip) && normalizeRecoveryMAC(row.mac) === normalizeRecoveryMAC(device.mac));
           if (matches.length === 1) {
             const row = matches[0];
+            setBrand(row.protocol === "DHIP" ? "dahua" : "hikvision");
             setKey(rowKey(row));
             chooseNIC(row.index || 0);
           }
@@ -190,7 +199,6 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
       setBusy(false);
     }
   }
-  const isDahua = target?.protocol === "DHIP";
   const canReset = target?.protocol === "SADP" && !!target.mac && !!target.ip && !!target.serial && requestNIC > 0;
   const validPassword = validHikResetPassword(password);
   const resetReady = canReset && (!!receipt || validHikCode(code)) && validPassword && password === repeatPassword;
@@ -286,7 +294,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
       if (revision === selectionRevision.current) setDialogNote("写入剪贴板失败，请重试。");
     }
   }
-  const official = () => BrowserOpenURL(isDahua ? dahuaHelp : hikHelp);
+  const official = () => BrowserOpenURL(hikHelp);
   async function loadReceipt(input:File) {
     if (!target) return;
     const revision = ++receiptRevision.current;
@@ -303,10 +311,20 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
   return (
     <div className="rel panel">
 
-      <section className="camera-recovery" aria-label="海康与大华设备找回">
+      <section className="camera-recovery" aria-label="设备找回">
       <fieldset disabled={busy} className="recovery-steps">
         <section>
           <h3>1 · 选设备</h3>
+          <label>设备品牌 / 产品线
+            <select value={brand} onChange={e => {
+              pick(undefined); setBrand(e.target.value as Brand); setSavedQR(null);
+            }}>
+              {!brand && <option value="">请选择机身标注的产品线</option>}
+              <option value="hikvision">海康威视</option>
+              {Object.entries(recoveryVendors).map(([id, guide]) => <option key={id} value={id}>{guide.label}</option>)}
+            </select>
+          </label>
+          {(brand === "hikvision" || brand === "dahua") && <>
           <div className="rel-toolbar">
             <label>
               连接设备的网卡
@@ -331,14 +349,14 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                 void run(async () => {
                   touched.current = true;
                   const rows = await api.ScanRecoveryCameras(nic) || [];
-                  const unique = recoveryCandidates(rows, nic);
+                  const unique = recoveryCandidates(rows, nic).filter(d => matchesBrand(d,brand));
                   setList(rows);
                   setDiscoveredAt(new Date().toISOString());
                   pick(unique.find(d => rowKey(d) === key) || (unique.length === 1 ? unique[0] : undefined));
                   setNote(
                     unique.length
                       ? "找到 " + unique.length + " 台设备。"
-                      : "未收到海康或大华设备回包，请核对网卡和 VLAN。",
+                      : "未收到当前品牌设备回包，请核对品牌、网卡和 VLAN。",
                   );
                 })
               }
@@ -354,7 +372,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                 }
               >
                 <option value="">请选择</option>
-                {candidates.map((d) => (
+                {brandCandidates.map((d) => (
                   <option key={rowKey(d)} value={rowKey(d)}>
                     {d.model || d.protocol} · {d.ip} · {d.mac}
                   </option>
@@ -377,12 +395,13 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
               ))}
             </dl>
           )}
+          </>}
         </section>
+        {brand === "hikvision" && <>
         <section>
           <h3>2 · 获取重置二维码</h3>
-          {isDahua ? <button onClick={official}>查看大华官方找回步骤</button> : <>
             <button className="primary" disabled={!target?.mac || !requestNIC} onClick={()=>void run(()=>readRequest())}>一键获取重置二维码</button>
-            <details><summary>合作伙伴 400 XML 导出（可选）</summary>
+            <details><summary>厂商专用通道（一般用户点上面一键二维码即可）</summary>
               <button disabled={!target?.mac || !requestNIC} onClick={()=>void run(()=>readRequest(true))}>一键导出 400 XML</button>
               {target && wireMaterial.current?.result.filename400 && <button disabled={batch400.length>=64 || batch400.some(r=>r.serial===target.serial)} onClick={()=>{
                 const m=wireMaterial.current?.result;
@@ -394,7 +413,6 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                 <button onClick={()=>setBatch400(items=>items.filter(r=>r.serial!==item.serial))}>移除</button></div>)}
               <button disabled={!batch400.length} onClick={()=>void run(async()=>{if(await api.SaveHik400Requests(batch400,true)) setNote("已保存 400 申请 ZIP。");})}>导出 400 申请 ZIP</button>
             </details>
-          </>}
           {target && <p role="status">{busy ? "正在处理…" : note}</p>}
         </section>
         <section>
@@ -428,8 +446,11 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
           store={item => setBatch400(rows => [...rows.filter(r => r.serial !== item.serial), item])}
           showQR={(sn, text) => setSavedQR({serial:sn, image:pngFor(text)})} />}
         {candidates.some(d=>d.protocol==="SADP") && <HikReceiptList candidates={candidates} onApply={(row,token,pw)=>{pick(row);setCode(token);setPassword(pw||"");setRepeatPassword(pw||"");}}/>}
+        </>}
+        {brand && brand !== "hikvision" && <VendorRecoveryDesk key={brand + "|" + key} vendor={brand}
+          device={target?.details || (vendorOfIncoming === brand || !vendorOfIncoming ? vendorDevice : undefined)} />}
       </fieldset>
-      {discoveredAt && <fieldset disabled={busy} className="recovery-steps"><RosterPanel key={nic} devices={candidates} observedAt={discoveredAt} /></fieldset>}
+      {(brand === "hikvision" || brand === "dahua") && discoveredAt && <fieldset disabled={busy} className="recovery-steps"><RosterPanel key={nic} devices={candidates} observedAt={discoveredAt} /></fieldset>}
       {savedQR && (
         <Dialog title="已存的 400 申请二维码" close={() => setSavedQR(null)}>
           <p>序列号 {savedQR.serial}</p>
@@ -469,14 +490,13 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
             {formatNote && <p>400 文件暂不可导出：{formatNote}。仍可扫码申请。</p>}
             {qrText && <button onClick={()=>void copyWireText()}>复制原始串</button>}
             <button onClick={official}>
-              {isDahua ? "打开大华官方指引" : "打开海康 400 重置页"}
+              打开海康 400 重置页
             </button>
           </div>
           <p role="status">{dialogNote}</p>
         </Dialog>
       )}
       </section>
-      <VendorRecoveryDesk/>
     </div>
   );
 }

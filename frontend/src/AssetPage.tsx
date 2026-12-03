@@ -256,31 +256,10 @@ export function AssetPage({
   );
   return (
     <div className="alpha-stack">
-      <section key={tab} className="panel alpha-panel">
-        {(!section || section === "scanner") && (
-          <div className="alpha-controls">
-            <button
-              className={tab === "live" ? "alpha-selected" : ""}
-              onClick={() => setTab("live")}
-            >
-              实时网段/端口扫描
-            </button>
-            <button
-              className={tab === "service" ? "alpha-selected" : ""}
-              onClick={() => setTab("service")}
-            >
-              已知服务核验
-            </button>
-            <button
-              className={tab === "import" ? "alpha-selected" : ""}
-              onClick={() => setTab("import")}
-            >
-              导入 Nmap XML
-            </button>
-          </div>
-        )}
+      <section className="panel alpha-panel">
         {!section && (
           <div className="alpha-controls">
+            {(tab === "field" || tab === "inventory") && <button onClick={() => setTab("live")}>实时网段/端口扫描</button>}
             <button
               className={tab === "field" ? "alpha-selected" : ""}
               onClick={() => setTab("field")}
@@ -299,209 +278,232 @@ export function AssetPage({
           <DiscoveryPage openCamera={openCamera} jump={jump} command={command} />
         ) : tab === "inventory" ? (
           <InventoryPage history={history} current={id} command={command} />
-        ) : tab === "live" ? (
-          <>
-            <div className="alpha-controls">
-              <label>
-                扫描引擎
-                <select
-                  value={engine}
-                  onChange={(e) => setEngine(e.target.value)}
-                >
-                  <option value="go">纯 Go 内置引擎</option>
-                  <option disabled={!fieldOptions?.nmap} value="native">
-                    本机原生 Nmap 引擎
-                  </option>
-                </select>
-              </label>
-              {fieldOptions && !fieldOptions.nmap && (
-                <span className="subtle">未检测到本机 Nmap</span>
-              )}
-              {optionsError && <span>{optionsError}</span>}
-            </div>
-            {engine === "native" ? (
-              <NativePanel select={setID} command={command} />
-            ) : (
-              <LiveScan select={setID} command={command} />
-            )}
-          </>
-        ) : tab === "service" ? (
-          <>
-            <div className="alpha-controls">
-              <label>
-                服务地址
-                <input
-                  value={ep.target}
-                  onChange={(e) => setEP({ ...ep, target: e.target.value })}
-                  placeholder="IP 或主机名"
-                />
-              </label>
-              <label>
-                协议
-                <select
-                  value={ep.protocol}
-                  onChange={(e) =>
-                    setEP({
-                      ...ep,
-                      protocol: e.target.value,
-                      port: (
-                        { tcp: 443, http: 80, https: 443, dns: 53 } as Record<
-                          string,
-                          number
-                        >
-                      )[e.target.value],
-                    })
-                  }
-                >
-                  {["tcp", "http", "https", "dns"].map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                端口
-                <input
-                  type="number"
-                  min="1"
-                  max="65535"
-                  value={ep.port}
-                  onChange={(e) => setEP({ ...ep, port: +e.target.value })}
-                />
-              </label>
-            </div>
-            <details>
-              <summary>高级参数</summary>
-              <label>
-                单次超时 / ms{" "}
-                <Help
-                  field="超时"
-                  text="整个核验允许的等待时间。连接超时也可能是链路丢包。"
-                />
-                <input
-                  type="number"
-                  min="100"
-                  max="5000"
-                  value={ep.timeoutMs}
-                  onChange={(e) => setEP({ ...ep, timeoutMs: +e.target.value })}
-                />
-              </label>
-            </details>
-            <div className="alpha-controls">
-              <button
-                className="alpha-primary"
-                data-probe-start
-                disabled={!backend || busy || !ep.target.trim()}
-                onClick={() =>
-                  void act(async () =>
-                    saveResult(await backend!.CheckService(ep)),
-                  )
-                }
-              >
-                核验服务
-              </button>
-              {busy && (
-                <button
-                  data-probe-stop
-                  onClick={() =>
-                    void backend
-                      ?.CancelServiceCheck()
-                      .catch((e) => setNote(String(e)))
-                  }
-                >
-                  取消核验
-                </button>
-              )}
-              <button
-                disabled={
-                  !backend || busy || !ep.target.trim() || ep.protocol !== "tcp"
-                }
-                onClick={() =>
-                  void act(async () => {
-                    await backend!.SetServicePermit(ep);
-                    setNote(
-                      "已选定 " +
-                        ep.target +
-                        " 端口 " +
-                        ep.port +
-                        "，助手申请复核时仍会逐次确认",
-                    );
-                  })
-                }
-              >
-                选定此服务供 AI 复核
-              </button>
-            </div>
-          </>
         ) : (
-          <>
-            <div className="alpha-controls">
-              <label>
-                报告文件
-                <input
-                  type="file"
-                  accept=".xml"
-                  onChange={(e) => setFile(e.target.files?.[0])}
-                />
-              </label>
-              <label>
-                导入视图
-                <select
-                  value={preset}
-                  onChange={(e) => setPreset(e.target.value)}
-                >
-                  <option value="inventory">全部资产与端口</option>
-                  <option value="camera">安防运维端口</option>
-                  <option value="hosts">仅主机清单</option>
-                </select>
-              </label>
-            </div>
-            <details>
-              <summary>高级筛选</summary>
-              <div className="asset-filters">
-                {input(
-                  "targets",
-                  "包括地址",
-                  "可组合已有报告中的 IP、域名、CIDR 或地址范围，用空格或逗号分隔。",
+          <LiveScan select={setID} command={command} primary={tab === "live" && engine === "go"}
+            onCollapse={() => { setTab("live"); setEngine("go"); }}
+            controls={
+              <>
+                <div className="alpha-controls">
+                  <button
+                    className={tab === "live" ? "alpha-selected" : ""}
+                    onClick={() => setTab("live")}
+                  >
+                    实时网段/端口扫描
+                  </button>
+                  <button
+                    className={tab === "service" ? "alpha-selected" : ""}
+                    onClick={() => setTab("service")}
+                  >
+                    已知服务核验
+                  </button>
+                  <button
+                    className={tab === "import" ? "alpha-selected" : ""}
+                    onClick={() => setTab("import")}
+                  >
+                    导入 Nmap XML
+                  </button>
+                </div>
+                {tab === "live" && (
+                  <div className="alpha-controls">
+                    <label>
+                      扫描引擎
+                      <select
+                        value={engine}
+                        onChange={(e) => setEngine(e.target.value)}
+                      >
+                        <option value="go">纯 Go 内置引擎</option>
+                        <option disabled={!fieldOptions?.nmap} value="native">
+                          本机原生 Nmap 引擎
+                        </option>
+                      </select>
+                    </label>
+                    {fieldOptions && !fieldOptions.nmap && (
+                      <span className="subtle">未检测到本机 Nmap</span>
+                    )}
+                    {optionsError && <span>{optionsError}</span>}
+                  </div>
                 )}
-                {input(
-                  "exclude",
-                  "排除地址",
-                  "排除条件优先，域名只在本地记录中匹配。",
-                )}
-                {input(
-                  "ports",
-                  "包括端口",
-                  "支持逗号分隔或区间，如 80,443,8000-8005。",
-                )}
-                {input(
-                  "excludePorts",
-                  "排除端口",
-                  "隐藏匹配端口，不改变原始报告。",
-                )}
-              </div>
-            </details>
-            <div className="alpha-controls">
-              <button
-                className="alpha-primary"
-                disabled={!backend || busy || !file}
-                onClick={() =>
-                  void act(async () => {
-                    if (!file || file.size > 6 * 1024 * 1024)
-                      throw Error("请选择 6 MiB 以内的 XML 报告");
-                    await saveResult(
-                      await backend!.ImportScanXML(
-                        await file.text(),
-                        preset,
-                        filter,
-                      ),
-                    );
-                  })
-                }
-              >
-                导入并保存
-              </button>
-            </div>
-          </>
+              </>
+          }>
+            {tab === "live" ? (engine === "native" && <NativePanel select={setID} command={command} />) : tab === "service" ? (
+              <>
+                <div className="alpha-controls">
+                  <label>
+                    服务地址
+                    <input
+                      value={ep.target}
+                      onChange={(e) => setEP({ ...ep, target: e.target.value })}
+                      placeholder="IP 或主机名"
+                    />
+                  </label>
+                  <label>
+                    协议
+                    <select
+                      value={ep.protocol}
+                      onChange={(e) =>
+                        setEP({
+                          ...ep,
+                          protocol: e.target.value,
+                          port: (
+                            { tcp: 443, http: 80, https: 443, dns: 53 } as Record<
+                              string,
+                              number
+                            >
+                          )[e.target.value],
+                        })
+                      }
+                    >
+                      {["tcp", "http", "https", "dns"].map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    端口
+                    <input
+                      type="number"
+                      min="1"
+                      max="65535"
+                      value={ep.port}
+                      onChange={(e) => setEP({ ...ep, port: +e.target.value })}
+                    />
+                  </label>
+                </div>
+                <details>
+                  <summary>高级参数</summary>
+                  <label>
+                    单次超时 / ms{" "}
+                    <Help
+                      field="超时"
+                      text="整个核验允许的等待时间。连接超时也可能是链路丢包。"
+                    />
+                    <input
+                      type="number"
+                      min="100"
+                      max="5000"
+                      value={ep.timeoutMs}
+                      onChange={(e) => setEP({ ...ep, timeoutMs: +e.target.value })}
+                    />
+                  </label>
+                </details>
+                <div className="alpha-controls">
+                  <button
+                    className="alpha-primary"
+                    data-probe-start
+                    disabled={!backend || busy || !ep.target.trim()}
+                    onClick={() =>
+                      void act(async () =>
+                        saveResult(await backend!.CheckService(ep)),
+                      )
+                    }
+                  >
+                    核验服务
+                  </button>
+                  {busy && (
+                    <button
+                      data-probe-stop
+                      onClick={() =>
+                        void backend
+                          ?.CancelServiceCheck()
+                          .catch((e) => setNote(String(e)))
+                      }
+                    >
+                      取消核验
+                    </button>
+                  )}
+                  <button
+                    disabled={
+                      !backend || busy || !ep.target.trim() || ep.protocol !== "tcp"
+                    }
+                    onClick={() =>
+                      void act(async () => {
+                        await backend!.SetServicePermit(ep);
+                        setNote(
+                          "已选定 " +
+                            ep.target +
+                            " 端口 " +
+                            ep.port +
+                            "，助手申请复核时仍会逐次确认",
+                        );
+                      })
+                    }
+                  >
+                    选定此服务供 AI 复核
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="alpha-controls">
+                  <label>
+                    报告文件
+                    <input
+                      type="file"
+                      accept=".xml"
+                      onChange={(e) => setFile(e.target.files?.[0])}
+                    />
+                  </label>
+                  <label>
+                    导入视图
+                    <select
+                      value={preset}
+                      onChange={(e) => setPreset(e.target.value)}
+                    >
+                      <option value="inventory">全部资产与端口</option>
+                      <option value="camera">安防运维端口</option>
+                      <option value="hosts">仅主机清单</option>
+                    </select>
+                  </label>
+                </div>
+                <details>
+                  <summary>高级筛选</summary>
+                  <div className="asset-filters">
+                    {input(
+                      "targets",
+                      "包括地址",
+                      "可组合已有报告中的 IP、域名、网段或地址范围，用空格或逗号分隔。",
+                    )}
+                    {input(
+                      "exclude",
+                      "排除地址",
+                      "排除条件优先，域名只在本地记录中匹配。",
+                    )}
+                    {input(
+                      "ports",
+                      "包括端口",
+                      "支持逗号分隔或区间，如 80,443,8000-8005。",
+                    )}
+                    {input(
+                      "excludePorts",
+                      "排除端口",
+                      "隐藏匹配端口，不改变原始报告。",
+                    )}
+                  </div>
+                </details>
+                <div className="alpha-controls">
+                  <button
+                    className="alpha-primary"
+                    disabled={!backend || busy || !file}
+                    onClick={() =>
+                      void act(async () => {
+                        if (!file || file.size > 6 * 1024 * 1024)
+                          throw Error("请选择 6 MiB 以内的 XML 报告");
+                        await saveResult(
+                          await backend!.ImportScanXML(
+                            await file.text(),
+                            preset,
+                            filter,
+                          ),
+                        );
+                      })
+                    }
+                  >
+                    导入并保存
+                  </button>
+                </div>
+              </>
+            )}
+          </LiveScan>
         )}
         {busy && <p role="status">正在处理…</p>}
         {note && (

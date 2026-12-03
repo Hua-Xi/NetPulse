@@ -35,14 +35,15 @@ type Exchange struct {
 	Answer string `json:"answer"`
 }
 type View struct {
-	Question string     `json:"question"`
-	TurnID   int        `json:"turnId"`
-	State    string     `json:"state"`
-	Paused   bool       `json:"paused"`
-	Text     string     `json:"text"`
-	Error    string     `json:"error"`
-	Cards    []Card     `json:"cards"`
-	Previous []Exchange `json:"previous"`
+	StartedAt int64      `json:"startedAt,omitempty"`
+	Question  string     `json:"question"`
+	TurnID    int        `json:"turnId"`
+	State     string     `json:"state"`
+	Paused    bool       `json:"paused"`
+	Text      string     `json:"text"`
+	Error     string     `json:"error"`
+	Cards     []Card     `json:"cards"`
+	Previous  []Exchange `json:"previous"`
 }
 type Engine struct {
 	mu        sync.Mutex
@@ -102,7 +103,7 @@ func (e *Engine) Start(p Preset, key string, t Turn, gateways []string) error {
 	e.pending = 0
 	e.decision = ""
 	e.clues = nil
-	e.view = View{Question: redact(t.Prompt, key, false), TurnID: e.view.TurnID + 1, State: "thinking", Previous: append([]Exchange{}, e.history...)}
+	e.view = View{StartedAt: time.Now().UnixMilli(), Question: redact(t.Prompt, key, false), TurnID: e.view.TurnID + 1, State: "thinking", Previous: append([]Exchange{}, e.history...)}
 	history := append([]Exchange(nil), e.history...)
 	e.wg.Add(1)
 	go func() {

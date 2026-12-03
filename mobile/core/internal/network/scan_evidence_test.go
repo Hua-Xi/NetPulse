@@ -13,7 +13,7 @@ func TestScanPreservesMeasuredManagementEvidence(t *testing.T) {
 		{"ICMP", "收到 ICMP 回应", ""},
 		{"TCP/554", "端口已连接", ""},
 	} {
-		report, err := scanWithKnown(context.Background(), "192.0.2.20/32", nil,
+		report, err := scanWithKnown(context.Background(), "192.0.2.20/32", Interface{}, nil,
 			func(context.Context, net.IPAddr, int, probeTiming) ProbeResult {
 				return ProbeResult{Online: true, Method: example.method, Detail: example.detail}
 			},

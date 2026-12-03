@@ -99,7 +99,7 @@ func (s *Server) currentPeer(adapter, source string) (pairedSession, error) {
 	defer s.peer.mu.Unlock()
 	v := s.peer.session
 	if v.client == nil || v.key != key || !time.Now().Before(v.expires) {
-		return pairedSession{}, errors.New("请在同网段直传中重新配对电脑")
+		return pairedSession{}, errors.New("请在跨端直传中重新配对电脑")
 	}
 	return v, nil
 }

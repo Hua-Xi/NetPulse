@@ -24,13 +24,13 @@
   flex: 1 1 130px;
   min-width: 0;
 }
-.measure-page input:not([type="range"]),
+.measure-page input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
 .measure-page select {
   width: 100%;
   max-width: 100%;
 }
 .measure-page button,
-.measure-page input,
+.measure-page input:not([type="checkbox"]):not([type="radio"]),
 .measure-page select {
   min-height: 44px;
 }

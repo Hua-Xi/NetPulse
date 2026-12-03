@@ -53,7 +53,7 @@ func (c *Client) materialBytes(ctx context.Context, path string, limit int, etag
 	case 404:
 		return nil, "", errors.New("电脑未共享该材料，或当前版本不支持找回材料共享")
 	case 401, 403:
-		return nil, "", errors.New("配对已失效，请在同网段直传中重新配对")
+		return nil, "", errors.New("配对已失效，请在跨端直传中重新配对")
 	case http.StatusPreconditionFailed, http.StatusPreconditionRequired:
 		return nil, "", errors.New("电脑所选材料已更换或撤销，请重新读取材料目录")
 	case 200:

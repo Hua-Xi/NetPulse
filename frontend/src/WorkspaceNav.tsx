@@ -172,7 +172,7 @@ export function ToolHub({ go }: { go: Nav }) {
         <input
           value={q}
           onChange={(e) => find(e.target.value)}
-          placeholder="搜索工具，例如 CIDR、进程、网卡"
+          placeholder="搜索工具，例如子网、进程、网卡"
           aria-label="搜索工具"
         />
       </div>
@@ -191,7 +191,7 @@ export function ToolHub({ go }: { go: Nav }) {
                       <Icon name={routes[k].icon} />
                     </i>
                     <span>
-                      {routes[k].title}
+                      {routes[k].menuTitle || routes[k].title}
                       <small>{routes[k].sub}</small>
                     </span>
                     <b>›</b>
@@ -216,7 +216,7 @@ const symptoms: {page: Mode; title: string; detail: string; icon: string}[] = [
   {page:"discovery",title:"找设备 / 摄像头没画面",detail:"查谁连着网，或打开摄像头体检和看图",icon:"radar"},
   {page:"recovery",title:"忘记密码",detail:"选择摄像头或录像机，找回管理员密码",icon:"shield"},
   {page:"branchTree",title:"分支排障树",detail:"根据每一步的结果继续排查，也能编辑流程",icon:"network"},
-  {page:"playbook",title:"一键排障剧本 / 交差导出",detail:"按步骤检查，整理现场交付材料",icon:"history"},
+  {page:"playbook",title:"一键排障剧本 / 验收导出",detail:"按步骤检查，整理现场交付材料",icon:"history"},
 ];
 export function Home({
   preferredAdapterID, openAPIPATree,

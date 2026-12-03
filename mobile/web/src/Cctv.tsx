@@ -536,8 +536,10 @@ function SiteWall({
   );
   return (
     <>
+      <p>先看静止抓拍确认谁在线，再点实时预览看动图。</p>
       {!mask && <LiveVideo devices={slots.map(slot=>slot.device)} site={siteId || ""}/>}
       <Card title="监控巡检墙">
+        <p>多路每隔 {period} 秒抓图拼盘验收</p>
         <div className="cctv-wrap">
           {[4, 9].map((n) => (
             <button

@@ -346,6 +346,10 @@ export function DropNotices() {
   return window['go']['main']['App']['DropNotices']();
 }
 
+export function DropOpenInbox() {
+  return window['go']['main']['App']['DropOpenInbox']();
+}
+
 export function DropReadQR() {
   return window['go']['main']['App']['DropReadQR']();
 }

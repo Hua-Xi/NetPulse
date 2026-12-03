@@ -149,10 +149,10 @@ async function exercise(){
   check(document.body.innerText.includes("已启用的密保题号：2、9"),"未显示密保题号");
   check(document.body.innerText.includes("海康威视ONLINE") && document.body.innerText.includes("从相册选图"),"缺少官方回件说明");
   await checkPNG(picture()!);
-  button("一键保存到相册")!.click();check(saved===picture()!.src,"相册收到的 PNG 与显示不同");
+  button("保存到相册（发给微信/海康小程序）")!.click();check(saved===picture()!.src,"相册收到的 PNG 与显示不同");
   button("复制原文")!.click();check(copied===code,"复制时更改了设备返回的密文");
   check(document.querySelector('[role="dialog"][aria-label="本次设备重置二维码"]'),"二维码未在弹窗中显示");
-  button("关闭二维码")!.click(); await until(()=>!picture(),"二维码弹窗未关闭");
+  button("拿到安全码了 → 下一步设新密码")!.click(); await until(()=>!picture() && !!document.activeElement?.textContent?.includes("第 3 步 · 设置新密码"),"未转到设置新密码");
   const summary=(label:string)=>Array.from(document.querySelectorAll<HTMLElement>("summary")).find(s=>s.textContent===label)!;
   check(!summary("更多找回方式（XML / 电脑直传 / 手工原文）") && !button("认证并读取设备二维码"),"旧找回入口尚未移除");
   wire={...wire,questionsKnown:false,enabledQuestions:[],questionError:"设备超时。"};
@@ -215,7 +215,7 @@ async function exercise(){
   const codeField=Array.from(document.querySelectorAll("label.field")).find(l=>l.firstElementChild?.textContent==="官方安全码或长口令");
   check(codeField?.querySelector("input")?.maxLength===2048,"找回输入仍会截断长口令");
   input("官方安全码或长口令",pastedCode);
-  input("新管理员密码（8–16 字节）","Fixture123!");
+  input("新管理员密码（8–16 位字母/数字/符号）","Fixture123!");
   await until(()=>!button("重置所选设备密码")?.disabled,"单台写回入口不可用");
   button("重置所选设备密码")!.click();
   await until(()=>button("确认执行"),"单台重置未显示确认");
@@ -227,7 +227,7 @@ async function exercise(){
   const batch=summary("海康批量激活 / 重置").parentElement!;
   summary("海康批量激活 / 重置").click();
   batch.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0].click();
-  input("统一密码（8–16 字节，建议含大小写和数字）","Init1234",batch);
+  input("统一密码（8–16 位字母/数字/符号）","Init1234",batch);
   await until(()=>!button("批量激活")?.disabled,"未激活设备无法激活");
   button("批量激活")!.click();
   await until(()=>button("确认执行"),"缺少批量激活确认");
@@ -240,7 +240,7 @@ async function exercise(){
   button("批量导出 400 ZIP")!.click();
   await until(()=>savedZips.length===1,"批量 ZIP 未交给系统保存");
   check(JSON.stringify(savedZips[0])===JSON.stringify(["recovery-zip","UEs=","海康400申请.zip"]),"批量 ZIP 保存格式错误");
-  input("统一密码（8–16 字节，建议含大小写和数字）","Changed123!",batch);
+  input("统一密码（8–16 位字母/数字/符号）","Changed123!",batch);
   input("重置安全码（每行：序列号或 IP 空格 8 位安全码）","D12345678 AAAB1234\nD12345679 BBBA1234",batch);
   await until(()=>!button("批量重置")?.disabled,"批量重置入口不可用");
   button("批量重置")!.click();
@@ -250,7 +250,7 @@ async function exercise(){
   check(writes.length===4 && writes[2].code==="AAAB1234" && writes[3].code==="BBBA1234" && writes[3].mac===second.mac,"批量匹配或执行顺序错误");
   button("选择回执 XML")!.click();
   await until(()=>document.body.innerText.includes("已选择 Encrypt.xml"),"没有载入回执");
-  input("新管理员密码（8–16 字节）","Receipt123!");
+  input("新管理员密码（8–16 位字母/数字/符号）","Receipt123!");
   button("重置所选设备密码")!.click();
   await until(()=>document.body.innerText.includes("尚未针对这种回执格式完成实机抓包验证"),"缺少实验二次确认");
   check(receiptWrites.length===0,"未经确认即提交");
@@ -268,7 +268,7 @@ async function exercise(){
   button("选择回执 XML")!.click();
   await until(()=>document.body.innerText.includes("海康官方单行回执"),"正式回执未识别");
   check((codeField?.querySelector("input") as HTMLInputElement).value===atob(officialReceipt),"正式回执未回填至同一表单");
-  input("新管理员密码（8–16 字节）","Receipt123!");
+  input("新管理员密码（8–16 位字母/数字/符号）","Receipt123!");
   button("重置所选设备密码")!.click();
   await until(()=>document.querySelector('[aria-label="确认重置所选设备密码"]'),"缺少正式通道确认");
   check(receiptWrites.length===1,"正式回执未经确认即提交");

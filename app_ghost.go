@@ -14,11 +14,12 @@ import (
 )
 
 type ghostCapture struct {
-	mu      sync.Mutex
-	id      int
-	running bool
-	report  ghostloss.Report
-	note    string
+	mu        sync.Mutex
+	id        int
+	startedAt int64
+	running   bool
+	report    ghostloss.Report
+	note      string
 }
 type GhostView struct {
 	ID      int               `json:"id"`
@@ -70,6 +71,7 @@ func (a *App) StartGhost(c ghostloss.Config) (int, error) {
 	g.report = ghostloss.Report{Config: c}
 	g.note = ""
 	g.running = true
+	g.startedAt = time.Now().UnixMilli()
 	g.mu.Unlock()
 	go func() {
 		defer end()

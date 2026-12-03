@@ -25,6 +25,7 @@ export default function FabricGraph({
     setView(v);
   }, []);
   const { points, pages, bounds } = useMemo(() => graphPage(graph, page), [graph, page]);
+  const hasPoints = points.length > 0;
   const fit = useCallback(() => {
     const svg = frame.current;
     if (svg?.clientWidth && svg.clientHeight) {
@@ -34,13 +35,19 @@ export default function FabricGraph({
   useLayoutEffect(() => {
     fit();
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    const container=frame.current?.parentElement;
+    if (container?.tagName==="DETAILS") container.addEventListener("toggle",fit);
+    return () => {
+      window.removeEventListener("resize",fit);
+      container?.removeEventListener("toggle",fit);
+    };
   }, [fit]);
   useEffect(() => {
     if (page >= pages) setPage(pages - 1);
   }, [page, pages]);
   useEffect(() => {
-    const svg = frame.current!;
+    if (!frame.current) return;
+    const svg = frame.current;
     let mouse = false,
       last: Point | null = null,
       gap = 0,
@@ -119,7 +126,7 @@ export default function FabricGraph({
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
     };
-  }, [set]);
+  }, [set, hasPoints]);
   const lookup = useMemo(() => new Map(points.map((p) => [p.node.id, p])), [points]);
   const node = lookup.get(pick)?.node;
   useEffect(()=>{
@@ -151,11 +158,11 @@ export default function FabricGraph({
       mid = { x: el.clientWidth / 2, y: el.clientHeight / 2 };
     set(moveView(live.current, mid, mid, factor));
   }
+  if (!hasPoints) return null;
   return (
     <>
       <p>
-        实线为 LLDP 或手动连线，短虚线为 FDB
-        学到的端口，长虚线为网段或角色推测。可拖动、双指缩放。
+        实线 = 交换机自动汇报/手连，短虚线 = 交换机口下挂设备。长虚线表示根据网段或角色推测的连接。可拖动、双指缩放。
       </p>
       <div className="fabric-row">
         <button onClick={() => zoom(1.3)}>放大</button>

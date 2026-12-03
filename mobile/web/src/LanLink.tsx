@@ -3,16 +3,19 @@ import { native,request } from "./api";
 import {mergeLibrary} from "./playbookLibrary";
 import type {Tree} from "./BranchTree";
 import type { Adapter,Project } from "./types";
-import { Card,Field,Notice,useJob } from "./ui";
+import { Card,Field,Notice,Tabs,useJob } from "./ui";
 type Peer = {paired:boolean; origin?:string;probe?:boolean;actions?:string[]};
 type ProbeReply = {observation:{evidence:string}; report:{state:string;frames:number}};
 import Confirmation from "./Confirmation";
 
 import MobileDrop from "./MobileDrop";
+import FieldTools from "./FieldTools";
 type Props={adapter?:Adapter;onSite:(site:Project)=>void;playbook?:string;openRecovery?:()=>void};
-export default function LanLink(props:Props){
- const [sync,setSync]=useState(!!props.playbook);
- return <><div className="buttons"><button aria-pressed={!sync} onClick={()=>setSync(false)}>局域网快传</button><button aria-pressed={sync} onClick={()=>setSync(true)}>现场包 / 排障树 / DXF 同步</button></div>{sync?<Sync {...props}/>:<MobileDrop ip={props.adapter?.ip} openRecovery={()=>props.openRecovery?.()}/>}</>
+export default function LanLink({section,onSection,...props}:Props&{section:number;onSection:(section:number)=>void}){
+ return <><Tabs labels={["局域网快传（传文字/文件）","现场包与图纸同步"]} value={section} onChange={onSection}/>
+ {section===1 ? <Sync {...props}/> : <><MobileDrop ip={props.adapter?.ip} openRecovery={()=>props.openRecovery?.()}/>
+   <div id="web-file-share" data-task-controls="share"><FieldTools mode="share" adapter={props.adapter} masked={false}/></div>
+ </>}</>
 }
 function Sync({adapter,onSite,playbook}:Props) {
   const [origin,setOrigin]=useState(""),[pin,setPin]=useState(""),[kind,setKind]=useState("site");
@@ -32,7 +35,7 @@ function Sync({adapter,onSite,playbook}:Props) {
         const result=JSON.parse(String((e as CustomEvent).detail)) as {error?:string;text?:string};
         if(result.error)throw Error(result.error);
         const url=new URL(result.text||"");
-        if(url.protocol!=="http:" || url.username || url.password || url.search || url.pathname!=="/handset/" || !/^#\d{6}$/.test(url.hash))throw Error("请使用电脑同网段直传页的配对二维码");
+        if(url.protocol!=="http:" || url.username || url.password || url.search || url.pathname!=="/handset/" || !/^#\d{6}$/.test(url.hash))throw Error("请使用电脑「跨端直传」里「同步现场包与图纸」的配对二维码");
         setOrigin(url.origin);setPin(url.hash.slice(1));setNote("已识别配对地址，请点击连接电脑。");
       }catch(err){setNote(err instanceof Error?err.message:"未识别配对二维码")}
     }
@@ -70,13 +73,13 @@ function Sync({adapter,onSite,playbook}:Props) {
     native().saveFieldDocument?.(kind,reply.data,false);
     setNote("已收到并校验文档，请选择保存位置。");
   }
-  return <Card title="同网段直传">
+  return <Card title="同步现场包与图纸">
     {peer.paired ? <>
       <p>已连接 {peer.origin}</p>
       <div className="buttons">{peer.probe && (peer.actions||[]).filter(a=>a==="radar"||a==="dhcp_rogue").map(a=><button key={a} disabled={job.busy} onClick={()=>void job.run(()=>runProbe(a))}>{a==="radar"?"委托二层雷达":"委托双 DHCP 检查"}</button>)}
       <button disabled={job.busy} onClick={()=>void job.run(async()=>{await request("link",{direction:"disconnect"});setPeer({paired:false});setNote("已断开电脑。")})}>断开电脑</button></div>
     </> : <>
-      <p>在电脑的「同网段直传」页开启配对，识别配对码图片或输入地址和六位码。</p>
+      <p>在电脑「跨端直传」的「同步现场包与图纸」中开启配对，识别配对码图片或输入地址和六位码。</p>
       <button disabled={job.busy} onClick={()=>{const bridge=native();if(bridge.scanPairQr)bridge.scanPairQr();else setNote("当前应用未提供相机入口，请从图片识别。")}}>拍摄配对二维码</button>
       <button disabled={job.busy} onClick={()=>{const bridge=native();if(bridge.pickQrImage)bridge.pickQrImage();else setNote("此系统没有提供选图入口。")}}>从图片识别配对二维码</button>
       <Field label="电脑 HTTP 地址"><input value={origin} onChange={e=>setOrigin(e.target.value)} placeholder="http://192.168.1.10:8080"/></Field>

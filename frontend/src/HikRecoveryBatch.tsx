@@ -185,7 +185,7 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
     })}
     <div className="rel-toolbar">
       {allInactive&&<>
-        <label>本批初始密码（8–16 字节）<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        <label>本批初始密码（8–16 位字母/数字/符号）<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
         <label>确认本批初始密码<input type="password" autoComplete="new-password" value={repeat} onChange={e=>setRepeat(e.target.value)}/></label>
         <button type="button" disabled={!validHikResetPassword(password)||password!==repeat} onClick={()=>void execute("activate")}>激活所选未激活设备</button>
       </>}
@@ -197,7 +197,7 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
         <textarea rows={3} autoComplete="off" spellCheck={false} value={paste} onChange={e => setPaste(e.target.value)} /></label>
       <button type="button" disabled={!paste.trim()} onClick={matchCodes}>填入已勾选设备</button>
       <div className="rel-toolbar">
-        <label>本批新密码（8–16 字节）<input type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}/></label>
+        <label>本批新密码（8–16 位字母/数字/符号）<input type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}/></label>
         <label>再次输入本批新密码<input type="password" autoComplete="new-password" value={repeat} onChange={e => setRepeat(e.target.value)}/></label>
         <button type="button" className="primary" disabled={!resetReady} onClick={() => void execute("reset")}>提交所选设备重置</button>
       </div>

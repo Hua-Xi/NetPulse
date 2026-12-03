@@ -9,6 +9,13 @@ const server = await createServer({
 });
 try {
   globalThis.window = {};
+  const {ActiveTaskBar}=await server.ssrLoadModule("/src/StatusBar.tsx");
+  const now=Date.now(),rows=[{id:"17",kind:"ping",target:"192.0.2.4",progress:"已探测 9 次",startedAt:now-65050}];
+  const strip=(mode,currentID,masked=false)=>renderToStaticMarkup(createElement(ActiveTaskBar,{rows,mode,currentID,masked,go(){},notify(){}}));
+  assert.match(strip("home"),/Ping · 192\.0\.2\.4（已探测 9 次） · 已运行 01:05/);
+  assert.equal(strip("ping","17"),"");
+  assert.match(strip("ping","18"),/停止Ping/);
+  assert.doesNotMatch(strip("home",undefined,true),/192\.0\.2\.4/);
   const { commandHits } = await server.ssrLoadModule("/src/navigation.ts");
   assert.equal(commandHits("忘记密码")[0]?.page, "recovery");
   assert.equal(commandHits("分支排障树")[0]?.page, "branchTree");

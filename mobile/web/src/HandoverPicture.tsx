@@ -63,16 +63,16 @@ export function HandoverPicture({site, adapter, masked, reports}: {
       else throw Error("当前设备未提供图片导出接口。");
     } catch (e) { pending.current = ""; setBusy(false); say(String(e)); }
   }
-  return <Card title="一张交差图">
+  return <Card title="现场验收汇总图">
     <Field label="工程师现场说明"><textarea maxLength={240} rows={2} value={note}
       disabled={busy} onChange={e => setNote(e.target.value)} /></Field>
     <label className="handover-privacy"><input type="checkbox" checked={hide} disabled={masked || busy}
       onChange={e => setPrivateView(e.target.checked)} /><span>隐藏现场、设备标识及手写说明</span></label>
     <div className="buttons"><button className="primary" disabled={busy} onClick={create}>生成 PNG 预览</button></div>
-    {preview && <><img alt="本次现场交差图预览" style={{maxWidth:"100%", height:"auto"}} src={preview}/>
+    {preview && <><img alt="本次现场验收汇总图预览" style={{maxWidth:"100%", height:"auto"}} src={preview}/>
       <div className="buttons"><button disabled={busy} onClick={() => send(false)}>保存到相册</button>
-      <button disabled={busy} onClick={() => hide ? send(true) : confirm(true)}>分享交差图</button></div></>}
-    {confirmShare && <Confirmation title="分享包含现场原文的交差图？" submitLabel="打开系统分享"
+      <button disabled={busy} onClick={() => hide ? send(true) : confirm(true)}>分享现场验收汇总图</button></div></>}
+    {confirmShare && <Confirmation title="分享包含现场原文的现场验收汇总图？" submitLabel="打开系统分享"
       cancel={() => confirm(false)} submit={() => send(true)}><p>图片含设备标识或工程师说明，请先核对预览。</p></Confirmation>}
     <Notice>{status}</Notice>
   </Card>;

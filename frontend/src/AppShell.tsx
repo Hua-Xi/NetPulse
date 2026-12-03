@@ -145,6 +145,7 @@ function Shell() {
     setTreeInterface(index);
     go("branchTree", "169.254 自动地址排查");
   };
+  const [linkSync,setLinkSync] = useState(false);
   const [destination, navigateTab]=useState({tab:"",seq:0});
   const [recoveryOrigin, setRecoveryOrigin] = useState<RecoveryOrigin>();
   const [returnPage, setReturnPage] = useState<{page: Mode; tab: string}>({page: "home", tab: ""});
@@ -157,12 +158,14 @@ function Shell() {
   useEffect(() => {
     if (mode !== "recovery") setRecoveryOrigin(undefined);
   }, [mode]);
-  function go(k: Mode, tab="") {
+  function go(k: Mode, tab="", sessionID?:string) {
     void m.setMode(k, () => {
       if ((k === "recovery" || k === "branchTree") && !standalone) {
         setReturnPage({page: mode, tab: destination.tab});
       }
+      if(k==="lanlink")setLinkSync(!!tab);
       navigateTab(v=>({tab,seq:v.seq+1}));
+      if(sessionID && api) void api.GetSession(sessionID).then(s=>{m.setSelected(undefined);m.setSession(s);}).catch(e=>m.notify(String(e)));
       m.setAssistantOpen(false);
       setCompact(false);
       setSearch(false);
@@ -389,10 +392,10 @@ function Shell() {
               )}
             </div>
           </header>
-          {mode!=="lanlink"&&!shareMask&&activity.some(t=>t.kind==="drop")&&<DropNotices
+          {(mode!=="lanlink"||linkSync)&&!shareMask&&activity.some(t=>t.kind==="drop")&&<DropNotices
              read={readDropNotices}
              decide={DropDecide} open={()=>go("lanlink")}/>}
-          <ActiveTaskBar rows={activity} go={go} notify={m.notify} masked={shareMask}/>
+          <ActiveTaskBar mode={mode} currentID={m.matching?.id} rows={activity} go={go} notify={m.notify} masked={shareMask}/>
           <section className="content">
             <div className="content-inner" key={mode}>
               {r.group === "toolbox" && mode !== "toolbox" && !standalone && (
@@ -576,10 +579,10 @@ function Shell() {
               {mode === "blame" && <BlamePage notify={m.notify} />}
               {mode === "capture" && <CapturePage />}
               {mode === "switchcli" && <SwitchPage />}
-              {mode === "lanlink" && <LanLinkPanel initialTree={destination.tab} masked={shareMask}/>}
+              {mode === "lanlink" && <LanLinkPanel sync={linkSync} onSync={setLinkSync} initialTree={destination.tab} masked={shareMask}/>}
               {mode === "fieldserv" && <FieldServices />}
               {mode === "blackbox" && <Blackbox />}
-              {mode === "about" && <About />}
+              {mode === "about" && <About version={m.version} />}
               {mode === "toolbox" && <ToolHub go={go} />}
               {mode === "netcard" && (
                 <NetcardPage masked={shareMask} preferredAdapterID={preferredAdapterID}

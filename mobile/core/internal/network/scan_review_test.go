@@ -30,7 +30,7 @@ func TestScanWithKnownReviewsMissingAndNeighborDevices(t *testing.T) {
 	neighbors := func() map[string]string {
 		return map[string]string{"192.0.2.4": "02:00:00:00:00:04", "192.0.2.5": "02:00:00:00:00:05"}
 	}
-	r, err := scanWithKnown(context.Background(), "192.0.2.0/29",
+	r, err := scanWithKnown(context.Background(), "192.0.2.0/29", Interface{},
 		[]string{"192.0.2.1", "192.0.2.2", "192.0.2.3", "192.0.2.3", "192.0.2.7", "192.0.3.1"}, probe, neighbors)
 	if err != nil || len(r.Devices) != 6 || len(r.Warnings) != 0 {
 		t.Fatalf("unexpected report: %+v, %v", r, err)
@@ -61,7 +61,7 @@ func TestIncompleteReviewDoesNotReportFlapping(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	slowCalls := 0
-	r, err := scanWithKnown(ctx, "192.0.2.2/32", []string{"192.0.2.2"},
+	r, err := scanWithKnown(ctx, "192.0.2.2/32", Interface{}, []string{"192.0.2.2"},
 		func(_ context.Context, _ net.IPAddr, _ int, timing probeTiming) ProbeResult {
 			if timing.tcp == reviewProbeTiming.tcp {
 				slowCalls++

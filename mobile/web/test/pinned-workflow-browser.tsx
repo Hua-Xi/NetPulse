@@ -36,6 +36,7 @@ async function run(){
  await click("开始检测");await wait(()=>calls.includes("probe"),"Ping 未使用当前固定设备");
  await click("交换机 / 监控");await click("监控墙与救砖");
  await wait(()=>Array.from(root.querySelectorAll("input")).some(n=>n.value.includes(camera.ip)),"巡检未带入设备");
+ await click("现场诊断");
  await click("忘记密码");
  await wait(()=>root.querySelector(".camera-fields")?.textContent?.includes(camera.serial!)||false,"找回未带入设备身份");
  adapter={...wifi,transport:"ethernet",networkId:"42",name:"eth1"};window.dispatchEvent(new CustomEvent("netpulse-network"));

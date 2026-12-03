@@ -20,17 +20,18 @@ function validInt(s:string){
   return Number(s);
 }
 
-export default function SessionBench({adapter,site,masked}:{adapter?:Adapter;site:string;masked:boolean}) {
+export default function SessionBench({adapter,site,masked,entry}:{entry?:{tab:number};adapter?:Adapter;site:string;masked:boolean}) {
   if(masked)return <Notice>关闭外发打码可查看会话诊断。</Notice>;
-  return <Bench key={JSON.stringify([site,adapter?.name,adapter?.ip,adapter?.networkId])} adapter={adapter} site={site}/>;
+  return <Bench key={JSON.stringify([site,adapter?.name,adapter?.ip,adapter?.networkId])} entry={entry} adapter={adapter} site={site}/>;
 }
 
-function Bench({adapter,site}:{adapter?:Adapter;site:string}) {
-  const [tab,setTab]=useState(0),[port,setPort]=useState("19100"),[ports,setPorts]=useState("4");
+function Bench({adapter,site,entry}:{entry?:{tab:number};adapter?:Adapter;site:string}) {
+  const [tab,setTab]=useState(entry?.tab||0),[port,setPort]=useState("19100"),[ports,setPorts]=useState("4");
   const [target,setTarget]=useState(""),[token,setToken]=useState(""),[temporary,setTemporary]=useState("");
   const [pending,setPending]=useState<"sink"|"probe"|"">(""),[status,setStatus]=useState<Status>();
   const [view,setView]=useState(""),[cycle,setCycle]=useState(0),[error,setError]=useState("");
   const epoch=useRef(0),job=useJob();
+  useEffect(()=>{if(entry)setTab(entry.tab);},[entry]);
   useEffect(()=>{
     setView("");setStatus(undefined);setTemporary("");setError("");
     if(tab>=2)return;
@@ -99,7 +100,7 @@ function Bench({adapter,site}:{adapter?:Adapter;site:string}) {
         <NumberField label="连续端口数（1–16）" value={ports} set={setPorts}/>
         <div className="buttons"><button className="primary" disabled={!adapter||!view||job.busy||(tab===0 ? !target.trim()||!token||p?.running : s?.running)}
           onClick={()=>setPending(tab===0?"probe":"sink")}>{tab===0?"开始配对诊断":"开启本机接收端"}</button>
-          <button disabled={!view} onClick={stop}>紧急停止</button>
+          <button data-task-controls={tab===0?"bench":"sink"} disabled={!view} onClick={stop}>紧急停止</button>
           {!view && error && <button onClick={stop}>重新连接本机核心</button>}
         </div>
         {tab===0 && p?.phase && <div aria-live="polite">

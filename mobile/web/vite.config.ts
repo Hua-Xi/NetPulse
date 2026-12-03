@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { version as appVersion } from "./package.json";
 import { build as bundleScript } from "esbuild";
 import { transformAsync } from "@babel/core";
 import { legacyTheme } from "./build-support/legacy-theme";
@@ -24,6 +25,7 @@ async function classicES5(code: string, preserveNativeTypeof = false) {
 
 export default defineConfig({
   base: "./",
+  define: { "import.meta.env.VITE_NETPULSE_VERSION": JSON.stringify(appVersion) },
   build: {
     target: "es2019",
     cssTarget: "chrome44",

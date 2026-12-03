@@ -6,6 +6,11 @@ import { chromium } from "playwright-core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+const releaseVersion = (await readFile(new URL("../../VERSION", import.meta.url), "utf8")).trim();
+const packageInfo = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+const wailsConfig = JSON.parse(await readFile(new URL("../../wails.json", import.meta.url), "utf8"));
+assert.equal(packageInfo.version, releaseVersion);
+assert.equal(wailsConfig.info.productVersion, releaseVersion);
 const source = new URL("../src/", import.meta.url);
 for (const file of await readdir(source)) {
   if (!/\.tsx?$/.test(file)) continue;
@@ -194,7 +199,7 @@ try {
       errors.push(e.message);
       console.error(e.message);
     });
-    await page.addInitScript(() => {
+    await page.addInitScript((releaseVersion) => {
       const listeners={};window.runtime={ClipboardSetText:async text=>{window.copiedRequest=text;return true},EventsOnMultiple:(key,cb)=>{listeners[key]=cb;return ()=>{if(listeners[key]===cb)delete listeners[key]}},EventsOff:()=>{}};window.fieldVoice=key=>listeners["field:voice"]?.(key);
       window.spoken=[];Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>window.voiceList||[],speak:u=>window.spoken.push(u.text),cancel:()=>{}}});
       Object.defineProperty(window,"SpeechSynthesisUtterance",{configurable:true,value:class {constructor(text){this.text=text}}});
@@ -419,7 +424,7 @@ try {
         ApplyCameraBatch:[{ip:"192.0.2.50",ok:true,message:"设备已接收变更"}],
         OpenCameraStream:"http://127.0.0.1:19413/v/test",
         SaveCameraMosaic:"camera.png",
-        GetVersion: "1.0.6",
+        GetVersion: releaseVersion,
         SocketSummary:{total:10,tcp:8,udp:2,states:{ESTABLISHED:4,LISTEN:3,TIME_WAIT:1},processes:[{name:"浏览器示例",count:4}],services:[{name:"TCP/443",count:4}],warnings:[]},
         TraceMAC:{conclusion:"落点为三楼 17 口",hops:[{switch:"192.0.2.10",port:"GE1/0/17",role:"接入口",count:1}],notes:[]},
         CompareDNS:[{source:"测试 DoH",ms:12,ips:["192.0.2.21"],note:"返回地址有差异"}],
@@ -508,6 +513,13 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if (window.dropScenario) {
+                    const drop=window.dropScenario;
+                    if(key==="DropStart"){drop.active=true;return;}
+                    if(key==="DropStop"){drop.active=false;drop.stops++;return;}
+                    if(key==="DropOpenInbox"){drop.opens++;return;}
+                    if(key==="DropStatus")return {active:drop.active,addresses:[],self:{pinHint:"1234"},peers:[],items:[],autoUntil:0};
+                  }
                   if (window.apipaTree && key === "NetcardInventory") {
                     return {admin:true,adapters:[{...fixture.NetcardInventory.adapters[0],
                       index:12,id:"apipa-12",name:"临时网线",ipv4:true,dhcp:true,liveAddresses:["169.254.8.2"],
@@ -704,8 +716,9 @@ try {
           ),
         },
       };
-    });
+    }, releaseVersion);
     await page.goto(server.resolvedUrls.local[0]);
+    assert.equal(await page.title(), "NetPulse · 网脉 · " + releaseVersion);
     const heading = (s) =>
       page.getByRole("heading", { name: s, exact: true }).first().waitFor();
     await heading("首页总览");
@@ -753,6 +766,26 @@ try {
       await page.keyboard.press("Enter");
       await heading(name);
     }
+    await page.evaluate(()=>{window.dropScenario={active:false,opens:0,stops:0};});
+    await page.keyboard.press("Control+k");
+    await page.getByRole("textbox",{name:"搜索功能或工具"}).fill("局域网快传");
+    await page.getByRole("dialog").getByRole("button",{name:/跨端直传（局域网快传）.*和手机/}).click();
+    await heading("跨端直传");
+    const inbox=page.getByRole("region",{name:"收件箱",exact:true});
+    await inbox.getByText("对方发来的文字、链接、APK 或海康回执 XML 会显示在这里，收到后可点击接收、一键复制或另存。").waitFor();
+    assert.equal(await page.getByRole("checkbox",{name:"切页后继续监听"}).isChecked(),true);
+    await inbox.getByRole("button",{name:"打开接收文件夹"}).click();
+    await page.waitForFunction(()=>window.dropScenario.opens===1);
+    await page.getByRole("button",{name:"同步现场包与图纸",exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.dropScenario.stops),0);
+    await page.getByRole("button",{name:"局域网快传（传文字/文件）",exact:true}).click();
+    await page.getByRole("checkbox",{name:"切页后继续监听"}).uncheck();
+    await page.getByRole("button",{name:"同步现场包与图纸",exact:true}).click();
+    await page.waitForFunction(()=>window.dropScenario.stops===1);
+    await page.getByRole("button",{name:"局域网快传（传文字/文件）",exact:true}).click();
+    await page.getByRole("checkbox",{name:"切页后继续监听"}).check();
+    await page.getByRole("button",{name:"关闭快传监听",exact:true}).click();
+    await page.evaluate(()=>{delete window.dropScenario});
     async function checkBox(pageName, label) {
       await jump(pageName);
       const box=page.getByRole("checkbox",{name:label}).first();
@@ -813,7 +846,7 @@ try {
     await wireQR.getByText("已保存 PNG。").waitFor();
     assert.equal(await page.evaluate(()=>window.savedQRSource),"wire");
     await wireQR.getByRole("button",{name:"关闭弹窗"}).click();
-    await recovery.getByText("合作伙伴 400 XML 导出（可选）",{exact:true}).click();
+    await recovery.getByText("厂商专用通道（一般用户点上面一键二维码即可）",{exact:true}).click();
     await recovery.getByRole("button",{name:"一键导出 400 XML"}).click();
     await wireQR.getByText("已保存 400 申请文件。").waitFor();
     await wireQR.getByRole("button",{name:"关闭弹窗"}).click();
@@ -861,7 +894,7 @@ try {
     await recovery.getByRole("textbox",{name:/每行填写完整序列号/}).fill("192.0.2.71 01234567");
     await recovery.getByRole("button",{name:"匹配当前设备"}).click();
     await recovery.getByRole("checkbox",{name:"为清单中的设备使用同一新密码"}).check();
-    await recovery.getByLabel("共用新密码（8–16 字节）",{exact:true}).fill("Fixture!234");
+    await recovery.getByLabel("共用新密码（8–16 位字母/数字/符号）",{exact:true}).fill("Fixture!234");
     await recovery.getByLabel("确认共用新密码",{exact:true}).fill("Fixture!234");
     await recovery.getByRole("button",{name:"填入此设备"}).click();
     assert.equal(await newPassword.inputValue(),"Fixture!234");
@@ -896,9 +929,15 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.resetTarget),[7,"02:11:22:33:44:55","192.0.2.71","TESTMODEL0000TEST0000ABCDEFD62346169"]);
     assert.equal(await writePassword.isDisabled(),true);
     await captureUX("camera-recovery",receiptStep);
-    const vendors = page.locator("details.camera-recovery").filter({has:page.getByText("大华、宇视、普联、水星及雄迈设备找回",{exact:true})});
-    await vendors.locator(":scope > summary").click();
-    await vendors.getByLabel("设备产品线").selectOption("dahua");
+    const brand = recovery.getByLabel("设备品牌 / 产品线");
+    for (const id of ["dahua","uniview","tplinkcn","mercury","xm","vigi","tapo"]) {
+      await brand.selectOption(id);
+      assert.equal(await recovery.getByText("3 · 设置新密码").count(),0);
+      assert.equal(await recovery.getByRole("button",{name:"一键获取重置二维码"}).count(),0);
+      assert.equal(await recovery.getByRole("button",{name:"查看此产品线官方说明"}).count(),1);
+    }
+    await brand.selectOption("dahua");
+    const vendors = recovery;
     assert.equal(await vendors.getByRole("button",{name:"原样另存"}).count(),0);
     await vendors.getByLabel("设备 IPv4").fill("192.0.2.88");
     assert.ok(await vendors.getByRole("button",{name:"打开设备登录页"}).isEnabled());
@@ -983,7 +1022,14 @@ try {
     await page.locator(".topology-pagination").scrollIntoViewIfNeeded();
     const pager=await page.locator(".topology-pagination").boundingBox();
     assert.ok(pager && pager.y>=0 && pager.y+pager.height<=await page.locator(".global-status").evaluate(el=>el.getBoundingClientRect().top+1));
-    await jump("设备与端口扫描");await page.getByRole("button",{name:"填入当前网段"}).click();assert.equal(await page.getByLabel("扫描目标",{exact:true}).inputValue(),"192.0.2.0/24");
+    await jump("设备与端口扫描");
+    const moreScan = page.locator("details").filter({has:page.getByText("多网段 / 进阶扫描",{exact:true})}).first();
+    assert.ok(!await page.getByRole("button",{name:"导入 Nmap XML"}).isVisible());
+    await moreScan.locator(":scope > summary").click();
+    await moreScan.getByRole("button",{name:"导入 Nmap XML"}).click();
+    await moreScan.getByLabel("报告文件").waitFor();
+    await moreScan.locator(":scope > summary").click();
+    await page.getByRole("button",{name:"填入当前网段"}).click();assert.equal(await page.getByLabel("扫描目标",{exact:true}).inputValue(),"192.0.2.0/24");
     await jump("端口闪灯寻线");
     const seconds=await page.getByLabel("持续秒数").boundingBox();assert.ok(seconds.width>=90 && seconds.width<=120);
     assert.ok(await page.locator("section.panel.field-kit").count());
@@ -1063,6 +1109,20 @@ try {
     await page.getByRole("button",{name:"没亮",exact:true}).click();
     await page.locator(".tree-evidence").getByText("检查跳线两头").waitFor();
     assert.equal(await page.locator(".tree-map [data-visited=true]").count(),3);
+    const origSize = page.viewportSize();
+    for (const width of [1024,1366,1680]) {
+      await page.setViewportSize({width,height:768});
+      const edges = await page.locator(".tree-map").evaluate(async el => {
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+        const card = el.querySelector('button[aria-label="链路灯已亮"]').getBoundingClientRect();
+        return {left:card.left, right:card.right, viewportRight:el.getBoundingClientRect().right, scrollLeft:el.scrollLeft};
+      });
+      assert.ok(edges.right > edges.left);
+      console.log(`Tree column 3 at ${width}px: right ${edges.right.toFixed(1)}, viewport right ${edges.viewportRight.toFixed(1)}`);
+      assert.ok(edges.scrollLeft===0 && edges.right<=Math.min(width,edges.viewportRight)+1,
+        `third tree column at ${width}: ${JSON.stringify(edges)}`);
+    }
+    await page.setViewportSize(origSize);
     await page.locator(".tree-map").getByRole("button",{name:"网口灯亮吗？"}).click();
     await page.getByRole("button",{name:"亮了",exact:true}).click();
     await page.locator(".tree-evidence").getByText("保存记录").waitFor();
@@ -1299,6 +1359,10 @@ try {
     );
     await page.getByRole("button", { name: "收起诊断助手" }).click();
     await jump("多目标同屏监控");
+    const csvExample = await page.locator("textarea[placeholder^='IP,名称']").getAttribute("placeholder");
+    const csvRows = csvExample.split("\n").map(row => row.split(","));
+    assert.deepEqual(csvRows[0], ["IP","名称","分组","协议","端口"]);
+    assert.ok(csvRows.every(row => row.length === 5));
     await page
       .getByRole("button", { name: "精简挂机视图", exact: false })
       .click();
@@ -1455,6 +1519,8 @@ try {
     await page.getByRole("dialog").getByRole("button",{name:"确认执行"}).click();
     await page.getByText("已重新供电",{exact:true}).waitFor();
     await jump("故障黑匣子");
+    const blackboxTargets = page.getByLabel("关键目标（1–8 个 IP）");
+    assert.ok((await blackboxTargets.boundingBox()).width >= 260);
     await page.getByText(/夜间占全部断线的 75%/).waitFor();
     await page.getByText("此时段没有故障记录").waitFor();
     await jump("监听端口查进程");await page.getByRole("img",{name:"TCP 状态与 UDP 端点分布"}).waitFor();await page.getByText("浏览器示例",{exact:true}).waitFor();
@@ -1482,6 +1548,7 @@ try {
     await page.getByText("同一台摄像头 · 视频、网络与端口对照",{exact:true}).click();await page.getByLabel("摄像头 IP",{exact:true}).fill("192.0.2.10");await page.getByRole("button",{name:"查看三段实测"}).click();await page.getByText("近期读数已对齐",{exact:true}).waitFor();
     await jump("交换机终端");await page.getByRole("button",{name:"查看配置备份与对比"}).click();await page.getByRole("button",{name:"对比两份配置"}).click();await page.getByText("新增 1 行 · 删除 1 行").waitFor();assert.equal(await page.locator(".config-diff [data-kind=delete]").count(),1);await page.getByLabel("关闭弹窗").click();
     await page.getByRole("button",{name:"设置与关于",exact:true}).click();
+    await heading("关于 NetPulse 网脉 · V" + releaseVersion);
     assert.equal(
       await page
         .getByRole("checkbox", { name: "关闭主窗口时最小化到系统托盘" })

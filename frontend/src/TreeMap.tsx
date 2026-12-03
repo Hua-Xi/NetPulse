@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 type MapNode = {
   id: string;
@@ -98,22 +98,36 @@ export function TreeMap(props: Props & { tree: MapTree; busy: boolean }) {
   const { positions, visited: reachable, links, width, height } = layoutTree(tree);
   const editing = props.mode === "edit";
   const viewport = useRef<HTMLDivElement>(null);
+  const [visibleWidth, setVisibleWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    const measure = () => setVisibleWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // Fit the first three columns. More distant branches stay reachable by scrolling.
+  const firstThree = 2 * margin + 3 * cardWidth + 2 * columnGap;
+  const scale = visibleWidth ? Math.min(1, visibleWidth / Math.min(firstThree, width)) : 1;
   const position = positions.get(current || tree.start);
-  const x = position?.x, y = position?.y;
+  const x = position && position.x * scale, y = position && position.y * scale;
   useLayoutEffect(() => {
     const el = viewport.current;
     if (!el || x === undefined || y === undefined) return;
-    if (x < el.scrollLeft || x + cardWidth > el.scrollLeft + el.clientWidth)
-      el.scrollLeft = x - Math.max(0, (el.clientWidth - cardWidth) / 2);
-    if (y < el.scrollTop || y + cardHeight > el.scrollTop + el.clientHeight)
-      el.scrollTop = y - Math.max(0, (el.clientHeight - cardHeight) / 2);
-  }, [tree.start, current, x, y]);
+    if (x < el.scrollLeft || x + cardWidth * scale > el.scrollLeft + el.clientWidth)
+      el.scrollLeft = x - Math.max(0, (el.clientWidth - cardWidth * scale) / 2);
+    if (y < el.scrollTop || y + cardHeight * scale > el.scrollTop + el.clientHeight)
+      el.scrollTop = y - Math.max(0, (el.clientHeight - cardHeight * scale) / 2);
+  }, [tree.start, current, x, y, scale]);
 
   const trail = editing ? [] : [...props.visited];
   if (current && trail.at(-1) !== current) trail.push(current);
   return (
     <div ref={viewport} className="tree-map" data-mode={editing ? "edit" : "run"} aria-label="互动路线图" tabIndex={0}>
-      <div className="tree-board" style={{ width, height }}>
+      <div style={{width: width * scale, height: height * scale, overflow: "hidden"}}>
+      <div className="tree-board" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
         <svg aria-hidden="true" width={width} height={height}>
           {tree.nodes.flatMap(n => Array.from(links.get(n.id)!, ([id, labels]) => {
             const idx = trail.indexOf(n.id);
@@ -151,6 +165,7 @@ export function TreeMap(props: Props & { tree: MapTree; busy: boolean }) {
             </button>
           );
         })}
+      </div>
       </div>
     </div>
   );

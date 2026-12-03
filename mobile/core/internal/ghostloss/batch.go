@@ -99,8 +99,10 @@ func (r *BatchRow) add(value network.ProbeResult, at time.Time) {
 }
 
 type BatchStatus struct {
-	Running bool       `json:"running"`
-	Rows    []BatchRow `json:"rows"`
+	StartedAt int64      `json:"startedAt,omitempty"`
+	Rounds    int        `json:"rounds"`
+	Running   bool       `json:"running"`
+	Rows      []BatchRow `json:"rows"`
 }
 
 type Batch struct {
@@ -124,7 +126,7 @@ func (b *Batch) Start(input string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	b.stop = cancel
 	b.done = make(chan struct{})
-	b.status = BatchStatus{Running: true, Rows: make([]BatchRow, len(targets))}
+	b.status = BatchStatus{StartedAt: time.Now().UnixMilli(), Running: true, Rows: make([]BatchRow, len(targets))}
 	for i, ip := range targets {
 		b.status.Rows[i] = BatchRow{IP: ip.String(), Status: "waiting"}
 	}
@@ -159,6 +161,7 @@ func (b *Batch) run(ctx context.Context, targets []netip.Addr) {
 		}
 		b.mu.Lock()
 		at := time.Now()
+		b.status.Rounds++
 		for i, result := range results {
 			b.status.Rows[i].add(result, at)
 		}

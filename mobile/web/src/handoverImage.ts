@@ -84,13 +84,13 @@ export function drawHandover(site: string, sections: HandoverSection[], masked: 
   const perColumn = Math.floor((7900 - top - margin) / lineHeight);
   const cols = Math.max(1, Math.ceil(lines.length / perColumn));
   const rows = Math.ceil(lines.length / cols);
-  if (cols > 3) throw Error("本次记录超过单张交差图可读范围，请缩小本轮扫描范围。");
+  if (cols > 3) throw Error("本次记录超过单张现场验收汇总图可读范围，请缩小本轮扫描范围。");
   canvas.width = cols * colWidth;
   canvas.height = top + rows * lineHeight + margin;
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#113b40"; ctx.fillRect(0, 0, canvas.width, 98);
   ctx.fillStyle = "#fff"; ctx.font = "bold 30px sans-serif";
-  ctx.fillText("NetPulse 现场交差图", margin, 41);
+  ctx.fillText("NetPulse 现场验收汇总图", margin, 41);
   ctx.font = "19px sans-serif";
   ctx.fillText((masked ? "现场已打码" : site) + "  ·  " + new Date().toLocaleString(), margin, 77, canvas.width - 2*margin);
   lines.forEach((line, i) => {

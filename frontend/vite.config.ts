@@ -1,9 +1,10 @@
 import { defineConfig } from "vite";
+import { version as appVersion } from "./package.json";
 
 export default defineConfig({
   base: "./",
   // The CAD decoder runs in a Web Worker; exclude its Node-only loader.
-  define: { "process.versions.node": "undefined" },
+  define: { "process.versions.node": "undefined", "import.meta.env.VITE_NETPULSE_VERSION": JSON.stringify(appVersion) },
   worker: { rollupOptions: { external: ["module"] } },
   server: {
     fs: { allow: [".", "../LICENSE"] },

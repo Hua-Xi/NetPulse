@@ -191,7 +191,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
             "l3-json" -> "application/json" to "三层设备盘点.json"
             "recovery-xml" -> "application/xml" to "设备找回申请.xml"
             "recovery-zip" -> "application/zip" to "海康400申请.zip"
-            "handover-png" -> "image/png" to "现场交差图.png"
+            "handover-png" -> "image/png" to "现场验收汇总图.png"
             "recovery-png" -> "image/png" to "设备恢复二维码.png"
             "recovery-jpeg" -> "image/jpeg" to "设备恢复二维码.jpg"
             "pcapng" -> "application/octet-stream" to "二层采集.pcapng"

@@ -580,7 +580,7 @@ export function MonitorPage({
           <details open={!running}>
             <summary>导入 CSV 或表格文本</summary>
             <label className="alpha-block">
-              IP、名称、所属区域 / 光口、协议、端口
+              CSV 列顺序：IP、名称、分组、协议、端口
               <textarea
                 rows={4}
                 disabled={locked}

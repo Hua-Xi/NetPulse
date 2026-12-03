@@ -153,7 +153,7 @@ function Editor({
           <option value="1">v1</option>
         </select>
       </Field>
-      <Field label="只读团体名">
+      <Field label="只读团体名（问网管要的 SNMP 只读密码，默认一般填 public）">
         <input
           type="password"
           autoComplete="off"
@@ -631,10 +631,14 @@ function Records({
       )}
       {data && mode === "topology" && (
         <>
-          {!Object.keys(data.graph.nodes).some((key) => !["本机", "网关"].includes(nodeRole(data.graph.nodes[key]))) && (
-            <Notice>当前现场暂无设备记录。可到「设备扫描」扫网段，再回来刷新拓扑。</Notice>
-          )}
-          <FabricGraph graph={data.graph} masked={masked} onJump={onJump} focusIP={focusIP} />
+          {Object.keys(data.graph.nodes).some(key => !["本机","网关"].includes(nodeRole(data.graph.nodes[key])))
+            ? <FabricGraph graph={data.graph} masked={masked} onJump={onJump} focusIP={focusIP}/>
+            : <>
+                <Notice>当前现场暂无设备记录。可到「设备扫描」扫网段，再回来刷新拓扑。</Notice>
+                {!!Object.keys(data.graph.nodes).length && <details><summary>查看本机与网关</summary>
+                  <FabricGraph graph={data.graph} masked={masked} onJump={onJump} focusIP={focusIP}/>
+                </details>}
+              </>}
         </>
       )}
       {data && mode === "baseline" && (
@@ -642,7 +646,7 @@ function Records({
           <p>{list.length ? "扫描和发现的结果会自动保存。最近 " + list.length + " 条快照。" : "扫描或发现设备后自动保存快照。"}</p>
           {(["before", "after"] as const).map((k, i) => (
             <Field key={k} label={i ? "后一次快照" : "前一次快照"}>
-              <select
+              <select className="snapshot-choice"
                 value={i ? after : before}
                 onChange={(e) => {
                   (i ? setAfter : setBefore)(e.target.value);
@@ -652,8 +656,7 @@ function Records({
                 <option value="">选择快照</option>
                 {list.map((s, j) => (
                   <option key={s.id} value={s.id}>
-                    {masked ? "快照 " + (j + 1) : s.name + " · " + s.scope} ·{" "}
-                    {localTime(s.at)}
+                    {localTime(s.at)} · {masked ? "快照 " + (j + 1) : s.scope + "（" + (s.name === "设备发现" ? "发现" : s.name) + "）"}
                   </option>
                 ))}
               </select>

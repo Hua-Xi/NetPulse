@@ -1,3 +1,4 @@
+import "./transfer.css";
 import { useEffect, useState } from "react";
 import { BranchTrees, SavePhotoMap } from "../wailsjs/go/main/App";
 import { topology } from "../wailsjs/go/models";
@@ -46,10 +47,8 @@ const labels: Record<Kind, string> = {
 };
 
 import DesktopDrop from "./DesktopDrop";
-export function LanLinkPanel(props:{masked?:boolean;initialTree?:string}){
- const [legacy,setLegacy]=useState(!!props.initialTree);
- useEffect(()=>{if(props.initialTree)setLegacy(true)},[props.initialTree]);
- return <><div className="buttons"><button aria-pressed={!legacy} onClick={()=>setLegacy(false)}>局域网快传</button><button aria-pressed={legacy} onClick={()=>setLegacy(true)}>现场包 / 排障树 / DXF 同步</button></div>{legacy?<SyncPanel {...props}/>:props.masked?<p>关闭外发打码后可查看和发送材料。</p>:<DesktopDrop/>}</>
+export function LanLinkPanel({sync,onSync,...props}:{sync:boolean;onSync:(value:boolean)=>void;masked?:boolean;initialTree?:string}){
+ return <><div className="transfer-tabs"><button className="btn button secondary" aria-pressed={!sync} onClick={()=>onSync(false)}>局域网快传（传文字/文件）</button><button className="btn button secondary" aria-pressed={sync} onClick={()=>onSync(true)}>同步现场包与图纸</button></div>{sync?<SyncPanel {...props}/>:props.masked?<p>关闭外发打码后可查看和发送材料。</p>:<DesktopDrop/>}</>
 }
 function SyncPanel({ masked = false, initialTree = "" }: { masked?: boolean; initialTree?: string }) {
   const api = window.go?.main?.App as unknown as LinkAPI | undefined;

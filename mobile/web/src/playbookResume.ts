@@ -18,8 +18,8 @@ export function safeEvidence(text:string, secrets:string[] = []): string {
   return result
     .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s?#]*@/gi,"$1[已隐藏]@")
     .replace(/(\bBearer\s+)[^\s,，;；]+/gi,"$1[已隐藏]")
-    .replace(/((?:安全码|配对码|密码|团体字|令牌|口令)\s+)[^\s,，;；&]+/g,"$1[已隐藏]")
-    .replace(/((?:password|passwd|pwd|community|token|authorization|security[_ -]?code|api[_ -]?key|snmp团体字|团体字|配对码|口令|密码|安全码|令牌)\s*["']?\s*(?:[:=：]|为|是)\s*)("[^"]*"|'[^']*'|[^\s,，;；&]+)/gi,"$1[已隐藏]");
+    .replace(/((?:安全码|配对码|密码|团体[字名]|令牌|口令)\s+)[^\s,，;；&]+/g,"$1[已隐藏]")
+    .replace(/((?:password|passwd|pwd|community|token|authorization|security[_ -]?code|api[_ -]?key|snmp团体[字名]|团体[字名]|配对码|口令|密码|安全码|令牌)\s*["']?\s*(?:[:=：]|为|是)\s*)("[^"]*"|'[^']*'|[^\s,，;；&]+)/gi,"$1[已隐藏]");
 }
 function fail(why:string): never { throw new Error("续查卡"+why); }
 function fields(obj:unknown,keys:string[]): Record<string,unknown> {

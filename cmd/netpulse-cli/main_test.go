@@ -13,6 +13,22 @@ import (
 	"netpulse/internal/session"
 )
 
+func TestVersionMatchesReleaseAndHelp(t *testing.T) {
+	want, err := os.ReadFile(filepath.Join("..", "..", "VERSION"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errout bytes.Buffer
+	if err := run([]string{"version"}, &out, &errout); err != nil || !bytes.Equal(bytes.TrimSpace(out.Bytes()), bytes.TrimSpace(want)) {
+		t.Fatalf("version = %q, want %q, error %v", out.String(), want, err)
+	}
+	out.Reset()
+	usage(&out)
+	if !bytes.HasPrefix(out.Bytes(), []byte("NetPulse "+version+" ")) {
+		t.Fatalf("help does not display release %s", version)
+	}
+}
+
 func TestCLIValidation(t *testing.T) {
 	t.Setenv("NETPULSE_HOME", t.TempDir())
 	for _, args := range [][]string{{"oops"}, {"ping", "-target", ""}, {"sweep", "-targets", "10.0.0.0/8", "-no-history"}, {"ping", "-target", "127.0.0.1", "-interval", "1", "-no-history"}, {"tcping", "-target", "127.0.0.1", "-port", "70000", "-no-history"}, {"ping", "-dscp", "64"}, {"ping", "-fallback-ports", "no"}} {

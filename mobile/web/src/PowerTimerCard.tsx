@@ -34,7 +34,7 @@ export default function PowerTimerCard({ device, receipt, adapter, conflict }: {
     void request("power/start",{receipt,ip:device.ip,mac:device.mac||"",serial:device.serial||"",user,password,port:+port,path})
       .catch(e=>setError(String(e))).finally(()=>setStarting(false));
   }
-  return <details className="scan-evidence"><summary>单台上电计时</summary>
+  return <details data-task-controls="power" className="scan-evidence"><summary>单台上电计时</summary>
     <p>{adapter} · {device.ip}　{device.mac || "MAC 未获取"}。接通电源时按下开始，最多观察 2 分钟。</p>
     <details><summary>授权视频取样（选填）</summary>
       <Field label="视频账号"><input autoComplete="off" value={user} disabled={view?.active} onChange={e=>setUser(e.target.value)}/></Field>

@@ -95,7 +95,7 @@ export default function SADPReceiptReset({device,adapter,shared}:{
 
     </div>
     {file&&<p>已选择 {file.name} · {experimental?"实验性 XML 通道":"海康官方单行回执"}</p>}
-    <Field label="新管理员密码（8–16 字节）"><input type="password" autoComplete="new-password" maxLength={16}
+    <Field label="新管理员密码（8–16 位字母/数字/符号）"><input type="password" autoComplete="new-password" maxLength={16}
       disabled={job.busy} value={password} onChange={e=>setPassword(e.target.value)}/></Field>
     <small>{passwordHint(password)}</small>
     <button disabled={job.busy||(!file&&!validSADPCode(code))||!validSADPPassword(password)} onClick={()=>setConfirm(true)}>重置所选设备密码</button>

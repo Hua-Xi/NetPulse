@@ -48,6 +48,7 @@ type Comparison struct {
 	After  Metrics `json:"after"`
 }
 type View struct {
+	StartedAt int64          `json:"startedAt,omitempty"`
 	Totals    []TargetTotals `json:"totals"`
 	Workspace Workspace      `json:"workspace"`
 	Running   bool           `json:"running"`
@@ -259,7 +260,7 @@ func (r *Runner) Start(w Workspace) error {
 	ctx, cancel := context.WithCancel(r.ctx)
 	r.cancel = cancel
 	r.done = make(chan struct{})
-	r.view = View{Totals: make([]TargetTotals, len(w.Targets)), Workspace: w, Running: true, Frames: []Frame{}, Events: []Event{}, Marks: []Bookmark{}}
+	r.view = View{StartedAt: time.Now().UnixMilli(), Totals: make([]TargetTotals, len(w.Targets)), Workspace: w, Running: true, Frames: []Frame{}, Events: []Event{}, Marks: []Bookmark{}}
 	go r.run(ctx, w, r.done)
 	return nil
 }

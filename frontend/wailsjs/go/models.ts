@@ -131,6 +131,7 @@ export namespace ai {
 	    }
 	}
 	export class View {
+	    startedAt?: number;
 	    question: string;
 	    turnId: number;
 	    state: string;
@@ -146,6 +147,7 @@ export namespace ai {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startedAt = source["startedAt"];
 	        this.question = source["question"];
 	        this.turnId = source["turnId"];
 	        this.state = source["state"];
@@ -4163,6 +4165,7 @@ export namespace monitor {
 		}
 	}
 	export class View {
+	    startedAt?: number;
 	    totals: TargetTotals[];
 	    workspace: Workspace;
 	    running: boolean;
@@ -4176,6 +4179,7 @@ export namespace monitor {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startedAt = source["startedAt"];
 	        this.totals = this.convertValues(source["totals"], TargetTotals);
 	        this.workspace = this.convertValues(source["workspace"], Workspace);
 	        this.running = source["running"];
@@ -5125,6 +5129,7 @@ export namespace p2pdrop {
 	    }
 	}
 	export class View {
+	    startedAt?: number;
 	    active: boolean;
 	    addresses: string[];
 	    self: Peer;
@@ -5139,6 +5144,7 @@ export namespace p2pdrop {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startedAt = source["startedAt"];
 	        this.active = source["active"];
 	        this.addresses = source["addresses"];
 	        this.self = this.convertValues(source["self"], Peer);
@@ -6534,6 +6540,8 @@ export namespace selfcheck {
 export namespace session {
 	
 	export class Activity {
+	    startedAt: number;
+	    progress?: string;
 	    id: string;
 	    kind: string;
 	    target: string;
@@ -6544,6 +6552,8 @@ export namespace session {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startedAt = source["startedAt"];
+	        this.progress = source["progress"];
 	        this.id = source["id"];
 	        this.kind = source["kind"];
 	        this.target = source["target"];
@@ -6683,6 +6693,8 @@ export namespace sessionbench {
 	    }
 	}
 	export class ProbeStatus {
+	    startedAt?: number;
+	    target?: string;
 	    running: boolean;
 	    phase: string;
 	    samples: number;
@@ -6701,6 +6713,8 @@ export namespace sessionbench {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startedAt = source["startedAt"];
+	        this.target = source["target"];
 	        this.running = source["running"];
 	        this.phase = source["phase"];
 	        this.samples = source["samples"];
@@ -6735,6 +6749,7 @@ export namespace sessionbench {
 	    }
 	}
 	export class SinkStatus {
+	    startedAt?: number;
 	    running: boolean;
 	    listen: string;
 	    basePort: number;
@@ -6748,6 +6763,7 @@ export namespace sessionbench {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startedAt = source["startedAt"];
 	        this.running = source["running"];
 	        this.listen = source["listen"];
 	        this.basePort = source["basePort"];

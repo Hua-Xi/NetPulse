@@ -174,7 +174,7 @@ export function CameraWall({
     }
   }
   return (
-    <section className="camera-wall">
+    <section data-task-controls="video" className="camera-wall">
       <CameraNetworkNotice devices={visible} openNetcard={openNetcard}/>
       <div className="onsite-fields">
         <label>

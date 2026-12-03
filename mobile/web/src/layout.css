@@ -11,7 +11,7 @@ body {
   word-wrap: break-word;
 }
 button,
-input,
+input:not([type="checkbox"]):not([type="radio"]),
 select,
 textarea {
   font: inherit;
@@ -54,7 +54,7 @@ textarea:focus {
   outline: 2px solid var(--teal);
   outline-offset: 1px;
 }
-input,
+input:not([type="checkbox"]):not([type="radio"]),
 textarea,
 select {
   background: var(--bg);
@@ -484,6 +484,7 @@ nav button[aria-current="page"]:before {
   margin: 5px 0;
 }
 .tabs {
+  align-items: stretch;
   flex-wrap: wrap;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -496,12 +497,13 @@ nav button[aria-current="page"]:before {
   padding: 8px 4px;
   min-width: 44px;
   white-space: nowrap;
-  border: none;
+  border: 1px solid transparent;
   color: var(--muted);
   font-size: 14px;
   background: transparent;
 }
 .tabs button[aria-pressed="true"] {
+  border-color: var(--teal);
   background: var(--raised);
   color: var(--teal);
   box-shadow: 0 1px 3px var(--shadow);
@@ -630,11 +632,15 @@ nav button[aria-current="page"]:before {
   font-size: 13px;
   min-height: 44px;
 }
-.check input {
-  width: 17px;
-  height: 17px;
-  min-height: 17px;
-  margin: 0 6px 0 0;
+input[type="checkbox"], input[type="radio"] {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 8px 0 0;
 }
 .legend {
   display: flex;
@@ -895,3 +901,18 @@ summary {
 .drop-incoming > div > * { margin: 3px; }
 .drop-incoming span { overflow-wrap: break-word; word-break: break-all; }
 html[data-theme="light"] .drop-incoming { background: #f5f9f7; color: #172825; }
+
+.snapshot-choice { font-size: 14px; }
+@media (max-height: 540px) and (orientation: landscape) {
+  #root > div > header { position: static; }
+  .topbar { min-height: 34px; padding-top: 0; padding-bottom: 0; }
+  .topbar .bare, .topbar .task-back { min-height: 34px; padding-top: 2px; padding-bottom: 2px; }
+  .brand-icon { width: 28px; height: 28px; }
+  .brand b, .page-head h1, .task-heading h1 { font-size: 18px; }
+  .brand span { font-size: 9px; line-height: 10px; letter-spacing: 1px; }
+  main { padding-top: 6px; padding-bottom: 52px; }
+  .page-head { margin-bottom: 5px; }
+  .tabs, .workspace-tools > .tabs, .tool-entries { margin-top: 4px; margin-bottom: 5px; }
+  .tabs button, nav button { min-height: 36px; padding-top: 3px; padding-bottom: 3px; }
+  .drop-incoming { left: 8px; right: 8px; top: 4px; bottom: auto; max-width: none; max-height: 85vh; overflow: auto; }
+}

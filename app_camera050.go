@@ -132,7 +132,7 @@ func (a *App) OpenCameraStream(id string, dev cctvprov.Device, login cameradesk.
 	if err != nil || len(b) != 16 {
 		return "", errors.New("无效的看图会话")
 	}
-	ctx, end, err := a.fieldJobs.begin(a.ctx, "camera-stream-"+id)
+	ctx, end, err := a.fieldJobs.begin(a.ctx, "camera-stream-"+id, dev.IP)
 	if err != nil {
 		return "", err
 	}

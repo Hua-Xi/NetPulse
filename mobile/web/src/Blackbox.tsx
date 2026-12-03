@@ -290,7 +290,7 @@ export default function Blackbox({ masked }: { masked: boolean }) {
       await refresh();
     });
   return (
-    <div className="measure-page">
+    <div data-task-controls="ghost" className="measure-page">
       <Card title="四点连续采样">
         {masked ? (
           <Notice>外发打码已隐藏目标地址。</Notice>

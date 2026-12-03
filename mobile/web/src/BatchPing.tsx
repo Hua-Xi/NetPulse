@@ -41,7 +41,7 @@ export default function BatchPing({ input, onInput, masked }: {
         <textarea rows={4} maxLength={4096} value={input} disabled={status.running}
           placeholder="192.168.2.10-30" onChange={(e) => onInput(e.target.value)} />
       </Field>}
-      <small>最多 24 台，每 2 秒探测一次，最长 30 分钟。</small>
+      <small data-task-controls="batch">最多 24 台，每 2 秒探测一次，最长 30 分钟。</small>
       <div className="buttons">
         {!masked && <button className="primary" disabled={job.busy || status.running || !input.trim()}
           onClick={() => act(true)}>开始长 Ping</button>}

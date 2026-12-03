@@ -9,20 +9,35 @@ const items = [
   {...sample,id:"cleanup",name:"残留文件",direction:"in",partialFile:"cleanupFailed"},
   {...sample,id:"early",name:"接收前失败",direction:"in",bytes:0}
 ];
-const api = {start:async()=>{},stop:async()=>{},status:async()=>({active:false,items})} as DropAPI;
+let stops=0;
+let records=items;
+const api = {start:async()=>{},stop:async()=>{stops++;},status:async()=>({active:false,items:records})} as DropAPI;
 const root = document.querySelector("#root")!;
-createRoot(root).render(<DropPanel api={api}/>);
+const first=createRoot(root);
+first.render(<DropPanel api={api}/>);
 (async()=>{
   for(let n=0;n<200 && root.querySelectorAll("article").length<4;n++){
     await new Promise(resolve=>setTimeout(resolve,10));
   }
-  const rows=Array.from(root.querySelectorAll("article")).map(e=>e.textContent||"");
-  if(rows.length!==4 || !rows[0].includes("已接收 4.0 MiB / 共 24.0 MiB") ||
-     !rows[0].includes("临时文件已清理") || !rows[0].includes("请发送方重新发送") ||
-     !rows[1].includes("本机已提交 4.0 MiB") || rows[1].includes("临时文件") ||
-     !rows[2].includes("临时文件清理失败") || rows[2].includes("已清理") ||
-     !rows[3].includes("已接收 0 B") || rows[3].includes("临时文件")){
+  const received=Array.from(root.querySelectorAll('[aria-label="收件箱"] article')).map(e=>e.textContent||"");
+  const sent=Array.from(root.querySelectorAll('[aria-label="发件记录"] article')).map(e=>e.textContent||"");
+  if(received.length!==3 || sent.length!==1 || !received[0].includes("已接收 4.0 MiB / 共 24.0 MiB") ||
+     !received[0].includes("临时文件已清理") || !received[0].includes("请发送方重新发送") ||
+     !sent[0].includes("本机已提交 4.0 MiB") || sent[0].includes("临时文件") ||
+     !received[1].includes("临时文件清理失败") || received[1].includes("已清理") ||
+     !received[2].includes("已接收 0 B") || received[2].includes("临时文件")){
     throw Error("快传的进度或清理结果不符");
   }
+  if(!root.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)throw Error("快传应默认切页后继续监听");
+  first.unmount();
+  if(stops!==0)throw Error("默认切页后监听被关闭");
+  records=[];
+  const second=createRoot(root);
+  second.render(<DropPanel api={api}/>);
+  for(let n=0;n<200&&!root.querySelector('[aria-label="收件箱"]');n++)await new Promise(resolve=>setTimeout(resolve,10));
+  if(!root.querySelector('[aria-label="收件箱"]')?.textContent?.includes("对方发来的文字、链接、APK 或海康回执 XML 会显示在这里"))throw Error("收件箱空态缺失");
+  root.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+  second.unmount();
+  if(Number(stops)!==1)throw Error("关闭后台监听后离开未停服");
   document.body.dataset.result="DROP_PROGRESS_PASS";
 })().catch(e=>document.body.dataset.result=String(e));

@@ -24,11 +24,12 @@ import (
 const MaxFile = 32 << 20
 
 type ShareState struct {
-	Running bool   `json:"running"`
-	Name    string `json:"name"`
-	Size    int    `json:"size"`
-	URL     string `json:"url"`
-	Expires string `json:"expires,omitempty"`
+	StartedAt int64  `json:"startedAt,omitempty"`
+	Running   bool   `json:"running"`
+	Name      string `json:"name"`
+	Size      int    `json:"size"`
+	URL       string `json:"url"`
+	Expires   string `json:"expires,omitempty"`
 }
 
 type Service struct {
@@ -180,6 +181,7 @@ func (s *Service) StartShareAt(p netip.Prefix, port, minutes int, code string, o
 	})
 	s.srv = srv
 	s.state.Running = true
+	s.state.StartedAt = time.Now().UnixMilli()
 	s.state.URL = (&url.URL{Scheme: "http", Host: ln.Addr().String(), Path: path}).String()
 	lifetime := time.Duration(minutes) * time.Minute
 	s.state.Expires = time.Now().Add(lifetime).UTC().Format(time.RFC3339)

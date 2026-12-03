@@ -9,12 +9,6 @@
   align-items: center;
   min-height: 44px;
 }
-.assist-check input {
-  margin-right: 0.6rem;
-  width: 20px;
-  height: 20px;
-  min-height: 0;
-}
 .assist-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

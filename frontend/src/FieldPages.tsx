@@ -196,7 +196,7 @@ export function NativePanel({
           <textarea
             value={targets}
             onChange={(e) => target(e.target.value)}
-            placeholder="IP、域名、CIDR 或地址范围"
+            placeholder="IP、域名或网段范围（如 192.168.1.0/24 或 10.10.20.1-50）"
           />
         </label>
         <div className="alpha-controls">

@@ -177,3 +177,6 @@
 
 .rel .field-log-filters { align-items: flex-end; }
 .ntp-bind-hint { margin-block: 10px; color: var(--warning); }
+
+.rel .blackbox-fields { align-items: flex-end; }
+.rel .blackbox-fields textarea { min-width: 260px; box-sizing: border-box; }

@@ -15,32 +15,41 @@ import (
 	"time"
 )
 
+type auditJob struct {
+	cancel    context.CancelFunc
+	startedAt int64
+	target    string
+}
 type auditJobs struct {
 	mu     sync.Mutex
-	jobs   map[string]context.CancelFunc
+	jobs   map[string]auditJob
 	closed bool
 	wg     sync.WaitGroup
 }
 
-func (j *auditJobs) begin(ctx context.Context, k string) (context.Context, func(), error) {
+func (j *auditJobs) begin(ctx context.Context, k string, target ...string) (context.Context, func(), error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.closed || j.jobs[k] != nil {
+	if j.closed || j.jobs[k].cancel != nil {
 		return nil, nil, errors.New("同类体检正在运行或窗口正在关闭")
 	}
 	if j.jobs == nil {
-		j.jobs = map[string]context.CancelFunc{}
+		j.jobs = map[string]auditJob{}
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	j.jobs[k] = cancel
+	job := auditJob{cancel: cancel, startedAt: time.Now().UnixMilli()}
+	if len(target) > 0 {
+		job.target = target[0]
+	}
+	j.jobs[k] = job
 	j.wg.Add(1)
 	return ctx, func() { j.mu.Lock(); defer j.mu.Unlock(); cancel(); delete(j.jobs, k); j.wg.Done() }, nil
 }
 func (j *auditJobs) close() {
 	j.mu.Lock()
 	j.closed = true
-	for _, stop := range j.jobs {
-		stop()
+	for _, job := range j.jobs {
+		job.cancel()
 	}
 	j.mu.Unlock()
 	j.wg.Wait()
@@ -49,7 +58,7 @@ func (a *App) StopFieldAudit(kind string) {
 	j := &a.fieldJobs
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if c := j.jobs[kind]; c != nil {
+	if c := j.jobs[kind].cancel; c != nil {
 		c()
 	}
 }

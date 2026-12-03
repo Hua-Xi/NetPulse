@@ -109,7 +109,7 @@ func Scan(ctx context.Context, cidr string) (Report, error) {
 }
 
 func ScanWithKnown(ctx context.Context, cidr string, knownIPs []string) (Report, error) {
-	return scanWithKnown(ctx, cidr, knownIPs, probeAddrWithTiming, Neighbors)
+	return scanWithKnown(ctx, cidr, Interface{}, knownIPs, probeAddrWithTiming, Neighbors)
 }
 
 // ScanOnLink uses the selected local address for both scan passes and the
@@ -127,7 +127,7 @@ func ScanOnLink(ctx context.Context, cidr string, knownIPs []string, link Interf
 		}
 		return out
 	}
-	r, err := scanWithKnown(ctx, cidr, knownIPs, probe, neighbors)
+	r, err := scanWithKnown(ctx, cidr, link, knownIPs, probe, neighbors)
 	r.Adapter, r.IP = link.Name, link.IP
 	return r, err
 }
@@ -142,13 +142,30 @@ func managementCheck(v ProbeResult) string {
 	return ""
 }
 
-func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
-	probe func(context.Context, net.IPAddr, int, probeTiming) ProbeResult,
-	readNeighbors func() map[string]string,
-) (Report, error) {
-	p, e := netip.ParsePrefix(strings.TrimSpace(cidr))
-	if e != nil || !p.Addr().Is4() || p.Bits() < 22 || p.Addr().IsMulticast() || p.Addr().IsUnspecified() {
-		return Report{}, errors.New("请输入可路由 IPv4 网段，单次最多 1024 个地址（/22）")
+// A last-octet range is local to the chosen LAN interface. Enumerate exactly
+// its endpoints instead of rounding up to a larger prefix.
+func scanBounds(raw string, link Interface) (netip.Addr, int, string, error) {
+	raw = strings.TrimSpace(raw)
+	if left, right, ok := strings.Cut(raw, "-"); ok {
+		first, err := netip.ParseAddr(left)
+		last, endErr := strconv.ParseUint(right, 10, 8)
+		if err != nil || !first.Is4() || endErr != nil || strconv.FormatUint(last, 10) != right {
+			return netip.Addr{}, 0, "", errors.New("请按起始地址和结束尾号填写，如 10.10.20.1-50")
+		}
+		octets := first.As4()
+		count := int(last) - int(octets[3]) + 1
+		octets[3] = byte(last)
+		ownIP, err := netip.ParseAddr(link.IP)
+		onLink := netip.PrefixFrom(ownIP, link.Prefix)
+		if count < 1 || link.Name == "" || err != nil || link.Prefix < 1 || !ownIP.Is4() ||
+			!(first.IsPrivate() || first.IsLinkLocalUnicast()) || !onLink.Contains(first) || !onLink.Contains(netip.AddrFrom4(octets)) {
+			return netip.Addr{}, 0, "", errors.New("起止地址须顺序填写，且在所选网卡当前的本地网段内")
+		}
+		return first, count, raw, nil
+	}
+	p, err := netip.ParsePrefix(raw)
+	if err != nil || !p.Addr().Is4() || p.Bits() < 22 || p.Addr().IsMulticast() || p.Addr().IsUnspecified() {
+		return netip.Addr{}, 0, "", errors.New("请输入 IPv4 网段，单次最多 1024 个地址（/22），或输入本地尾号范围")
 	}
 	p = p.Masked()
 	count := 1 << (32 - p.Bits())
@@ -157,9 +174,20 @@ func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
 		first = first.Next()
 		count -= 2
 	}
+	return first, count, p.String(), nil
+}
+
+func scanWithKnown(ctx context.Context, cidr string, link Interface, knownIPs []string,
+	probe func(context.Context, net.IPAddr, int, probeTiming) ProbeResult,
+	readNeighbors func() map[string]string,
+) (Report, error) {
+	first, count, scope, err := scanBounds(cidr, link)
+	if err != nil {
+		return Report{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, scanTimeout)
 	defer cancel()
-	r := Report{Scope: p.String(), Devices: make([]Device, 0, count), Warnings: []string{}}
+	r := Report{Scope: scope, Devices: make([]Device, 0, count), Warnings: []string{}}
 	hosts := make([]netip.Addr, count)
 	for i, ip := 0, first; i < count; i, ip = i+1, ip.Next() {
 		hosts[i] = ip
@@ -177,7 +205,7 @@ func scanWithKnown(ctx context.Context, cidr string, knownIPs []string,
 
 	known := make(map[string]bool)
 	for _, raw := range knownIPs {
-		if ip, err := netip.ParseAddr(strings.TrimSpace(raw)); err == nil && p.Contains(ip.Unmap()) {
+		if ip, err := netip.ParseAddr(strings.TrimSpace(raw)); err == nil && ip.Unmap().Compare(first) >= 0 && ip.Unmap().Compare(hosts[count-1]) <= 0 {
 			known[ip.Unmap().String()] = true
 		}
 	}

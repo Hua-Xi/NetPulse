@@ -14,7 +14,7 @@ export function PowerTaskCard({device,login}:{device?:Device;login:Login}){
    }
    void poll();return ()=>{active=false;clearTimeout(timer);};
  },[]);
- return <details><summary>设备上电计时</summary>
+ return <details data-task-controls="power"><summary>设备上电计时</summary>
    <p>勾选一台设备，接通电源时开始。最多观察 2 分钟。</p>
    <button disabled={!device||state?.active} onClick={()=>{setError("");if(device)void api.StartPowerTask(device,login).catch(e=>setError(String(e)));}}>开始上电计时</button>
    {state?.active&&<button onClick={()=>void api.StopFieldAudit("power")}>停止计时</button>}

@@ -1,3 +1,4 @@
+import { version as packageVersion } from "../package.json";
 import { cleanTarget } from "./targets";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { usePageExit } from "./Dialog";
@@ -21,7 +22,7 @@ export function useWorkbench() {
     updateMode(next);
     onEnter?.();
   }, [exit]);
-  const [version, setVersion] = useState("1.0.6");
+  const [version, setVersion] = useState(packageVersion);
   const [config, setConfig] = useState<ProbeConfig>(() =>
     restoreProbe(initial),
   );

@@ -20,12 +20,13 @@ type SinkConfig struct {
 }
 
 type SinkStatus struct {
-	Running  bool   `json:"running"`
-	Listen   string `json:"listen"`
-	BasePort int    `json:"basePort"`
-	Ports    int    `json:"ports"`
-	Active   int    `json:"active"`
-	MaxConns int    `json:"maxConns"`
+	StartedAt int64  `json:"startedAt,omitempty"`
+	Running   bool   `json:"running"`
+	Listen    string `json:"listen"`
+	BasePort  int    `json:"basePort"`
+	Ports     int    `json:"ports"`
+	Active    int    `json:"active"`
+	MaxConns  int    `json:"maxConns"`
 }
 
 type sink struct {
@@ -65,7 +66,7 @@ func (m *Manager) StartSink(c SinkConfig) (SinkStatus, error) {
 	if c.MaxConns == 0 {
 		c.MaxConns = 16
 	}
-	s := &sink{conns: make(map[net.Conn]struct{}), status: SinkStatus{Running: true, Listen: c.Listen, BasePort: c.BasePort, Ports: c.Ports, MaxConns: min(32, c.MaxConns)}}
+	s := &sink{conns: make(map[net.Conn]struct{}), status: SinkStatus{StartedAt: time.Now().UnixMilli(), Running: true, Listen: c.Listen, BasePort: c.BasePort, Ports: c.Ports, MaxConns: min(32, c.MaxConns)}}
 	for i := 0; i < c.Ports; i++ {
 		port := c.BasePort + i
 		ln, err := net.Listen("tcp4", net.JoinHostPort(c.Listen, strconv.Itoa(port)))

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import Confirmation from "./Confirmation";
 import { TreeMap } from "./TreeMap";
 import { message, native, request } from "./api";
-import { Card, Field, Notice, useJob } from "./ui";
+import { Field, Notice, useJob } from "./ui";
 
 type Route = { status?: string; match?: string; next: string };
 type Choice = { label: string; next: string };
@@ -240,7 +240,7 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
       return {status:"yellow", evidence:"已回读当前接口 · "+networkFacts+"。链路灯与 DHCP Offer 需单独核对。"};
     }
     if(needsTarget(action)&&!destination&&!n.params?.url)return blocked("请填写这个检查的目标后继续。");
-    if(snmpActions.includes(action)&&(!first||!inputs.community))return blocked("请输入当前设备的 SNMP 只读团体字后继续。");
+    if(snmpActions.includes(action)&&(!first||!inputs.community))return blocked("请输入当前设备的 SNMP 只读团体名后继续。");
     if(action==="nvr_check"&&(!first||!inputs.user||!inputs.password))return blocked("请输入录像机的只读账号后继续。");
     if(action==="scan"&&destination.includes("/")&&(!first||inputs.scope!==destination))
       return blocked("请在本卡确认扫描网段后继续。");
@@ -251,7 +251,7 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
         const link = {adapter:adapter.name,source:adapter.ip};
         const peer=await request<{paired:boolean;probe?:boolean;actions?:string[]}>("link",{...link,direction:"status"});
         if(!peer.paired || !peer.probe || !peer.actions?.includes(action)) {
-          const evidence="未测 · 请到「同网段直传」配对已开放只读探针的电脑，或人工核对。";
+          const evidence="未测 · 请到「跨端直传」配对已开放只读探针的电脑，或人工核对。";
           return on169 ? {status:"yellow",evidence} : blocked(evidence);
         }
         const result=await request<{observation:{status:string;evidence:string}}>("link",{
@@ -289,7 +289,7 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
         password:first&&["nvr_check","cctv_check"].includes(action)?inputs.password:undefined,confirmed:inputs.scope===destination});
     } catch(err) {
       const evidence=err instanceof Error ? err.message : "这一步没有完成，请核对输入后重试。";
-      if(/权限|授权|认证|请输入|请填写|请选择|密钥|团体字|账号|锁定/.test(evidence))return blocked(evidence);
+      if(/权限|授权|认证|请输入|请填写|请选择|密钥|团体[字名]|账号|锁定/.test(evidence))return blocked(evidence);
       return {status:"yellow",evidence};
     }
   }
@@ -322,9 +322,10 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
     return <TreeEditor initial={editing.tree} isNew={editing.isNew} onCancel={()=>setEditing(null)}
       onSave={candidate=>save(candidate,editing.original)} measure={measure}/>;
   }
-  return <Card title="选择剧本">
-    {on169 && <p>{apipaStale ? "入口网卡已变化，请返回重新选择。" :
-      "排查接口 · "+(adapter?(maskInterface?"已打码":adapter.name+" · "+adapter.ip):"未获取")}</p>}
+  return <section className="card tree-run">
+    <div className="tree-run-heading">
+      <h2>{tree?.name || "分支排障树"}</h2>
+      <details className="tree-manage"><summary>管理剧本</summary>
     <Field label="剧本"><select value={selected} disabled={job.busy} onChange={e=>select(Number(e.target.value))}>
       {[...builtins,...custom].map((t,i)=><option key={i} value={i}>{t.name}</option>)}
     </select></Field>
@@ -340,8 +341,43 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
     <details><summary>手工粘贴剧本 JSON</summary><textarea aria-label="剧本 JSON" value={raw} onChange={e=>setRaw(e.target.value)}/>
       <button disabled={job.busy||!raw.trim()} onClick={()=>void job.run(()=>save(JSON.parse(raw.replace(/^\uFEFF/,""))))}>校验并保存</button>
     </details>
+      </details>
+    </div>
+    {on169 && <p>{apipaStale ? "入口网卡已变化，请返回重新选择。" :
+      "排查接口 · "+(adapter?(maskInterface?"已打码":adapter.name+" · "+adapter.ip):"未获取")}</p>}
     <Notice>{(job.error||note) && <span style={{whiteSpace:"pre-line"}}>{job.error||note}</span>}</Notice>
     {node&&<>
+      <h3>第 {history.length+1} 步 · {node.title}</h3>
+      {node.type==="probe"&&<>
+        <p>{say(node.action||"")}</p>
+        {(needsTarget(node.action||"") && !(on169 && node.id==="local")||node.action==="dns_race")&&<Field label="检查目标">
+          <input disabled={job.busy||!!node.params?.target} value={cardTarget(node)} onChange={e=>{setTarget(e.target.value);setScope("");}}
+            placeholder={node.action==="dns_race"?"www.baidu.com":"网址或设备地址"}/>
+        </Field>}
+        {node.action==="port_check"&&!node.params?.port&&<Field label="TCP 端口"><input value={port} onChange={e=>setPort(e.target.value)}/></Field>}
+        {snmpActions.includes(node.action||"")&&<Field label="只读团体名（问网管要的 SNMP 只读密码，默认一般填 public）"><input type="password" value={community} onChange={e=>setCommunity(e.target.value)}/></Field>}
+        {["nvr_check","cctv_check"].includes(node.action||"")&&<>
+          {node.action==="nvr_check"&&<Field label="录像机厂商"><select value={vendor} onChange={e=>setVendor(e.target.value)}><option value="hikvision">海康</option><option value="dahua">大华</option></select></Field>}
+          <Field label="设备账号"><input value={user} onChange={e=>setUser(e.target.value)}/></Field>
+          <Field label="设备密码"><input type="password" value={password} onChange={e=>setPassword(e.target.value)}/></Field>
+        </>}
+        {node.action==="scan"&&cardTarget(node).includes("/")&&<label className="check">
+          <input type="checkbox" checked={scope===cardTarget(node)} onChange={e=>setScope(e.target.checked?cardTarget(node):"")}/>确认扫描这个内网网段
+        </label>}
+        <button disabled={job.busy} onClick={()=>void job.run(()=>runChecks(node))}>{job.busy?"正在自动检查…":"开始查这一步"}</button>
+        {job.busy&&<button onClick={()=>{runID.current++;setNote("将在当前检查回执后停止。");}}>停止连续检查</button>}
+        {rootActions.includes(node.action||"")&&onRoot&&<button disabled={job.busy} onClick={onRoot}>前往 Root 设置</button>}
+        <button onClick={()=>onComputer(JSON.stringify(tree))}>转交电脑</button>
+        <Field label="观测状态"><select value={status} disabled={job.busy} onChange={e=>setStatus(e.target.value)}>
+          <option value="green">正常</option><option value="yellow">待核对</option><option value="red">异常</option>
+        </select></Field>
+        <Field label="现场证据"><textarea value={evidence} disabled={job.busy} onChange={e=>{setEvidence(e.target.value);setPendingAt(e.target.value ? new Date().toISOString() : "");}} placeholder="记录实测结果，或说明为什么暂未检测"/></Field>
+        <button disabled={job.busy||!evidence.trim()} onClick={()=>void job.run(()=>followEvidence(status,evidence))}>按证据进入分支</button>
+      </>}
+      {node.instructions&&<p className="assist-text">{node.instructions}</p>}
+      {node.choices?.map(c=><button key={c.label} onClick={()=>follow({next:c.next,status:"",evidence:c.label})}>{c.label}</button>)}
+      {node.steps&&<ol>{node.steps.filter(s=>s!==aiHandoff).map((s,i)=><li key={i}>{s}</li>)}</ol>}
+      <button disabled={!history.length&&!evidence} onClick={()=>onAI([tree.name,...history.map((h,i)=>byID(trail[i])+" · "+h.evidence),evidence].filter(Boolean).join("\n").slice(0,2400))}>带实测证据进入 AI 会诊</button>
       <details className="run-resume">
         <summary>排障续查卡</summary>
         {recordedDevice && <p>记录中的设备 · {maskInterface?"已打码":[recordedDevice.ip,recordedDevice.mac,recordedDevice.serial,recordedDevice.model,recordedDevice.adapter].filter(Boolean).join(" · ")}</p>}
@@ -366,40 +402,9 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
       <details><summary>完整路径图</summary><TreeMap mode="run" tree={tree} current={node.id} visited={trail.slice(0,-1)} busy={job.busy}
         onRewind={id=>{setHistory(history.slice(0,trail.indexOf(id)));setEvidence("");setStatus("yellow");setPendingAt("");setObservation("");}}/></details>
       {history.length>0&&<p>上一节点 · {history[history.length-1].evidence}</p>}
-      <h3>{node.title}</h3>
-      {node.type==="probe"&&<>
-        <p>{say(node.action||"")}</p>
-        {(needsTarget(node.action||"") && !(on169 && node.id==="local")||node.action==="dns_race")&&<Field label="检查目标">
-          <input disabled={job.busy||!!node.params?.target} value={cardTarget(node)} onChange={e=>{setTarget(e.target.value);setScope("");}}
-            placeholder={node.action==="dns_race"?"www.baidu.com":"网址或设备地址"}/>
-        </Field>}
-        {node.action==="port_check"&&!node.params?.port&&<Field label="TCP 端口"><input value={port} onChange={e=>setPort(e.target.value)}/></Field>}
-        {snmpActions.includes(node.action||"")&&<Field label="SNMP 只读团体字"><input type="password" value={community} onChange={e=>setCommunity(e.target.value)}/></Field>}
-        {["nvr_check","cctv_check"].includes(node.action||"")&&<>
-          {node.action==="nvr_check"&&<Field label="录像机厂商"><select value={vendor} onChange={e=>setVendor(e.target.value)}><option value="hikvision">海康</option><option value="dahua">大华</option></select></Field>}
-          <Field label="设备账号"><input value={user} onChange={e=>setUser(e.target.value)}/></Field>
-          <Field label="设备密码"><input type="password" value={password} onChange={e=>setPassword(e.target.value)}/></Field>
-        </>}
-        {node.action==="scan"&&cardTarget(node).includes("/")&&<label className="check">
-          <input type="checkbox" checked={scope===cardTarget(node)} onChange={e=>setScope(e.target.checked?cardTarget(node):"")}/>确认扫描这个内网网段
-        </label>}
-        <button disabled={job.busy} onClick={()=>void job.run(()=>runChecks(node))}>{job.busy?"正在自动检查…":"运行检查"}</button>
-        {job.busy&&<button onClick={()=>{runID.current++;setNote("将在当前检查回执后停止。");}}>停止连续检查</button>}
-        {rootActions.includes(node.action||"")&&onRoot&&<button disabled={job.busy} onClick={onRoot}>前往 Root 设置</button>}
-        <button onClick={()=>onComputer(JSON.stringify(tree))}>转交电脑</button>
-        <Field label="观测状态"><select value={status} disabled={job.busy} onChange={e=>setStatus(e.target.value)}>
-          <option value="green">正常</option><option value="yellow">待核对</option><option value="red">异常</option>
-        </select></Field>
-        <Field label="现场证据"><textarea value={evidence} disabled={job.busy} onChange={e=>{setEvidence(e.target.value);setPendingAt(e.target.value ? new Date().toISOString() : "");}} placeholder="记录实测结果，或说明为什么暂未检测"/></Field>
-        <button disabled={job.busy||!evidence.trim()} onClick={()=>void job.run(()=>followEvidence(status,evidence))}>按证据进入分支</button>
-      </>}
-      {node.instructions&&<p className="assist-text">{node.instructions}</p>}
-      {node.choices?.map(c=><button key={c.label} onClick={()=>follow({next:c.next,status:"",evidence:c.label})}>{c.label}</button>)}
-      {node.steps&&<ol>{node.steps.filter(s=>s!==aiHandoff).map((s,i)=><li key={i}>{s}</li>)}</ol>}
-      <button disabled={!history.length&&!evidence} onClick={()=>onAI([tree.name,...history.map((h,i)=>byID(trail[i])+" · "+h.evidence),evidence].filter(Boolean).join("\n").slice(0,2400))}>带实测证据进入 AI 会诊</button>
     </>}
 
-  </Card>;
+  </section>;
 }
 type EditorType = keyof typeof nodeTypeLabels;
 const editorTypes: EditorType[] = ["probe", "choice", "ending", aiHandoff];
@@ -660,7 +665,7 @@ function Trial({node,measure}: {node: Node; measure: Measure}) {
   }
 
   return <div className="tree-trial">
-    {snmpActions.includes(action) && <Field label="试跑用 SNMP 只读团体字"><input type="password"
+    {snmpActions.includes(action) && <Field label="试跑用只读团体名（问网管要的 SNMP 只读密码，默认一般填 public）"><input type="password"
       value={inputs.community} onChange={e=>setInputs({...inputs,community:e.target.value})}/></Field>}
     {(action==="cctv_check" || action==="nvr_check") && <>
       {action==="nvr_check" && <Field label="录像机厂商"><select value={inputs.vendor}

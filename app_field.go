@@ -7,6 +7,8 @@ import (
 	"netpulse/internal/discovery"
 	"netpulse/internal/envcheck"
 	"netpulse/internal/inventory"
+	"netpulse/internal/session"
+	"time"
 
 	"netpulse/internal/scanner"
 	"netpulse/internal/storage"
@@ -25,7 +27,7 @@ func (a *App) FieldOptions() (FieldOptions, error) {
 	return FieldOptions{ne == nil, discovery.PassiveAvailable(), ads}, e
 }
 func (a *App) RunNativeScan(c scanner.BatchConfig, o scanner.NativeOptions) (string, error) {
-	r, e := a.runScan(a.ctx, true, func(ctx context.Context) (scanner.Report, error) {
+	r, e := a.runScan(a.ctx, true, c.Targets, func(ctx context.Context) (scanner.Report, error) {
 		a.scanMu.Lock()
 		a.scanStatus.Progress.Stage = "本机 Nmap 正在测量"
 		a.scanMu.Unlock()
@@ -45,6 +47,7 @@ func (a *App) discover(parent context.Context, c discovery.Config) (discovery.Re
 	}
 	ctx, cancel := context.WithCancel(parent)
 	a.discoveryCancel = cancel
+	a.discoveryActivity = session.Activity{ID: "discovery", Kind: "discovery", Target: fmt.Sprintf("网卡 %d", c.Index), StartedAt: time.Now().UnixMilli()}
 	a.scanWG.Add(1)
 	a.scanMu.Unlock()
 	defer func() { cancel(); a.scanMu.Lock(); a.discoveryCancel = nil; a.scanMu.Unlock(); a.scanWG.Done() }()

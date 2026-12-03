@@ -1,0 +1,29 @@
+.transfer-tabs,
+.drop-panel .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin: 8px 0;
+}
+.transfer-tabs .button {
+  height: auto;
+  min-height: 35px;
+  white-space: normal;
+}
+.transfer-tabs [aria-pressed="true"],
+.drop-panel [aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.drop-inbox {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.drop-inbox h4 {
+  margin-top: 0;
+}

@@ -52,6 +52,7 @@ type Item struct {
 	PartialFile string `json:"partialFile,omitempty"`
 }
 type View struct {
+	StartedAt int64    `json:"startedAt,omitempty"`
 	Active    bool     `json:"active"`
 	Addresses []string `json:"addresses"`
 	Self      Peer     `json:"self"`
@@ -73,6 +74,7 @@ type seen struct {
 	last time.Time
 }
 type Service struct {
+	startedAt int64
 	mu        sync.Mutex
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -160,6 +162,7 @@ func (s *Service) Start(dir, name, platform, version string, native ...Interface
 	ctx := s.ctx
 	server := &http.Server{Handler: http.HandlerFunc(s.handle), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8192, BaseContext: func(net.Listener) context.Context { return ctx }}
 	s.server = server
+	s.startedAt = time.Now().UnixMilli()
 	links := adapters(native)
 	s.addresses = s.localAddresses(links)
 	s.discovery = ""
@@ -191,7 +194,7 @@ func active(status string) bool {
 func (s *Service) View() View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := View{Active: s.server != nil, Self: s.self, Addresses: append([]string{}, s.addresses...), Discovery: s.discovery}
+	v := View{StartedAt: s.startedAt, Active: s.server != nil, Self: s.self, Addresses: append([]string{}, s.addresses...), Discovery: s.discovery}
 	if s.autoUntil.After(time.Now()) {
 		v.AutoUntil = s.autoUntil.Unix()
 	}

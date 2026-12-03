@@ -37,7 +37,7 @@ function decode(text: string): Profile["addresses"] {
     .map((s, i) => {
       const [ip, prefix, ...other] = s.split("/");
       if (!ip || !prefix || other.length || !/^\d+$/.test(prefix))
-        throw new Error("每行请输入完整 IPv4 CIDR，如 192.168.1.20/24");
+        throw new Error("每行请输入 IPv4 地址和前缀长度，如 192.168.1.20/24");
       return { ip, prefix: Number(prefix), skip: i > 0 };
     });
 }
@@ -390,7 +390,7 @@ export function NetcardPage({
         {!draft.dhcp && (
           <div className="alpha-grid">
             <label>
-              静态地址，每行一个 IPv4 CIDR
+              静态 IPv4 地址和前缀长度（每行一个，如 192.168.1.20/24）
               <textarea
                 rows={3}
                 value={addresses}

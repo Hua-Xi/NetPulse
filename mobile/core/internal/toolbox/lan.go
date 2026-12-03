@@ -114,11 +114,21 @@ func Ports(ctx context.Context, p netip.Prefix, target string) ([]PortResult, er
 }
 
 type Lamp struct {
+	startedAt   int64
+	target      string
 	mu          sync.Mutex
 	closed      bool
 	morseCancel context.CancelFunc
 }
 
+func (s *Lamp) Activity() (string, int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.morseCancel == nil {
+		return "", 0
+	}
+	return s.target, s.startedAt
+}
 func (s *Lamp) Running() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.morseCancel != nil }
 func (s *Lamp) Stop() {
 	s.mu.Lock()
@@ -151,6 +161,8 @@ func (s *Lamp) Morse(ctx context.Context, p netip.Prefix, target string, seconds
 	}
 	run, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	s.morseCancel = cancel
+	s.target = target
+	s.startedAt = time.Now().UnixMilli()
 	s.mu.Unlock()
 	defer func() { cancel(); s.mu.Lock(); s.morseCancel = nil; s.mu.Unlock() }()
 	socket, err := icmp.ListenPacket("udp4", p.Addr().String())

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"netpulse/internal/capture"
 	"netpulse/internal/projectio"
@@ -28,7 +29,7 @@ type fieldConsole struct {
 }
 
 func (a *App) PacketCapture(c capture.Config) (capture.Report, error) {
-	ctx, end, e := a.fieldJobs.begin(a.ctx, "capture")
+	ctx, end, e := a.fieldJobs.begin(a.ctx, "capture", fmt.Sprintf("网卡 %d", c.Interface))
 	if e != nil {
 		return capture.Report{}, e
 	}

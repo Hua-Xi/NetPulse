@@ -123,7 +123,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
       <button disabled={job.busy||!selected.length} onClick={()=>void job.run(()=>run("materials"))}>批量获取二维码和 400 XML</button>
       <button disabled={job.busy||!exportable.length||exportable.length>64} onClick={()=>void job.run(exportZip)}>批量导出 400 ZIP</button>
     </div>
-    <Field label="统一密码（8–16 字节，建议含大小写和数字）">
+    <Field label="统一密码（8–16 位字母/数字/符号）">
       <input type="password" maxLength={16} autoComplete="new-password" disabled={job.busy} value={password} onChange={e=>setPassword(e.target.value)}/>
     </Field>
     <small>{passwordHint(password)}</small>

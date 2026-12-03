@@ -88,7 +88,7 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
         if (!next.enabled) { setReport(undefined); setHops(undefined); }
       })}>{state?.enabled ? "关闭 Root 增强" : "开启 Root 增强"}</button>
     {state && !state.available && <Notice>当前设备没有可用的 su。普通诊断照常使用。</Notice>}
-    {capturing&&<button onClick={()=>void probeJob.run(()=>request("activities/stop",{kind:"capture"}))}>停止抓包</button>}
+    {capturing&&<button data-task-controls="capture" onClick={()=>void probeJob.run(()=>request("activities/stop",{kind:"capture"}))}>停止抓包</button>}
     {summary&&<details><summary>抓包摘要 · {summary.frames} 帧 · {summary.bytes} 字节</summary>
       {visibleRows.map(row=><p key={row.number}><b>#{row.number} · {row.protocol}</b> · {row.length} 字节 · {new Date(row.at).toLocaleTimeString()}
         {!masked&&<><br/>{row.source} → {row.destination}</>}</p>)}
