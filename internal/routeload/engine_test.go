@@ -74,15 +74,16 @@ func TestPresetsModesAndLimits(t *testing.T) {
 }
 
 type fakeTransport struct {
-	active, created  atomic.Int32
-	rtt              time.Duration
-	delayAfter       int32
-	failAfter        int32
-	started          atomic.Bool
-	blackhole        bool
-	blockDuringBurst chan struct{}
-	burstStarted     sync.Once
-	inFlight         atomic.Int32
+	active, created          atomic.Int32
+	rtt                      time.Duration
+	delayAfter               int32
+	failAfter                int32
+	started                  atomic.Bool
+	blackhole                bool
+	blockDuringBurst         chan struct{}
+	burstStarted             sync.Once
+	inFlight                 atomic.Int32
+	uploadRate, downloadRate atomic.Int32
 }
 
 type fakeHold struct {
@@ -131,7 +132,12 @@ func (f *fakeTransport) Echo(ctx context.Context) (time.Duration, error) {
 	return 5 * time.Millisecond, nil
 }
 
-func (f *fakeTransport) Burst(ctx context.Context, _ bool, _ int) error {
+func (f *fakeTransport) Burst(ctx context.Context, download bool, _, bytesPerSec int) error {
+	if download {
+		f.downloadRate.Store(int32(bytesPerSec))
+	} else {
+		f.uploadRate.Store(int32(bytesPerSec))
+	}
 	f.inFlight.Add(1)
 	defer f.inFlight.Add(-1)
 	if f.blockDuringBurst != nil {
@@ -265,7 +271,7 @@ func TestFiveDeviceStageAtWiFiRTT(t *testing.T) {
 	const rtt = 25 * time.Millisecond
 	wire := &fakeTransport{rtt: rtt}
 	test := run{wire: wire, baseline: rtt}
-	row, outcome := test.stage(context.Background(), scenarios["office"], 5, false, standardTiming, func() {}, func() {})
+	row, outcome := test.stage(context.Background(), scenarios["office"], 5, 0, false, standardTiming, func() {}, func() {})
 	for _, socket := range test.holds {
 		_ = socket.Close()
 	}
@@ -276,5 +282,22 @@ func TestFiveDeviceStageAtWiFiRTT(t *testing.T) {
 	if wire.created.Load() != 100 || wire.active.Load() != 0 || wire.inFlight.Load() != 0 {
 		t.Fatalf("unexpected socket accounting: opened=%d, held=%d, bursts=%d",
 			wire.created.Load(), wire.active.Load(), wire.inFlight.Load())
+	}
+}
+
+func TestPairedStageUsesCappedRatesForPacingAndDelivery(t *testing.T) {
+	profile := scenarios["office"]
+	if up, down := burstRates(profile, 5, 0); up+down != 1125000 {
+		t.Fatalf("zero limit changed the scenario: %d + %d", up, down)
+	}
+	wire := &fakeTransport{}
+	run := run{wire: wire, baseline: 5 * time.Millisecond}
+	_, outcome := run.stage(context.Background(), profile, 5, 2, false, shortClock, func() {}, func() {})
+	for _, hold := range run.holds {
+		_ = hold.Close()
+	}
+	if outcome != success || wire.uploadRate.Load() != 50000 || wire.downloadRate.Load() != 200000 {
+		t.Fatalf("unexpected capped stage: %s, up=%d, down=%d", outcome.reason(),
+			wire.uploadRate.Load(), wire.downloadRate.Load())
 	}
 }

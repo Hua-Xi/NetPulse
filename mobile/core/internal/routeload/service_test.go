@@ -113,3 +113,26 @@ func TestSingleServiceUsesConfiguredIPv4Resolver(t *testing.T) {
 		t.Fatal("single test resolved the hostname more than once")
 	}
 }
+
+func TestServiceDistinguishesDefaultFromExplicitZero(t *testing.T) {
+	zero := 0
+	for _, tc := range []struct {
+		limit *int
+		want  int
+	}{
+		{nil, 50}, {&zero, 0},
+	} {
+		service := new(Service)
+		// The invalid URL completes without making outbound requests.
+		q := Request{Method: "single", LimitMbps: tc.limit, Source: "192.168.15.2", Target: "invalid",
+			Scenario: "office", Mode: "low", Confirmed: true}
+		if err := service.Start(q, Link{}, false, nil, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		service.Stop()
+		result := service.View(nil, "").Client.Result
+		if result == nil || result.LimitMbps == nil || *result.LimitMbps != tc.want {
+			t.Fatalf("requested %v, expected %d Mbps, got %+v", tc.limit, tc.want, result)
+		}
+	}
+}

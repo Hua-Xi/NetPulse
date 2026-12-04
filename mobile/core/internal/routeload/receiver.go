@@ -218,7 +218,8 @@ func (r *Receiver) readConnection(conn *net.TCPConn, ip netip.Addr, controlPort 
 		}
 		r.mu.Unlock()
 	}()
-	conn.SetDeadline(time.Now().Add(operationTimeout))
+	deadline := time.Now().Add(operationTimeout)
+	conn.SetDeadline(deadline)
 	var header [headerSize]byte
 	if _, err := io.ReadFull(conn, header[:]); err != nil || string(header[:len(prefix)]) != prefix {
 		return
@@ -255,15 +256,15 @@ func (r *Receiver) readConnection(conn *net.TCPConn, ip netip.Addr, controlPort 
 		}
 		return
 	}
-	if op != opHold && op != opProbe && op != opUpload && op != opDownload {
+	if op != opHold && op != opProbe && op != opUpload && op != opDownload && op != opPacedDownload {
 		return
 	}
 	var key [keySize]byte
 	if _, err := io.ReadFull(conn, key[:]); err != nil {
 		return
 	}
-	bytes := 0
-	if op == opUpload || op == opDownload {
+	bytes, bytesPerSec := 0, 0
+	if op == opUpload || op == opDownload || op == opPacedDownload {
 		var size [4]byte
 		if _, err := io.ReadFull(conn, size[:]); err != nil {
 			return
@@ -273,6 +274,17 @@ func (r *Receiver) readConnection(conn *net.TCPConn, ip netip.Addr, controlPort 
 			return
 		}
 		bytes = int(n)
+	}
+	if op == opPacedDownload {
+		var rate [4]byte
+		if _, err := io.ReadFull(conn, rate[:]); err != nil {
+			return
+		}
+		n := binary.BigEndian.Uint32(rate[:])
+		if n == 0 || n > maxLimitMbps*bytesPerMbps {
+			return
+		}
+		bytesPerSec = int(n)
 	}
 	peer, reply := r.admit(conn, ip, op, key, bytes)
 	if reply != wireOK {
@@ -292,6 +304,10 @@ func (r *Receiver) readConnection(conn *net.TCPConn, ip netip.Addr, controlPort 
 		conn.Read(header[:1])
 	case opDownload:
 		sendPayload(conn, bytes)
+	case opPacedDownload:
+		ctx, cancel := context.WithDeadline(r.ctx, deadline)
+		defer cancel()
+		_ = sendPacedPayload(ctx, conn, bytes, bytesPerSec)
 	case opUpload:
 		if discardPayload(conn, bytes) == nil {
 			sendReply(conn, wireOK)
@@ -368,7 +384,7 @@ func (r *Receiver) admit(conn *net.TCPConn, ip netip.Addr, op byte, key [keySize
 		if !p.probeRate.allow(now, probesPerSecond, probesPerSecond/4, 1) {
 			return nil, wireLimit
 		}
-	case opUpload, opDownload:
+	case opUpload, opDownload, opPacedDownload:
 		if p.bursts == maxBursts || !p.burstRate.allow(now, burstBytesPerSecond, 2*maxBurst, bytes) {
 			return nil, wireLimit
 		}
@@ -386,7 +402,7 @@ func (r *Receiver) releaseStream(p *pairedPeer, conn *net.TCPConn, op byte) {
 	switch op {
 	case opHold:
 		p.holds--
-	case opUpload, opDownload:
+	case opUpload, opDownload, opPacedDownload:
 		p.bursts--
 	}
 }

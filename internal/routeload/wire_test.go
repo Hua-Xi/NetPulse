@@ -125,11 +125,11 @@ func TestPairedTrafficAndCancellationReleasesSockets(t *testing.T) {
 	}
 	wg.Wait()
 	for _, download := range []bool{false, true} {
-		if err := s.Burst(ctx, download, 128*1024); err != nil {
+		if err := s.Burst(ctx, download, 128*1024, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.Burst(ctx, true, maxBurst+1); err == nil {
+	if err := s.Burst(ctx, true, maxBurst+1, 0); err == nil {
 		t.Fatal("out-of-range burst admitted")
 	}
 	cancel()
@@ -194,5 +194,26 @@ func TestOnlyAuthenticatedWorkersAndIdleReceiver(t *testing.T) {
 			t.Fatalf("UDP listener left open: %v", err)
 		}
 		u.Close()
+	}
+}
+
+func TestPairedBurstPacesBothSenders(t *testing.T) {
+	r := newReceiver(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	addr := r.Status()
+	session, err := OpenSession(ctx, addr.Address, addr.Code, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	for _, down := range []bool{false, true} {
+		started := time.Now()
+		if err := session.Burst(ctx, down, 16*1024, 128*1024); err != nil {
+			t.Fatalf("paced transfer (download=%v): %v", down, err)
+		}
+		if elapsed := time.Since(started); elapsed < 125*time.Millisecond {
+			t.Fatalf("sender ran ahead of the limit: %v (download=%v)", elapsed, down)
+		}
 	}
 }

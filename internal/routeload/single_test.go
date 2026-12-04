@@ -3,6 +3,7 @@
 package routeload
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"fmt"
@@ -165,6 +166,29 @@ func TestSingleCancellationClosesResponseAndGatewayWatch(t *testing.T) {
 		case <-ch:
 		case <-deadline:
 			t.Fatal("response or gateway observer remained after stop")
+		}
+	}
+}
+
+func TestSingleCustomLimitAndZeroSafetyCeiling(t *testing.T) {
+	for _, tc := range []struct{ limit, effective int }{
+		{0, 500}, {1, 1}, {20, 20}, {50, 50}, {500, 500},
+	} {
+		limits, err := singleLimitsFor(tc.limit)
+		if err != nil || limits.bytesPerSec != int64(tc.effective)*125000 ||
+			limits.maxBytes != 50<<20 || limits.maxTime != 10*time.Second {
+			t.Fatalf("limit=%d, config=%+v, err=%v", tc.limit, limits, err)
+		}
+		started := time.Now()
+		const size = 16000
+		read, err := readSingle(context.Background(), bytes.NewReader(make([]byte, size)), limits)
+		if err != nil || read != size || time.Since(started) < time.Duration(size)*time.Second/time.Duration(limits.bytesPerSec) {
+			t.Fatalf("reading at %d Mbps: bytes=%d, elapsed=%v, err=%v", tc.effective, read, time.Since(started), err)
+		}
+	}
+	for _, limit := range []int{-1, 501} {
+		if _, err := singleLimitsFor(limit); err == nil {
+			t.Fatalf("accepted invalid limit %d", limit)
 		}
 	}
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Assist from "../src/Assist";
 import { AI_HANDOFF_EVENT, AskAIButton, type HandoffDraft } from "../src/aiHandoff";
@@ -33,7 +33,7 @@ const root=createRoot(host);
 function Fixture() {
   const [open,setOpen]=useState(false);
   const [entry,setEntry]=useState<HandoffDraft>();
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     function pick(ev:Event) {
       setEntry((ev as CustomEvent<HandoffDraft>).detail);
       setOpen(true);

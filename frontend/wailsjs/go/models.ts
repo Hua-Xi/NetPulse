@@ -6946,6 +6946,7 @@ export namespace routeload {
 	    limited: boolean;
 	    reason?: string;
 	    conclusion: string;
+	    limitMbps?: number;
 	    method: string;
 	    scenario: string;
 	    mode: string;
@@ -6976,6 +6977,7 @@ export namespace routeload {
 	        this.limited = source["limited"];
 	        this.reason = source["reason"];
 	        this.conclusion = source["conclusion"];
+	        this.limitMbps = source["limitMbps"];
 	        this.method = source["method"];
 	        this.scenario = source["scenario"];
 	        this.mode = source["mode"];
@@ -7065,6 +7067,7 @@ export namespace routeload {
 	}
 
 	export class Request {
+	    limitMbps?: number;
 	    method: string;
 	    source: string;
 	    target: string;
@@ -7080,6 +7083,7 @@ export namespace routeload {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.limitMbps = source["limitMbps"];
 	        this.method = source["method"];
 	        this.source = source["source"];
 	        this.target = source["target"];

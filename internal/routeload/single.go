@@ -21,6 +21,7 @@ import (
 // SingleConfig measures one authorized file download and, when available, the
 // gateway observed through the caller's selected interface.
 type SingleConfig struct {
+	LimitMbps    int `json:"limitMbps,omitempty"`
 	URL          string
 	Authorized   bool
 	Source       string
@@ -60,17 +61,30 @@ var singleActive = make(chan struct{}, 1)
 // RunSingle uses one short, capped HTTP/1.1 download from an operator-managed
 // endpoint. It does not generate sessions or estimate router device capacity.
 func RunSingle(ctx context.Context, cfg SingleConfig) (SingleResult, error) {
+	limits, err := singleLimitsFor(cfg.LimitMbps)
+	if err != nil {
+		return SingleResult{}, err
+	}
 	select {
 	case singleActive <- struct{}{}:
 		defer func() { <-singleActive }()
 	default:
 		return SingleResult{}, errors.New("已有单机测速正在运行")
 	}
-	limits := singleLimits{
-		maxTime: 15 * time.Second, maxBytes: 6 << 20, bytesPerSec: 625000,
-		watchInterval: 500 * time.Millisecond, replyTimeout: 450 * time.Millisecond,
-	}
 	return runSingle(ctx, cfg, limits, singleDependencies{lookup: net.DefaultResolver.LookupNetIP})
+}
+
+func singleLimitsFor(limit int) (singleLimits, error) {
+	if err := validateLimit(limit); err != nil {
+		return singleLimits{}, err
+	}
+	if limit == 0 {
+		limit = maxLimitMbps
+	}
+	return singleLimits{
+		maxTime: 10 * time.Second, maxBytes: 50 << 20, bytesPerSec: int64(limit) * bytesPerMbps,
+		watchInterval: 500 * time.Millisecond, replyTimeout: 450 * time.Millisecond,
+	}, nil
 }
 
 func runSingle(parent context.Context, cfg SingleConfig, limits singleLimits, deps singleDependencies) (SingleResult, error) {
@@ -125,12 +139,7 @@ func runSingle(parent context.Context, cfg SingleConfig, limits singleLimits, de
 			if address != net.JoinHostPort(host, port) {
 				return nil, errors.New("测速连接目标已变化")
 			}
-			conn, err := dialer.DialContext(ctx, "tcp4", net.JoinHostPort(pinned.String(), port))
-			if tcp, ok := conn.(*net.TCPConn); ok {
-				// Keep the amount a fast sender can push ahead of the paced reader small.
-				_ = tcp.SetReadBuffer(32 << 10)
-			}
-			return conn, err
+			return dialer.DialContext(ctx, "tcp4", net.JoinHostPort(pinned.String(), port))
 		},
 	}
 	defer transport.CloseIdleConnections()
@@ -197,7 +206,7 @@ func runSingle(parent context.Context, cfg SingleConfig, limits singleLimits, de
 	case result.DownloadedBytes == limits.maxBytes:
 		result.Reason = "已达到单机测试下载量上限"
 	}
-	result.Conclusion = singleConclusion(result, samples.total-len(samples.rtts), limits.bytesPerSec)
+	result.Conclusion = singleConclusion(result, samples.total-len(samples.rtts), int64(cfg.LimitMbps)*bytesPerMbps)
 	return result, nil
 }
 
@@ -258,11 +267,13 @@ func resolveSingle(ctx context.Context, deps singleDependencies, host string, pr
 // Range header still cannot extend the time or application byte budget.
 func readSingle(ctx context.Context, body io.Reader, limits singleLimits) (int64, error) {
 	var downloaded int64
-	buf := make([]byte, 16<<10)
+	buf := make([]byte, 64<<10)
+	readSize := max(int64(1), min(int64(len(buf)), limits.bytesPerSec/50))
 	for downloaded < limits.maxBytes && ctx.Err() == nil {
-		n, err := body.Read(buf[:min(int64(len(buf)), limits.maxBytes-downloaded)])
+		started := time.Now()
+		n, err := body.Read(buf[:min(readSize, limits.maxBytes-downloaded)])
 		downloaded += int64(n)
-		if n > 0 && !waitSingle(ctx, time.Duration(n)*time.Second/time.Duration(limits.bytesPerSec)) {
+		if n > 0 && !waitSingle(ctx, time.Duration(n)*time.Second/time.Duration(limits.bytesPerSec)-time.Since(started)) {
 			return downloaded, ctx.Err()
 		}
 		if err == io.EOF {

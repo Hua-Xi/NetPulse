@@ -18,10 +18,12 @@ export type RouteLoadConfig = {
   mode: Mode;
   guard: string;
   confirmed: boolean;
+  limitMbps?: number;
 };
 
 export type RouteLoadResult = {
   method: Method;
+  limitMbps?: number;
   scenario?: Scenario;
   mode?: Mode;
   stable?: number;
@@ -93,15 +95,21 @@ function reportValue(result: RouteLoadResult): string {
   return result.atLeast ? "≥ " + result.stable + " 台" : "稳定约 " + result.stable + " 台";
 }
 
+function limitText(result: RouteLoadResult) {
+  if (result.limitMbps === undefined) return "限速未记录";
+  if (result.limitMbps > 0) return "已设限速 " + result.limitMbps + " Mbps";
+  return result.method === "paired" ? "未设置额外限速" : "未设置用户限速（下载上限 500 Mbps）";
+}
+
 function matchesBaseline(result: RouteLoadResult, baseline?: RouteLoadResult): baseline is RouteLoadResult {
-  return !!baseline && result.method === baseline.method &&
+  return !!baseline && result.method === baseline.method && result.limitMbps === baseline.limitMbps &&
     (result.method === "single" || result.scenario === baseline.scenario && result.mode === baseline.mode);
 }
 
 // The result contains metrics and backend-generated findings only. Keep credentials
 // and the target address out of both clipboard reports and AI handoffs.
 function reportSummary(result: RouteLoadResult, baseline?: RouteLoadResult) {
-  const lines = ["NetPulse 路由器混合负载测试 · " + methodText(result.method)];
+  const lines = ["NetPulse 路由器混合负载测试 · " + methodText(result.method), limitText(result)];
   if (result.method === "paired") {
     lines.push(scenarioText(result.scenario) + " · " + modeText(result.mode), reportValue(result));
     if (result.atLeast) lines.push("本轮未测到路由器上限。");
@@ -140,6 +148,8 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
   const [scenario, setScenario] = useState<Scenario>("office");
   const [pairedTarget, setPairedTarget] = useState("");
   const [singleTarget, setSingleTarget] = useState("");
+  const [pairedLimit, setPairedLimit] = useState("0");
+  const [singleLimit, setSingleLimit] = useState("50");
   const [pin, setPIN] = useState("");
   const [guard, setGuard] = useState("");
   const [source, setSource] = useState("");
@@ -226,7 +236,10 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
   const target = (paired ? pairedTarget : singleTarget).trim();
   const readyTarget = paired ? /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$/.test(target) && /^[0-9]{4}$/.test(pin) :
     /^https?:\/\/[^\s/?#]+(?:[/?#]|$)/i.test(target);
-  const canStart = ready && !listener && !!selected && readyTarget && (!requiresConfirmation || confirmed);
+  const limitInput = paired ? pairedLimit : singleLimit;
+  const limitMbps = limitInput === "" ? undefined : Number(limitInput);
+  const validLimit = limitMbps === undefined || (/^[0-9]+$/.test(limitInput) && limitMbps <= 500);
+  const canStart = validLimit && ready && !listener && !!selected && readyTarget && (!requiresConfirmation || confirmed);
 
   function chooseMethod(next: Method) {
     setMethod(next);
@@ -242,7 +255,7 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
     }
     void run("start", () => api.start({
       method, source: selected, target, pin: paired ? pin : "", scenario,
-      mode: paired ? mode : "low", guard: paired ? guard.trim() : "", confirmed,
+      mode: paired ? mode : "low", guard: paired ? guard.trim() : "", confirmed, limitMbps,
     }));
   }
 
@@ -302,7 +315,13 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
             onChange={event => {setPIN(event.target.value);setConfirmed(false);}} /></label>
         </> : <label>自有测速文件网址<input {...networkInput} required placeholder="http://192.168.1.20/test.bin 或 https://…" value={singleTarget} disabled={!ready}
           onChange={event => {setSingleTarget(event.target.value);setConfirmed(false);}} /></label>}
+        <label className="routeload-limit">限速 Mbps（0 = 不限）<input type="number" min={0} max={500} step={1} value={limitInput}
+          disabled={!ready} aria-invalid={!validLimit} onChange={event => {
+            (paired ? setPairedLimit : setSingleLimit)(event.target.value);
+            setConfirmed(false);
+          }} /></label>
       </div>
+      {!validLimit && <small role="status">请填写 0 至 500 的整数。</small>}
       <details className="routeload-advanced">
         <summary>{paired ? "接口与伴随盯防（选填）" : "选择本机接口"}</summary>
         <div className="routeload-fields">
@@ -334,6 +353,7 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
       {result && <>
         {!running && <>
           <h3>{reportValue(result)}</h3>
+          <p>{limitText(result)}</p>
           {result.method === "paired" && result.atLeast && <p>本轮未测到路由器上限。</p>}
           {result.method === "single" && <>
             <p>单机结果包含路由器和宽带出口性能。</p>

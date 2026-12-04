@@ -234,7 +234,7 @@ func (s samples) row(devices int, outcome stageOutcome, hadWarning bool) Row {
 	return row
 }
 
-func (test *run) stage(ctx context.Context, profile scenario, devices int, extreme bool, clock timing, onWarning, onRecovery func()) (Row, stageOutcome) {
+func (test *run) stage(ctx context.Context, profile scenario, devices, limitMbps int, extreme bool, clock timing, onWarning, onRecovery func()) (Row, stageOutcome) {
 	stageCtx, stop := context.WithCancel(ctx)
 	start := time.Now()
 	s := stageSamples{heldBefore: len(test.holds), stop: make(chan stageOutcome, 1)}
@@ -277,11 +277,9 @@ func (test *run) stage(ctx context.Context, profile scenario, devices int, extre
 			})
 		})
 	})
-	bytesPerSecond := devices * profile.peakKbps * 125
-	upRate := bytesPerSecond * profile.uploadPercent / 100
-	downRate := bytesPerSecond - upRate
-	launch(func() { test.bursts(stageCtx, &s, false, upRate, clock) })
-	launch(func() { test.bursts(stageCtx, &s, true, downRate, clock) })
+	upRate, downRate := burstRates(profile, devices, limitMbps)
+	launch(func() { test.bursts(stageCtx, &s, false, upRate, limitMbps > 0, clock) })
+	launch(func() { test.bursts(stageCtx, &s, true, downRate, limitMbps > 0, clock) })
 	if test.watch != nil {
 		launch(func() { test.guard(stageCtx, &s, clock) })
 	}
@@ -306,6 +304,15 @@ func (test *run) stage(ctx context.Context, profile scenario, devices int, extre
 		}
 	}
 	return s.total.row(devices, outcome, s.hadWarning), outcome
+}
+
+func burstRates(profile scenario, devices, limitMbps int) (up, down int) {
+	total := devices * profile.peakKbps * 125
+	if limitMbps > 0 {
+		total = min(total, limitMbps*bytesPerMbps)
+	}
+	up = total * profile.uploadPercent / 100
+	return up, total - up
 }
 
 const burstDutyPercent = 35
@@ -446,11 +453,15 @@ func paced(ctx context.Context, start time.Time, total, rate, concurrency int, c
 	}
 }
 
-func (test *run) bursts(ctx context.Context, s *stageSamples, download bool, rate int, clock timing) {
+func (test *run) bursts(ctx context.Context, s *stageSamples, download bool, rate int, paced bool, clock timing) {
 	cycle := min(time.Second, clock.stage/5)
 	active := cycle * burstDutyPercent / 100
 	budget := int(active.Seconds() * float64(rate))
 	timeout := max(active, 2*clock.timeout)
+	bytesPerSec := 0
+	if paced {
+		bytesPerSec = rate
+	}
 	for next := time.Now(); ctx.Err() == nil; next = next.Add(cycle) {
 		if now := time.Now(); now.Sub(next) >= cycle {
 			next = now
@@ -472,7 +483,7 @@ func (test *run) bursts(ctx context.Context, s *stageSamples, download bool, rat
 				deadline = cycleEnd
 			}
 			op, cancel := context.WithDeadline(ctx, deadline)
-			err := test.wire.Burst(op, download, chunk)
+			err := test.wire.Burst(op, download, chunk, bytesPerSec)
 			cancel()
 			s.add(ctx, err, func(v *samples) {
 				if err == nil {

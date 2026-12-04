@@ -24,6 +24,7 @@ var scenarios = map[string]scenario{
 }
 
 type Config struct {
+	LimitMbps int `json:"limitMbps,omitempty"`
 	Scenario  string
 	Mode      string
 	Mobile    bool
@@ -37,7 +38,7 @@ type Transport interface {
 	Hold(context.Context) (io.Closer, error)
 	Probe(context.Context) (time.Duration, error)
 	Echo(context.Context) (time.Duration, error)
-	Burst(context.Context, bool, int) error
+	Burst(ctx context.Context, download bool, bytes, bytesPerSec int) error
 	Close() error
 }
 
@@ -51,6 +52,7 @@ type Row struct {
 }
 
 type Result struct {
+	LimitMbps  int       `json:"limitMbps"`
 	Running    bool      `json:"running"`
 	Started    time.Time `json:"started"`
 	Ended      time.Time `json:"ended"`
@@ -103,6 +105,9 @@ func stages(mobile, extreme bool) []int {
 }
 
 func (m *Manager) Start(parent context.Context, cfg Config, wire Transport, watch Watch) error {
+	if err := validateLimit(cfg.LimitMbps); err != nil {
+		return err
+	}
 	if cfg.Scenario == "" {
 		cfg.Scenario = "office"
 	}
@@ -132,7 +137,7 @@ func (m *Manager) Start(parent context.Context, cfg Config, wire Transport, watc
 	ctx, cancel := context.WithCancel(parent)
 	m.cancel = cancel
 	m.done = make(chan struct{})
-	m.result = Result{Running: true, Started: time.Now(), Scenario: cfg.Scenario, Mode: cfg.Mode,
+	m.result = Result{Running: true, Started: time.Now(), Scenario: cfg.Scenario, Mode: cfg.Mode, LimitMbps: cfg.LimitMbps,
 		Warnings: slices.Clone(cfg.Warnings), Rows: []Row{}}
 	clock := m.timing
 	if clock == (timing{}) {
@@ -230,7 +235,7 @@ func (m *Manager) run(ctx context.Context, cfg Config, profile scenario, wire Tr
 			return
 		}
 		m.current(level, false)
-		row, outcome := test.stage(ctx, profile, level, extreme, clock, func() { m.current(level, true) }, func() { m.current(level, false) })
+		row, outcome := test.stage(ctx, profile, level, cfg.LimitMbps, extreme, clock, func() { m.current(level, true) }, func() { m.current(level, false) })
 		m.mu.Lock()
 		m.result.Rows = append(m.result.Rows, row)
 		if outcome == success {

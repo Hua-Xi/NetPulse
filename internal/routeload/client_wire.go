@@ -190,7 +190,7 @@ func (c trackedConn) Close() error {
 	return c.TCPConn.Close()
 }
 
-func (s *Session) start(ctx context.Context, op byte, bytes int) (*trackedConn, func(), error) {
+func (s *Session) start(ctx context.Context, op byte, bytes, bytesPerSec int) (*trackedConn, func(), error) {
 	select {
 	case <-s.ctx.Done():
 		return nil, nil, net.ErrClosed
@@ -216,13 +216,17 @@ func (s *Session) start(ctx context.Context, op byte, bytes int) (*trackedConn, 
 	s.mu.Unlock()
 	c := &trackedConn{conn, s}
 	stop := boundOperation(ctx, conn)
-	var header [headerSize + keySize + 4]byte
+	var header [headerSize + keySize + 8]byte
 	copy(header[:], prefix)
 	header[len(prefix)] = op
 	copy(header[headerSize:], s.key[:])
 	n := headerSize + keySize
 	if bytes > 0 {
 		binary.BigEndian.PutUint32(header[n:], uint32(bytes))
+		n += 4
+	}
+	if op == opPacedDownload {
+		binary.BigEndian.PutUint32(header[n:], uint32(bytesPerSec))
 		n += 4
 	}
 	if _, err = conn.Write(header[:n]); err == nil {
@@ -237,7 +241,7 @@ func (s *Session) start(ctx context.Context, op byte, bytes int) (*trackedConn, 
 }
 
 func (s *Session) Hold(ctx context.Context) (io.Closer, error) {
-	conn, stop, err := s.start(ctx, opHold, 0)
+	conn, stop, err := s.start(ctx, opHold, 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +252,7 @@ func (s *Session) Hold(ctx context.Context) (io.Closer, error) {
 
 func (s *Session) Probe(ctx context.Context) (time.Duration, error) {
 	started := time.Now()
-	conn, stop, err := s.start(ctx, opProbe, 0)
+	conn, stop, err := s.start(ctx, opProbe, 0, 0)
 	if err != nil {
 		return 0, err
 	}
@@ -266,15 +270,21 @@ func (s *Session) Probe(ctx context.Context) (time.Duration, error) {
 	return elapsed, nil
 }
 
-func (s *Session) Burst(ctx context.Context, download bool, bytes int) error {
+func (s *Session) Burst(ctx context.Context, download bool, bytes, bytesPerSec int) error {
 	if bytes < 1 || bytes > maxBurst {
 		return errors.New("突发传输数据量超过限制")
+	}
+	if bytesPerSec < 0 || bytesPerSec > maxLimitMbps*bytesPerMbps {
+		return errors.New("突发传输限速无效")
 	}
 	op := opUpload
 	if download {
 		op = opDownload
+		if bytesPerSec > 0 {
+			op = opPacedDownload
+		}
 	}
-	conn, stop, err := s.start(ctx, op, bytes)
+	conn, stop, err := s.start(ctx, op, bytes, bytesPerSec)
 	if err != nil {
 		return err
 	}
@@ -283,7 +293,7 @@ func (s *Session) Burst(ctx context.Context, download bool, bytes int) error {
 	if download {
 		return discardPayload(conn, bytes)
 	}
-	if err := sendPayload(conn, bytes); err != nil {
+	if err := sendPacedPayload(ctx, conn, bytes, bytesPerSec); err != nil {
 		return err
 	}
 	return wireReply(conn)

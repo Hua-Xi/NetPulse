@@ -2,6 +2,7 @@
 package routeload
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"io"
@@ -29,16 +30,17 @@ const (
 )
 
 const (
-	opPair     byte = 'p'
-	opHold     byte = 'h'
-	opProbe    byte = 's'
-	opDownload byte = 'd'
-	opUpload   byte = 'u'
-	opEcho     byte = 'e'
-	wireOK     byte = 'K'
-	wireDenied byte = 'X'
-	wireBusy   byte = 'B'
-	wireLimit  byte = 'L'
+	opPair          byte = 'p'
+	opHold          byte = 'h'
+	opProbe         byte = 's'
+	opDownload      byte = 'd'
+	opPacedDownload byte = 'D'
+	opUpload        byte = 'u'
+	opEcho          byte = 'e'
+	wireOK          byte = 'K'
+	wireDenied      byte = 'X'
+	wireBusy        byte = 'B'
+	wireLimit       byte = 'L'
 )
 
 // ErrPeerLimit distinguishes receiver resource limits from path loss.
@@ -118,7 +120,43 @@ func sendReply(c *net.TCPConn, reply byte) error {
 	return err
 }
 
-var zeroPayload [32 * 1024]byte
+const (
+	maxLimitMbps      = 500
+	defaultSingleMbps = 50
+	bytesPerMbps      = 125000
+)
+
+func validateLimit(limit int) error {
+	if limit < 0 || limit > maxLimitMbps {
+		return errors.New("限速须填写 0 到 500 之间的整数（Mbps）")
+	}
+	return nil
+}
+
+var zeroPayload [64 * 1024]byte
+
+// Pace each sender's payload in small writes without carrying credit into another burst.
+func sendPacedPayload(ctx context.Context, w io.Writer, count, bytesPerSec int) error {
+	if bytesPerSec == 0 {
+		return sendPayload(w, count)
+	}
+	quantum := max(1, min(len(zeroPayload), bytesPerSec/100))
+	for count > 0 {
+		chunk := min(count, quantum)
+		if !sleep(ctx, time.Duration(chunk)*time.Second/time.Duration(bytesPerSec)) {
+			return ctx.Err()
+		}
+		n, err := w.Write(zeroPayload[:chunk])
+		if err != nil {
+			return err
+		}
+		if n != chunk {
+			return io.ErrShortWrite
+		}
+		count -= n
+	}
+	return nil
+}
 
 func sendPayload(w io.Writer, count int) error {
 	for count > 0 {

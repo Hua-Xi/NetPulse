@@ -19,6 +19,8 @@ import (
 // Request contains the parameters supplied by the local UI. Source is checked
 // against the current interface inventory by the caller.
 type Request struct {
+	// nil uses the mode default; zero cancels only the user limit.
+	LimitMbps *int   `json:"limitMbps,omitempty"`
 	Method    string `json:"method"`
 	Source    string `json:"source"`
 	Target    string `json:"target"`
@@ -55,6 +57,7 @@ func VirtualLink(name, rawIP string) bool {
 
 type Measurement struct {
 	SingleResult
+	LimitMbps  *int       `json:"limitMbps,omitempty"`
 	Method     string     `json:"method"`
 	Scenario   string     `json:"scenario"`
 	Mode       string     `json:"mode"`
@@ -70,7 +73,7 @@ type Measurement struct {
 
 func pairedMeasurement(result Result) Measurement {
 	out := Measurement{
-		Method: "paired", Scenario: result.Scenario, Mode: result.Mode, Warnings: result.Warnings,
+		Method: "paired", LimitMbps: &result.LimitMbps, Scenario: result.Scenario, Mode: result.Mode, Warnings: result.Warnings,
 		Stable: result.Stable, AtLeast: result.AtLeast, Advice: result.Advice, Rows: result.Rows,
 		Current: result.Current, Confirming: result.Confirming,
 	}
@@ -158,6 +161,17 @@ func (s *Service) Start(q Request, link Link, mobile bool, guard, gateway Watch,
 	if q.Method != "paired" && q.Method != "single" {
 		return errors.New("请选择双端测或单机测")
 	}
+	limit := 0
+	if q.Method == "single" {
+		limit = defaultSingleMbps
+	}
+	if q.LimitMbps != nil {
+		limit = *q.LimitMbps
+	}
+	if err := validateLimit(limit); err != nil {
+		return err
+	}
+	q.LimitMbps = &limit
 	if strings.TrimSpace(q.Target) == "" || len(q.Target) > 2048 {
 		return errors.New("请填写有效的测试目标")
 	}
@@ -221,14 +235,14 @@ func (s *Service) Start(q Request, link Link, mobile bool, guard, gateway Watch,
 	s.done, s.cancel = make(chan struct{}), cancel
 	s.baselinePath = baselinePath
 	s.status = ClientStatus{Running: true, StartedAt: time.Now().UnixMilli(), Result: &Measurement{
-		Method: q.Method, Scenario: q.Scenario, Mode: q.Mode, Warnings: warnings,
+		Method: q.Method, LimitMbps: q.LimitMbps, Scenario: q.Scenario, Mode: q.Mode, Warnings: warnings,
 	}}
 	go s.run(ctx, q, mobile, guard, gateway, warnings, s.resolve)
 	return nil
 }
 
 func (s *Service) run(ctx context.Context, q Request, mobile bool, guard, gateway Watch, warnings []string, resolve func(context.Context, string) ([]net.IPAddr, error)) {
-	measurement := Measurement{Method: q.Method, Scenario: q.Scenario, Mode: q.Mode, Warnings: warnings}
+	measurement := Measurement{Method: q.Method, LimitMbps: q.LimitMbps, Scenario: q.Scenario, Mode: q.Mode, Warnings: warnings}
 	var err error
 	defer func() {
 		s.mu.Lock()
@@ -251,7 +265,7 @@ func (s *Service) run(ctx context.Context, q Request, mobile bool, guard, gatewa
 		s.done, s.cancel = nil, nil
 	}()
 	if q.Method == "single" {
-		cfg := SingleConfig{URL: q.Target, Authorized: q.Confirmed, Source: q.Source, GatewayProbe: gateway}
+		cfg := SingleConfig{URL: q.Target, Authorized: q.Confirmed, Source: q.Source, GatewayProbe: gateway, LimitMbps: *q.LimitMbps}
 		if resolve != nil {
 			cfg.Lookup = func(ctx context.Context, _ string, host string) ([]netip.Addr, error) {
 				addresses, err := resolve(ctx, host)
@@ -276,9 +290,20 @@ func (s *Service) run(ctx context.Context, q Request, mobile bool, guard, gatewa
 		err = e
 		return
 	}
+	if *q.LimitMbps > 0 {
+		// Confirm the peer supports paced downloads before starting load.
+		check, cancel := context.WithTimeout(ctx, operationTimeout)
+		err = wire.Burst(check, true, 1, bytesPerMbps)
+		cancel()
+		if err != nil {
+			_ = wire.Close()
+			err = errors.New("限速配对未通过，请确认接收端已升级并可正常连接")
+			return
+		}
+	}
 	manager := NewManager()
 	defer manager.Close()
-	err = manager.Start(ctx, Config{Scenario: q.Scenario, Mode: q.Mode, Mobile: mobile, Confirmed: q.Confirmed, Warnings: warnings}, wire, guard)
+	err = manager.Start(ctx, Config{Scenario: q.Scenario, Mode: q.Mode, Mobile: mobile, LimitMbps: *q.LimitMbps, Confirmed: q.Confirmed, Warnings: warnings}, wire, guard)
 	if err != nil {
 		_ = wire.Close()
 		return
