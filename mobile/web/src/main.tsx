@@ -32,7 +32,8 @@ import Assist from "./Assist";
 import Fabric from "./Fabric";
 import FieldTools from "./FieldTools";
 import { WatchDiag } from "./WatchDiag";
-import { SpeedTabs } from "./SpeedTabs";
+import { SpeedTabs, gatewaySpeedTab } from "./SpeedTabs";
+import { routeLoadStatus } from "./RouteLoad";
 import Blackbox from "./Blackbox";
 import BatchPing from "./BatchPing";
 import RunningWork from "./RunningWork";
@@ -340,7 +341,12 @@ function App() {
           if(group==="watchdiag"){openTask("watchdiag");return;}
           if(group==="watchdiag-segment"||group==="overnight"){if(task)leaveTask();openLoss(1);return;}
           if(task)leaveTask();
-          if(group==="routeload" || group==="routeload-rx"){setSpeedTab(2);setDiagnosticTab(1);nav(0);return;}
+          if(group==="routeload"){
+            const open=(tab:number)=>{setSpeedTab(tab);setDiagnosticTab(1);nav(0);};
+            void routeLoadStatus().then(status=>open(status.client.result?.method==="single" ? gatewaySpeedTab : 2),()=>open(2));
+            return;
+          }
+          if(group==="routeload-rx"){setSpeedTab(2);setDiagnosticTab(1);nav(0);return;}
           if(group==="lanbench" || group==="lanbench-rx"){setSpeedTab(0);setDiagnosticTab(1);nav(0);return;}
           if(group==="speed" || group==="lan-server"){setSpeedTab(1);setDiagnosticTab(1);nav(0);return;}
           if(group==="drop"){setTransferPlaybook("");goTool(6);nav(3);return;}

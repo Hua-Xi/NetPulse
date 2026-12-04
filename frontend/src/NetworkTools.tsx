@@ -735,10 +735,12 @@ export function NetworkTool({
         <>
           <div className="rel-tabs lanbench-tabs" aria-label="测速方式">
             {[["lanbench","内网对打测速（推荐）"],["broadband","外网 HTTP 测速"],["sessionbench","NAT / 会话容量"],["routeload","路由负载模拟"]].map(([key,label]) =>
-              <button key={key} aria-pressed={tab===key || (tab==="audit" && key==="lanbench")} onClick={()=>setTab(key)}>{label}</button>)}
+              <button key={key} aria-pressed={tab===key || (tab==="gateway-speed" && key==="broadband") || (tab==="audit" && key==="lanbench")} onClick={()=>setTab(key)}>{label}</button>)}
           </div>
-          {tab==="routeload" ? <RouteLoad masked={masked} preferred={preferred}/> : tab==="sessionbench" ? (masked ? <p>关闭外发打码后可使用会话诊断。</p> : <SessionBench/>) :
-            tab==="broadband" ? <BroadbandPanel command={command}/> : <>
+          {tab==="routeload" ? <RouteLoad method="paired" masked={masked} preferred={preferred}/> : tab==="sessionbench" ? (masked ? <p>关闭外发打码后可使用会话诊断。</p> : <SessionBench/>) :
+            tab==="broadband" || tab==="gateway-speed" ? <BroadbandPanel command={command}
+              gateway={tab==="gateway-speed"} change={single=>setTab(single ? "gateway-speed" : "broadband")}
+              masked={masked} preferred={preferred}/> : <>
               {masked ? <p>关闭外发打码后可开启内网测速。</p> : <LanBench/>}
               <details><summary>旧版双端测速与链路检查</summary><PerfPage command={command}/></details>
             </>}

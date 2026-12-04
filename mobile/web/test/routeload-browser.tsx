@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AI_HANDOFF_EVENT, type HandoffDraft } from "../src/aiHandoff";
-import { RouteLoadPanel, type RouteLoadAPI, type RouteLoadConfig, type RouteLoadStatus } from "../src/RouteLoadPanel";
+import type { RouteLoadAPI, RouteLoadConfig, RouteLoadStatus } from "../src/RouteLoadPanel";
+import { SpeedTabs } from "../src/SpeedTabs";
 
 const host = document.getElementById("root")!;
 const root = createRoot(host);
@@ -37,6 +39,41 @@ const api: RouteLoadAPI = {
   saveBaseline: async value => {status.baseline = value;},
 };
 
+(window as any).NetPulseNative = {
+  getConnection: () => JSON.stringify({port: Number(location.port), token: "fixture"}),
+  copyText: (text: string) => api.copy(text),
+};
+window.XMLHttpRequest = class {
+  url = "";
+  status = 200;
+  responseText = "";
+  onload?: () => void;
+  open(_method: string, url: string) { this.url = url; }
+  setRequestHeader() {}
+  async send(body: string | null) {
+    const input = body ? JSON.parse(body) : {};
+    let response: unknown = true;
+    switch (this.url) {
+      case "/api/interfaces": response = {interfaces: []}; break;
+      case "/api/measure/status": response = {speed: {running:false}, lan: {running:false}}; break;
+      case "/api/routeload/status": response = await api.status(); break;
+      case "/api/routeload/start": await api.start(input); break;
+      case "/api/routeload/stop": await api.stop(); break;
+      case "/api/routeload/receive-start": await api.receive(input.ip); break;
+      case "/api/routeload/receive-stop": await api.stopReceiver(); break;
+      case "/api/routeload/save-baseline": await api.saveBaseline!(status.client.result!); break;
+      default: throw new Error("意外请求 " + this.url);
+    }
+    this.responseText = JSON.stringify(response);
+    this.onload?.();
+  }
+} as any;
+
+function Fixture() {
+  const [tab, change] = useState(2);
+  return <SpeedTabs tab={tab} change={change} masked preferred="192.168.2.2"/>;
+}
+
 const button = (text: string) => Array.from(host.querySelectorAll("button")).find(item => item.textContent?.trim() === text);
 const input = (caption: RegExp) => Array.from(host.querySelectorAll("label")).find(label => caption.test(label.textContent || ""))?.querySelector("input");
 function check(condition: unknown, message: string): asserts condition {
@@ -59,8 +96,10 @@ async function click(text: string) {
 }
 
 async function verify() {
-  root.render(<RouteLoadPanel api={api} masked preferred="192.168.2.2"/>);
+  root.render(<Fixture/>);
   await until(() => host.querySelectorAll("option").length >= 8);
+  check(!button("双端测（推荐）") && !button("单机测") && !button("单机测速 + 网关带载"), "路由负载保留了旧切换");
+  check(host.querySelector("summary")?.textContent === "作为接收端开启", "未找到配对接收端入口");
   check(calls.length === 0, "打开页面自动启动了流量或接收端");
   const mode = Array.from(host.querySelectorAll("select")).find(select => select.value === "low");
   check(mode, "力度没有默认选择低压");
@@ -89,8 +128,13 @@ async function verify() {
   await click("交给 AI 分析");
   check(handoff?.masked.includes("≥ 5 台") && !handoff?.plain.includes("0102"), "AI 未返回脱敏摘要");
 
-  await click("单机测");
+  await click("外网 HTTP 测速");
+  await until(() => button("外网上下行测速")?.getAttribute("aria-pressed") === "true");
+  check(!input(/^自有测速文件网址/), "外网测速未默认显示原有上下行页面");
+  await click("单机测速 + 网关带载");
   await until(() => input(/^限速 Mbps/)?.value === "50");
+  check(!input(/^接收端 IP/) && !host.textContent?.includes("≥ 5 台"), "单机入口显示了配对表单或结果");
+  check(host.textContent?.includes("50 MB"), "单机入口缺少测速文件大小提示");
   fill(input(/^限速 Mbps/)!, "0");
   fill(input(/^自有测速文件网址/)!, "https://authorized.example/speed.bin");
   await until(() => !!input(/^我确认该测速地址/));
@@ -98,11 +142,22 @@ async function verify() {
   input(/^我确认该测速地址/)!.click();
   await click("开始测试");
   await until(() => host.textContent?.includes("正在限量下载"));
+  await click("路由负载");
+  await until(() => host.textContent?.includes("另一个测速入口有任务正在运行"));
+  check(!button("立即停止"), "当前页面错误接管了另一个测速入口的任务");
+  await click("外网 HTTP 测速");
+  await click("单机测速 + 网关带载");
+  await until(() => host.querySelector('[data-task-controls="routeload"]'));
   check(runs[1]?.method === "single" && runs[1].mode === "low" && runs[1].pin === "" && runs[1].limitMbps === 0, "单机沿用了双端压测参数");
   await click("立即停止");
   await until(() => host.textContent?.includes("网关 P90 延迟"));
   check(host.textContent?.includes("4.0 Mbps") && host.textContent?.includes("下载上限 500 Mbps") && !host.querySelector("table") && !host.textContent?.includes("≥ 5 台"),
     "单机测试显示了台数结果");
+  await click("交给 AI 分析");
+  check(handoff?.moduleName === "单机测速 + 网关带载" && handoff?.masked.includes("4.0 Mbps"), "单机结果未进入 AI 交接");
+  await click("路由负载");
+  await until(() => !!input(/^接收端 IP/));
+  check(!host.textContent?.includes("4.0 Mbps") && !input(/^自有测速文件网址/), "路由负载显示了单机结果");
   root.unmount();
 }
 verify().then(() => {document.body.dataset.result = "ROUTE_LOAD_PASS";},

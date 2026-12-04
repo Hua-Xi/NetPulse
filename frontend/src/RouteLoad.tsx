@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import * as go from "../wailsjs/go/main/App";
 import { ClipboardSetText } from "../wailsjs/runtime/runtime";
-import { RouteLoadPanel, type RouteLoadAPI, type RouteLoadStatus } from "./RouteLoadPanel";
+import { RouteLoadPanel, type Method, type RouteLoadAPI, type RouteLoadStatus } from "./RouteLoadPanel";
 
 const api: RouteLoadAPI = {
   status: async () => await go.RouteLoadStatus() as RouteLoadStatus,
@@ -15,6 +15,6 @@ const api: RouteLoadAPI = {
   },
 };
 
-export function RouteLoad({masked, preferred}: {masked: boolean; preferred?: string}) {
-  return <RouteLoadPanel api={api} masked={masked} preferred={preferred}/>;
+export function RouteLoad({method, masked, preferred}: {method: Method; masked: boolean; preferred?: string}) {
+  return <RouteLoadPanel api={api} method={method} masked={masked} preferred={preferred}/>;
 }

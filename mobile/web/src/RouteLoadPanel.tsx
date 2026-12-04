@@ -4,7 +4,7 @@ import { AskAIButton, scrubAIText } from "./aiHandoff";
 import { normalizeNetworkInput } from "./networkInput";
 import "./routeload.css";
 
-type Method = "paired" | "single";
+export type Method = "paired" | "single";
 type Scenario = "light" | "office" | "heavy" | "upload";
 type Mode = "low" | "extreme";
 type Step = { devices: number; rttMs?: number; lossPct?: number; feel: string };
@@ -109,7 +109,8 @@ function matchesBaseline(result: RouteLoadResult, baseline?: RouteLoadResult): b
 // The result contains metrics and backend-generated findings only. Keep credentials
 // and the target address out of both clipboard reports and AI handoffs.
 function reportSummary(result: RouteLoadResult, baseline?: RouteLoadResult) {
-  const lines = ["NetPulse 路由器混合负载测试 · " + methodText(result.method), limitText(result)];
+  const title = result.method === "paired" ? "路由器混合负载测试" : "单机测速 + 网关带载";
+  const lines = ["NetPulse " + title + " · " + methodText(result.method), limitText(result)];
   if (result.method === "paired") {
     lines.push(scenarioText(result.scenario) + " · " + modeText(result.mode), reportValue(result));
     if (result.atLeast) lines.push("本轮未测到路由器上限。");
@@ -141,15 +142,14 @@ function RTTTable({ rows }: { rows: Step[] }) {
   </table>;
 }
 
-export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = "" }:
-  { api: RouteLoadAPI; preferred?: string; masked?: boolean; siteKey?: string }) {
-  const [method, setMethod] = useState<Method>("paired");
+export function RouteLoadPanel({ api, method, preferred = "", masked = false, siteKey = "" }:
+  { api: RouteLoadAPI; method: Method; preferred?: string; masked?: boolean; siteKey?: string }) {
+  const paired = method === "paired";
+  const title = paired ? "路由器混合负载测试" : "单机测速 + 网关带载";
   const [mode, setMode] = useState<Mode>("low");
   const [scenario, setScenario] = useState<Scenario>("office");
-  const [pairedTarget, setPairedTarget] = useState("");
-  const [singleTarget, setSingleTarget] = useState("");
-  const [pairedLimit, setPairedLimit] = useState("0");
-  const [singleLimit, setSingleLimit] = useState("50");
+  const [targetInput, setTargetInput] = useState("");
+  const [limitInput, setLimitInput] = useState(paired ? "0" : "50");
   const [pin, setPIN] = useState("");
   const [guard, setGuard] = useState("");
   const [source, setSource] = useState("");
@@ -227,29 +227,24 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
   const selected = addresses.indexOf(source) >= 0 ? source : addresses.indexOf(preferred) >= 0 ? preferred : addresses[0] || "";
   const listener = view?.listener;
   const client = view?.client;
-  const result = client?.result;
+  const latest = client?.result;
+  const result = latest?.method === method ? latest : undefined;
   const baseline = view?.baseline || localBaseline;
-  const running = !!client?.running;
-  const ready = !action && !running;
-  const paired = method === "paired";
+  const running = !!client?.running && !!result;
+  const otherRun = !!client?.running && !result;
+  const ready = !action && !client?.running;
+  const taskControls = [running ? "routeload" : "", paired && listener ? "routeload-rx" : ""].filter(Boolean).join(" ");
   const requiresConfirmation = !paired || mode === "extreme";
-  const target = (paired ? pairedTarget : singleTarget).trim();
+  const target = targetInput.trim();
   const readyTarget = paired ? /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$/.test(target) && /^[0-9]{4}$/.test(pin) :
     /^https?:\/\/[^\s/?#]+(?:[/?#]|$)/i.test(target);
-  const limitInput = paired ? pairedLimit : singleLimit;
   const limitMbps = limitInput === "" ? undefined : Number(limitInput);
   const validLimit = limitMbps === undefined || (/^[0-9]+$/.test(limitInput) && limitMbps <= 500);
   const canStart = validLimit && ready && !listener && !!selected && readyTarget && (!requiresConfirmation || confirmed);
 
-  function chooseMethod(next: Method) {
-    setMethod(next);
-    setConfirmed(false);
-    setError("");
-  }
-
   function start() {
     if (!canStart) return;
-    if (result?.ended && Date.now() - Date.parse(result.ended) < 15000 && notice !== retestHint) {
+    if (latest?.ended && Date.now() - Date.parse(latest.ended) < 15000 && notice !== retestHint) {
       setNotice(retestHint);
       return;
     }
@@ -277,11 +272,8 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
     </select></label>
   );
 
-  return <section className="routeload" aria-label="路由器混合负载测试" data-task-controls="routeload routeload-rx">
-    <div className="routeload-actions routeload-method" aria-label="测试方式">
-      <button type="button" className={paired ? "primary" : ""} aria-pressed={paired} disabled={!ready} onClick={() => chooseMethod("paired")}>双端测（推荐）</button>
-      <button type="button" className={!paired ? "primary" : ""} aria-pressed={!paired} disabled={!ready} onClick={() => chooseMethod("single")}>单机测</button>
-    </div>
+  return <section className="routeload" aria-label={title} data-task-controls={taskControls || undefined}>
+    {otherRun && <p role="status">另一个测速入口有任务正在运行，可从任务栏返回或停止。</p>}
 
     {paired ? <details className="routeload-card routeload-receiver">
       <summary>{listener ? "接收端已开启" : "作为接收端开启"}</summary>
@@ -295,9 +287,10 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
       </> : <div className="routeload-actions routeload-receive-form">
         {sourceSelect}<button type="button" disabled={!ready || !selected} onClick={() => void run("receiver", () => api.receive(selected))}>开启接收端</button>
       </div>}
-    </details> : <p className="routeload-help">限量下载您管理或获准使用的测速文件，同时观察网关。本轮反映路由器和宽带出口的综合表现。</p>}
+    </details> : <p className="routeload-help">限量下载您管理或获准使用的测速文件，同时观察网关。本轮反映路由器和宽带出口的综合表现。
+      测百兆以上宽带建议填写至少 50 MB 的直链文件（如参数 bytes=50000000）。高速线路可适当调低限速，留出 3～4 秒采集网关样本。</p>}
 
-    <form className="routeload-card" aria-label="发起路由负载测试" onSubmit={event => {event.preventDefault();start();}}>
+    <form className="routeload-card" aria-label={paired ? "发起路由负载测试" : "发起单机测速"} onSubmit={event => {event.preventDefault();start();}}>
       {paired && <div className="routeload-fields">
         <label>场景<select value={scenario} disabled={!ready} onChange={event => {setScenario(event.target.value as Scenario);setConfirmed(false);}}>
           {scenarios.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
@@ -309,15 +302,15 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
       </div>}
       <div className="routeload-fields">
         {paired ? <>
-          <label>接收端 IP:端口<input {...networkInput} required value={pairedTarget} placeholder="192.168.1.20:37932" disabled={!ready}
-            onChange={event => {setPairedTarget(normalizeNetworkInput(event.target.value));setConfirmed(false);}} /></label>
+          <label>接收端 IP:端口<input {...networkInput} required value={targetInput} placeholder="192.168.1.20:37932" disabled={!ready}
+            onChange={event => {setTargetInput(normalizeNetworkInput(event.target.value));setConfirmed(false);}} /></label>
           <label className="routeload-pin">四位校验码<input type="text" inputMode="numeric" autoComplete="off" maxLength={4} required pattern="[0-9]{4}" value={pin} disabled={!ready}
             onChange={event => {setPIN(event.target.value);setConfirmed(false);}} /></label>
-        </> : <label>自有测速文件网址<input {...networkInput} required placeholder="http://192.168.1.20/test.bin 或 https://…" value={singleTarget} disabled={!ready}
-          onChange={event => {setSingleTarget(event.target.value);setConfirmed(false);}} /></label>}
+        </> : <label>自有测速文件网址<input {...networkInput} required placeholder="http://192.168.1.20/test.bin 或 https://…" value={targetInput} disabled={!ready}
+          onChange={event => {setTargetInput(event.target.value);setConfirmed(false);}} /></label>}
         <label className="routeload-limit">限速 Mbps（0 = 不限）<input type="number" min={0} max={500} step={1} value={limitInput}
           disabled={!ready} aria-invalid={!validLimit} onChange={event => {
-            (paired ? setPairedLimit : setSingleLimit)(event.target.value);
+            setLimitInput(event.target.value);
             setConfirmed(false);
           }} /></label>
       </div>
@@ -336,20 +329,21 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
         <span>{paired ? "狂暴模式可能导致在用路由器短暂卡顿或断流。我确认当前是下班窗口或独立测试环境。" :
           "我确认该测速地址由我管理或已获准用于测速。"}</span>
       </label>}
-      {listener && <small>本机接收端开启时不能发起测试。请先在「双端测」停止接收端。</small>}
+      {listener && <small>本机接收端开启时不能发起测试。请先在「路由负载」停止接收端。</small>}
       <div className="routeload-start">
         {running ? <button type="button" className="primary" disabled={!!action} onClick={() => void run("stop", api.stop)}>立即停止</button> :
           <button type="submit" className="primary" disabled={!canStart}>{action === "start" ? "正在启动…" : "开始测试"}</button>}
       </div>
     </form>
 
-    {(error || statusError || client?.error || notice) && <p role="status">{error || statusError || client?.error || notice}</p>}
+    {(error || statusError || (result && client?.error) || notice) &&
+      <p role="status">{error || statusError || (result && client?.error) || notice}</p>}
 
-    {(running || result) && <section className="routeload-card routeload-results" aria-label="路由负载测试结果">
+    {(running || result) && <section className="routeload-card routeload-results" aria-label={paired ? "路由负载测试结果" : "单机测速结果"}>
       {!!result?.warnings?.length && <p className="routeload-warning">测前提醒 · {result.warnings.join("；")}</p>}
       {running && <p role="status">{result?.confirming ? "当前档指标触线，正在追加观察…" :
         result?.current ? "正在测试 " + result.current + " 台" :
-          method === "single" || result?.method === "single" ? "正在限量下载并观察网关…" : "正在核对空载基线…"}</p>}
+          !paired ? "正在限量下载并观察网关…" : "正在核对空载基线…"}</p>}
       {result && <>
         {!running && <>
           <h3>{reportValue(result)}</h3>
@@ -370,7 +364,7 @@ export function RouteLoadPanel({ api, preferred = "", masked = false, siteKey = 
               const summary = reportSummary(result, baseline);
               void run("copy", () => api.copy(scrubAIText(summary, masked)), "已复制本轮结果。");
             }}>一键复制发群</button>
-            <AskAIButton moduleName="路由器混合负载测试" summaryText={reportSummary(result, baseline)}
+            <AskAIButton moduleName={title} summaryText={reportSummary(result, baseline)}
               suggestedQuestion="请按测试方式和各阶段表现判断瓶颈，并给出复核建议。" />
           </div>
         </>}

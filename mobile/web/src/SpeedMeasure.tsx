@@ -1,6 +1,7 @@
 import { AskAIButton } from "./aiHandoff";
 import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import { useEffect, useState } from "react";
+import { RouteLoad } from "./RouteLoad";
 import { request } from "./api";
 import type { Network } from "./types";
 import { Card, Field, Notice, Tabs, useJob } from "./ui";
@@ -134,7 +135,19 @@ function Result({ task, masked }: { task: Task; masked: boolean }) {
     </>
   );
 }
-export default function SpeedMeasure({ masked }: { masked: boolean }) {
+export default function SpeedMeasure({ masked, gateway, change, preferred }: {
+  masked: boolean; gateway: boolean; change(single: boolean): void; preferred?: string;
+}) {
+  return <>
+    <div className="tabs lanbench-tabs" role="group" aria-label="外网 HTTP 测速方式">
+      <button type="button" aria-pressed={!gateway} onClick={() => change(false)}>外网上下行测速</button>
+      <button type="button" aria-pressed={gateway} onClick={() => change(true)}>单机测速 + 网关带载</button>
+    </div>
+    {gateway ? <RouteLoad method="single" masked={masked} preferred={preferred}/> : <InternetSpeed masked={masked}/>}
+  </>;
+}
+
+function InternetSpeed({ masked }: { masked: boolean }) {
   const { status, problem, refresh } = useMeasures(),
     job = useJob();
   const [tab, setTab] = useState(0),

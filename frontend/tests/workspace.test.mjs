@@ -515,7 +515,8 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
-                  if (key === "RouteLoadStatus") return {addresses:["192.168.1.10"],client:{running:false}};
+                  if (key === "UIActivity" && window.gatewayTask) return [{id:"routeload",kind:"routeload",startedAt:Date.now()}];
+                  if (key === "RouteLoadStatus") return {addresses:["192.168.1.10"],client:window.gatewayTask ? {running:true,result:{method:"single"}} : {running:false}};
                   if (key === "LanBenchStatus") return {addresses:["192.168.1.10"], listener:window.testLanListener, client:{running:false,progress:{}}};
                   if (key === "LanBenchReceive") { window.testLanStarts=(window.testLanStarts||0)+1;window.testLanListener={address:"192.168.1.10:37932",port:37932,pin:"4321",busy:false};return; }
                   if (key === "LanBenchStopReceiver") { window.testLanListener=undefined;return; }
@@ -1217,8 +1218,26 @@ try {
     const load = page.getByRole("region",{name:"路由器混合负载测试"});
     assert.equal(await load.getByLabel("力度").inputValue(),"low");
     assert.equal(await load.getByRole("button",{name:"开始测试",exact:true}).isDisabled(),true);
+    assert.equal(await load.getByRole("button",{name:"单机测",exact:true}).count(),0);
     await load.getByLabel("力度").selectOption("extreme");
     assert.equal(await load.getByRole("checkbox").isChecked(),false);
+    await page.getByRole("button",{name:"内网对打测速（推荐）",exact:true}).click();
+    await page.getByRole("button",{name:"外网 HTTP 测速",exact:true}).click();
+    await page.getByRole("button",{name:"外网上下行测速",pressed:true}).waitFor();
+    await page.getByRole("button",{name:"单机测速 + 网关带载",exact:true}).click();
+    const gatewaySpeed = page.getByRole("region",{name:"单机测速 + 网关带载"});
+    await gatewaySpeed.getByLabel("自有测速文件网址").waitFor();
+    await page.evaluate(()=>{window.gatewayTask=true});
+    await page.getByRole("button",{name:"路由负载模拟",exact:true}).click();
+    await load.getByText("另一个测速入口有任务正在运行，可从任务栏返回或停止。").waitFor();
+    const gatewayTaskBar = page.getByRole("complementary",{name:"运行中任务"});
+    await gatewayTaskBar.getByRole("button",{name:/^路由负载测试/}).click();
+    await gatewaySpeed.getByRole("button",{name:"立即停止"}).waitFor();
+    await page.evaluate(()=>{window.gatewayTask=false});
+    assert.equal(await gatewaySpeed.getByLabel("限速 Mbps（0 = 不限）").inputValue(),"50");
+    assert.equal(await gatewaySpeed.getByLabel(/接收端 IP/).count(),0);
+    await page.getByRole("button",{name:"外网上下行测速",exact:true}).click();
+    await page.getByRole("button",{name:"开始带宽测速",exact:true}).waitFor();
     await page.getByRole("button",{name:"内网对打测速（推荐）",exact:true}).click();
     const startReceiver=page.getByRole("button",{name:"开启测速接收端",exact:true});
     await startReceiver.waitFor();

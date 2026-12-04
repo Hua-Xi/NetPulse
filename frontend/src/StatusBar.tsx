@@ -164,7 +164,20 @@ export function ActiveTaskBar({rows,go,notify,masked,mode,currentID}:{rows:Activ
   if(!visible.length)return null;
   return <aside className="background-tasks" aria-label="运行中任务">{visible.map(r=>{
     const [page,tab,label]=mapping[r.kind] || [r.kind in routes?r.kind as Mode:"history","",routes[r.kind as Mode]?.title||"诊断会话"];
-    return <span key={r.kind+r.id}><button onClick={()=>{go(page,tab,sessionKinds.indexOf(r.kind)>=0?r.id:undefined);if(r.kind==="l3")setTimeout(()=>window.dispatchEvent(new Event("netpulse-open-l3")),0);}}>{activityText(label,r.target,r.progress,r.startedAt||Date.now(),masked)}</button>
+    async function open() {
+      if (r.kind === "routeload") {
+        try {
+          const status = await api.RouteLoadStatus();
+          if (status.client.result?.method === "single") {
+            go("perf", "gateway-speed");
+            return;
+          }
+        } catch { /* The paired page offers the connection status on retry. */ }
+      }
+      go(page, tab, sessionKinds.indexOf(r.kind)>=0 ? r.id : undefined);
+      if (r.kind === "l3") setTimeout(()=>window.dispatchEvent(new Event("netpulse-open-l3")),0);
+    }
+    return <span key={r.kind+r.id}><button onClick={()=>void open()}>{activityText(label,r.target,r.progress,r.startedAt||Date.now(),masked)}</button>
       {controls.indexOf(r.kind)<0&&<button aria-label={"停止"+label} onClick={()=>void stopTask(r,notify)}>停止</button>}</span>;
   })}</aside>;
 }

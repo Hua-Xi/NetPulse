@@ -10,8 +10,6 @@
 .routeload-fields .routeload-pin { flex: 1 1 116px; }
 .routeload-fields .routeload-limit { flex: 0 1 154px; }
 .routeload-fields input, .routeload-fields select, .routeload-receive-form select { display: block; width: 100%; box-sizing: border-box; margin: 3px 0 0; }
-.routeload-method { margin: 0 0 6px; }
-.routeload-method button[aria-pressed=true] { box-shadow: inset 0 -2px var(--accent); }
 .routeload-receive-form { margin-top: 7px; align-items: flex-end; }
 .routeload-receiver > p { margin-top: 6px; overflow-wrap: break-word; }
 .routeload-advanced { margin: 4px 0 6px; }

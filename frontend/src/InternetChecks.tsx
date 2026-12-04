@@ -4,10 +4,28 @@ import * as api from "../wailsjs/go/main/App";
 import { speedtest } from "../wailsjs/go/models";
 import { FieldBox, TaskButtons, useFieldTask } from "./field080";
 import { presentedText } from "./sharePrivacy";
+import { RouteLoad } from "./RouteLoad";
 
 // Single-quote URLs in the PowerShell command preview, including embedded apostrophes.
 function psArgument(value: string) {return "'"+value.replaceAll("'","''")+"'";}
-export function BroadbandPanel({ command }: { command: (s: string) => void }) {
+export function BroadbandPanel({ command, gateway, change, masked, preferred }: {
+  command: (s: string) => void;
+  gateway: boolean;
+  change: (gateway: boolean) => void;
+  masked: boolean;
+  preferred?: string;
+}) {
+  useEffect(() => { if (gateway) command(""); }, [gateway, command]);
+  return <>
+    <div className="rel-tabs" role="group" aria-label="外网 HTTP 测速方式">
+      <button type="button" aria-pressed={!gateway} onClick={() => change(false)}>外网上下行测速</button>
+      <button type="button" aria-pressed={gateway} onClick={() => change(true)}>单机测速 + 网关带载</button>
+    </div>
+{gateway ? <RouteLoad method="single" masked={masked} preferred={preferred}/> : <InternetSpeed command={command}/>}
+  </>;
+}
+
+function InternetSpeed({ command }: { command: (s: string) => void }) {
   const [source, S] = useState("cloudflare"),
     [down, D] = useState(""),
     [up, U] = useState(""),

@@ -342,6 +342,7 @@ const shortcuts: (SearchDestination & {aliases:string[]})[] = [
  {page:"perf",tab:"lanbench",title:"内网对打测速",aliases:["局域网测速","iperf","双端带宽测速"]},
  {page:"perf",tab:"routeload",title:"路由负载模拟",aliases:["路由器负载","带载测速","办公场景"]},
  {page:"perf",tab:"broadband",title:"外网 HTTP 测速",aliases:["外网测速","宽带"]},
+ {page:"perf",tab:"gateway-speed",title:"单机测速 + 网关带载",aliases:["单机测","网关带载","Bufferbloat"]},
  {page:"perf",tab:"sessionbench",title:"NAT / 宽带会话容量诊断",aliases:["nat","cgnat","会话容量","剩余会话","会话压测"]},
  {page:"handover",title:"现场交付",aliases:["xlsx","excel","验收单"]},
  {page:"recovery",title:"忘记密码",aliases:["忘记密码","摄像头忘记密码","找回密码","找回设备密码","密码找回","密码重置","重置密码","新机激活","重置二维码","海康二维码","海康xml","sadp"]},
