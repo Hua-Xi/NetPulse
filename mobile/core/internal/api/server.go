@@ -71,6 +71,7 @@ func New(host, token string, s *site.Store) *Server {
 	}
 	server.measure = newMeasureService(s, &server.net)
 	server.switches.SetResolver(server.net.Resolve)
+	server.routeLoad.SetResolver(server.net.Resolve)
 	return server
 }
 func (s *Server) Close() {

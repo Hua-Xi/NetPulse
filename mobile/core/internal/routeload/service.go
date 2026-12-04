@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -106,6 +107,7 @@ type Status struct {
 // a run cancels both its preparation and its traffic.
 type Service struct {
 	mu           sync.Mutex
+	resolve      func(context.Context, string) ([]net.IPAddr, error)
 	receiver     *Receiver
 	manager      *Manager
 	status       ClientStatus
@@ -113,6 +115,13 @@ type Service struct {
 	cancel       context.CancelFunc
 	lastFinished time.Time
 	baselinePath string
+}
+
+// SetResolver supplies Android's network resolver for subsequent single-device tests.
+func (s *Service) SetResolver(fn func(context.Context, string) ([]net.IPAddr, error)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.resolve = fn
 }
 
 func (s *Service) Receive(source string) error {
@@ -214,11 +223,11 @@ func (s *Service) Start(q Request, link Link, mobile bool, guard, gateway Watch,
 	s.status = ClientStatus{Running: true, StartedAt: time.Now().UnixMilli(), Result: &Measurement{
 		Method: q.Method, Scenario: q.Scenario, Mode: q.Mode, Warnings: warnings,
 	}}
-	go s.run(ctx, q, mobile, guard, gateway, warnings)
+	go s.run(ctx, q, mobile, guard, gateway, warnings, s.resolve)
 	return nil
 }
 
-func (s *Service) run(ctx context.Context, q Request, mobile bool, guard, gateway Watch, warnings []string) {
+func (s *Service) run(ctx context.Context, q Request, mobile bool, guard, gateway Watch, warnings []string, resolve func(context.Context, string) ([]net.IPAddr, error)) {
 	measurement := Measurement{Method: q.Method, Scenario: q.Scenario, Mode: q.Mode, Warnings: warnings}
 	var err error
 	defer func() {
@@ -242,9 +251,23 @@ func (s *Service) run(ctx context.Context, q Request, mobile bool, guard, gatewa
 		s.done, s.cancel = nil, nil
 	}()
 	if q.Method == "single" {
-		measurement.SingleResult, err = RunSingle(ctx, SingleConfig{
-			URL: q.Target, Authorized: q.Confirmed, Source: q.Source, GatewayProbe: gateway,
-		})
+		cfg := SingleConfig{URL: q.Target, Authorized: q.Confirmed, Source: q.Source, GatewayProbe: gateway}
+		if resolve != nil {
+			cfg.Lookup = func(ctx context.Context, _ string, host string) ([]netip.Addr, error) {
+				addresses, err := resolve(ctx, host)
+				if err != nil {
+					return nil, err
+				}
+				var ipv4 []netip.Addr
+				for _, addr := range addresses {
+					if ip, ok := netip.AddrFromSlice(addr.IP.To4()); ok {
+						ipv4 = append(ipv4, ip)
+					}
+				}
+				return ipv4, nil
+			}
+		}
+		measurement.SingleResult, err = RunSingle(ctx, cfg)
 		return
 	}
 

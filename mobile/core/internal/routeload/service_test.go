@@ -2,11 +2,14 @@
 package routeload
 
 import (
+	"context"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestServiceRequiresPairedPrivateTargetAndConfirmation(t *testing.T) {
@@ -63,5 +66,50 @@ func TestServiceSavesOnlyMeasuredResultForSameSite(t *testing.T) {
 		if strings.Contains(string(raw), key) {
 			t.Fatalf("unexpected secret field %s in baseline", key)
 		}
+	}
+}
+
+func TestSingleServiceUsesConfiguredIPv4Resolver(t *testing.T) {
+	s := new(Service)
+	host := make(chan string, 2)
+	s.SetResolver(func(_ context.Context, name string) ([]net.IPAddr, error) {
+		host <- name
+		return []net.IPAddr{
+			{IP: net.ParseIP("2001:db8::1")},
+			{IP: net.IP{1, 2, 3}},
+			{IP: net.ParseIP("::ffff:192.168.1.20")},
+		}, nil
+	})
+	baseline := make(chan struct{}, 1)
+	stopBeforeDownload := func(ctx context.Context) (time.Duration, error) {
+		// The baseline runs after IPv4 resolution. Cancel before any network dial.
+		s.mu.Lock()
+		s.cancel()
+		s.mu.Unlock()
+		baseline <- struct{}{}
+		return 0, ctx.Err()
+	}
+	q := Request{Method: "single", Source: "192.168.1.10", Target: "https://speed.example.test/probe.bin",
+		Scenario: "office", Mode: "low", Confirmed: true}
+	if err := s.Start(q, Link{}, true, nil, stopBeforeDownload, ""); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop()
+	select {
+	case <-baseline:
+	case <-time.After(3 * time.Second):
+		t.Fatalf("custom IPv4 resolution did not reach the baseline: %+v", s.View(nil, "").Client)
+	}
+	s.Stop()
+	select {
+	case got := <-host:
+		if got != "speed.example.test" {
+			t.Fatalf("resolver received unexpected hostname %q", got)
+		}
+	default:
+		t.Fatal("resolver was not called")
+	}
+	if len(host) != 0 {
+		t.Fatal("single test resolved the hostname more than once")
 	}
 }

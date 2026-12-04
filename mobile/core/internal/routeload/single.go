@@ -24,7 +24,8 @@ type SingleConfig struct {
 	URL          string
 	Authorized   bool
 	Source       string
-	GatewayProbe func(context.Context) (time.Duration, error) `json:"-"`
+	GatewayProbe func(context.Context) (time.Duration, error)                `json:"-"`
+	Lookup       func(context.Context, string, string) ([]netip.Addr, error) `json:"-"`
 }
 
 type SingleResult struct {
@@ -70,7 +71,11 @@ func RunSingle(ctx context.Context, cfg SingleConfig) (SingleResult, error) {
 		maxTime: 15 * time.Second, maxBytes: 6 << 20, bytesPerSec: 625000,
 		watchInterval: 500 * time.Millisecond, replyTimeout: 450 * time.Millisecond,
 	}
-	return runSingle(ctx, cfg, limits, singleDependencies{lookup: net.DefaultResolver.LookupNetIP})
+	lookup := cfg.Lookup
+	if lookup == nil {
+		lookup = net.DefaultResolver.LookupNetIP
+	}
+	return runSingle(ctx, cfg, limits, singleDependencies{lookup: lookup})
 }
 
 func runSingle(parent context.Context, cfg SingleConfig, limits singleLimits, deps singleDependencies) (SingleResult, error) {
