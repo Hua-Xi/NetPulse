@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"netpulse.mobile/internal/nvrmetrics"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,9 +22,10 @@ type Item struct {
 	Free     string `json:"free,omitempty"`
 }
 type Report struct {
-	Warnings []string `json:"warnings,omitempty"`
-	Channels []Item   `json:"channels"`
-	Disks    []Item   `json:"disks"`
+	StreamSummary nvrmetrics.Summary `json:"streamSummary,omitempty"`
+	Warnings      []string           `json:"warnings,omitempty"`
+	Channels      []Item             `json:"channels"`
+	Disks         []Item             `json:"disks"`
 }
 
 func Hik(b []byte, disk bool) ([]Item, error) {

@@ -47,6 +47,13 @@ func (a *App) UIActivity() []session.Activity {
 		}
 	}
 	a.bench.mu.Unlock()
+	if v := a.WatchDiagStatus(); v.Running {
+		kind := "watchdiag"
+		if v.Mode == "segment" {
+			kind = "watchdiag-segment"
+		}
+		rows = append(rows, session.Activity{ID: kind, Kind: kind, Target: v.Stage, StartedAt: v.StartedAt})
+	}
 	if active := a.lanBench.Activity(); active.Listener != nil || active.Client.Running {
 		if v := active.Listener; v != nil {
 			rows = append(rows, session.Activity{ID: "lanbench-rx", Kind: "lanbench-rx", StartedAt: v.StartedAt, Target: fmt.Sprintf("监听中 :%d", v.Port)})

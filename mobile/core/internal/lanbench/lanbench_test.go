@@ -42,12 +42,12 @@ func TestLoopback(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := server.Status().Listener
-	c := Config{Target: r.Address, PIN: r.PIN, Mode: "tcp", Direction: "both", Seconds: 5, Flows: 4, Soft: true}
+	c := Config{Target: r.Address, PIN: r.PIN, Mode: "tcp", Direction: "both", Seconds: 5, Flows: 4, LimitMbps: 100}
 	if err := client.Start(c); err != nil {
 		t.Fatal(err)
 	}
 	v := awaitClient(t, &client)
-	if v.Error != "" || v.Result == nil || v.Result.Download == nil || v.Result.Upload == nil {
+	if v.Error != "" || v.Result == nil || v.Result.Download == nil || v.Result.Upload == nil || v.Result.Timing == nil || v.Result.Timing.Idle.Replies < 2 || v.Result.Timing.Load.Replies == 0 {
 		t.Fatalf("TCP 丢失结果: %+v", v)
 	}
 	for _, r := range []*Reading{v.Result.Download, v.Result.Upload} {
@@ -209,5 +209,67 @@ func TestCapacity(t *testing.T) {
 		if v.FastEthernet != item.warn {
 			t.Errorf("百兆提醒边界 %.2f: %v", item.rate, v.FastEthernet)
 		}
+	}
+}
+
+func TestAirlockAndEchoTiming(t *testing.T) {
+	var idle, load Timing
+	idle.add(1, true)
+	idle.add(3, true)
+	load.add(88, true)
+	load.add(120, true)
+	load.add(0, false)
+	combined := compareTiming(idle, load)
+	if idle.Average != 2 || load.Peak != 120 || load.Jitter != 2 || load.Replies != 2 || !combined.Congested || math.Abs(load.Loss-100.0/3) > .001 {
+		t.Fatalf("错误的带载 RTT 统计: %+v", combined)
+	}
+	if compareTiming(idle, idle).Congested {
+		t.Fatal("稳定链路误报拥堵")
+	}
+	guard := guardTarget{ip: "192.168.3.6", baseline: 30 * time.Millisecond}
+	if guard.check(90*time.Millisecond, nil) != nil {
+		t.Fatal("恰好三倍时不应熔断")
+	}
+	if guard.check(91*time.Millisecond, nil) == nil {
+		t.Fatal("应熔断高延迟")
+	}
+	if guard.check(0, context.DeadlineExceeded) != nil || guard.check(0, context.DeadlineExceeded) == nil {
+		t.Fatal("须连续两次未回应")
+	}
+}
+
+func TestGuardStopsActiveAssociation(t *testing.T) {
+	var server, client Manager
+	defer server.Close()
+	defer client.Close()
+	if err := server.StartReceiver("127.0.0.1", freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	r := server.Status().Listener
+	c := Config{Target: r.Address, Source: "127.0.0.1", Guards: []string{"127.0.0.2"}, PIN: r.PIN, Mode: "tcp", Direction: "upload", Seconds: 30, Flows: 4, LimitMbps: 50}
+	echo := func(_ context.Context, _, _ string) (time.Duration, error) {
+		// Guard baseline occupies the first two seconds. Keep responding
+		// through the echo baseline and then fail two samples under load.
+		if !client.Activity().Client.Running {
+			return 0, context.Canceled
+		}
+		if client.Activity().Client.Progress.Phase == "upload" && client.Activity().Client.Progress.Elapsed > 0 {
+			return 0, context.DeadlineExceeded
+		}
+		return 3 * time.Millisecond, nil
+	}
+	if err := client.StartGuarded(c, echo); err != nil {
+		t.Fatal(err)
+	}
+	v := awaitClient(t, &client)
+	if v.Error != "" || v.Result == nil || !strings.Contains(v.Result.Protection, "连续两次未回应") {
+		t.Fatalf("%+v", v)
+	}
+	deadline := time.Now().Add(time.Second)
+	for server.Activity().Listener.Busy && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if server.Activity().Listener.Busy {
+		t.Fatal("熔断后对端仍占用会话")
 	}
 }

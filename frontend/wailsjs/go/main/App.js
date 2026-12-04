@@ -1337,3 +1337,19 @@ export function LanBenchStop() {
 export function LanBenchStopReceiver() {
   return window['go']['main']['App']['LanBenchStopReceiver']();
 }
+
+export function WatchDiagExport(arg1) {
+  return window['go']['main']['App']['WatchDiagExport'](arg1);
+}
+
+export function WatchDiagStart(arg1) {
+  return window['go']['main']['App']['WatchDiagStart'](arg1);
+}
+
+export function WatchDiagStatus() {
+  return window['go']['main']['App']['WatchDiagStatus']();
+}
+
+export function WatchDiagStop() {
+  return window['go']['main']['App']['WatchDiagStop']();
+}

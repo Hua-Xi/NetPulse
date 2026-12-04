@@ -62,7 +62,8 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
     [topology, setTopology] = useState(false),
     [diagnostics, setDiagnostics] = useState(false),
     [switchLogs, setSwitchLogs] = useState(false),
-    [ghost, setGhost] = useState(false);
+    [ghost, setGhost] = useState(false),
+    [watchdiag, setWatchDiag] = useState(false);
   const [configure, setConfigure] = useState(false);
   const [preview, setPreview] = useState(""),
     [answer, setAnswer] = useState(""),
@@ -147,7 +148,7 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
         question: configure&&switchLink ? configPrompt(switchLink.vendor)+"\n现场需求："+safeQuestion : safeQuestion,
         inventory,
         topology,
-        ghost,
+        ghost, watchdiag,
         reports: reports
           .filter((r) => (r.title === "交换机日志" ? switchLogs : diagnostics))
           .slice(-8)
@@ -291,6 +292,7 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
             [diagnostics, setDiagnostics, "最近检查的脱敏摘要"],
             [switchLogs, setSwitchLogs, "交换机日志结论"],
             [ghost, setGhost, "幽灵丢包统计"],
+            [watchdiag, setWatchDiag, "最近的内网测速、分段丢包和 NVR 诊断"],
           ] as const
         ).map(([v, fn, label]) => (
           <label key={label} className="assist-check">

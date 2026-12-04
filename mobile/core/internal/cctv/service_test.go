@@ -107,6 +107,10 @@ func TestVendorInventory(t *testing.T) {
 		switch r.URL.Path {
 		case "/ISAPI/ContentMgmt/InputProxy/channels/status":
 			fmt.Fprint(w, "<InputProxyChannelStatusList><InputProxyChannelStatus><id>4</id><online>false</online><name>门口</name></InputProxyChannelStatus></InputProxyChannelStatusList>")
+		case "/ISAPI/ContentMgmt/InputProxy/channels":
+			fmt.Fprint(w, `<InputProxyChannelList><InputProxyChannel><id>4</id><sourceInputPortDescriptor><ipAddress>10.0.2.2</ipAddress></sourceInputPortDescriptor></InputProxyChannel></InputProxyChannelList>`)
+		case "/ISAPI/Streaming/channels":
+			fmt.Fprint(w, `<StreamingChannelList><StreamingChannel><id>401</id><Video><videoCodecType>H.264</videoCodecType><constantBitRate>6000</constantBitRate></Video></StreamingChannel></StreamingChannelList>`)
 		case "/ISAPI/ContentMgmt/Storage/hdd":
 			fmt.Fprint(w, "<hddList><hdd><id>1</id><status>ok</status><capacity>1000</capacity><freeSpace>120</freeSpace></hdd></hddList>")
 		case "/cgi-bin/configManager.cgi":
@@ -132,7 +136,7 @@ func TestVendorInventory(t *testing.T) {
 			t.Fatal(data)
 		}
 	}
-	if vendor.Load() != 5 {
+	if vendor.Load() != 9 {
 		t.Fatal(vendor.Load())
 	}
 }
@@ -549,5 +553,31 @@ func TestHikDHCPUsesISAPIPlanAndPreservesAddress(t *testing.T) {
 	out, err := call(t, service, "apply", map[string]any{"id": id, "confirmed": true})
 	if err != nil || writes.Load() != 1 || !out.(map[string]any)["results"].([]result)[0].OK {
 		t.Fatal(out, err)
+	}
+}
+
+func TestNVRSingleCredentialAttempt(t *testing.T) {
+	cctvguard.Unlock("127.0.0.1")
+	defer cctvguard.Unlock("127.0.0.1")
+	for _, status := range []int{401, 403} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			cctvguard.Unlock("127.0.0.1")
+			var attempts, requests atomic.Int32
+			h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				if _, _, ok := r.BasicAuth(); ok {
+					attempts.Add(1)
+					w.WriteHeader(status)
+					return
+				}
+				w.Header().Set("WWW-Authenticate", `Basic realm="read-only"`)
+				w.WriteHeader(http.StatusUnauthorized)
+			}))
+			defer h.Close()
+			_, err := call(t, local(), "nvr", map[string]any{"device": Device{URL: h.URL, Vendor: "hikvision", User: "site", Password: "wrong"}})
+			if err == nil || attempts.Load() != 1 || requests.Load() != 2 {
+				t.Fatalf("%v credentials=%d requests=%d", err, attempts.Load(), requests.Load())
+			}
+		})
 	}
 }

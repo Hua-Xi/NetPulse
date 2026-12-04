@@ -1,3 +1,4 @@
+import { NVRStreams } from "./NVRStreams";
 import { CameraCredentialFields } from "./CameraCredentialFields";
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
@@ -191,6 +192,7 @@ export function NVRPanel() {
       {msg && <p role="alert">{msg}</p>}
       {r && (
         <>
+          <NVRStreams summary={r.streamSummary}/>
           <h3>通道 · {r.channels?.length || 0} 路</h3>
           {!!r.channels?.length && (
             <table>

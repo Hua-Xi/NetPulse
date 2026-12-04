@@ -67,6 +67,13 @@ func (s *Server) activityDetails() []activityDetail {
 	if v := s.bench.manager.ProbeStatus(); v.Running {
 		add("bench", v.StartedAt, v.Target, fmt.Sprintf("%d/%d", v.Samples, v.Total))
 	}
+	if v := s.watchDiag.Status(); v.Running {
+		kind := "watchdiag"
+		if v.Mode == "segment" {
+			kind = "watchdiag-segment"
+		}
+		add(kind, v.StartedAt, v.Stage, "")
+	}
 	link := s.lanBench.Activity()
 	if v := link.Listener; v != nil {
 		add("lanbench-rx", v.StartedAt, fmt.Sprintf("监听中 :%d", v.Port), "")

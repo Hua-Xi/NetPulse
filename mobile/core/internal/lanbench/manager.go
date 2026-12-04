@@ -113,7 +113,9 @@ func (m *Manager) stopReceiver() {
 	}
 }
 
-func (m *Manager) Start(c Config) error {
+func (m *Manager) Start(c Config) error { return m.StartGuarded(c, nil) }
+
+func (m *Manager) StartGuarded(c Config, echo Echo) error {
 	m.commands.Lock()
 	defer m.commands.Unlock()
 	if m.closed {
@@ -132,6 +134,9 @@ func (m *Manager) Start(c Config) error {
 			return errors.New("请选择本机局域网 IPv4")
 		}
 	}
+	if err = validateGuards(c, echo); err != nil {
+		return err
+	}
 	phases, err := c.phases()
 	if err != nil {
 		return err
@@ -148,13 +153,38 @@ func (m *Manager) Start(c Config) error {
 	go func() {
 		defer cancel()
 		defer close(done)
-		result, err := run(ctx, c, target, phases, func(p Progress) { m.mu.Lock(); m.client.Progress = p; m.mu.Unlock() })
+		measureCtx, stop := context.WithCancelCause(ctx)
+		defer stop(nil)
+		progress := func(p Progress) { m.mu.Lock(); m.client.Progress = p; m.mu.Unlock() }
+		var result Result
+		var err error
+		if len(c.Guards) != 0 {
+			progress(Progress{Phase: "baseline", Total: 2})
+			var guards []guardTarget
+			guards, err = guardBaseline(measureCtx, c, echo)
+			if err == nil {
+				finished := make(chan struct{})
+				go func() { defer close(finished); watchGuards(measureCtx, c, echo, guards, stop) }()
+				result, err = run(measureCtx, c, target, phases, progress)
+				stop(nil)
+				<-finished
+			}
+		} else {
+			result, err = run(measureCtx, c, target, phases, progress)
+		}
+		var tripped guardFailure
+		if errors.As(context.Cause(measureCtx), &tripped) {
+			result.Protection = tripped.Error()
+		}
+		result.LimitMbps = c.LimitMbps
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.client.Running = false
 		switch {
 		case ctx.Err() != nil:
 			m.client.Error = "已停止测速"
+		case result.Protection != "":
+			m.client.Result = &result
 		case err != nil:
 			m.client.Error = err.Error()
 		default:

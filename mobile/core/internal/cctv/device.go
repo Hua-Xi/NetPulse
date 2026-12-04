@@ -33,9 +33,10 @@ type camera struct {
 	origin       *url.URL
 	client       *http.Client
 	requireLogin bool
+	nvrChallenge *string
 }
 
-var transport = &http.Transport{DialContext: (&net.Dialer{Timeout: 4 * time.Second}).DialContext, MaxIdleConns: 16, IdleConnTimeout: 20 * time.Second, TLSHandshakeTimeout: 4 * time.Second}
+var transport = &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 4 * time.Second}).DialContext, MaxIdleConns: 16, IdleConnTimeout: 20 * time.Second, TLSHandshakeTimeout: 4 * time.Second}
 var httpClient = &http.Client{Timeout: 8 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func (d Device) open(allowLocal bool) (*camera, error) {
@@ -165,7 +166,11 @@ func (c *camera) request(ctx context.Context, method, path, ct string, data []by
 		}
 		return res, nil
 	}
-	res, e := send("")
+	initial := ""
+	if c.nvrChallenge != nil {
+		initial = *c.nvrChallenge
+	}
+	res, e := send(initial)
 	if e != nil {
 		return nil, e
 	}
@@ -173,7 +178,7 @@ func (c *camera) request(ctx context.Context, method, path, ct string, data []by
 		res.Body.Close()
 		return nil, errors.New("设备未提供受保护的管理接口，请使用原厂找回流程")
 	}
-	if res.StatusCode == http.StatusUnauthorized && c.User != "" {
+	if res.StatusCode == http.StatusUnauthorized && c.User != "" && initial == "" {
 		challenge := res.Header.Get("WWW-Authenticate")
 		if challenge != "" {
 			for _, v := range res.Header.Values("WWW-Authenticate") {
@@ -189,6 +194,9 @@ func (c *camera) request(ctx context.Context, method, path, ct string, data []by
 			}
 			if c.requireLogin && !strings.HasPrefix(strings.ToLower(challenge), "digest ") && !(u.Scheme == "https" && strings.HasPrefix(strings.ToLower(challenge), "basic ")) {
 				return nil, errors.New("读取恢复二维码需要 Digest 认证或受信任的 HTTPS")
+			}
+			if c.nvrChallenge != nil {
+				*c.nvrChallenge = challenge
 			}
 			res, e = send(challenge)
 			if e != nil {
@@ -229,9 +237,10 @@ func authRejected(b []byte) bool {
 }
 func (c *camera) reject() error {
 	cctvguard.Trip(c.origin.Hostname())
-	return errors.New("设备拒绝认证或已锁定，已停止该设备后续请求")
+	return errCameraAuthRejected
 }
 
+var errCameraAuthRejected = errors.New("设备拒绝认证或已锁定，已停止该设备后续请求")
 var errCameraConnection = errors.New("连接设备失败或超时")
 var errCameraResponse = errors.New("设备响应过大或读取失败")
 

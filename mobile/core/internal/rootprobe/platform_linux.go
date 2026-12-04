@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"netpulse.mobile/internal/packetdiag"
 	"syscall"
 	"time"
 
@@ -110,6 +111,7 @@ func netOrder(v uint16) uint16 {
 }
 
 type layerResult struct {
+	Findings []string `json:"findings,omitempty"`
 	Report
 	Data    []byte `json:"data,omitempty"`
 	Clipped bool   `json:"clipped,omitempty"`
@@ -149,6 +151,10 @@ func observeLink(parent context.Context, nic *net.Interface, source netip.Prefix
 		}
 	}
 	a := newAnalyzer(nic.HardwareAddr, xid)
+	var health *packetdiag.Analyzer
+	if q.Action == "radar" && q.HealthOnly {
+		health = packetdiag.New([]netip.Prefix{source.Masked()}, nil)
+	}
 	cap := newCapture()
 	if q.Capture {
 		if q.emitPacket == nil {
@@ -214,6 +220,9 @@ func observeLink(parent context.Context, nic *net.Interface, source netip.Prefix
 		now = time.Now()
 		if !outgoing {
 			a.observe(part, now)
+			if health != nil {
+				health.Observe(part, now)
+			}
 		}
 		if q.Capture {
 			previous := len(cap.data)
@@ -232,6 +241,13 @@ func observeLink(parent context.Context, nic *net.Interface, source netip.Prefix
 		return result, err
 	}
 	result.Report = a.finish(time.Since(start))
+	if health != nil {
+		for _, f := range health.Report(time.Now()).Findings {
+			if f.Kind == "arp-conflict" || f.Kind == "dhcp-multiple" {
+				result.Findings = append(result.Findings, f.Title+" "+f.Target)
+			}
+		}
+	}
 	if q.Action == "dhcp" {
 		result.Detail = "UDP 68 无法独占，已通过所选网卡原始帧采集匹配的 DHCP Offer。"
 	}

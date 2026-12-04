@@ -71,20 +71,44 @@ func ConnectionError(err error) error {
 }
 
 func Fetch(ctx context.Context, d Device, cr Credentials, method, raw, typ string, body []byte, maxBytes int64) ([]byte, error) {
-	base, e := d.Endpoint()
-	if e != nil {
-		return nil, e
+	read, release, err := BeginRead(ctx, d, cr)
+	if err != nil {
+		return nil, err
 	}
+	defer release()
+	return read(ctx, method, raw, typ, body, maxBytes)
+}
+
+// BeginRead serializes a device's multi-endpoint inspection and reuses its
+// first authentication challenge. After a denial, the caller stops the batch.
+func BeginRead(ctx context.Context, d Device, cr Credentials) (func(context.Context, string, string, string, []byte, int64) ([]byte, error), func(), error) {
+	base, err := d.Endpoint()
+	if err != nil {
+		return nil, nil, err
+	}
+	release, err := AcquireLogin(ctx, d.IP)
+	if err != nil {
+		return nil, nil, err
+	}
+	a := Auth{}
+	var denied error
+	return func(ctx context.Context, method, raw, typ string, body []byte, maxBytes int64) ([]byte, error) {
+		if denied != nil {
+			return nil, denied
+		}
+		data, err := fetch(ctx, d, cr, base, &a, method, raw, typ, body, maxBytes)
+		if AuthenticationFailed(err) {
+			denied = err
+		}
+		return data, err
+	}, release, nil
+}
+
+func fetch(ctx context.Context, d Device, cr Credentials, base *url.URL, a *Auth, method, raw, typ string, body []byte, maxBytes int64) ([]byte, error) {
 	u, e := base.Parse(raw)
 	if e != nil || u.Host != base.Host || u.Scheme != base.Scheme || u.User != nil {
 		return nil, errors.New("设备返回了另一台机器的地址")
 	}
-	release, e := AcquireLogin(ctx, d.IP)
-	if e != nil {
-		return nil, e
-	}
-	defer release()
-	a := Auth{}
 	for attempt := 0; attempt < 2; attempt++ {
 		req, e := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body))
 		if e != nil {
@@ -116,7 +140,7 @@ func Fetch(ctx context.Context, d Device, cr Credentials, method, raw, typ strin
 			}
 			if res.StatusCode == 401 {
 				challenge := res.Header.Get("WWW-Authenticate")
-				if attempt == 0 && cr.User != "" && !authPayload(body) && challenge != "" {
+				if attempt == 0 && a.Challenge == "" && cr.User != "" && !authPayload(body) && challenge != "" {
 					a.Challenge = challenge
 					continue
 				}

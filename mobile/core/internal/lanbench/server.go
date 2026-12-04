@@ -34,6 +34,7 @@ type receiver struct {
 }
 
 type peer struct {
+	echoKey string
 	ip      netip.Addr
 	ctx     context.Context
 	phase   frame
@@ -147,6 +148,8 @@ func (r *receiver) handle(c *net.TCPConn) {
 		r.control(w, addr, f.PIN)
 	case "stream":
 		r.stream(w, addr, f.Key)
+	case "echo":
+		r.echo(w, addr, f.Key)
 	}
 }
 
@@ -188,7 +191,15 @@ func (r *receiver) control(w wire, addr netip.Addr, code string) {
 		r.lastActive = time.Now()
 		r.mu.Unlock()
 	}()
-	if w.send(frame{Kind: "ready", Protocol: protocol}) != nil {
+	_, key, err := randomKey()
+	if err != nil {
+		return
+	}
+	r.mu.Lock()
+	p.echoKey = key
+	r.mu.Unlock()
+	_ = w.SetDeadline(time.Now().Add(2*time.Second + handshake))
+	if w.send(frame{Kind: "ready", Protocol: protocol, Key: key}) != nil {
 		return
 	}
 	for phase := 0; phase < 2; phase++ {
@@ -282,5 +293,27 @@ func (r *receiver) datagrams() {
 			p.udp.add(binary.BigEndian.Uint32(data[16:20]), int64(binary.BigEndian.Uint64(data[20:packetHeader])), now)
 		}
 		r.mu.Unlock()
+	}
+}
+
+func (r *receiver) echo(w wire, addr netip.Addr, key string) {
+	r.mu.Lock()
+	p := r.active
+	if p == nil || p.ip != addr || key == "" || p.echoKey != key {
+		r.mu.Unlock()
+		return
+	}
+	ctx := p.ctx
+	r.mu.Unlock()
+	stop := context.AfterFunc(ctx, func() { _ = w.Close() })
+	defer stop()
+	for ctx.Err() == nil {
+		_ = w.SetDeadline(time.Now().Add(2 * time.Second))
+		if _, err := w.require("ping"); err != nil {
+			return
+		}
+		if err := w.send(frame{Kind: "pong"}); err != nil {
+			return
+		}
 	}
 }

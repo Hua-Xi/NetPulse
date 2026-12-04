@@ -13,14 +13,14 @@ import (
 )
 
 type Progress struct {
+	Ping    *Timing `json:"ping,omitempty"`
 	Phase   string  `json:"phase"`
 	Mbps    float64 `json:"mbps"`
 	Elapsed float64 `json:"elapsed"`
 	Total   int     `json:"total"`
 }
 
-func run(ctx context.Context, c Config, dest netip.AddrPort, phases []frame, progress func(Progress)) (Result, error) {
-	var result Result
+func run(ctx context.Context, c Config, dest netip.AddrPort, phases []frame, progress func(Progress)) (result Result, failure error) {
 	source := net.ParseIP(c.Source)
 	ctrl, err := dial(ctx, dest.String(), source)
 	if err != nil {
@@ -32,11 +32,52 @@ func run(ctx context.Context, c Config, dest netip.AddrPort, phases []frame, pro
 	if err := ctrl.send(frame{Protocol: protocol, Kind: "open", PIN: c.PIN}); err != nil {
 		return result, err
 	}
-	if f, err := ctrl.require("ready"); err != nil {
+	f, err := ctrl.require("ready")
+	if err != nil {
 		return result, err
-	} else if f.Protocol != protocol {
+	}
+	if f.Protocol != protocol || len(f.Key) != 32 {
 		return result, errors.New("对端测速协议不匹配")
 	}
+	link := echoLink{target: dest.String(), key: f.Key, source: source}
+	defer link.close()
+	var idle Timing
+	baseline := time.Now()
+	progress(Progress{Phase: "baseline", Total: 2})
+	for i := range 4 {
+		if err = wait(ctx, baseline.Add(time.Duration(i)*samplePeriod)); err != nil {
+			return result, err
+		}
+		idle.add(link.sample(ctx))
+	}
+	if err = wait(ctx, baseline.Add(2*time.Second)); err != nil {
+		return result, err
+	}
+	load := &liveTiming{}
+	pingCtx, stopPing := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(samplePeriod)
+		defer tick.Stop()
+		for {
+			select {
+			case <-pingCtx.Done():
+				return
+			case <-tick.C:
+				rtt, ok := link.sample(pingCtx)
+				if pingCtx.Err() == nil {
+					load.add(rtt, ok)
+				}
+			}
+		}
+	}()
+	defer func() {
+		stopPing()
+		<-done
+		timing := compareTiming(idle, load.read())
+		result.Timing = &timing
+	}()
 	for _, p := range phases {
 		_ = ctrl.SetDeadline(time.Now().Add(time.Duration(p.Seconds)*time.Second + 2*handshake))
 		if err := ctrl.send(p); err != nil {
@@ -51,7 +92,8 @@ func run(ctx context.Context, c Config, dest netip.AddrPort, phases []frame, pro
 			return result, errors.New("对端测速会话信息无效")
 		}
 		report := func(r Reading) {
-			progress(Progress{Phase: p.Phase, Mbps: r.Average, Elapsed: r.Seconds, Total: p.Seconds})
+			ping := load.read()
+			progress(Progress{Phase: p.Phase, Mbps: r.Average, Elapsed: r.Seconds, Total: p.Seconds, Ping: &ping})
 		}
 		report(Reading{})
 		switch p.Phase {

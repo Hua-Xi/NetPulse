@@ -3,9 +3,9 @@ import {activityText,useTaskControls} from "./activityDisplay";
 import DropNotices,{type DropNotice} from "./DropNotices";
 import { request } from "./api";
 
-type Group = "lanbench" | "lanbench-rx" | "share" | "morse" | "speed" | "lan-server" | "ghost" | "batch" | "capture" | "power" | "video" | "l3" | "sink" | "bench" | "drop";
+type Group = "watchdiag" | "watchdiag-segment" | "lanbench" | "lanbench-rx" | "share" | "morse" | "speed" | "lan-server" | "ghost" | "batch" | "capture" | "power" | "video" | "l3" | "sink" | "bench" | "drop";
 
-const labels: Record<Group,string> = { "lanbench":"内网测速","lanbench-rx":"测速接收端",capture:"小白抓包",power:"上电计时",video:"实时预览",l3:"三层透视",sink:"会话接收端",bench:"会话诊断",drop:"局域网快传",share:"文件共享中", morse:"正在闪灯找线", speed:"网络测量","lan-server":"局域网测速接收端", ghost:"正在记录网络通断", batch:"批量长 Ping" };
+const labels: Record<Group,string> = { watchdiag:"整网监控诊断","watchdiag-segment":"分段丢包诊断", "lanbench":"内网测速","lanbench-rx":"测速接收端",capture:"小白抓包",power:"上电计时",video:"实时预览",l3:"三层透视",sink:"会话接收端",bench:"会话诊断",drop:"局域网快传",share:"文件共享中", morse:"正在闪灯找线", speed:"网络测量","lan-server":"局域网测速接收端", ghost:"正在记录网络通断", batch:"批量长 Ping" };
 
 type Detail = {kind:Group;startedAt:number;target:string;progress?:string};
 export default function RunningWork({onOpen,hideDrop=false,masked=false}: {hideDrop?:boolean;masked?:boolean;onOpen:(key:Group)=>void}) {
@@ -25,7 +25,7 @@ export default function RunningWork({onOpen,hideDrop=false,masked=false}: {hideD
           const groups:string[]=[];
           for(const job of jobs){
             const kind=job.kind==="speed"||job.kind==="lan-server"?"lan":job.kind;
-            if(groups.indexOf(kind)<0)groups.push(kind);
+            if(groups.indexOf(kind)<0)groups.push(kind==="watchdiag-segment"?"watchdiag":kind);
           }
           window.NetPulseNative?.setRunningJobs?.(groups.join(","));
 

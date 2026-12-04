@@ -113,6 +113,7 @@ func NewRegistry(data DataProvider, probes ProbeExecutor) *ToolRegistry {
 		{"get_switch_tdr", "查看当前会话已有的线缆测距结果", "switchcli", ReadOnly},
 		{"get_env_and_nics", "读取本机环境、接口和网关", "environment", ReadOnly},
 		{"get_routes_and_metrics", "读取本机路由与接口 Metric", "netcard", ReadOnly},
+		{"get_lan_measurements", "读取本机最新的内网带宽及满载 RTT、业务熔断、分段丢包与 NVR 码流诊断摘要", "perf", ReadOnly},
 		{"get_monitor_state_and_events", "读取监控状态、近期事件和打点", "monitor", ReadOnly},
 		{"run_l2_discovery", "在操作者选定的网卡执行一次三秒本地组播发现", "scanner", ReadOnly},
 		{"get_asset_inventory", "读取本地资产台账、分组与信任状态", "scanner", ReadOnly},

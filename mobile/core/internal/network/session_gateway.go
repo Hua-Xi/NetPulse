@@ -27,6 +27,9 @@ func SessionGatewayEcho(source, gateway string) func(context.Context) (time.Dura
 			err = exec.CommandContext(ctx, "/system/bin/ping", "-n", "-I", local.String(), "-c", "1", "-W", "1", dest.String()).Run()
 		}
 		if err != nil {
+			if ctx.Err() != nil {
+				return 0, ctx.Err()
+			}
 			return 0, err
 		}
 		return time.Since(start), nil

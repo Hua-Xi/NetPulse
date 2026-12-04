@@ -19,6 +19,7 @@ import (
 type Request struct {
 	emitPacket func([]byte) error
 	Action     string `json:"action"`
+	HealthOnly bool   `json:"healthOnly,omitempty"`
 	Adapter    string `json:"adapter,omitempty"`
 	Source     string `json:"source,omitempty"`
 	Target     string `json:"target,omitempty"`

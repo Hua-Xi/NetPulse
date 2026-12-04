@@ -114,6 +114,7 @@ export function StatusBar({
 async function stopTask(r: Activity,notify:(s:string,error?:boolean)=>void) {
     try {
       switch (r.kind) {
+        case "watchdiag","watchdiag-segment":await api.WatchDiagStop();break;
         case "lanbench":await api.LanBenchStop();break;
         case "lanbench-rx":await api.LanBenchStopReceiver();break;
         case "sink":await api.StopSessionSink(Number(r.id));break;
@@ -146,6 +147,7 @@ async function stopTask(r: Activity,notify:(s:string,error?:boolean)=>void) {
 export function ActiveTaskBar({rows,go,notify,masked,mode,currentID}:{rows:Activity[];go:(mode:Mode,tab?:string,id?:string)=>void;notify:(s:string,error?:boolean)=>void;masked:boolean;mode:Mode;currentID?:string}){
   const controls=useTaskControls();
   const mapping:Record<string,[Mode,string,string]>={
+    watchdiag:["home","watchdiag","整网监控诊断"],"watchdiag-segment":["monitor","segments","分段丢包诊断"],
     "lanbench":["perf","lanbench","内网测速"],"lanbench-rx":["perf","lanbench","测速接收端"],
     power:["cctv","batch","设备上电计时"],bench:["perf","sessionbench","会话诊断"],sink:["perf","sessionbench","会话接收端"],capture:["capture","","抓包"],
     video:["cctv","wall","监控预览"],l3:["scanner","","三层透视"],drop:["lanlink","","局域网快传"],ghostloss:["monitor","ghost","断网取证"],ping:["ping","","Ping"]

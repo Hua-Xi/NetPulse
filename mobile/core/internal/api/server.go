@@ -28,11 +28,13 @@ import (
 	"netpulse.mobile/internal/switchcli"
 	"netpulse.mobile/internal/toolbox"
 	"netpulse.mobile/internal/topology"
+	"netpulse.mobile/internal/watchdiag"
 	"strings"
 	"time"
 )
 
 type Server struct {
+	watchDiag      watchdiag.Manager
 	lanBench       lanbench.Manager
 	captureFile    captureArchive
 	wall           cctvwall.Manager
@@ -76,6 +78,7 @@ func (s *Server) Close() {
 	s.power.stop(true)
 	s.bench.stop(true)
 	s.lanBench.Close()
+	s.watchDiag.Close()
 	s.peer.clear()
 	s.root.Close()
 	s.share.Close()
@@ -137,7 +140,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	method := "POST"
 	switch path {
-	case "lanbench/status", "cctv/live/status", "batch-ping/status", "activities", "root/capture-status", "root/capture-result", "assist/catalog", "trees", "trees/library", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
+	case "watchdiag/status", "lanbench/status", "cctv/live/status", "batch-ping/status", "activities", "root/capture-status", "root/capture-result", "assist/catalog", "trees", "trees/library", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
 		method = "GET"
 	case "project", "map":
 		if r.Method == "GET" {
@@ -258,6 +261,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		}
 		return s.powerRead(r, sub)
 	}
+	if sub, found := strings.CutPrefix(path, "watchdiag/"); found {
+		return s.watchDiagRequest(r, sub)
+	}
 	if sub, found := strings.CutPrefix(path, "lanbench/"); found {
 		return s.lanBenchRequest(r, sub)
 	}
@@ -330,6 +336,7 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		active["power"] = s.power.snapshot().Running
 		active["bench"] = s.bench.manager.ProbeStatus().Running
 		link := s.lanBench.Activity()
+		active["watchdiag"] = s.watchDiag.Status().Running
 		active["lanbench"] = link.Client.Running
 		active["lanbench-rx"] = link.Listener != nil
 		active["sink"] = s.bench.manager.SinkStatus().Running
@@ -382,6 +389,8 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			s.bench.manager.StopProbe()
 		case "sink":
 			s.bench.manager.StopSink()
+		case "watchdiag", "watchdiag-segment":
+			s.watchDiag.Stop()
 		case "lanbench":
 			s.lanBench.Stop()
 		case "lanbench-rx":

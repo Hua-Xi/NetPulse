@@ -19,7 +19,7 @@ func sendTCP(ctx context.Context, w wire, p frame, count *atomic.Uint64) error {
 	buffer := make([]byte, 64*1024)
 	written := uint64(0)
 	for time.Now().Before(end) && ctx.Err() == nil {
-		if p.Soft {
+		if p.LimitMbps != 0 {
 			bits := (written + uint64(len(buffer))) * 8 * uint64(p.Flows)
 			due := start.Add(time.Duration(bits * 10)) // 100 Mbit/s shared by all flows.
 			if due.After(end) {

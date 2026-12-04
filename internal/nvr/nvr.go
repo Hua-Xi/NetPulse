@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"netpulse/internal/cctvprov"
+	"netpulse/internal/nvrmetrics"
 	"regexp"
 	"sort"
 	"strconv"
@@ -29,9 +30,10 @@ type Disk struct {
 	CoverageDays *float64 `json:"coverageDays,omitempty"`
 }
 type Report struct {
-	Channels []Channel `json:"channels"`
-	Disks    []Disk    `json:"disks"`
-	Notes    []string  `json:"notes"`
+	StreamSummary nvrmetrics.Summary `json:"streamSummary,omitempty"`
+	Channels      []Channel          `json:"channels"`
+	Disks         []Disk             `json:"disks"`
+	Notes         []string           `json:"notes"`
 }
 
 func scalar(s string) *float64 {
@@ -226,6 +228,12 @@ func Read(ctx context.Context, d cctvprov.Device, cr cctvprov.Credentials) (Repo
 	if cr.User == "" || cr.Password == "" {
 		return r, errors.New("请先给这台录像机保存已知账号密码")
 	}
+	fetch, release, err := cctvprov.BeginRead(ctx, d, cr)
+	if err != nil {
+		return r, err
+	}
+	defer release()
+	var channelData []byte
 	for i := 0; i < 2; i++ {
 		path, method, typ, body := "/ISAPI/ContentMgmt/InputProxy/channels/status", "GET", "", ""
 		if i == 1 {
@@ -241,7 +249,10 @@ func Read(ctx context.Context, d cctvprov.Device, cr cctvprov.Credentials) (Repo
 				path = "/cgi-bin/storageDevice.cgi?action=getDeviceAllInfo"
 			}
 		}
-		b, e := cctvprov.Fetch(ctx, d, cr, method, path, typ, []byte(body), 2<<20)
+		b, e := fetch(ctx, method, path, typ, []byte(body), 2<<20)
+		if i == 0 && e == nil {
+			channelData = b
+		}
 		if e == nil {
 			if v == "dahua" {
 				e = readDahua(b, i == 1, &r)
@@ -252,13 +263,21 @@ func Read(ctx context.Context, d cctvprov.Device, cr cctvprov.Credentials) (Repo
 		if ctx.Err() != nil {
 			return r, ctx.Err()
 		}
-		if cctvprov.Blocked(d.IP) {
+		if cctvprov.AuthenticationFailed(e) || cctvprov.Blocked(d.IP) {
 			return r, errors.New("录像机拒绝登录，已停止后续读取")
 		}
 		if e != nil {
 			r.Notes = append(r.Notes, []string{"通道状态", "硬盘信息"}[i]+"读取失败："+e.Error())
 		}
 	}
+	metrics, notes, err := nvrmetrics.Inspect(ctx, v, func(ctx context.Context, path string) ([]byte, error) {
+		return fetch(ctx, "GET", path, "", nil, 2<<20)
+	}, cctvprov.AuthenticationFailed, channelData)
+	if err != nil {
+		return r, err
+	}
+	r.StreamSummary = metrics
+	r.Notes = append(r.Notes, notes...)
 	if len(r.Channels) == 0 {
 		r.Notes = append(r.Notes, "未读到通道状态")
 	}

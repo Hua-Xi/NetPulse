@@ -12,6 +12,7 @@ import (
 	"netpulse/internal/health"
 	"netpulse/internal/l3inventory"
 	"netpulse/internal/lanbench"
+	"netpulse/internal/watchdiag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,6 +40,7 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	watchDiag         watchdiag.Manager
 	lanBench          lanbench.Manager
 	power             cameraPower
 	l3                l3inventory.Manager
@@ -150,6 +152,7 @@ func (a *App) shutdown(context.Context) {
 	a.l3.Close()
 	a.bench.shutdown()
 	a.lanBench.Close()
+	a.watchDiag.Close()
 	a.link.shutdown()
 	a.drop.Stop()
 	a.roaming.stop(true)

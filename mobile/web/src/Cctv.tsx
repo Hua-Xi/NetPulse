@@ -1,6 +1,7 @@
 import LiveVideo from "./LiveVideo";
 import OccupancyCheck from "./OccupancyCheck";
 import CameraReboot from "./CameraReboot";
+import { NVRStreams, type StreamSummary } from "./NVRStreams";
 import { sampleCandidate, recordMedia } from "./scanObservation";
 import {CameraFields,recoveryNetworkKey} from "./CameraRecovery";
 import {deviceKey,hasIPConflict,ambiguousIdentity} from "./deviceIdentity";
@@ -56,6 +57,7 @@ const configValue = (field: EditField, value: string) => field === "dhcp" ?
 type Diff = { target: string; field: EditField; before: string; after: string };
 type Plan = { id: string; expires: string; changes: Diff[] };
 type Health = {
+  streamSummary?: StreamSummary;
   warnings?: string[];
   channels: { id: string; name: string; status: string }[];
   disks: {
@@ -1211,6 +1213,7 @@ function CameraHealth({
       </div>
       {health && (
         <>
+          <NVRStreams summary={health.streamSummary}/>
           <h3>通道</h3>
           {(health.channels || []).map((c) => (
             <p key={c.id}>

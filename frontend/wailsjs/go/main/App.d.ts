@@ -722,3 +722,13 @@ export function LanBenchStatus():Promise<lanbench.Status>;
 export function LanBenchStop():Promise<void>;
 
 export function LanBenchStopReceiver():Promise<void>;
+
+import {watchdiag} from '../models';
+
+export function WatchDiagExport(arg1:string):Promise<string>;
+
+export function WatchDiagStart(arg1:watchdiag.Input):Promise<void>;
+
+export function WatchDiagStatus():Promise<watchdiag.Status>;
+
+export function WatchDiagStop():Promise<void>;

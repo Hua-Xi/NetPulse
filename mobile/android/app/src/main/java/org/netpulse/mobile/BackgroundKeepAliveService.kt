@@ -31,7 +31,7 @@ internal object TaskRuntime {
     private val poll = Runnable { refresh() }
     private val names = mapOf("capture" to "小白抓包", "batch" to "批量长 Ping", "bench" to "会话压测",
         "sink" to "会话接收", "video" to "监控预览", "l3" to "三层扫描", "power" to "上电计时",
-        "share" to "文件共享", "lanbench" to "内网测速", "lanbench-rx" to "测速接收端", "lan" to "测速", "ghost" to "断网记录", "morse" to "闪灯寻线", "drop" to "局域网快传")
+        "share" to "文件共享", "watchdiag" to "整网监控诊断", "lanbench" to "内网测速", "lanbench-rx" to "测速接收端", "lan" to "测速", "ghost" to "断网记录", "morse" to "闪灯寻线", "drop" to "局域网快传")
 
     fun describe(keys: Set<String>): String = keys.map { names[it] ?: "诊断任务" }.distinct().sorted().joinToString("、")
 

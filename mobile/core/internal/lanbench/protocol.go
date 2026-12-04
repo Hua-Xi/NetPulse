@@ -31,15 +31,16 @@ const (
 var pinPattern = regexp.MustCompile("^[0-9]{4}$")
 
 type Config struct {
-	Target    string `json:"target"`
-	Source    string `json:"source"`
-	PIN       string `json:"pin"`
-	Mode      string `json:"mode"`
-	Direction string `json:"direction"`
-	Seconds   int    `json:"seconds"`
-	Flows     int    `json:"flows"`
-	Mbps      int    `json:"mbps"`
-	Soft      bool   `json:"soft"`
+	Target    string   `json:"target"`
+	Source    string   `json:"source"`
+	PIN       string   `json:"pin"`
+	Mode      string   `json:"mode"`
+	Direction string   `json:"direction"`
+	Seconds   int      `json:"seconds"`
+	Flows     int      `json:"flows"`
+	Mbps      int      `json:"mbps"`
+	LimitMbps int      `json:"limitMbps"`
+	Guards    []string `json:"guards"`
 }
 
 type Reading struct {
@@ -60,12 +61,15 @@ type UDPReading struct {
 }
 
 type Result struct {
+	Timing       *EchoTiming `json:"timing,omitempty"`
 	Download     *Reading    `json:"download,omitempty"`
 	Upload       *Reading    `json:"upload,omitempty"`
 	UDP          *UDPReading `json:"udp,omitempty"`
 	WeakMbps     float64     `json:"weakMbps"`
 	Cameras4     int         `json:"cameras4"`
 	Cameras8     int         `json:"cameras8"`
+	Protection   string      `json:"protection,omitempty"`
+	LimitMbps    int         `json:"limitMbps,omitempty"`
 	FastEthernet bool        `json:"fastEthernet"`
 }
 
@@ -90,19 +94,19 @@ func estimate(result *Result) {
 }
 
 type frame struct {
-	Protocol string      `json:"protocol,omitempty"`
-	Kind     string      `json:"kind,omitempty"`
-	PIN      string      `json:"pin,omitempty"`
-	Key      string      `json:"key,omitempty"`
-	Phase    string      `json:"phase,omitempty"`
-	Seconds  int         `json:"seconds,omitempty"`
-	Flows    int         `json:"flows,omitempty"`
-	Mbps     int         `json:"mbps,omitempty"`
-	Soft     bool        `json:"soft,omitempty"`
-	Sent     uint32      `json:"sent,omitempty"`
-	Bytes    uint64      `json:"bytes,omitempty"`
-	UDP      *UDPReading `json:"udp,omitempty"`
-	Error    string      `json:"error,omitempty"`
+	Protocol  string      `json:"protocol,omitempty"`
+	Kind      string      `json:"kind,omitempty"`
+	PIN       string      `json:"pin,omitempty"`
+	Key       string      `json:"key,omitempty"`
+	Phase     string      `json:"phase,omitempty"`
+	Seconds   int         `json:"seconds,omitempty"`
+	Flows     int         `json:"flows,omitempty"`
+	Mbps      int         `json:"mbps,omitempty"`
+	LimitMbps int         `json:"limitMbps,omitempty"`
+	Sent      uint32      `json:"sent,omitempty"`
+	Bytes     uint64      `json:"bytes,omitempty"`
+	UDP       *UDPReading `json:"udp,omitempty"`
+	Error     string      `json:"error,omitempty"`
 }
 
 type wire struct {
@@ -160,7 +164,7 @@ func validPhase(f frame) bool {
 	}
 	switch f.Phase {
 	case "download", "upload":
-		return f.Flows == 1 || f.Flows == 4 || f.Flows == 8
+		return (f.Flows == 1 || f.Flows == 4 || f.Flows == 8) && (f.LimitMbps == 0 || f.LimitMbps == 50 || f.LimitMbps == 100)
 	case "udp":
 		return f.Mbps == 10 || f.Mbps == 50 || f.Mbps == 100
 	}
@@ -168,7 +172,7 @@ func validPhase(f frame) bool {
 }
 
 func (c Config) phases() ([]frame, error) {
-	f := frame{Kind: "phase", Seconds: c.Seconds, Flows: c.Flows, Mbps: c.Mbps, Soft: c.Soft}
+	f := frame{Kind: "phase", Seconds: c.Seconds, Flows: c.Flows, Mbps: c.Mbps, LimitMbps: c.LimitMbps}
 	var order []string
 	switch {
 	case c.Mode == "udp":

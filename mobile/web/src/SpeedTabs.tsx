@@ -21,7 +21,7 @@ export function SpeedTabs({ masked, preferred, tab, change }: {
       <button aria-pressed={tab === 0} onClick={() => change(0)}>内网对打测速（推荐）</button>
       <button aria-pressed={tab === 1} onClick={() => change(1)}>外网 HTTP 测速</button>
     </div>
-    {tab === 0 ? masked ? <p>关闭外发打码后可开启内网测速。</p> : <LanBenchPanel api={api} mobile preferred={preferred} /> :
+    {tab === 0 ? masked ? <p>关闭外发打码后可开启内网测速。</p> : <LanBenchPanel api={api} preferred={preferred} /> :
       <SpeedMeasure masked={masked} />}
   </>;
 }

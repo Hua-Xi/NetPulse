@@ -29,6 +29,7 @@ import {
 import Assist from "./Assist";
 import Fabric from "./Fabric";
 import FieldTools from "./FieldTools";
+import { WatchDiag } from "./WatchDiag";
 import { SpeedTabs } from "./SpeedTabs";
 import Blackbox from "./Blackbox";
 import BatchPing from "./BatchPing";
@@ -65,12 +66,12 @@ function persist(k: string, v: string) {
 }
 const labels = ["现场诊断", "无线与扫描", "交换机 / 监控", "工具与交接"];
 const icons = [Activity, ChartNoAxesColumnIncreasing, NetworkIcon, Wrench];
-const taskNames = { "forgot-password": "忘记密码", playbooks: "分支排障树" };
+const taskNames = { "forgot-password": "忘记密码", playbooks: "分支排障树", watchdiag:"一键整网监控诊断" };
 type Task = keyof typeof taskNames;
 type DeviceSelection = {context:string;devices:Device[];pinned?:boolean};
 function taskFromURL(): Task | null {
   const hash = window.location.hash;
-  return hash === "#forgot-password" ? "forgot-password" : hash === "#playbooks" ? "playbooks" : null;
+  return hash === "#forgot-password" ? "forgot-password" : hash === "#playbooks" ? "playbooks" : hash === "#watchdiag" ? "watchdiag" : null;
 }
 
 function App() {
@@ -286,6 +287,14 @@ function App() {
     nav(3);
     leaveTask();
   }
+  useEffect(() => {
+    function handoff(e:Event) {
+      const text=(e as CustomEvent<string>).detail;
+      if(typeof text==="string"){ setAiQuestion(text); openTreeTool(1); }
+    }
+    window.addEventListener("netpulse-diagnostic-ai",handoff);
+    return () => window.removeEventListener("netpulse-diagnostic-ai",handoff);
+  });
   const fabric = (mode: "topology" | "baseline" | "trace" | "audit") =>
     <Fabric key={mode === "topology" ? siteId + JSON.stringify(network.interfaces) : siteId} mode={mode} siteId={siteId} masked={mask} onJump={jump} focusIP={mode==="topology"?focusIP:undefined} />;
   return (
@@ -325,6 +334,8 @@ function App() {
           </div>
         </div>
       <RunningWork masked={mask} hideDrop={mask||(!task&&page===3&&tool===6&&toolSub===0)} onOpen={group => {
+          if(group==="watchdiag"){openTask("watchdiag");return;}
+          if(group==="watchdiag-segment"){if(task)leaveTask();openLoss(1);return;}
           if(task)leaveTask();
           if(group==="lanbench" || group==="lanbench-rx"){setSpeedTab(0);setDiagnosticTab(1);nav(0);return;}
           if(group==="speed" || group==="lan-server"){setSpeedTab(1);setDiagnosticTab(1);nav(0);return;}
@@ -367,7 +378,7 @@ function App() {
         )}
         
         {task && <div className="workspace-tools">
-          {task === "forgot-password" ?
+          {task === "watchdiag" ? <WatchDiag masked={mask} adapter={adapter} siteId={siteId}/> : task === "forgot-password" ?
             <CameraRecovery key={contextKey} sharedXML={sharedXML} dismissSharedXML={dismissSharedXML} adapter={adapter} incoming={recoveryCandidates?.context===contextKey && (!recoveryCandidates.pinned || !!currentPin) ? recoveryCandidates.devices : []} masked={mask}/> :
             <BranchTree initialTreeName={apipaEntry ? apipaTreeName : undefined} apipaStale={!!apipaEntry && apipaEntry!==apipaKey} maskInterface={mask} selectedDevice={currentPin} onEditingChange={setEditingPlaybook} onRoot={()=>openTreeTool(7)}
               key={siteId} siteId={siteId||"current"} adapter={adapter}
@@ -380,6 +391,7 @@ function App() {
           <div className="task-shortcuts" aria-label="常用入口">
             <button onClick={()=>openRecovery([])}><KeyRound size={18}/>忘记密码</button>
             <button onClick={()=>openTask("playbooks")}><GitBranch size={18}/>分支排障树</button>
+            <button onClick={()=>openTask("watchdiag")}><NetworkIcon size={18}/>一键整网监控诊断</button>
           </div>
           <div className="buttons symptom-quick" aria-label="按症状排查">
             <button onClick={openLayer}>网页打不开</button>
@@ -392,7 +404,7 @@ function App() {
                 refresh={refresh} masked={mask} log={log} openCamera={openCamera} />
             : diagnosticTab === 1 ? <SpeedTabs masked={mask} preferred={adapter?.ip} tab={speedTab} change={setSpeedTab}/> : <>
                 <Tabs labels={["4 点幽灵丢包", "批量长 Ping"]} value={lossTab} onChange={setLossTab}/>
-                {lossTab === 0 ? <Blackbox masked={mask}/> : <BatchPing masked={mask} input={batchInput} onInput={setBatchInput}/>}
+                {lossTab === 0 ? <Blackbox masked={mask}/> : <><BatchPing masked={mask} input={batchInput} onInput={setBatchInput}/><WatchDiag segment masked={mask} adapter={adapter} siteId={siteId}/></>}
               </>}
         </> : page === 1 ? <>
           <Tabs labels={["Wi-Fi 与扫描","网络拓扑图","变动时光机"]} value={wirelessTab} onChange={setWirelessTab}/>

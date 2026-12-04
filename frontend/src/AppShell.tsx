@@ -42,6 +42,7 @@ import { EnvironmentView } from "./EnvironmentPage";
 import { HistoryPage } from "./HistoryPage";
 import { ProbePage } from "./ProbePage";
 import { ProbeOperations } from "./ProbeOperations";
+import { WatchDiag } from "./WatchDiag";
 import { MonitorPage } from "./Advanced";
 import { AssetPage } from "./AssetPage";
 import { NetcardPage } from "./Netcard";
@@ -180,8 +181,9 @@ function Shell() {
     }
     function handoff(e:Event){const text=(e as CustomEvent<string>).detail;if(typeof text==="string"){setDraft({text,seq:Date.now()});go("ai")}}
     window.addEventListener("netpulse-tree-handoff",handoff);
+    window.addEventListener("netpulse-diagnostic-ai",handoff);
     window.addEventListener("netpulse-device-transfer", receive);
-    return () => {window.removeEventListener("netpulse-device-transfer", receive);window.removeEventListener("netpulse-tree-handoff",handoff)};
+    return () => {window.removeEventListener("netpulse-device-transfer", receive);window.removeEventListener("netpulse-tree-handoff",handoff);window.removeEventListener("netpulse-diagnostic-ai",handoff)};
   });
   function analyze() {
     m.setAssistantOpen(true);
@@ -463,6 +465,7 @@ function Shell() {
               {["scanner","capture","radar","traffic"].includes(mode) && <DriverLinks scanner={mode==="scanner"}/>} 
               {mode!=="netcard" && <RemoteGuard revision={0} refresh={async()=>{}}/>}
               {mode!=="home" && <SentinelNotice open={()=>go("home")}/>}
+              {mode==="home" && <WatchDiag key={destination.seq} visible={destination.tab==="watchdiag"} masked={shareMask}/>}
               {mode==="fiber" && <FiberPage analyze={analyze} masked={shareMask} notify={m.notify}/>}
               {mode === "home" && (
                 <Home
@@ -493,6 +496,7 @@ function Shell() {
                 <ProbeOperations model={m} />
               )}
               {(mode==="monitor"&&!compact||mode==="blackbox")&&<GhostPanel key={mode==="monitor"?destination.seq:"blackbox"} expanded={mode==="monitor"&&destination.tab==="ghost"} masked={shareMask} gateway={m.environment?.interfaces.find(i=>i.up&&i.gateways?.length)?.gateways?.[0]||""}/>}
+              {mode==="monitor" && !compact && <WatchDiag key={destination.seq} segment visible={destination.tab==="segments"} masked={shareMask}/>}
               {mode === "monitor" && (
                 <MonitorPage
                   command={m.setOperationCommand}

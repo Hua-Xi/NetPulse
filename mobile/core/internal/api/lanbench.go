@@ -2,11 +2,14 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/netip"
 	"netpulse.mobile/internal/lanbench"
+	"netpulse.mobile/internal/network"
 	"slices"
+	"time"
 )
 
 func (s *Server) lanBenchRequest(r *http.Request, action string) (any, error) {
@@ -32,7 +35,7 @@ func (s *Server) lanBenchRequest(r *http.Request, action string) (any, error) {
 		if err := parse(r, &config); err != nil {
 			return nil, err
 		}
-		if err := s.lanBench.Start(config); err != nil {
+		if err := s.lanBench.StartGuarded(config, lanBenchEcho); err != nil {
 			return nil, err
 		}
 	case "stop":
@@ -55,4 +58,12 @@ func (s *Server) lanBenchStatus() lanbench.Status {
 		}
 	}
 	return status
+}
+
+func lanBenchEcho(ctx context.Context, source, ip string) (time.Duration, error) {
+	echo := network.SessionGatewayEcho(source, ip)
+	if echo == nil {
+		return 0, errors.New("盯防地址无效")
+	}
+	return echo(ctx)
 }

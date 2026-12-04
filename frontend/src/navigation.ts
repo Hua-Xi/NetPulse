@@ -336,6 +336,8 @@ export const evidencePage = (mode: Mode): Mode =>
 
 export type SearchDestination = {page:Mode; tab?:string; title:string};
 const shortcuts: (SearchDestination & {aliases:string[]})[] = [
+ {page:"home",tab:"watchdiag",title:"一键整网监控诊断",aliases:["整网诊断","录像机码流","电视墙卡顿"]},
+ {page:"monitor",tab:"segments",title:"分段丢包诊断",aliases:["跨层丢包","定位瓶颈"]},
  {page:"monitor",tab:"ghost",title:"4 点同轴幽灵丢包取证",aliases:["幽灵","4点","四点","4 点"]},
  {page:"perf",tab:"lanbench",title:"内网对打测速",aliases:["局域网测速","iperf","双端带宽测速"]},
  {page:"perf",tab:"broadband",title:"外网 HTTP 测速",aliases:["外网测速","宽带"]},

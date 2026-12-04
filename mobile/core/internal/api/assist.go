@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,11 +11,13 @@ import (
 	"netpulse.mobile/internal/playbook"
 	"netpulse.mobile/internal/privacy"
 	"netpulse.mobile/internal/topology"
+	"netpulse.mobile/internal/watchdiag"
 	"strings"
 )
 
 type assistPreview struct {
 	Question  string                 `json:"question"`
+	WatchDiag bool                   `json:"watchdiag"`
 	Ghost     bool                   `json:"ghost"`
 	Inventory bool                   `json:"inventory"`
 	Topology  bool                   `json:"topology"`
@@ -55,6 +58,13 @@ func (s *Server) handleAssist(r *http.Request, sub string) (any, error) {
 				}
 				lines = append(lines, fmt.Sprintf("拓扑摘要：%d 个节点（含端口），%d 处 LLDP 邻居记录，%d 个终端具有 MAC 表端口证据，%d 处逻辑归属待核对。", len(g.Nodes), lldp, fdb, inferred))
 			}
+		}
+		if v.WatchDiag {
+			b, err := json.Marshal(watchdiag.Evidence(s.lanBench.Activity().Client, s.watchDiag.Status()))
+			if err != nil {
+				return nil, err
+			}
+			lines = append(lines, "本机最近的带宽、分段丢包与录像机诊断实测摘要", string(b))
 		}
 		if v.Ghost {
 			report, err := s.measure.readCurrentSite()

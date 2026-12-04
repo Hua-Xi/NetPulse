@@ -22,6 +22,7 @@ import (
 	"netpulse/internal/session"
 	"netpulse/internal/switchcli"
 	"netpulse/internal/toolbox"
+	"netpulse/internal/watchdiag"
 	"strconv"
 	"strings"
 	"time"
@@ -111,6 +112,8 @@ func (d diagnostics) Read(ctx context.Context, name string) (any, error) {
 			metrics = append(metrics, ai.Object{"index": n.Index, "name": n.Name, "metrics": n.Metrics})
 		}
 		return ai.Object{"defaultRoutes": defaults, "interfaces": metrics, "routes": inv.Routes, "routeCount": len(inv.Routes)}, nil
+	case "get_lan_measurements":
+		return watchdiag.Evidence(a.lanBench.Activity().Client, a.WatchDiagStatus()), nil
 	case "get_monitor_state_and_events":
 		v := a.monitor.View(time.Now().Unix() - 4)
 		return ai.Object{"workspace": v.Workspace, "running": v.Running, "recentFrames": v.Frames, "events": lastN(v.Events, 16), "marks": lastN(v.Marks, 16)}, nil
@@ -378,6 +381,8 @@ func (a *App) AIPacket(page, id string, round int) (string, error) {
 	var e error
 	provider := diagnostics{a}
 	switch page {
+	case "perf":
+		v, e = provider.Read(a.ctx, "get_lan_measurements")
 	case "discovery":
 		if index, err := strconv.Atoi(id); err == nil && index > 0 {
 			v, e = a.DiscoveryFor(index)

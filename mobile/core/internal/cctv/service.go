@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"netpulse.mobile/internal/cctvguard"
 	"netpulse.mobile/internal/nvr"
+	"netpulse.mobile/internal/nvrmetrics"
 	"slices"
 	"sort"
 	"sync"
@@ -165,6 +166,9 @@ func (c *camera) inventory(ctx context.Context) (nvr.Report, error) {
 		}
 		return report, nil
 	}
+	var authChallenge string
+	c.nvrChallenge = &authChallenge
+	defer func() { c.nvrChallenge = nil }()
 	ch, hd := "/ISAPI/ContentMgmt/InputProxy/channels/status", "/ISAPI/ContentMgmt/Storage/hdd"
 	parse := nvr.Hik
 	if c.Vendor == "dahua" {
@@ -175,6 +179,7 @@ func (c *camera) inventory(ctx context.Context) (nvr.Report, error) {
 	if e != nil {
 		return report, e
 	}
+	channelData := b
 	report.Channels, e = parse(b, false)
 	if e != nil {
 		return report, e
@@ -184,22 +189,33 @@ func (c *camera) inventory(ctx context.Context) (nvr.Report, error) {
 		return report, e
 	}
 	report.Disks, e = parse(b, true)
-	if e != nil || c.Vendor != "dahua" {
+	if e != nil {
 		return report, e
 	}
 	// Older recorders can supply only channel labels. Keep the status unknown
 	// when the optional state API is absent, still enforcing lockouts on it.
-	b, e = c.request(ctx, "GET", "/cgi-bin/LogicDeviceManager.cgi?action=getCameraState&channel=All", "", nil, 1<<20)
-	if e != nil {
-		var code httpFailure
-		if errors.Is(e, errUnsupported) || (errors.As(e, &code) && (code == 400 || code == 404 || code == 405 || code == 501)) {
-			report.Warnings = []string{"此录像机未提供实时通道状态。"}
-			return report, nil
+	if c.Vendor == "dahua" {
+		b, e = c.request(ctx, "GET", "/cgi-bin/LogicDeviceManager.cgi?action=getCameraState&channel=All", "", nil, 1<<20)
+		if e != nil {
+			var code httpFailure
+			if errors.Is(e, errUnsupported) || (errors.As(e, &code) && (code == 400 || code == 404 || code == 405 || code == 501)) {
+				report.Warnings = []string{"此录像机未提供实时通道状态。"}
+			} else {
+				return report, e
+			}
+		} else {
+			nvr.DahuaStates(report.Channels, b)
 		}
-		return report, e
 	}
-	nvr.DahuaStates(report.Channels, b)
-	return report, nil
+	metrics, notes, err := nvrmetrics.Inspect(ctx, c.Vendor, func(ctx context.Context, path string) ([]byte, error) {
+		return c.request(ctx, "GET", path, "", nil, 2<<20)
+	}, func(err error) bool {
+		var code httpFailure
+		return errors.Is(err, errCameraAuthRejected) || (errors.As(err, &code) && code == 403)
+	}, channelData)
+	report.StreamSummary = metrics
+	report.Warnings = append(report.Warnings, notes...)
+	return report, err
 }
 func (s *Service) preview(ctx context.Context, changes []change, replacement bool) (any, error) {
 	if len(changes) == 0 || len(changes) > 32 {
