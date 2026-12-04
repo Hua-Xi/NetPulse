@@ -1,7 +1,9 @@
+import { AskAIButton } from "./aiHandoff";
 import { CameraCredentialFields } from "./CameraCredentialFields";
 import { cctvprov } from "../wailsjs/go/models";
 import type { RecoveryOrigin } from "./CameraRecovery";
 import { LanBench } from "./LanBench";
+import { RouteLoad } from "./RouteLoad";
 import {SessionBench} from "./SessionBench";
 import {BroadbandPanel} from "./InternetChecks";
 import { CameraPlanning, CameraEvidencePanel } from "./CameraPlanning";
@@ -597,6 +599,10 @@ function CameraPage({ command }: { command: Command }) {
       </form>
       {job.busy && <Stop kind="cctv" />}
       {job.error && <p role="alert">{job.error}</p>}
+      {!job.busy && !!job.data?.length && <AskAIButton moduleName="监控 ONVIF 与 RTSP 体检" summaryText={job.data.map((row,i)=>{
+        const m=row.metrics;
+        return "通道 "+(i+1)+" · "+(row.issue?"有异常 · ":"")+(!m.packets?"未取得有效 RTP 数据":"RTP "+m.packets+" 包 · 估算丢包 "+m.lossPercent+"% · "+m.fps+" fps · "+m.mbps+" Mbps · 抖动 "+m.jitterMs+" ms");
+      }).join("\n")}/>}
       {job.data?.map((r, i) => {
         const m = r.metrics;
         return (
@@ -693,11 +699,12 @@ function CameraPage({ command }: { command: Command }) {
   );
 }
 export function NetworkTool({
+  preferred,
   masked,destination,openRecovery,openNetcard,
   mode,
   command,
 }: {
-  mode: Mode; masked:boolean; openNetcard:()=>void; openRecovery: (origin?: RecoveryOrigin) => void; destination:{tab:string;seq:number};
+  mode: Mode; masked:boolean; preferred?:string; openNetcard:()=>void; openRecovery: (origin?: RecoveryOrigin) => void; destination:{tab:string;seq:number};
   command: Command;
 }) {
   const [tab, setTab] = useState(destination.tab||(mode==="perf"?"lanbench":"audit"));
@@ -727,10 +734,10 @@ export function NetworkTool({
       {mode === "perf" ? (
         <>
           <div className="rel-tabs lanbench-tabs" aria-label="测速方式">
-            {[["lanbench","内网对打测速（推荐）"],["broadband","外网 HTTP 测速"],["sessionbench","NAT / 会话容量"]].map(([key,label]) =>
+            {[["lanbench","内网对打测速（推荐）"],["broadband","外网 HTTP 测速"],["sessionbench","NAT / 会话容量"],["routeload","路由负载模拟"]].map(([key,label]) =>
               <button key={key} aria-pressed={tab===key || (tab==="audit" && key==="lanbench")} onClick={()=>setTab(key)}>{label}</button>)}
           </div>
-          {tab==="sessionbench" ? (masked ? <p>关闭外发打码后可使用会话诊断。</p> : <SessionBench/>) :
+          {tab==="routeload" ? <RouteLoad masked={masked} preferred={preferred}/> : tab==="sessionbench" ? (masked ? <p>关闭外发打码后可使用会话诊断。</p> : <SessionBench/>) :
             tab==="broadband" ? <BroadbandPanel command={command}/> : <>
               {masked ? <p>关闭外发打码后可开启内网测速。</p> : <LanBench/>}
               <details><summary>旧版双端测速与链路检查</summary><PerfPage command={command}/></details>

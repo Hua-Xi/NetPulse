@@ -340,6 +340,7 @@ const shortcuts: (SearchDestination & {aliases:string[]})[] = [
  {page:"monitor",tab:"segments",title:"分段丢包诊断",aliases:["跨层丢包","定位瓶颈"]},
  {page:"monitor",tab:"ghost",title:"4 点同轴幽灵丢包取证",aliases:["幽灵","4点","四点","4 点"]},
  {page:"perf",tab:"lanbench",title:"内网对打测速",aliases:["局域网测速","iperf","双端带宽测速"]},
+ {page:"perf",tab:"routeload",title:"路由负载模拟",aliases:["路由器负载","带载测速","办公场景"]},
  {page:"perf",tab:"broadband",title:"外网 HTTP 测速",aliases:["外网测速","宽带"]},
  {page:"perf",tab:"sessionbench",title:"NAT / 宽带会话容量诊断",aliases:["nat","cgnat","会话容量","剩余会话","会话压测"]},
  {page:"handover",title:"现场交付",aliases:["xlsx","excel","验收单"]},

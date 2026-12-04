@@ -16,6 +16,8 @@ import (
 )
 
 type Interface struct {
+	SpeedMbps  float64  `json:"speedMbps,omitempty"`
+	Default    bool     `json:"default,omitempty"`
 	Routes     []string `json:"routes,omitempty"`
 	DHCPServer string   `json:"dhcpServer,omitempty"`
 	LeaseIP    string   `json:"leaseIP,omitempty"`
@@ -44,7 +46,7 @@ func (n *Network) SetNative(v Links) error {
 	}
 	for _, a := range v.Interfaces {
 		ip, e := netip.ParseAddr(a.IP)
-		if e != nil || a.Index < 0 || a.Index > 1<<31-1 || len(a.Name) > 128 || len(a.Transport) > 16 || len(a.NetworkID) > 64 || len(a.DNS) > 16 || a.Prefix < 0 || a.Prefix > ip.BitLen() {
+		if e != nil || a.Index < 0 || a.Index > 1<<31-1 || len(a.Name) > 128 || len(a.Transport) > 16 || len(a.NetworkID) > 64 || len(a.DNS) > 16 || a.Prefix < 0 || a.Prefix > ip.BitLen() || a.SpeedMbps < 0 || a.SpeedMbps > 1_000_000 {
 			return errors.New("原生链路地址无效")
 		}
 		if len(a.Routes) > 128 {

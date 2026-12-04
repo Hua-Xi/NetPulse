@@ -1,3 +1,4 @@
+import { AskAIButton, recoveryOutcomeSummary } from "./aiHandoff";
 import { recoveryQRText, type Saved400 } from "./recoveryGuides";
 // SPDX-License-Identifier: GPL-3.0-only
 import { useEffect, useRef, useState } from "react";
@@ -161,6 +162,7 @@ export function HikRecoveryBatch({ candidates, nic, observedAt, busy, setBusy, s
   }
   if (!rows.length) return null;
   return <details className="recovery-batch"><summary>海康批量激活 / 重置</summary>
+    {!busy && <AskAIButton moduleName="批量激活与找回结果" summaryText={recoveryOutcomeSummary(Object.values(progress))}/>}
     <p>按铭牌核对 MAC 和完整序列号，勾选本轮设备。每次最多 64 台。</p>
     {rows.map(d => {
       const id = recoveryRowKey(d);

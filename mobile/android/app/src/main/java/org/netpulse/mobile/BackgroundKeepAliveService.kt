@@ -33,7 +33,7 @@ internal object TaskRuntime {
     private val poll = Runnable { refresh() }
     private val names = mapOf("capture" to "小白抓包", "batch" to "批量长 Ping", "bench" to "会话压测",
         "sink" to "会话接收", "video" to "监控预览", "l3" to "三层扫描", "power" to "上电计时",
-        "overnight" to "过夜哨兵", "share" to "文件共享", "watchdiag" to "整网监控诊断", "lanbench" to "内网测速", "lanbench-rx" to "测速接收端", "lan" to "测速", "ghost" to "断网记录", "morse" to "闪灯寻线", "drop" to "局域网快传")
+        "overnight" to "过夜哨兵", "share" to "文件共享", "watchdiag" to "整网监控诊断", "lanbench" to "内网测速", "lanbench-rx" to "测速接收端", "routeload" to "路由负载测试", "routeload-rx" to "路由负载接收端", "lan" to "测速", "ghost" to "断网记录", "morse" to "闪灯寻线", "drop" to "局域网快传")
 
     fun describe(keys: Set<String>): String = keys.map { names[it] ?: "诊断任务" }.distinct().sorted().joinToString("、")
 
@@ -80,7 +80,7 @@ internal object TaskRuntime {
             if (keys != null) {
                 val now = describe(keys)
                 if (now.isNotEmpty() && (!serviceRequested || now != labels)) {
-                    val intent = Intent(app, BackgroundKeepAliveService::class.java).putExtra("tasks", now).putExtra("discovery", "drop" in keys).putExtra("overnight", "overnight" in keys)
+                    val intent = Intent(app, BackgroundKeepAliveService::class.java).putExtra("tasks", now).putExtra("discovery", "drop" in keys).putExtra("keepAwake", "overnight" in keys || "routeload" in keys || "routeload-rx" in keys)
                     serviceRequested = runCatching { ContextCompat.startForegroundService(app, intent); true }.getOrDefault(false)
                 } else if (now.isEmpty() && serviceRequested) stopService(app)
                 labels = now
@@ -117,7 +117,7 @@ class BackgroundKeepAliveService : Service() {
     private fun keepSampling(enabled: Boolean) {
         if (enabled && sentinelLock == null) {
             sentinelLock = getSystemService(android.os.PowerManager::class.java)
-                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "NetPulse:Overnight").apply {
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "NetPulse:Sampling").apply {
                     setReferenceCounted(false)
                     acquire()
                 }
@@ -155,7 +155,7 @@ class BackgroundKeepAliveService : Service() {
             .setContentTitle("网脉正在后台运行").setContentText(intent?.getStringExtra("tasks") ?: "现场任务")
             .setContentIntent(pending).setOnlyAlertOnce(true).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).build()
         ServiceCompat.startForeground(this, 17920, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        keepSampling(intent?.getBooleanExtra("overnight", false) == true)
+        keepSampling(intent?.getBooleanExtra("keepAwake", false) == true)
         multicast(intent?.getBooleanExtra("discovery", false) == true)
         return START_NOT_STICKY
     }

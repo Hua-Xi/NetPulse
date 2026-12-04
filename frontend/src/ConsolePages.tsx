@@ -202,7 +202,7 @@ export function CapturePage() {
       {result?.diagnosis&&<button type="button" onClick={()=>setDiagnostic(true)}>提炼病灶</button>}
       {result?.diagnosis&&(diagnostic||busy||result.reason!=="最近采集摘要")&&<DiagnosisCards
         report={result.diagnosis} masked={document.documentElement.dataset.shareMask==="on"} onCopy={copy}
-        onLedger={n=>void storeNeighbor(n)} onAI={text=>window.dispatchEvent(new CustomEvent("netpulse-tree-handoff",{detail:text}))}/>}
+        onLedger={n=>void storeNeighbor(n)}/>}
       {result && (
         <>
           <div className="onsite-fields">

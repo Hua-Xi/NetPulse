@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import { useEffect, useRef, useState } from "react";
 import { HealCheck } from "../wailsjs/go/main/App";
 import { SymptomVerdict, type Verdict } from "./SymptomVerdict";
@@ -168,6 +169,8 @@ export function QuickHealth({masked=false,openHosts,request=0}:{request?:number;
           </li>
         ))}
       </ol>
+      {!state?.running && steps.some(s=>["ok","warn","fail"].includes(s.status)) && <AskAIButton moduleName="首页五步网络体检"
+        summaryText={[v.title,...steps.map((s,i)=>labels[i]+"："+({ok:"正常",warn:"待核对",fail:"未通过"}[s.status]||"未测"))].join("\n")}/>}
       <details><summary>展开专业详情（给网管看）</summary>
         {steps.map((s,i)=><p key={i}><b>{labels[i]}</b> · {masked && state?.ssid ? s.detail.split(state.ssid).join("Wi-Fi #1") : s.detail||"未测"}</p>)}
         {openHosts&&<button onClick={openHosts}>Hosts 速查</button>}

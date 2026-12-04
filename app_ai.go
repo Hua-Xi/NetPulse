@@ -367,7 +367,7 @@ func (a *App) AIStart(t ai.Turn) error {
 		}
 	}
 	a.scanMu.Lock()
-	if p := a.batchPermit; p != nil && !t.Automatic {
+	if p := a.batchPermit; p != nil && !t.Automatic && !t.Handoff {
 		t.Evidence += "\n资产页已选定一次批量复核范围。target=" + p.Targets + " ports=" + p.Ports
 	}
 	a.scanMu.Unlock()

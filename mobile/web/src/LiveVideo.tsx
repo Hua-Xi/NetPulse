@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import {useEffect,useRef,useState} from "react";
 import {native,message,request} from "./api";
 import type {Camera} from "./cctvWall";
@@ -209,6 +210,12 @@ export default function LiveVideo({devices,site}:{devices:Camera[];site:string})
  </div>
  {state.rtsp&&<button onClick={()=>native().copyText(state.rtsp!)}>复制 RTSP 地址</button>}
  {state.active&&!recovery&&<button onClick={()=>void capture()}>高清抓拍存相册</button>}
+ {(recovery || state.error) && <AskAIButton moduleName="RTSP 实时预览异常" summaryText={[
+   recovery?"本轮发生断流，正在等待重连或核对恢复":"本轮视频预览出现异常",
+   main?"使用主码流":"使用子码流",
+   state.mode==="MJPEG"?"已走 MJPEG 兼容流":state.mode==="fMP4"?"已走 fMP4 视频流":"",
+   state.codec&&/^(h.?26[45]|hevc|mjpeg)$/i.test(state.codec)?"编码 "+state.codec:"",
+ ].filter(Boolean).join(" · ")}/>}
  <Notice>{recovery||state.error||note}</Notice>
  </section></Card>
 }

@@ -12,6 +12,7 @@ import (
 	"netpulse/internal/health"
 	"netpulse/internal/l3inventory"
 	"netpulse/internal/lanbench"
+	"netpulse/internal/routeload"
 	"netpulse/internal/watchdiag"
 	"os"
 	"path/filepath"
@@ -43,6 +44,7 @@ type App struct {
 	overnight         watchdiag.Sentinel
 	watchDiag         watchdiag.Manager
 	lanBench          lanbench.Manager
+	routeLoad         routeload.Service
 	power             cameraPower
 	l3                l3inventory.Manager
 	drop              p2pdrop.Service
@@ -153,6 +155,7 @@ func (a *App) shutdown(context.Context) {
 	a.l3.Close()
 	a.bench.shutdown()
 	a.lanBench.Close()
+	a.routeLoad.Close()
 	a.overnight.Stop(true)
 	a.watchDiag.Close()
 	a.link.shutdown()

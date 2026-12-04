@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { normalizeNetworkInput } from "./networkInput";
+import { normalizeNetworkInput, normalizeCIDRInput, networkTextInput } from "./networkInput";
 import { WatchField,type FieldAPI } from "./WatchField";
 import { DeviceIdentity, type Identity } from "./DeviceIdentityView";
 import { useEffect, useState } from "react";
-import { askDiagnosticAI } from "./diagnosticAI";
+import { AskAIButton } from "./aiHandoff";
 import { NVRStreams, type StreamSummary } from "./NVRStreams";
 import "./lanbench.css";
 
@@ -128,7 +128,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
     setScanning(true);
     setNote("");
     try {
-      const report = await api.discover({...input(),cross,extraScope:cross?extraScope:"",snmpCommunity:cross?community:""});
+      const report = await api.discover({...input(),cross,extraScope:cross?normalizeCIDRInput(extraScope):"",snmpCommunity:cross?community:""});
       const found = report.recorders || [];
       const next: RecorderDraft[] = found.map(device => {
         const previous = rows.find(row => row.ip === device.ip && row.vendor === device.vendor && row.mac === device.mac && row.serial === device.serial);
@@ -204,8 +204,8 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
           {!nic && <option value="">未获得局域网 IPv4</option>}
           {choices.map(a => <option key={a.index + "/" + a.source} value={a.source}>{a.name} · {a.source}</option>)}
         </select></label>}
-        {segment ? <div className="lanbench-fields">{groups.map((group,i) => <label key={group}>{group}<input value={watch[i]} onChange={e => {
-          const next=watch.slice(); next[i]=e.currentTarget.value; setWatch(next);
+        {segment ? <div className="lanbench-fields">{groups.map((group,i) => <label key={group}>{group}<input {...networkTextInput} value={watch[i]} onChange={e => {
+          const next=watch.slice(); next[i]=normalizeNetworkInput(e.currentTarget.value); setWatch(next);
         }} placeholder="多个 IP 用空格隔开" /></label>)}</div> : <>
           <h4>第 1 步 · 发现录像机</h4>
           <div className="lanbench-actions">
@@ -216,7 +216,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
           <label className="lanbench-limit"><input type="checkbox" checked={cross} onChange={e => setCross(e.currentTarget.checked)} /> 同时跨网段查找 NVR</label>
           {cross && <>
             <div className="lanbench-fields">
-              <label>指定补充网段（选填）<input value={extraScope} onChange={e=>setExtraScope(normalizeNetworkInput(e.currentTarget.value))} placeholder="留空时只复核本机已连接的设备" /></label>
+              <label>指定补充网段（选填）<input {...networkTextInput} value={extraScope} onChange={e=>setExtraScope(normalizeNetworkInput(e.currentTarget.value))} placeholder="留空时只复核本机已连接的设备" /></label>
             </div>
             <details className="watchdiag-options"><summary>网关 SNMP（选填）</summary>
               <div className="lanbench-fields">
@@ -230,7 +230,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
           <details className="watchdiag-options">
             <summary>+ 手动添加跨网段 NVR</summary>
             <div className="lanbench-fields">
-              <label>录像机 IPv4<input value={manual.ip} onChange={e => setManual({...manual,ip:normalizeNetworkInput(e.currentTarget.value)})} placeholder="192.168.10.168" onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addManual(); } }} /></label>
+              <label>录像机 IPv4<input {...networkTextInput} value={manual.ip} onChange={e => setManual({...manual,ip:normalizeNetworkInput(e.currentTarget.value)})} placeholder="192.168.10.168" onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addManual(); } }} /></label>
               <label>品牌<select value={manual.vendor} onChange={e => setManual({...manual,vendor:e.currentTarget.value})}>
                 <option value="hikvision">海康威视</option><option value="dahua">大华</option>
               </select></label>
@@ -265,7 +265,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
               </div>)}
             </div>
             <div className="lanbench-fields">
-              <label>关键业务 IP（选填）<input value={critical} onChange={e => setCritical(normalizeNetworkInput(e.currentTarget.value))} placeholder="电视墙解码器 / 平台" /></label>
+              <label>关键业务 IP（选填）<input {...networkTextInput} value={critical} onChange={e => setCritical(normalizeNetworkInput(e.currentTarget.value))} placeholder="电视墙解码器 / 平台" /></label>
             </div>
             <label className="lanbench-limit"><input type="checkbox" checked={remember} onChange={e => setRemember(e.currentTarget.checked)} /> 加密保存本次各台 NVR 凭据</label>
             <label className="lanbench-limit"><input type="checkbox" checked={!disableSample} onChange={e=>setDisableSample(!e.currentTarget.checked)} /> 小型 NVR 自动 RTSP 短时取样</label>
@@ -309,7 +309,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
       <div className="lanbench-actions">
         <button onClick={() => void api.copy(shareText).then(() => setNote("已复制诊断单")).catch(e => setNote(String(e)))}>复制诊断单</button>
         <button onClick={() => void api.save(shareText).catch(e => setNote(String(e)))}>导出诊断单</button>
-        <button onClick={() => askDiagnosticAI(segment ? "分段丢包" : "整网监控诊断", shareText)}>交给 AI 分析</button>
+        <AskAIButton moduleName={segment ? "分段丢包" : "整网监控诊断"} summaryText={text} privateValues={rows.map(row => row.ip)}/>
       </div>
     </>}
   </section>;

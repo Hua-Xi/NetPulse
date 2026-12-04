@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { normalizeNetworkInput } from "./networkInput";
+import { normalizeNetworkInput, normalizeCIDRInput, networkTextInput } from "./networkInput";
 import { useEffect, useState } from "react";
 import { request } from "./api";
 import { Field, Notice, useJob } from "./ui";
@@ -81,12 +81,12 @@ export function RootAliases({ adapter, masked }: { adapter?: Adapter; masked: bo
         {!names.length && <option value="">未取得网卡</option>}
         {names.map(name => <option key={name}>{name}</option>)}
       </select></Field>
-      <Field label="目标设备 IP 或辅助地址 CIDR"><input value={target} disabled={job.busy}
+      <Field label="目标设备 IP 或辅助地址 CIDR"><input {...networkTextInput} value={target} disabled={job.busy}
         placeholder="192.168.50.199 或 192.168.50.240/24" onChange={e => setTarget(normalizeNetworkInput(e.currentTarget.value))} /></Field>
       <small>自动挑选会避开目标和本机已有地址。挂载前请确认候选地址未被现场其他设备使用。</small>
       <div className="buttons">
         <button className="primary" disabled={!nic || !target.trim() || job.busy}
-          onClick={() => void apply(() => attachAlias(nic, target.trim()), "已对齐目标网段")}>一键挂同网段 IP</button>
+          onClick={() => void apply(() => attachAlias(nic, normalizeCIDRInput(target)), "已对齐目标网段")}>一键挂同网段 IP</button>
         {!!state?.aliases.length && <button disabled={job.busy}
           onClick={() => void apply(() => aliases("clear_aliases"), "已撤销本次辅助地址")}>全部撤销</button>}
       </div>

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { normalizeNetworkInput } from "./networkInput";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import { useEffect, useState } from "react";
 import "./lanbench.css";
-import { askDiagnosticAI } from "./diagnosticAI";
+import { AskAIButton } from "./aiHandoff";
 
 export type BenchConfig = {
   target: string; source: string; pin: string; mode: string; direction: string;
@@ -155,7 +155,7 @@ export function LanBenchPanel({ api, preferred = "" }: { api: BenchAPI; preferre
         <button type="button" aria-pressed={config.mode === "udp"} disabled={!ready} onClick={() => setField("mode", "udp")}>UDP 稳定性</button>
       </div>
       <div className="lanbench-fields">
-        <label>对端 IP:端口<input required type="text" placeholder="192.168.1.20:37931" disabled={!ready} value={config.target} onChange={e => setField("target", normalizeNetworkInput(e.currentTarget.value))} /></label>
+        <label>对端 IP:端口<input {...networkTextInput} required type="text" placeholder="192.168.1.20:37931" disabled={!ready} value={config.target} onChange={e => setField("target", normalizeNetworkInput(e.currentTarget.value))} /></label>
         <label>四位校验码<input required type="text" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" disabled={!ready} value={config.pin} onChange={e => setField("pin", e.currentTarget.value)} /></label>
         {!!picks.length && <label>附近 / 常用设备<select disabled={!ready} value={picks.some(choice => choice.target === config.target) ? config.target : ""} onChange={e => {
           if (e.currentTarget.value) { setField("target", normalizeNetworkInput(e.currentTarget.value)); setField("pin", ""); }
@@ -179,7 +179,7 @@ export function LanBenchPanel({ api, preferred = "" }: { api: BenchAPI; preferre
       </select></label>}
       <details>
         <summary>业务保护 · 盯防电视墙或平台（选填）</summary>
-        <div className="lanbench-fields">{watch.map((ip,i) => <label key={i}>盯防 IP {i+1}<input disabled={!ready} value={ip} onChange={e => {
+        <div className="lanbench-fields">{watch.map((ip,i) => <label key={i}>盯防 IP {i+1}<input {...networkTextInput} disabled={!ready} value={ip} onChange={e => {
           const copy = watch.slice(); copy[i] = normalizeNetworkInput(e.currentTarget.value); setWatch(copy);
         }} /></label>)}</div>
         <small>使用所选监听地址对应的网卡发起测量。先核对 2 秒空载基线，再开始测速。</small>
@@ -219,7 +219,7 @@ export function LanBenchPanel({ api, preferred = "" }: { api: BenchAPI; preferre
         <small>按实测较弱方向带宽预留 25% 余量估算，单向测试仅参考该方向。已有业务占用、编码和画面复杂度会影响实际可挂路数。</small>
         {result.fastEthernet && !result.limitMbps && <p className="lanbench-warning">实测接近百兆上限（典型约 94 Mbps）。若本链路应为千兆，请检查网线是否缺芯（仅通 4 芯）或交换机端口是否协商为 100M。</p>}
       </>}
-      <div className="lanbench-actions"><button onClick={() => void run(() => api.copy(summary(result, client.target)), "已复制测速结果")}>复制测速结果</button><button onClick={() => askDiagnosticAI("内网测速",summary(result,client.target))}>交给 AI 分析</button></div>
+      <div className="lanbench-actions"><button onClick={() => void run(() => api.copy(summary(result, client.target)), "已复制测速结果")}>复制测速结果</button><AskAIButton moduleName="内网测速" summaryText={summary(result, "")}/></div>
     </section>}
   </section>;
 }

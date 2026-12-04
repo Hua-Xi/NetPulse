@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { AskAIButton } from "./aiHandoff";
 import {useEffect,useState} from "react";
 
 type Target={ip:string;group:string};
@@ -29,7 +30,10 @@ export function WatchField({api,source,adapter,segment,targets,masked,network}:{
  <div className="lanbench-fields"><label>守候时长<select value={hours} onChange={e=>setHours(+e.target.value)}>{[8,12,24,0].map(n=><option key={n} value={n}>{n?n+" 小时":"手动停止"}</option>)}</select></label>
  <label>采样间隔（秒）<input type="number" min={1} max={300} value={interval} onChange={e=>setInterval(+e.target.value)}/></label></div>
  <button disabled={busy||!source||selected.length<1||selected.length>12} onClick={()=>void run(async()=>{await api.start(adapter,source,{targets:selected,hours,interval});setPage(0);setView(await api.view(source))})}>开始过夜值守</button></>}
- {!!view?.Started&&<><p>{view.Running?"值守中":view.Note?"值守记录":"值守已结束"} · {time(view.Started)} 起 · {view.Rounds} 轮 · {view.Total} 条异常</p>
+ {!!view?.Started&&<><AskAIButton moduleName="过夜哨兵值守" summaryText={[
+   "采样 "+view.Rounds+" 轮 · 记录 "+view.Total+" 条异常",
+   ...(view.Stats||[]).map((s,i)=>"目标 "+(i+1)+" · 采样 "+s.Attempts+" · 丢包 "+s.Lost+" · 无法判定 "+s.Unknown+" · P95 "+s.P95.toFixed(1)+" ms")
+ ].join("\n")}/><p>{view.Running?"值守中":view.Note?"值守记录":"值守已结束"} · {time(view.Started)} 起 · {view.Rounds} 轮 · {view.Total} 条异常</p>
  {view.Note&&<p>{view.Note}</p>}
  {view.Running&&<button disabled={busy} onClick={()=>void run(async()=>{await api.stop();setView(await api.view(source))})}>停止值守</button>}
  <details><summary>各设备采样统计</summary>{view.Stats?.map((s,i)=><p key={i}>{masked?"设备 "+(i+1):s.ip} · {s.group} · 有效 {s.Attempts} · 丢包 {s.Lost} · 无法判定 {s.Unknown} · P95 {s.P95.toFixed(1)} ms</p>)}</details>
@@ -38,7 +42,7 @@ export function WatchField({api,source,adapter,segment,targets,masked,network}:{
  {events.length>30&&<div><button disabled={!shownPage} onClick={()=>setPage(shownPage-1)}>较新事件</button> {shownPage+1} / {Math.ceil(events.length/30)} <button disabled={(shownPage+1)*30>=events.length} onClick={()=>setPage(shownPage+1)}>较早事件</button></div>}
  </>}</>}
  {!segment&&!masked&&<><h4>平台设备三表对账</h4><button disabled={!source||!network||busy} onClick={()=>void run(async()=>{const v=await api.sheet(source);if(v?.Count){setAudit(v);setAuditPage(0)}})}>导入平台 CSV / XLSX（8 MiB 以内）</button>
- {audit&&<><p>平台 {audit.Count} 行 · 差异 {audit.Rows?.length||0} 项</p>{audit.Rows?.slice(auditPage*30,auditPage*30+30).map((r,i)=><p key={i}>{r.IP} · {r.Name} · {r.Issue} · {r.Actual}</p>)}
+ {audit&&<><AskAIButton moduleName="平台设备三表对账" summaryText={"平台共 "+audit.Count+" 行记录 · 发现 "+(audit.Rows?.length||0)+" 项差异"}/><p>平台 {audit.Count} 行 · 差异 {audit.Rows?.length||0} 项</p>{audit.Rows?.slice(auditPage*30,auditPage*30+30).map((r,i)=><p key={i}>{r.IP} · {r.Name} · {r.Issue} · {r.Actual}</p>)}
  {(audit.Rows?.length||0)>30&&<><button disabled={!auditPage} onClick={()=>setAuditPage(auditPage-1)}>上一页</button><button disabled={(auditPage+1)*30>=(audit.Rows?.length||0)} onClick={()=>setAuditPage(auditPage+1)}>下一页</button></>}</>}</>}
  {(!segment||!!view?.Started)&&<><h4>离线 HTML 体检报告</h4><label><input type="checkbox" checked={masked||mask} disabled={masked} onChange={e=>setMask(e.target.checked)}/> 外发脱敏（隐藏点位备注、遮盖序列号末位）</label>
  <div className="lanbench-actions"><button disabled={!source||busy} onClick={()=>void run(()=>api.html(source,masked||mask,false))}>导出 HTML 报告（可打印 PDF）</button>{api.canShare&&<button disabled={!source||busy} onClick={()=>void run(()=>api.html(source,masked||mask,true))}>分享 HTML 报告</button>}</div></>}

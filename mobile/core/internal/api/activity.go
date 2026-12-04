@@ -84,6 +84,13 @@ func (s *Server) activityDetails() []activityDetail {
 	if v := link.Client; v.Running {
 		add("lanbench", v.StartedAt, v.Target, fmt.Sprintf("%.0f Mbps", v.Progress.Mbps))
 	}
+	load := s.routeLoad.View(nil, "")
+	if load.Client.Running {
+		add("routeload", load.Client.StartedAt, "", "")
+	}
+	if v := load.Listener; v != nil {
+		add("routeload-rx", v.StartedAt, v.Address, "")
+	}
 	if v := s.l3.Status(); v.Running {
 		started, _ := time.Parse(time.RFC3339Nano, v.Started)
 		add("l3", started.UnixMilli(), fmt.Sprintf("%d/%d 个地址", v.Done, v.Total), "")

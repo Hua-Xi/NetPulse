@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { AskAIButton } from "./aiHandoff";
 import { observeCaptureRoute } from "./captureRoutingHints";
 
 export type LinkNeighbor = {protocol:string;mac:string;name?:string;model?:string;port:string;portDescription?:string;management?:string;vlan?:number};
@@ -7,18 +8,17 @@ type Finding = {kind:string;title:string;target?:string;detail?:string;count?:nu
 export type RoutingHint = {protocol:string;source:string;group?:number;priority?:number;state?:string;virtualIP?:string;routerID?:string;network?:string;vlan?:number};
 export type CaptureDiagnosis = {routing?:RoutingHint[];frames:number;neighbors:LinkNeighbor[];findings:Finding[];brief:string;redacted:string};
 
-export function DiagnosisCards({report,masked,onCopy,onLedger,onAI}:{
+export function DiagnosisCards({report,masked,onCopy,onLedger}:{
   report:CaptureDiagnosis;
   masked:boolean;
   onCopy:(text:string)=>void;
   onLedger?:(n:LinkNeighbor)=>void;
-  onAI?:(text:string)=>void;
 }) {
   return <section aria-label="抓包诊断">
     <h3>抓包诊断 · {report.frames} 帧</h3>
     <div className="buttons">
       <button type="button" onClick={()=>onCopy(report.redacted)}>一键复制脱敏诊断简报</button>
-      {onAI&&<button type="button" onClick={()=>onAI(report.redacted)}>送入 AI 指挥台会诊</button>}
+      <AskAIButton moduleName="抓包诊断" summaryText={report.redacted} privateValues={report.neighbors.map(n=>n.name||"")}/>
     </div>
     {!report.neighbors.length&&!report.findings.length&&!report.routing?.length&&<p>本轮还没有捕获可确认的故障或交换机端口线索。</p>}
     {report.neighbors.map((n,i)=><article key={n.protocol+"/"+n.mac+"/"+n.port}>

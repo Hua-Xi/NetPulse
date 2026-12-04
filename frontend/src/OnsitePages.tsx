@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { AskAIButton } from "./aiHandoff";
 import { useState, useEffect } from "react";
 import {LogHelper,type LogTranslations} from "./SwitchChecks";
 import license from "../../LICENSE?raw";
@@ -217,7 +218,16 @@ export function FieldServices() {
           导出筛选日志
         </button>
       </div>
-      {kind==="syslog"&&<LogHelper lines={rows.map(r=>r.text)} onTranslations={setTranslations}/>}
+      {kind==="syslog"&&<>
+        <LogHelper lines={rows.map(r=>r.text)} onTranslations={setTranslations}/>
+        {!!rows.length && <AskAIButton moduleName="Syslog 告警" summaryText={[
+          "当前筛选 "+rows.length+" 条",
+          ...["emergency","alert","critical","error","warn","warning","notice","info","debug"].map(severity=>{
+            const count=rows.filter(row=>row.level.toLowerCase()===severity).length;
+            return count ? severity+" "+count+" 条" : "";
+          }),
+        ].filter(Boolean).join("\n")}/>}
+      </>}
       {rows.length ? (
         <div className="audit-scroll">
           <table className="field-log-table">

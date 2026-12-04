@@ -65,6 +65,14 @@ func (a *App) UIActivity() []session.Activity {
 			rows = append(rows, session.Activity{ID: "lanbench", Kind: "lanbench", StartedAt: v.StartedAt, Target: v.Target, Progress: fmt.Sprintf("%.0f Mbps", v.Progress.Mbps)})
 		}
 	}
+	if active := a.routeLoad.View(nil, ""); active.Client.Running || active.Listener != nil {
+		if active.Client.Running {
+			rows = append(rows, session.Activity{ID: "routeload", Kind: "routeload", StartedAt: active.Client.StartedAt})
+		}
+		if listener := active.Listener; listener != nil {
+			rows = append(rows, session.Activity{ID: "routeload-rx", Kind: "routeload-rx", StartedAt: listener.StartedAt, Target: listener.Address})
+		}
+	}
 	if v := a.L3InventoryStatus(); v.Running {
 		started, _ := time.Parse(time.RFC3339Nano, v.Started)
 		rows = append(rows, session.Activity{ID: "l3", Kind: "l3", StartedAt: started.UnixMilli(), Target: fmt.Sprintf("%d/%d 个地址", v.Done, v.Total)})

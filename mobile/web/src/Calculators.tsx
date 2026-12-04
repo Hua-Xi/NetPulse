@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import { useEffect, useState } from "react";
 import { Calculator, Cable, FileUp } from "lucide-react";
 import { native, request } from "./api";
@@ -98,6 +99,8 @@ export function Budget({ log, masked }: { log: Log; masked: boolean }) {
       {r && (
         <div className="result">
           <h3>算账结果</h3>
+          <AskAIButton moduleName="监控存储与 PoE 算量" summaryText={"总码率 "+r.videoMbps+" Mbps · 预计录像 "+r.retentionDays+" 天 · PoE "+r.poeW+" W"}
+            suggestedQuestion="请复核带宽、录像容量和 PoE 预算，并列施工核对项。"/>
           <div className="fields">
             <Metric label="摄像总码率" value={r.videoMbps + " Mbps"} />
             <Metric label="录像保留" value={r.retentionDays + " 天"} />

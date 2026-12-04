@@ -1,3 +1,4 @@
+import { AIRecentButton, scrubAIText, type HandoffDraft } from "./aiHandoff";
 import { createPortal } from "react-dom";
 import { pagePacket } from "./evidence";
 import { BrowserOpenURL } from "../wailsjs/runtime/runtime";
@@ -64,6 +65,7 @@ type AIBackend = {
     scope: string[];
     allRead: boolean;
     automatic: boolean;
+    handoff?: boolean;
   }): Promise<void>;
 };
 export const assistant = window.go?.main?.App as unknown as
@@ -356,7 +358,8 @@ function PresetEditor({
 type Props = {
   host?: HTMLElement | null;
   full?: boolean;
-  draft?: { text: string; seq: number; home?:boolean };
+  draft?: { text: string; seq: number; home?:boolean; handoff?:HandoffDraft };
+  masked?: boolean;
   page: Mode;
   id: string;
   round: number;
@@ -375,6 +378,7 @@ type Props = {
 export function Assistant({
   full = false,
   draft,
+  masked = false,
   host,
   page,
   id,
@@ -397,9 +401,25 @@ export function Assistant({
     [note, setNote] = useState(""),
     [sending, setSending] = useState(false),
     [auto, setAuto] = useState(false);
+  const [handoff, setHandoff] = useState<HandoffDraft>();
+  function useHandoff(entry: HandoffDraft) {
+    setHandoff(entry);
+    setPrompt(masked ? entry.masked : entry.plain);
+    setCross(false);
+    setScope("");
+    setMode("teach");
+    setAll(false);
+    setAuto(false);
+    setQuickHint(false);
+    setNote("");
+  }
   useEffect(() => {
-    if (draft) setPrompt(draft.text);
+    if (draft?.handoff) useHandoff(draft.handoff);
+    else if (draft) { setHandoff(undefined); setPrompt(draft.text); }
   }, [draft]);
+  useEffect(() => {
+    if (masked && handoff) setPrompt(current => scrubAIText(current, true, handoff.privateValues));
+  }, [masked, handoff]);
   const [quickHint,setQuickHint]=useState(false);
   const promptBox = useRef<HTMLTextAreaElement>(null);
   const [keyGuide,guide]=useState(false);
@@ -465,7 +485,7 @@ export function Assistant({
         setNote("请先启用一个 API 预设，也可复制本页诊断包离线分析。");
         return;
       }
-      const evidence = attach
+      const evidence = attach && !handoff
         ? await pagePacket(
             automatic ? "monitor" : page,
             automatic ? "" : id,
@@ -473,14 +493,15 @@ export function Assistant({
             assistant,
           )
         : "";
-      const targets = scope.split(/[\s,，]+/).filter(Boolean);
-      if (attach && target && !automatic) targets.push(target);
+      const targets = handoff ? [] : scope.split(/[\s,，]+/).filter(Boolean);
+      if (!handoff && attach && target && !automatic) targets.push(target);
       await assistant.AIStart({
-        prompt: question.trim(),
+        prompt: handoff ? scrubAIText(question, masked, handoff.privateValues) : question.trim(),
         evidence,
         scope: automatic ? [] : targets,
-        mode,
-        allRead: !automatic && mode === "agent" && all,
+        mode: handoff ? "teach" : mode,
+        allRead: !handoff && !automatic && mode === "agent" && all,
+        handoff: !!handoff,
         automatic,
       });
       setView(await assistant.AIView());
@@ -546,7 +567,7 @@ export function Assistant({
   async function control(action: string) {
     if (!view || !assistant) return;
     try {
-      await assistant.AIControl(view.turnId, action, prompt);
+      await assistant.AIControl(view.turnId, action, handoff ? scrubAIText(prompt, masked, handoff.privateValues) : prompt);
       if (action === "steer") setPrompt("");
       setView(await assistant.AIView());
     } catch (e) {
@@ -810,11 +831,13 @@ export function Assistant({
           <input
             type="checkbox"
             checked={cross}
+            disabled={!!handoff}
             onChange={(e) => setCross(e.target.checked)}
           />
           随问题附上本页实测数据
         </label>
         <div className="prompt-chips">
+          <AIRecentButton onPick={useHandoff}/>
           {[
             "翻译成发给客户/领导的汇报话术",
             "生成电信/联通/移动报障举证话术",
@@ -828,6 +851,7 @@ export function Assistant({
             </button>
           ))}
         </div>
+        {handoff && !settings.active && <p className="ai-note" role="status">已带入结果。请在配置中心填写 API Key 后发送。</p>}
         {quickHint && <p className="ai-note" role="status">请补充故障现象（未配 AI Key 时可先去设置配置）</p>}
         <textarea
           ref={promptBox}

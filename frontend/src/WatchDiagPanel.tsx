@@ -2,7 +2,7 @@
 import { WatchField,type FieldAPI } from "./WatchField";
 import { DeviceIdentity, type Identity } from "./DeviceIdentity";
 import { useEffect, useState } from "react";
-import { askDiagnosticAI } from "./diagnosticAI";
+import { AskAIButton } from "./aiHandoff";
 import { NVRStreams, type StreamSummary } from "./NVRStreams";
 import "./lanbench.css";
 
@@ -308,7 +308,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
       <div className="lanbench-actions">
         <button onClick={() => void api.copy(shareText).then(() => setNote("已复制诊断单")).catch(e => setNote(String(e)))}>复制诊断单</button>
         <button onClick={() => void api.save(shareText).catch(e => setNote(String(e)))}>导出诊断单</button>
-        <button onClick={() => askDiagnosticAI(segment ? "分段丢包" : "整网监控诊断", shareText)}>交给 AI 分析</button>
+        <AskAIButton moduleName={segment ? "分段丢包" : "整网监控诊断"} summaryText={text} privateValues={rows.map(row => row.ip)}/>
       </div>
     </>}
   </section>;

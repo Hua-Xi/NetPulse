@@ -18,6 +18,7 @@ type Turn struct {
 	Scope     []string `json:"scope"`
 	AllRead   bool     `json:"allRead"`
 	Automatic bool     `json:"automatic"`
+	Handoff   bool     `json:"handoff,omitempty"`
 }
 type Card struct {
 	ID        int    `json:"id"`

@@ -1,4 +1,4 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import LiveVideo from "./LiveVideo";
 import OccupancyCheck from "./OccupancyCheck";
 import CameraReboot from "./CameraReboot";
@@ -723,6 +723,7 @@ function SiteWall({
           )}
           <Field label="设备 HTTP(S) 地址">
             <input
+              {...networkTextInput}
               ref={address}
               value={form.url}
               placeholder="http://192.168.1.10"

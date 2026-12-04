@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { speedtest } from "../wailsjs/go/models";
@@ -140,6 +141,7 @@ export function BroadbandPanel({ command }: { command: (s: string) => void }) {
               {presentedText(r.ipv6 || "未取得")}
             </p>
           )}
+          <AskAIButton moduleName="外网 HTTP 测速" summaryText={"下行 "+r.download.mbps+" Mbps · 上行 "+r.upload.mbps+" Mbps · 下载 "+r.download.bytes+" 字节 · 上传 "+r.upload.bytes+" 字节"}/>
           <p>{r.note}</p>
         </>
       )}
@@ -190,6 +192,7 @@ export function DNSPanel({ seed }: { seed: string }) {
               ))}
             </tbody>
           </table>
+          <AskAIButton moduleName="DNS 与 DoH" summaryText={j.result.map((d,i)=>"解析器 "+(i+1)+" · "+d.ms+" ms · "+(d.ips?.length||0)+" 个地址").join("\n")}/>
           <p>
             同一域名可能因 CDN
             调度返回不同地址。遇到一条线路特别慢或独有异常地址时，再用另一条网络复查。
@@ -239,6 +242,7 @@ export function CertificatePanel({ seed }: { seed: string }) {
             <span>域名{r.matched ? "匹配" : "不匹配"}</span>
             <span>信任链{r.trusted ? "通过" : "未通过"}</span>
           </div>
+          <AskAIButton moduleName="TLS 证书" summaryText={"有效期剩余 "+r.days+" 天 · 主机名"+(r.matched?"匹配":"不匹配")+" · 信任链"+(r.trusted?"通过":"未通过")}/>
           <p>
             {presentedText(r.host)} · 颁发者 {r.issuer} · 截至 {r.expires}
           </p>

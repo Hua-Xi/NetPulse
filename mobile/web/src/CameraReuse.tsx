@@ -1,3 +1,4 @@
+import { networkTextInput } from "./networkInput";
 import { useState } from "react";
 import { request } from "./api";
 import Confirmation from "./Confirmation";
@@ -65,7 +66,7 @@ export default function CameraReuse({siteId,slots,replace,onBlock,blocked}: {sit
    <Field label="旧点位"><select value={old} onChange={e=>setOld(Number(e.target.value))}>
     <option value={0}>请选择</option>{slots.filter(s=>s.device.vendor!=="onvif").map(s=><option key={s.id} value={s.id}>{s.device.url} · {s.device.channel}</option>)}</select></Field>
    <button disabled={!old||job.busy} onClick={()=>void job.run(rememberOld)}>从仍在线的旧机备份配置</button>
-   <Field label="新机临时地址"><input value={url} onChange={e=>setURL(e.target.value)}/></Field>
+   <Field label="新机临时地址"><input {...networkTextInput} value={url} onChange={e=>setURL(e.target.value)}/></Field>
    <Field label="新机账号"><input value={user} onChange={e=>setUser(e.target.value)}/></Field>
    <Field label="新机密码"><input type="password" value={password} onChange={e=>setPassword(e.target.value)}/></Field>
    <button disabled={job.busy||!old} onClick={()=>void job.run(()=>preview(true))}>预览顶替</button>

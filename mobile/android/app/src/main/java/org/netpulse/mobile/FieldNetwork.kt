@@ -21,6 +21,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -128,6 +129,12 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
                 caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "cellular"
                 else -> ""
             }
+            val speed = when {
+                transport == "wifi" && network == active -> runCatching { wifi?.connectionInfo?.linkSpeed }.getOrNull()
+                transport == "ethernet" && Regex("[A-Za-z0-9_.-]{1,32}").matches(name) && name != "." && name != ".." ->
+                    runCatching { File("/sys/class/net/$name/speed").readText().trim().toIntOrNull() }.getOrNull()
+                else -> null
+            }
             // Keep IPv4 first on dual-stack interfaces for IPv4-only CCTV discovery.
             val addresses = lp.linkAddresses.sortedBy { if (it.address is Inet4Address) 0 else 1 }
             // LinkProperties scopes DHCP server information to this exact Network.
@@ -153,8 +160,10 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
                 val row = JSONObject().put("name", name).put("index", index.coerceAtLeast(0)).put("ip", addressOnLink(address, name))
                     .put("prefix", link.prefixLength).put("gateway", gateway?.let { addressOnLink(it, name) } ?: "")
                     .put("transport", transport).put("networkId", network.networkHandle.toString())
+                    .put("default", network == active)
                     .put("dns", JSONArray(servers))
                     .put("routes", JSONArray(lp.routes.map { it.destination }.filter { it.address is Inet4Address && it.prefixLength > 0 }.take(128).map { it.toString() }))
+                if (speed != null && speed in 1..1_000_000) row.put("speedMbps", speed)
                 if (address is Inet4Address) {
                     if (lpServer != null) row.put("dhcpServer", lpServer)
                     if (lease != null && wifiIPv4(lease.ipAddress) == address.hostAddress) {

@@ -1,4 +1,5 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { AskAIButton } from "./aiHandoff";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import { InterfaceEvidence } from "./APIPA";
 import type { LocalOrigin } from "./apipaModel";
 import { adapterKey } from "./field";
@@ -370,6 +371,12 @@ export default function Diagnostics({
               />
             </div>
             {(!gateway || cellular) && <p>{guidance}</p>}
+            {nic && <AskAIButton moduleName="首页网卡体检" summaryText={[
+              "当前网络类型 "+(nic.transport==="wifi"?"Wi-Fi":cellular?"移动网络":"有线或其他接口"),
+              "本机记录 "+network.interfaces.length+" 个接口 · "+(gateway?"已读取默认网关":"未读取默认网关"),
+              nic.ip.indexOf("169.254.")===0?"本机使用 169.254 链路本地地址，需核对 DHCP": "",
+              network.interfaces.some(a=>/^198\.(?:18|19)\./.test(a.ip)||/^(?:Meta|Wintun|tun)/i.test(a.name))?"检测到可能的代理虚拟网卡":"",
+            ].filter(Boolean).join("\n")}/>}
             {(!nic || cellular) && typeof window.NetPulseNative?.openWifiSettings === "function" && (
               <div className="row">
                 <button className="bare" onClick={() => window.NetPulseNative?.openWifiSettings?.()}>
@@ -452,7 +459,8 @@ export default function Diagnostics({
             {mode === "layer" ? (
               <Field label="HTTP(S) 目标">
                 <input
-                  type={masked ? "password" : "url"}
+                  {...networkTextInput}
+                  type={masked ? "password" : "text"}
                   placeholder={
                     masked
                       ? "输入现场服务地址"
@@ -468,6 +476,7 @@ export default function Diagnostics({
               <div className="fields">
                 <Field label="目标 IP 或主机名">
                   <input
+                    {...networkTextInput}
                     type={masked ? "password" : "text"}
                     value={host}
                     placeholder={
@@ -536,6 +545,10 @@ export default function Diagnostics({
               <p>手机能连到网关。网页仍打不开时，填入完整网址，再看 DNS 和网页响应结果。</p>
             )}
             {scope && target!==pinnedTarget && network.interfaces.length > 1 && <p className="muted">访问目标时，手机会按当前路由选择网络。</p>}
+            {!job.busy && <AskAIButton moduleName={mode==="layer"?"网络与业务分锅诊断":"Ping 与端口探测"}
+              summaryText={stages.length ? stages.map(s=>s.name+" · "+stageEvidence(s).text+" · "+s.ms+" ms").join("\n") :
+                probe ? probeConclusion(probe, probedGateway)+" · "+probe.method+" · "+probe.ms+" ms" : failure.safe}
+              privateValues={[host,nic?.name||"",nic?.ip||""]}/>}
             {stamp && <small className="muted">检测于 {stamp}</small>}
           </Card>
         </div>

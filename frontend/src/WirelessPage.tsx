@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { presentedText } from "./sharePrivacy";
@@ -72,6 +73,11 @@ export function WirelessPage({ masked }: { masked: boolean }) {
       )}
       {report && (
         <>
+          <AskAIButton moduleName="无线信道扫描" summaryText={[
+            "附近接入点 "+(report.aps?.length||0)+" 个 · 弱信号 "+(report.aps||[]).filter(ap=>ap.rssi < -70).length+" 个",
+            "建议 2.4 GHz 信道 "+(report.recommended24||"暂无")+" · 5 GHz 信道 "+(report.recommended5||"暂无"),
+            ...(report.channels||[]).slice().sort((a,b)=>b.load-a.load).slice(0,10).map(c=>c.band+" 信道 "+c.channel+" · 同频 AP "+c.count+" · 拥挤分 "+c.load),
+          ].join("\n")}/>
           {["2.4GHz", "5GHz"].map((band) => {
             const list = (report.channels || []).filter((c) => c.band === band),
               max = Math.max(1, ...list.map((c) => c.load)),

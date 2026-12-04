@@ -67,6 +67,18 @@ func TestSubnetMACAndMagic(t *testing.T) {
 	}
 }
 
+func TestSubnetTrimsPrefixSeparator(t *testing.T) {
+	for _, in := range []string{"192.168.10.5 / 26", "192.168.10.5／26", "　１９２．１６８。１０．５　／　２６　", "192.168.10.5 / 255.255.255.192"} {
+		net, err := CIDR(in, 0)
+		if err != nil || net.Prefix != "192.168.10.0/26" || net.Mask != "255.255.255.192" {
+			t.Errorf("%q: got %+v, err %v", in, net, err)
+		}
+	}
+	if _, err := CIDR("192.168.10.5 / 2 6", 0); err == nil {
+		t.Fatal("space inside the prefix length must remain invalid")
+	}
+}
+
 func TestDiffHidesUnknownValuesAndWarnsWithoutLeaks(t *testing.T) {
 	before := "vlan 12\nenable password OLD-PRIVATE\n-----BEGIN PRIVATE KEY-----\nSECRET-B64-OLD\n-----END PRIVATE KEY-----"
 	after := "vlan 32\nsnmp-server community SECRET-IDENTIFIER ro\ntransport input telnet\nweird-private-token SECRET-B64-NEW"

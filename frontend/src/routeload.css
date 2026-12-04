@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.routeload { margin: 8px 0; max-width: 100%; }
+.routeload-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0 0 8px; }
+.routeload h3, .routeload p { margin: 0 0 6px; }
+.routeload small { display: block; line-height: 1.45; }
+.routeload summary { cursor: pointer; }
+.routeload-actions, .routeload-fields { display: flex; flex-wrap: wrap; align-items: stretch; }
+.routeload-actions > * { max-width: 100%; margin: 3px 6px 3px 0; }
+.routeload-fields label, .routeload-receive-form label { display: block; flex: 1 1 205px; min-width: 0; margin: 0 8px 6px 0; }
+.routeload-fields .routeload-pin { flex: 1 1 116px; }
+.routeload-fields input, .routeload-fields select, .routeload-receive-form select { display: block; width: 100%; box-sizing: border-box; margin: 3px 0 0; }
+.routeload-method { margin: 0 0 6px; }
+.routeload-method button[aria-pressed=true] { box-shadow: inset 0 -2px var(--accent); }
+.routeload-receive-form { margin-top: 7px; align-items: flex-end; }
+.routeload-receiver > p { margin-top: 6px; overflow-wrap: break-word; }
+.routeload-advanced { margin: 4px 0 6px; }
+.routeload-advanced > .routeload-fields { margin-top: 5px; }
+.routeload-consent { display: flex; align-items: flex-start; margin: 6px 0; padding: 6px 8px; border-left: 3px solid var(--accent); }
+.routeload label.routeload-risk { color: #54180e; background: #ffebdf; border-color: #a33e28; }
+.routeload label.routeload-consent input[type="checkbox"] { margin: 3px 8px 0 0; flex: 0 0 auto; width: 18px; height: 18px; }
+.routeload-start { margin-top: 8px; }
+.routeload-start button { width: 100%; }
+.routeload-warning { padding: 6px 8px; color: #382600; background: #fff2c3; border-left: 3px solid #886107; }
+.routeload-results h3 { font-size: 27px; line-height: 1.2; }
+.routeload-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.routeload-table th, .routeload-table td { text-align: left; padding: 5px 4px; border-top: 1px solid var(--line); }
+@media (max-height: 520px) and (orientation: landscape) {
+  .routeload-card { padding: 6px 8px; margin-bottom: 6px; }
+  .routeload-results h3 { font-size: 23px; }
+}

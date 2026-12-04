@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import {useEffect,useState} from "react";
 import {captureRoutes} from "./captureRoutingHints";
 
@@ -44,6 +45,7 @@ export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:
  <button type="button" disabled={!scope.trim()&&!target.trim()||!!target&&!community} onClick={()=>void run(async()=>{await api.start({scope,gatewayFirst:gateways,switch:target.trim(),community,ports,confirmed:true,source});setCommunity("");setGroup("")})}>开始盘点所选现场</button>
  </fieldset>
  {status?.running&&<button type="button" onClick={()=>void run(api.stop)}>停止三层盘点</button>}
+ {status?.started && !status.running && <AskAIButton moduleName="三层透视" summaryText={"处理 "+status.done+"/"+status.total+" 个地址 · 设备证据 "+devices.length+" 条 · 已识别 "+(status.routes||[]).length+" 条候选路由 · "+devices.reduce((n,d)=>n+(d.open||[]).length,0)+" 个开放端口"}/>}
  {status?.started&&<p role="status">{status.running?"正在盘点":"已结束"} · {status.done}/{status.total} 个地址 · {devices.length} 条设备证据</p>}
  {(note||status?.error)&&<p role="status">{note||status?.error}</p>}
  {status?.skipped?.length?<p>候选网关未回应，本轮跳过 {status.skipped.join("、")}。可关闭网关筛选再查。</p>:null}

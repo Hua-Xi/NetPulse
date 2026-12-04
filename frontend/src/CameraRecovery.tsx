@@ -1,3 +1,4 @@
+import { AskAIButton, recoveryOutcomeSummary } from "./aiHandoff";
 import { consumeDropCode } from "./dropCode";
 import { passwordHint } from "./passwordHint";
 import qrCode from "qrcode-generator";
@@ -414,6 +415,9 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
               <button disabled={!batch400.length} onClick={()=>void run(async()=>{if(await api.SaveHik400Requests(batch400,true)) setNote("已保存 400 申请 ZIP。");})}>导出 400 申请 ZIP</button>
             </details>
           {target && <p role="status">{busy ? "正在处理…" : note}</p>}
+          {discoveredAt && <AskAIButton moduleName="监控设备发现与恢复指引"
+            summaryText={"发现 "+candidates.length+" 台设备"+(target?(hasRecoveryIPConflict(target,candidates)?" · 所选设备存在地址冲突":" · 已选择设备"):"")}
+            suggestedQuestion="请根据发现和冲突情况整理官方恢复与现场核对步骤。"/>}
         </section>
         <section>
           <h3>3 · 设置新密码</h3>
@@ -432,6 +436,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
           </>}
           {Object.keys(resetResults).length > 0 && <>
             <h4>本轮重置记录</h4>
+            <AskAIButton moduleName="设备重置结果" summaryText={recoveryOutcomeSummary(Object.values(resetResults).map(row=>row.status))}/>
             <ul>{Object.entries(resetResults).map(([id, result]) => <li key={id}>
               {result.ip} · {result.serial} · {result.status}
             </li>)}</ul>

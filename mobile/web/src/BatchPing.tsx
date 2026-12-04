@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import { normalizeNetworkInput } from "./networkInput";
 import { useEffect, useState } from "react";
 import { message, request } from "./api";
@@ -49,6 +50,8 @@ export default function BatchPing({ input, onInput, masked }: {
         <button disabled={job.busy || !status.running} onClick={() => act(false)}>停止</button>
       </div>
       <Notice>{job.error || error ? (masked ? "操作未完成。" : job.error || error) : ""}</Notice>
+      {!!status.rows.length && !status.running && <AskAIButton moduleName="批量长 Ping" summaryText={status.rows.map((r,i)=>
+        "目标 "+(i+1)+" · "+r.received+" 次回应 · 丢包 "+r.lost+" 次 · 平均 "+r.average+" ms").join("\n")}/>}
       {status.rows.map((row, index) => (
         <div className={"entry" + (row.lost ? " batch-loss" : "")} key={row.ip}>
           <b>{masked ? "设备 " + (index + 1) : row.ip}</b>

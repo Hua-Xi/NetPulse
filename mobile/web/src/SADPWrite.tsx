@@ -1,3 +1,4 @@
+import { AskAIButton, recoveryOutcomeSummary } from "./aiHandoff";
 import {passwordHint} from "./passwordHint";
 import {useEffect,useRef,useState} from "react";
 import {message,native,request} from "./api";
@@ -104,6 +105,7 @@ export function SADPBatch({adapter,devices,qrImage,onChanged}: {
   }
   return <details className="entry">
     <summary>海康批量激活 / 重置</summary>
+    {!job.busy && <AskAIButton moduleName="批量激活与找回结果" summaryText={recoveryOutcomeSummary(Object.keys(results).map(mac=>results[mac].text))}/>}
     <p>勾选要操作的设备。激活只用于未激活设备，重置前请从官方获取每台对应的安全码。</p>
     {devices.map(device=>{
       const mac=sadpMAC(device),result=results[mac];

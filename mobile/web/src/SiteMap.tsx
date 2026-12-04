@@ -1,4 +1,4 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import type { Graph } from "./fabricView";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { message, native, request } from "./api";
@@ -573,6 +573,7 @@ export default function SiteMap({masked,siteId,onTopology}: {masked:boolean;site
               )}
               <Field label="设备 IP">
                 <input
+                  {...networkTextInput}
                   autoComplete="off"
                   value={ip}
                   onChange={(e) => {

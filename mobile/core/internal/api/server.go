@@ -25,6 +25,7 @@ import (
 	"netpulse.mobile/internal/p2pdrop"
 	"netpulse.mobile/internal/remote"
 	"netpulse.mobile/internal/rootprobe"
+	"netpulse.mobile/internal/routeload"
 	"netpulse.mobile/internal/site"
 	"netpulse.mobile/internal/switchcli"
 	"netpulse.mobile/internal/toolbox"
@@ -38,6 +39,7 @@ type Server struct {
 	sentinel       watchdiag.Sentinel
 	watchDiag      watchdiag.Manager
 	lanBench       lanbench.Manager
+	routeLoad      routeload.Service
 	captureFile    captureArchive
 	wall           cctvwall.Manager
 	l3             l3inventory.Manager
@@ -80,6 +82,7 @@ func (s *Server) Close() {
 	s.power.stop(true)
 	s.bench.stop(true)
 	s.lanBench.Close()
+	s.routeLoad.Close()
 	s.sentinel.Stop(true)
 	s.watchDiag.Close()
 	s.peer.clear()
@@ -143,7 +146,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	method := "POST"
 	switch path {
-	case "watchdiag/status", "lanbench/status", "cctv/live/status", "batch-ping/status", "activities", "root/capture-status", "root/capture-result", "assist/catalog", "trees", "trees/library", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
+	case "watchdiag/status", "lanbench/status", "routeload/status", "cctv/live/status", "batch-ping/status", "activities", "root/capture-status", "root/capture-result", "assist/catalog", "trees", "trees/library", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
 		method = "GET"
 	case "project", "map":
 		if r.Method == "GET" {
@@ -275,6 +278,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 	if sub, found := strings.CutPrefix(path, "watchdiag/"); found {
 		return s.watchDiagRequest(r, sub)
 	}
+	if sub, found := strings.CutPrefix(path, "routeload/"); found {
+		return s.routeLoadRequest(r, sub)
+	}
 	if sub, found := strings.CutPrefix(path, "lanbench/"); found {
 		return s.lanBenchRequest(r, sub)
 	}
@@ -351,6 +357,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		active["watchdiag"] = s.watchDiag.Status().Running
 		active["lanbench"] = link.Client.Running
 		active["lanbench-rx"] = link.Listener != nil
+		load := s.routeLoad.View(nil, "")
+		active["routeload"] = load.Client.Running
+		active["routeload-rx"] = load.Listener != nil
 		active["sink"] = s.bench.manager.SinkStatus().Running
 		active["drop"] = s.drop.View().Active
 		active["video"] = s.wall.Status().Active
@@ -409,6 +418,10 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			s.lanBench.Stop()
 		case "lanbench-rx":
 			s.lanBench.StopReceiver()
+		case "routeload":
+			s.routeLoad.Stop()
+		case "routeload-rx":
+			s.routeLoad.StopReceiver()
 		case "drop":
 			s.drop.Stop()
 		case "video":

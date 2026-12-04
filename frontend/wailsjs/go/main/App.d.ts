@@ -40,6 +40,7 @@ import {ipam} from '../models';
 import {nvr} from '../models';
 import {traffic} from '../models';
 import {remote} from '../models';
+import {routeload} from '../models';
 import {blamesplit} from '../models';
 import {morse} from '../models';
 import {perf} from '../models';
@@ -498,6 +499,18 @@ export function RestartAsAdmin():Promise<void>;
 export function RevokeRecoveryLANLink():Promise<void>;
 
 export function RoamingView():Promise<main.RoamView>;
+
+export function RouteLoadReceive(arg1:string):Promise<void>;
+
+export function RouteLoadSaveBaseline():Promise<void>;
+
+export function RouteLoadStart(arg1:routeload.Request):Promise<void>;
+
+export function RouteLoadStatus():Promise<routeload.Status>;
+
+export function RouteLoadStop():Promise<void>;
+
+export function RouteLoadStopReceiver():Promise<void>;
 
 export function RunBlame(arg1:string):Promise<blamesplit.Report>;
 

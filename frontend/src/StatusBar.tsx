@@ -119,6 +119,8 @@ async function stopTask(r: Activity,notify:(s:string,error?:boolean)=>void) {
           break;
         case "lanbench":await api.LanBenchStop();break;
         case "lanbench-rx":await api.LanBenchStopReceiver();break;
+        case "routeload":await api.RouteLoadStop();break;
+        case "routeload-rx":await api.RouteLoadStopReceiver();break;
         case "sink":await api.StopSessionSink(Number(r.id));break;
         case "bench":await api.StopSessionProbe(Number(r.id));break;
         case "video":window.dispatchEvent(new Event("netpulse-wall-stop"));await api.StopFieldAudit(r.id);break;
@@ -151,12 +153,13 @@ export function ActiveTaskBar({rows,go,notify,masked,mode,currentID}:{rows:Activ
   const mapping:Record<string,[Mode,string,string]>={
     overnight:["monitor","segments","过夜哨兵"],watchdiag:["home","watchdiag","整网监控诊断"],"watchdiag-segment":["monitor","segments","分段丢包诊断"],
     "lanbench":["perf","lanbench","内网测速"],"lanbench-rx":["perf","lanbench","测速接收端"],
+    routeload:["perf","routeload","路由负载测试"],"routeload-rx":["perf","routeload","路由负载接收端"],
     power:["cctv","batch","设备上电计时"],bench:["perf","sessionbench","会话诊断"],sink:["perf","sessionbench","会话接收端"],capture:["capture","","抓包"],
     video:["cctv","wall","监控预览"],l3:["scanner","","三层透视"],drop:["lanlink","","局域网快传"],ghostloss:["monitor","ghost","断网取证"],ping:["ping","","Ping"]
   };
   const sessionKinds=["ping","mtr","mtu","size","sweep"];
   const owners=["capture","monitor","scanner","discovery","ai"];
-  const visible=rows.filter(r=>(r.kind.indexOf("lanbench")===0 || controls.indexOf(r.kind)<0) &&
+  const visible=rows.filter(r=>(r.kind.indexOf("lanbench")===0 || r.kind.indexOf("routeload")===0 || controls.indexOf(r.kind)<0) &&
     !(r.kind===mode && (owners.indexOf(mode)>=0 || (sessionKinds.indexOf(mode)>=0 && currentID===r.id))));
   if(!visible.length)return null;
   return <aside className="background-tasks" aria-label="运行中任务">{visible.map(r=>{

@@ -1,3 +1,6 @@
+import { rememberHandoff } from "./aiHandoff";
+import { routes } from "./navigation";
+import { summarizeReadings } from "./aiReadings";
 import { useEffect } from "react";
 import type { Mode } from "./types";
 // Keep the selected page's measured result available for the shared AI session after navigation.
@@ -7,6 +10,8 @@ export const selectedDiscoveryInterface = () =>
 export function usePageEvidence(page: Mode, value: unknown) {
   useEffect(() => {
     current.set(page, value);
+    if (page !== "discovery") rememberHandoff({moduleName: routes[page].title,summaryText:summarizeReadings(value)});
+
   }, [page, value]);
 }
 export async function pagePacket(

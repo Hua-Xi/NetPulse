@@ -1,4 +1,5 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { AskAIButton } from "./aiHandoff";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import { apipaTreeName, dhcpObservation } from "./apipaModel";
 import {actionNames,escapeKeyword,labels,needsTarget,numeric,paramKeys,readKeyword,rootActions,snmpActions} from "./playbookCards";
 import type {Params} from "./playbookCards";
@@ -48,7 +49,7 @@ function readRun(siteId: string): RunState {
   } catch { /* The workbench can still run without browser storage. */ }
   return {selected:0,history:[],evidence:"",status:"yellow",target:""};
 }
-export default function BranchTree({selectedDevice,initialTreeName,apipaStale=false,maskInterface=false,onAI, onComputer, onRoot, adapter, siteId, onEditingChange}: {selectedDevice?:Device; initialTreeName?:string; apipaStale?:boolean; maskInterface?:boolean; onEditingChange?: (active:boolean)=>void; siteId: string; onRoot?:()=>void; adapter?: Adapter; onAI: (text: string) => void; onComputer: (json:string) => void}) {
+export default function BranchTree({selectedDevice,initialTreeName,apipaStale=false,maskInterface=false, onComputer, onRoot, adapter, siteId, onEditingChange}: {selectedDevice?:Device; initialTreeName?:string; apipaStale?:boolean; maskInterface?:boolean; onEditingChange?: (active:boolean)=>void; siteId: string; onRoot?:()=>void; adapter?: Adapter; onAI?: (text: string) => void; onComputer: (json:string) => void}) {
   const [builtins,setBuiltins] = useState<Tree[]>([]);
   const [custom,setCustom] = useState<Tree[]>([]);
   const [initial] = useState(()=>readRun(siteId));
@@ -354,7 +355,7 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
       {node.type==="probe"&&<>
         <p>{say(node.action||"")}</p>
         {(needsTarget(node.action||"") && !(on169 && node.id==="local")||node.action==="dns_race")&&<Field label="检查目标">
-          <input disabled={job.busy||!!node.params?.target} value={cardTarget(node)} onChange={e=>{setTarget(normalizeNetworkInput(e.target.value));setScope("");}}
+          <input {...networkTextInput} disabled={job.busy||!!node.params?.target} value={cardTarget(node)} onChange={e=>{setTarget(normalizeNetworkInput(e.target.value));setScope("");}}
             placeholder={node.action==="dns_race"?"www.baidu.com":"网址或设备地址"}/>
         </Field>}
         {node.action==="port_check"&&!node.params?.port&&<Field label="TCP 端口"><input value={port} onChange={e=>setPort(normalizeNetworkInput(e.target.value))}/></Field>}
@@ -380,7 +381,8 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
       {node.instructions&&<p className="assist-text">{node.instructions}</p>}
       {node.choices?.map(c=><button key={c.label} onClick={()=>follow({next:c.next,status:"",evidence:c.label})}>{c.label}</button>)}
       {node.steps&&<ol>{node.steps.filter(s=>s!==aiHandoff).map((s,i)=><li key={i}>{s}</li>)}</ol>}
-      <button disabled={!history.length&&!evidence} onClick={()=>onAI([tree.name,...history.map((h,i)=>byID(trail[i])+" · "+h.evidence),evidence].filter(Boolean).join("\n").slice(0,2400))}>带实测证据进入 AI 会诊</button>
+      <AskAIButton moduleName="分支排障树" summaryText={history.map((h,i)=>byID(trail[i])+" · "+safeEvidence(h.evidence,[password,community])).concat(safeEvidence(evidence,[password,community])).filter(Boolean).join("\n")}
+        privateValues={[target,recordedDevice?.serial||"",selectedDevice?.name||""]}/>
       <details className="run-resume">
         <summary>排障续查卡</summary>
         {recordedDevice && <p>记录中的设备 · {maskInterface?"已打码":[recordedDevice.ip,recordedDevice.mac,recordedDevice.serial,recordedDevice.model,recordedDevice.adapter].filter(Boolean).join(" · ")}</p>}
@@ -552,7 +554,7 @@ function TreeEditor({initial,isNew,onSave,onCancel,measure}: {
               {actions.map(action=><option key={action} value={action}>{say(action)}</option>)}
             </select></Field>
             {paramKeys(draft.action||"").map(key=><Field key={key} label={labels[key]}>
-              <input type={numeric.includes(key)&&key!=="port"?"number":"text"} inputMode={key==="port"?"numeric":undefined} value={draft.params?.[key]??""} onChange={e=>{
+              <input {...(key==="target" ? networkTextInput : undefined)} type={numeric.includes(key)&&key!=="port"?"number":"text"} inputMode={key==="port"?"numeric":undefined} value={draft.params?.[key]??""} onChange={e=>{
                 const value = key==="port" || key==="target" ? normalizeNetworkInput(e.target.value) : e.target.value;
                 if (key==="port" && !/^\d*$/.test(value)) return;
                 change({...draft,params:{...draft.params,[key]:numeric.includes(key) ? (value==="" ? undefined : Number(value)) : value}});

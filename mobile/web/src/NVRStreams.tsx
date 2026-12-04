@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { askDiagnosticAI } from "./diagnosticAI";
+import { AskAIButton } from "./aiHandoff";
 
 type Stream = {
   id: string; ip?: string; codec?: string; width?: number; height?: number; fps?: number;
@@ -37,6 +37,6 @@ export function NVRStreams({ summary, masked=false, onSample }: { summary?: Stre
         {onSample && <button type="button" onClick={()=>onSample(row.id)}>实测此通道</button>}
       </p>) : <p>设备没有上报码流明细。</p>}
     </details>
-    <button onClick={() => askDiagnosticAI("录像机码流体检", [rates,candidates,sampleText].filter(Boolean).join("\n"))}>交给 AI 分析</button>
+    <AskAIButton moduleName="录像机码流体检" summaryText={[rates, high.length ? "H.264 或超过 4 Mbps 的通道 "+high.length+" 路" : "", sampleText, summary.depth ? [summary.depth.recording, summary.depth.clock, "平台数 "+(summary.depth.platforms?.length||0)].join(" · ") : ""].filter(Boolean).join("\n")}/>
   </section>;
 }

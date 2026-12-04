@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import { conflictingIPs, rowKey, useScanArrivals } from "./scanArrivals";
 import { RosterPanel } from "./RosterPanel";
 import { useDevicePicker } from "./DeviceSelection";
@@ -513,6 +514,10 @@ export function DiscoveryPage({
             {new Date(r.at).toLocaleTimeString()} · {r.batchID && <>本批观测 {r.currentDevices?.length || 0} 台 · </>}
             累计 {r.devices?.length || 0} 台设备的证据
           </p>
+          <AskAIButton moduleName="工程宝设备发现" summaryText={[
+            "设备证据 "+(r.devices?.length||0)+" 台 · 本批 "+(r.currentDevices?.length||0)+" 台",
+            "观测到其他网段 "+(r.networks?.length||0)+" 个 · 告警 "+(r.warnings?.length||0)+" 条",
+          ].join("\n")}/>
           {r.warnings?.map((v, i) => (
             <p className="asset-note" key={i}>
               {v}

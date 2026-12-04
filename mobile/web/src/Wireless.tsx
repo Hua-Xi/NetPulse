@@ -1,4 +1,5 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { AskAIButton } from "./aiHandoff";
+import { normalizeNetworkInput, normalizeCIDRInput, networkTextInput } from "./networkInput";
 import {L3Inventory,type L3API,type L3Device} from "./L3Inventory";
 import PowerTimerCard from "./PowerTimerCard";
 import { attachAlias, mayAttachAlias, ROOT_ALIAS_CHANGE, useRootAliases } from "./RootAliases";
@@ -92,6 +93,11 @@ function WifiPanel({ masked }: { masked: boolean }) {
           {!bars.length && <small>当前频段无可用观测</small>}
         </div>
         <small className="muted">横轴为信道，柱高为该主信道的热点数量。</small>
+        {!!bars.length && <AskAIButton moduleName="无线信道扫描" summaryText={[
+          "附近接入点 "+(wifi?.results||[]).length+" 个 · 弱信号 "+(wifi?.results||[]).filter(ap=>ap.rssi< -70).length+" 个",
+          connected ? "当前 "+connected.rssi+" dBm · 信道 "+(channel(connected.frequency)||"未知") : "",
+          ...bars.slice().sort((a,b)=>b.count-a.count).slice(0,10).map(v=>"信道 "+v.ch+" · 同频接入点 "+v.count+" 个"),
+        ].filter(Boolean).join("\n")}/>}
         <div className="data-strip">
           <Metric
             label="当前 SSID"
@@ -201,7 +207,7 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
   const unsupportedLink = adapter?.transport === "cellular" || adapter?.transport === "vpn";
   const ready = !!(adapter?.name && actualSubnet && adapter.ip !== "0.0.0.0" && !unsupportedLink);
   const wrongLink = result && result.link !== link;
-  const wrongScope = result && !result.multicast && result.target !== canonicalScope(cidr);
+  const wrongScope = result && !result.multicast && result.target !== canonicalScope(normalizeCIDRInput(cidr));
   const historical = !fresh || !!wrongLink || !!wrongScope || job.busy;
   const marked = (result?.devices || []).filter(d => picked.indexOf(deviceKey(d)) >= 0);
   const baselineAt = result && baselineUpdate?.receipt && baselineUpdate.receipt === result.receipt ? baselineUpdate.at : result?.baselineAt;
@@ -232,7 +238,7 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
     const version = generation.current;
     const before = lastObservation(siteId);
     expireObservation(siteId);
-    const target = multicast ? actualSubnet : canonicalScope(cidr);
+    const target = multicast ? actualSubnet : canonicalScope(normalizeCIDRInput(cidr));
     void job.run(async () => {
       setFresh(false); setNotice(""); setDetail(""); setCopyNote("");
       try {
@@ -296,11 +302,11 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
           "请先连接现场网络，在「现场诊断」选择网卡。"}</small>
       </div>
       <Field label="网段范围（如 192.168.1.0/24 或 10.10.20.1-50）">
-        <input value={cidr} type={masked ? "password" : "text"} disabled={job.busy} placeholder="192.168.1.0/24"
+        <input {...networkTextInput} value={cidr} type={masked ? "password" : "text"} disabled={job.busy} placeholder="192.168.1.0/24"
           onChange={e => { setCidr(normalizeNetworkInput(e.target.value)); setPicked([]); setCopyNote(""); }}/>
       </Field>
       <div className="buttons">
-        <button className="primary" disabled={!ready || job.busy || !cidr.trim()} onClick={() => search(false)}>
+        <button className="primary" disabled={!ready || job.busy || !normalizeCIDRInput(cidr)} onClick={() => search(false)}>
           <Search size={18}/>扫网段
         </button>
         <button disabled={!ready || job.busy} onClick={() => search(true)}>多协议发现</button>
@@ -322,6 +328,9 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
         {baselineAt && <small>基线时间 {new Date(baselineAt).toLocaleString()}</small>}
         <Notice>{baselineNote}</Notice>
       </div>}
+      {!historical && result.completed && <AskAIButton moduleName={result.multicast?"多协议设备发现":"网段扫描"}
+        summaryText={"设备记录 "+result.devices.length+" 台 · 地址冲突 "+result.devices.filter(d=>hasIPConflict(d,result.devices)).length+
+          " 台 · 设备上报的管理端口 "+result.devices.reduce((n,d)=>n+Number(!!d.httpPort)+Number(!!d.sdkPort),0)+" 个 · 告警 "+result.warnings.length+" 条"}/>}
       {result.receipt && <ScanRoster key={result.receipt} observation={result} current={canReview} masked={masked}/>}
       {marked.length > 0 && <div className="buttons">
         <button disabled={historical || conflict || marked.length > 24} onClick={() => onBatch(marked)}>导入长 Ping（{marked.length}/24）</button>
@@ -487,7 +496,7 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
   }
   function scan() {
     void job.run(async () => {
-      const scope = cidr.trim();
+      const scope = normalizeCIDRInput(cidr);
       setScanNotice("");
       if (!scope.endsWith("/24")) throw Error("请输入 IPv4 /24 网段");
       setScanNotice("正在读取现场快照…");
@@ -523,6 +532,7 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
     <Card title="IPAM 地址矩阵" extra={<small>/24</small>}>
       <Field label="IPv4 网段">
         <input
+          {...networkTextInput}
           type={masked ? "password" : "text"}
           placeholder="192.168.1.0/24"
           value={cidr}
@@ -535,7 +545,7 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
           }}
         />
       </Field>
-      <button className="primary" disabled={job.busy || !cidr.trim()} onClick={scan}>
+      <button className="primary" disabled={job.busy || !normalizeCIDRInput(cidr)} onClick={scan}>
         {job.busy ? "处理中…" : "扫描并刷新 254 格"}
       </button>
       <Notice>{job.error ? (masked ? "操作失败，请检查输入和网络。" : job.error) : scanNotice || (job.busy && "正在读取现场快照…")}</Notice>
@@ -543,6 +553,7 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
         <>
           <div className="row">
             <b>{matrix.used} / 254 已占用或预留</b>
+            <AskAIButton moduleName="IPAM 地址矩阵" summaryText={"已用或预留 "+matrix.used+" / 254 · 剩余 "+(254-matrix.used)+" 个地址"}/>
             <code>{((matrix.used / 254) * 100).toFixed(1)}%</code>
           </div>
           {matrix.warning && (
@@ -577,7 +588,7 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
           close={() => setSelected(null)}
           save={async ({ ip, note, reserved }) => {
             await request("reservation", { ip, note, reserved });
-            await refresh(cidr.trim());
+            await refresh(normalizeCIDRInput(cidr));
             setSelected(null);
           }}
         />

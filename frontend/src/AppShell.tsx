@@ -1,3 +1,5 @@
+import { summarizeReadings } from "./aiReadings";
+import { AI_HANDOFF_EVENT, AskAIButton, askHandoff, type HandoffDraft } from "./aiHandoff";
 import "./field080.css";
 import { PrinterPage, OfficePage, TimelinePanel, DHCPPanel } from "./OfficeRelease";
 import {GhostPanel} from "./GhostPanel";
@@ -86,7 +88,7 @@ function Shell() {
     [compact, setCompact] = useState(false),
     [seed, setSeed] = useState(""),
     [wireIP, setWireIP] = useState(""),
-    [draft, setDraft] = useState<{ text: string; seq: number; home?:boolean }>(),
+    [draft, setDraft] = useState<{ text: string; seq: number; home?:boolean; handoff?:HandoffDraft }>(),
     [host, setHost] = useState<HTMLDivElement | null>(null);
   const [shareMask, setShareMask] = useState(() => {
     try {
@@ -184,15 +186,27 @@ function Shell() {
       if (dest === "recovery") go("recovery");
       if (dest === "monitor") go("monitor");
     }
-    function handoff(e:Event){const text=(e as CustomEvent<string>).detail;if(typeof text==="string"){setDraft({text,seq:Date.now()});go("ai")}}
-    window.addEventListener("netpulse-tree-handoff",handoff);
-    window.addEventListener("netpulse-diagnostic-ai",handoff);
+    function handoff(e:Event) {
+      const result = (e as CustomEvent<HandoffDraft>).detail;
+      if (!result || typeof result.plain !== "string") return;
+      setDraft({text: shareMask ? result.masked : result.plain, seq: Date.now(), handoff: result});
+      go("ai");
+    }
+    window.addEventListener(AI_HANDOFF_EVENT,handoff);
     window.addEventListener("netpulse-device-transfer", receive);
-    return () => {window.removeEventListener("netpulse-device-transfer", receive);window.removeEventListener("netpulse-tree-handoff",handoff);window.removeEventListener("netpulse-diagnostic-ai",handoff)};
+    return () => {window.removeEventListener("netpulse-device-transfer", receive);window.removeEventListener(AI_HANDOFF_EVENT,handoff)};
   });
-  function analyze() {
-    m.setAssistantOpen(true);
-    m.setAITrigger((n) => n + 1);
+  async function analyze() {
+    try {
+      if (!assistant) throw Error("桌面后端尚未连接");
+      const packet = await pagePacket(ctx.page, ctx.id, ctx.round, assistant);
+      const json = /```json\n([\s\S]+?)\n```/.exec(packet)?.[1];
+      const summaryText = json && summarizeReadings(JSON.parse(json));
+      if (!summaryText) { m.notify("当前页没有可带入的实测数据，请先完成一次检查。"); return; }
+      askHandoff({moduleName: routes[mode].title, summaryText});
+    } catch (error) {
+      m.notify(String(error));
+    }
   }
   async function copyPacket() {
     try {
@@ -429,7 +443,7 @@ function Shell() {
                       "history",
                     ] as Mode[]
                   ).includes(mode) && <PageActions model={m} />}
-                  {!standalone && !["home", "ai", "toolbox"].includes(mode) && (
+                  {!standalone && ["ping","mtr","mtu","size","sweep","environment","history","netcard","monitor","scanner","discovery","inventory","matrix","topology","baseline","radar","snmp","blame","cable","ports","traffic"].includes(mode) && (
                     <>
                       <button
                         title="复制标准诊断包（Markdown）"
@@ -439,7 +453,7 @@ function Shell() {
                         诊断包
                       </button>
                       <button onClick={analyze}>
-                        <Icon name="spark" size={14} />让 AI 分析当前结果
+                        <Icon name="spark" size={14} />交给 AI 分析
                       </button>
                     </>
                   )}
@@ -497,6 +511,14 @@ function Shell() {
               {mode==="blame" && <button onClick={()=>go("monitor","ghost")}>偶发掉线？打开四点丢包取证</button>}
               {mode === "ai" && <div ref={setHost} id="ai-host" />}
               {["ping", "mtr"].includes(mode) && <ProbePage model={m} />}
+              {["ping","mtr","mtu","size","sweep"].includes(mode) && m.matching?.stats.sent ? <AskAIButton
+                moduleName={routes[mode].title} summaryText={[
+                  "采样 "+m.matching.stats.sent+" 次 · 响应 "+m.matching.stats.received+" 次",
+                  "丢包 "+m.matching.stats.lossPercent+"% · 平均延迟 "+m.matching.stats.avgMs+" ms",
+                  m.matching.hops?.length ? "逐跳 "+m.matching.hops.length+" 跳" : "",
+                  ...m.matching.sizeResults?.map(row=>"包长 "+row.size+" 字节 · 丢包 "+row.stats.lossPercent+"% · 平均延迟 "+row.stats.avgMs+" ms")||[],
+                  m.matching.mtuResult ? "MTU "+m.matching.mtuResult.mtu+" · "+(m.matching.mtuResult.verified?"实测验证":"未完成验证") : "",
+                ].filter(Boolean).join("\n")}/> : null}
               {["mtu", "size", "sweep"].includes(mode) && (
                 <ProbeOperations model={m} />
               )}
@@ -571,7 +593,7 @@ function Shell() {
               )}
               {(mode === "perf" || mode === "traffic") && (
                 <Suspense fallback={<p role="status">正在加载本地诊断工具…</p>}>
-                  <NetworkTool destination={destination} masked={shareMask} openNetcard={()=>go("netcard")}
+                  <NetworkTool preferred={m.environment?.preferredLink?.source} destination={destination} masked={shareMask} openNetcard={()=>go("netcard")}
                     openRecovery={origin => {
                       go("recovery");
                       setReturnPage({page: "cctv", tab: "batch"});
@@ -655,6 +677,7 @@ function Shell() {
           full={mode === "ai"}
           host={host}
           draft={draft}
+          masked={shareMask}
           open={mode === "ai" || m.assistantOpen}
           setOpen={m.setAssistantOpen}
           trigger={m.aiTrigger}

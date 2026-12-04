@@ -1,4 +1,5 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { AskAIButton } from "./aiHandoff";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import ScanMatrix from "./ScanMatrix";
 import type { Snapshot } from "./ScanMatrix";
 import Confirmation from "./Confirmation";
@@ -133,6 +134,7 @@ function Editor({
     <>
       <Field label="交换机管理 IP">
         <input
+          {...networkTextInput}
           type={masked ? "password" : "text"}
           autoComplete="off"
           disabled={busy}
@@ -294,6 +296,7 @@ function AuditPage({ site, masked }: Base) {
       {result && (
         <>
           <Card title="系统与端口">
+            <AskAIButton moduleName="交换机与光口体检" summaryText={"端口 "+(result.ports?.length||0)+" 个 · 已通 "+(result.ports?.filter(p=>p.up).length||0)+" 个 · 运行 "+Math.floor((result.system.uptimeSeconds||0)/60)+" 分钟"}/>
             <p>
               {masked
                 ? "设备信息已打码"
@@ -477,6 +480,7 @@ function TracePage({ site, masked }: Base) {
       </p>
       <Field label="要定位的终端 MAC 或 IP">
         <input
+          {...networkTextInput}
           type={masked ? "password" : "text"}
           disabled={job.busy}
           value={target}
@@ -632,6 +636,7 @@ function Records({
       )}
       {data && mode === "topology" && (
         <>
+          <AskAIButton moduleName="现场网络拓扑" summaryText={Object.keys(data.graph.nodes).length ? "当前可见 "+Object.keys(data.graph.nodes).length+" 个拓扑节点" : ""}/>
           {Object.keys(data.graph.nodes).some(key => !["本机","网关"].includes(nodeRole(data.graph.nodes[key])))
             ? <FabricGraph graph={data.graph} masked={masked} onJump={onJump} focusIP={focusIP}/>
             : <>
@@ -644,6 +649,7 @@ function Records({
       )}
       {data && mode === "baseline" && (
         <>
+          {diff && <AskAIButton moduleName="时光机扫描对比" summaryText={["观察到 "+diff.length+" 项变化",...diff.slice(0,10).map(d=>d.kind)].join("\n")} />}
           <p>{list.length ? "扫描和发现的结果会自动保存。最近 " + list.length + " 条快照。" : "扫描或发现设备后自动保存快照。"}</p>
           {(["before", "after"] as const).map((k, i) => (
             <Field key={k} label={i ? "后一次快照" : "前一次快照"}>

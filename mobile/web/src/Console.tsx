@@ -1,4 +1,4 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import {switchVendors,vendorFamily} from "./aiSwitch";
 import type {SwitchLink,SwitchProposal} from "./aiSwitch";
 import { useEffect, useRef, useState } from "react";
@@ -527,8 +527,8 @@ export default function Console({ masked, initialTarget = "", proposal, takeProp
             <>
               <Field label="设备地址">
                 <input
+                  {...networkTextInput}
                   value={host}
-                  autoCapitalize="none"
                   autoComplete="off"
                   onChange={(e) => {
                     setHost(normalizeNetworkInput(e.target.value));

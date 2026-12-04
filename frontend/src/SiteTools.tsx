@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import {currentSubnet24} from "./localNetwork";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
@@ -225,6 +226,7 @@ export function IPAMPage({
             {data.cidr} · 已用 {data.used} · 空闲 {data.free} · 使用率{" "}
             {data.percent}% {data.warning && "网段地址池即将耗尽"}
           </div>
+          <AskAIButton moduleName="IPAM 地址矩阵" summaryText={"已占用 "+data.used+" 个 · 空闲 "+data.free+" 个 · 使用率 "+data.percent+"%"+(data.warning?" · 地址池接近耗尽":"")}/>
           <div className="ipam-legend">
             {Object.entries(labels).map(([k, v]) => (
               <span key={k} data-state={k}>

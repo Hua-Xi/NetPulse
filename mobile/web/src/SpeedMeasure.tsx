@@ -1,4 +1,5 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { AskAIButton } from "./aiHandoff";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import { useEffect, useState } from "react";
 import { request } from "./api";
 import type { Network } from "./types";
@@ -74,6 +75,7 @@ function Result({ task, masked }: { task: Task; masked: boolean }) {
     return (
       <>
         <Rate label="下载" v={r.download} masked={masked} />
+        <AskAIButton moduleName="外网 HTTP 测速" summaryText={"下行 "+r.download.mbps+" Mbps · 上行 "+r.upload.mbps+" Mbps · 空载延迟 "+r.latencyMs+" ms · 抖动 "+r.jitterMs+" ms · 响应 "+r.samples+" 次"}/>
         <Rate label="上传" v={r.upload} masked={masked} />
         <p>
           空载延迟 {r.samples ? r.latencyMs.toFixed(1) + " ms" : "未测到"} ·
@@ -87,6 +89,7 @@ function Result({ task, masked }: { task: Task; masked: boolean }) {
   if (task.kind === "dns")
     return (
       <div>
+        <AskAIButton moduleName="DNS 与 DoH" summaryText={(result as DNSRow[]).map((r,i)=>"解析器 "+(i+1)+" · "+r.ms+" ms · "+(r.ips?.length||0)+" 个地址").join("\n")}/>
         {(result as DNSRow[]).map((r, i) => (
           <section key={i}>
             <strong>{masked ? "解析器 " + (i + 1) : r.source}</strong>
@@ -113,6 +116,7 @@ function Result({ task, masked }: { task: Task; masked: boolean }) {
         <p>
           到期 {r.expires} · 剩余 {r.days} 天
         </p>
+        <AskAIButton moduleName="TLS 证书" summaryText={(r.trusted?"信任链通过":"信任链未通过")+" · 主机名"+(r.matched?"匹配":"不匹配")+" · 剩余 "+r.days+" 天"}/>
         {!masked && (
           <p>
             {r.host} · {r.issuer} · {r.note}
@@ -126,6 +130,7 @@ function Result({ task, masked }: { task: Task; masked: boolean }) {
     <>
       <Rate label="上行" v={r.up} masked={masked} />
       <Rate label="下行" v={r.down} masked={masked} />
+      <AskAIButton moduleName="局域网点对点测速" summaryText={(r.up?"上行 "+r.up.mbps+" Mbps":"上行未测")+ " · "+(r.down?"下行 "+r.down.mbps+" Mbps":"下行未测")}/>
     </>
   );
 }
@@ -236,14 +241,16 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
                   <>
                     <Field label="下载地址（GET）">
                       <input
-                        type="url"
+                        {...networkTextInput}
+                        type="text"
                         value={down}
                         onChange={(e) => setDown(e.target.value)}
                       />
                     </Field>
                     <Field label="上传地址（POST，可留空）">
                       <input
-                        type="url"
+                        {...networkTextInput}
+                        type="text"
                         value={up}
                         onChange={(e) => setUp(e.target.value)}
                       />
@@ -281,6 +288,7 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
               <>
                 <Field label="本机局域网 IP">
                   <input
+                    {...networkTextInput}
                     value={bind}
                     onChange={(e) => setBind(normalizeNetworkInput(e.target.value))}
                   />
@@ -318,6 +326,7 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
                 )}
                 <Field label="对端 IP:端口">
                   <input
+                    {...networkTextInput}
                     value={peer}
                     placeholder="192.168.1.20:5201"
                     onChange={(e) => setPeer(normalizeNetworkInput(e.target.value))}
@@ -364,20 +373,23 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
               <>
                 <Field label="待解析域名">
                   <input
+                    {...networkTextInput}
                     value={host}
                     onChange={(e) => setHost(normalizeNetworkInput(e.target.value))}
                   />
                 </Field>
                 <Field label="DNS 服务器（IP 或 IP:端口）">
                   <input
+                    {...networkTextInput}
                     value={server}
                     onChange={(e) => setServer(normalizeNetworkInput(e.target.value))}
                   />
                 </Field>
                 <Field label="DoH 地址（HTTPS）">
                   <input
+                    {...networkTextInput}
                     value={doh}
-                    type="url"
+                    type="text"
                     onChange={(e) => setDoh(e.target.value)}
                   />
                 </Field>
@@ -399,7 +411,7 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
             {tab === 3 && (
               <>
                 <Field label="HTTPS 主机或地址">
-                  <input value={tls} onChange={(e) => setTls(e.target.value)} />
+                  <input {...networkTextInput} value={tls} onChange={(e) => setTls(e.target.value)} />
                 </Field>
                 <button
                   disabled={busy || !tls.trim()}

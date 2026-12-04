@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import PeerRecoveryMaterials from "./PeerRecoveryMaterials";
 import {SADPRecoveryRequest,type SADPReply} from "./HikRecovery";
 import {SADPBatch} from "./SADPWrite";
@@ -83,6 +84,10 @@ function RecoverySession({adapter,incoming,sharedXML,dismissSharedXML}: Omit<Rec
       {target?.identityAmbiguous && <Notice>设备身份尚未确认，请在当前网卡重新发现并核对机身标识后再操作。</Notice>}
       {!verified && devices.length>0 && <Notice>上次发现的设备仅供核对，等待本次发现确认。</Notice>}
       <Notice>{job.error||discoveryNote}</Notice>
+      {(devices.length>0 || discoveryNote || job.error) && <AskAIButton moduleName="监控设备发现与恢复指引"
+        summaryText={"可选设备 "+devices.length+" 台 · 地址有冲突 "+devices.filter(d=>d.ipConflict).length+" 台 · "+
+          (vendor ? "厂商 "+recoveryBrands[vendor].name : "尚未识别厂商")+(job.error?" · 设备发现失败":"")}
+        suggestedQuestion="请根据已知厂家、发现和冲突情况，整理官方恢复与现场核对顺序。"/>}
     </Card>
     {verified && vendor && <RecoveryActions key={JSON.stringify([selected,vendor])} adapter={adapter} target={target} vendor={vendor} sharedXML={sharedXML}/>}
     <PeerRecoveryMaterials key={"peer-materials-"+JSON.stringify([selected,vendor])} adapter={adapter} brand={vendor} device={target}/>

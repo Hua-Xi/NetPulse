@@ -8,3 +8,13 @@ export function normalizeNetworkInput(value: string): string {
     return String.fromCharCode(code - 0xFEE0);
   });
 }
+
+export function normalizeCIDRInput(value: string): string {
+  return normalizeNetworkInput(value).trim().replace(/\s*\/\s*/g, "/");
+}
+
+export const networkTextInput = {
+  autoCapitalize: "off",
+  autoCorrect: "off",
+  spellCheck: false,
+};

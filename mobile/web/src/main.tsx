@@ -1,4 +1,6 @@
+import { AI_HANDOFF_EVENT, type HandoffDraft } from "./aiHandoff";
 import version from "../../VERSION?raw";
+import { keepFocusedInputVisible } from "./focusInput";
 import { APIPAHome } from "./APIPA";
 import { apipaTreeName, interfaceScope, type LocalOrigin } from "./apipaModel";
 import {activePin,pinContext,type DevicePin} from "./pinnedDevice";
@@ -75,6 +77,7 @@ function taskFromURL(): Task | null {
 }
 
 function App() {
+  useEffect(keepFocusedInputVisible, []);
   const [pin,setPin] = useState<DevicePin>();
   const [sharedXML,dismissSharedXML]=useSharedRecoveryXML();
   const openedShare=useRef("");
@@ -101,7 +104,7 @@ function App() {
     [switchProposal,setSwitchProposal]=useState<SwitchProposal>(),
     [recoveryCandidates,setRecoveryCandidates] = useState<DeviceSelection>(),
     [toolSub, setToolSub] = useState(0),
-    [aiQuestion, setAiQuestion] = useState(""),
+    [aiHandoff, setAIHandoff] = useState<HandoffDraft>(),
     [transferPlaybook,setTransferPlaybook]=useState(""),
     [jumpTarget, setJumpTarget] = useState(""),
     [focusIP,setFocusIP] = useState(""),
@@ -261,7 +264,7 @@ function App() {
   function openLayer() { setJumpTarget(""); setLayerEntry(v => v + 1); setDiagnosticTab(0); nav(0); }
   function openLoss(tab: number) { setLossTab(tab); setDiagnosticTab(2); nav(0); }
   const assist = (mode: "ai" | "playbook" | "recovery" | "handover") =>
-    <Assist key={siteId} mode={mode} masked={mask} reports={reports.slice(-12)} siteId={siteId} openTool={openTool} initialQuestion={aiQuestion} switchLink={switchLink}
+    <Assist key={siteId} mode={mode} masked={mask} reports={reports.slice(-12)} siteId={siteId} openTool={openTool} handoffDraft={aiHandoff} switchLink={switchLink}
       onSwitchProposal={proposal=>{setSwitchProposal(proposal);setSwitchGroup(0);setSwitchTab(0);nav(2);}} />;
   function openRecovery(devices: Device[]) {
     setRecoveryCandidates({context:contextKey,devices:devices.length?devices:currentPin?[currentPin]:[],pinned:!devices.length && !!currentPin});
@@ -289,11 +292,11 @@ function App() {
   }
   useEffect(() => {
     function handoff(e:Event) {
-      const text=(e as CustomEvent<string>).detail;
-      if(typeof text==="string"){ setAiQuestion(text); openTreeTool(1); }
+      const result=(e as CustomEvent<HandoffDraft>).detail;
+      if (result && typeof result.plain === "string") { setAIHandoff(result); openTreeTool(1); }
     }
-    window.addEventListener("netpulse-diagnostic-ai",handoff);
-    return () => window.removeEventListener("netpulse-diagnostic-ai",handoff);
+    window.addEventListener(AI_HANDOFF_EVENT,handoff);
+    return () => window.removeEventListener(AI_HANDOFF_EVENT,handoff);
   });
   const fabric = (mode: "topology" | "baseline" | "trace" | "audit") =>
     <Fabric key={mode === "topology" ? siteId + JSON.stringify(network.interfaces) : siteId} mode={mode} siteId={siteId} masked={mask} onJump={jump} focusIP={mode==="topology"?focusIP:undefined} />;
@@ -337,6 +340,7 @@ function App() {
           if(group==="watchdiag"){openTask("watchdiag");return;}
           if(group==="watchdiag-segment"||group==="overnight"){if(task)leaveTask();openLoss(1);return;}
           if(task)leaveTask();
+          if(group==="routeload" || group==="routeload-rx"){setSpeedTab(2);setDiagnosticTab(1);nav(0);return;}
           if(group==="lanbench" || group==="lanbench-rx"){setSpeedTab(0);setDiagnosticTab(1);nav(0);return;}
           if(group==="speed" || group==="lan-server"){setSpeedTab(1);setDiagnosticTab(1);nav(0);return;}
           if(group==="drop"){setTransferPlaybook("");goTool(6);nav(3);return;}
@@ -382,7 +386,6 @@ function App() {
             <CameraRecovery key={contextKey} sharedXML={sharedXML} dismissSharedXML={dismissSharedXML} adapter={adapter} incoming={recoveryCandidates?.context===contextKey && (!recoveryCandidates.pinned || !!currentPin) ? recoveryCandidates.devices : []} masked={mask}/> :
             <BranchTree initialTreeName={apipaEntry ? apipaTreeName : undefined} apipaStale={!!apipaEntry && apipaEntry!==apipaKey} maskInterface={mask} selectedDevice={currentPin} onEditingChange={setEditingPlaybook} onRoot={()=>openTreeTool(7)}
               key={siteId} siteId={siteId||"current"} adapter={adapter}
-              onAI={text=>{setAiQuestion(text);openTreeTool(1);}}
               onComputer={json=>{setTransferPlaybook(json);openTreeTool(6);setToolSub(1);}}/>}
         </div>}
         <div className={task ? undefined : "workspace-tools"} hidden={task !== null}>

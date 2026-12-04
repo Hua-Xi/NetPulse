@@ -1,4 +1,5 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { AskAIButton } from "./aiHandoff";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { message, native, request } from "./api";
 import { Card, Field, Notice, useJob } from "./ui";
@@ -301,6 +302,7 @@ export default function Blackbox({ masked }: { masked: boolean }) {
               {roles.map((role, i) => (
                 <Field key={role} label={role}>
                   <input
+                    {...networkTextInput}
                     disabled={active}
                     value={targets[i]}
                     placeholder="IP 或主机名"
@@ -438,6 +440,7 @@ export default function Blackbox({ masked }: { masked: boolean }) {
       </Card>
       {report && (
         <Card title="采样回放">
+          <AskAIButton moduleName="幽灵丢包与黑匣子" summaryText={"已保存 "+report.frames.length+" 轮采样，用于对照本机、网关及上游各点。"} />
           <Replay
             key={id + ":" + report.frames[0].at}
             report={report}

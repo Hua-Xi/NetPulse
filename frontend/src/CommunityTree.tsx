@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { AskAIButton } from "./aiHandoff";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { BranchEditor } from "./BranchEditor";
@@ -333,27 +334,9 @@ export function CommunityTree({
           <button onClick={() => void saveEvidence()}>保存本次排查记录</button>
         </section>
       )}
-      {node?.type === "ending" && node.ai_handoff && (
-        <button
-          onClick={() =>
-            window.dispatchEvent(
-              new CustomEvent("netpulse-tree-handoff", {
-                detail:
-                  "请根据这次排障路线和实测结果研判：" +
-                  history
-                    .map((v) =>
-                      presentedText(
-                        v.title + " · " + v.target + " · " + v.evidence,
-                      ),
-                    )
-                    .join("\n"),
-              }),
-            )
-          }
-        >
-          带本次记录去 AI 会诊
-        </button>
-      )}
+      {!!history.length && <AskAIButton moduleName="分支排障树"
+        summaryText={history.map(v=>statusText[v.status]+" · "+v.title+" · "+v.evidence).join("\n")}
+        privateValues={history.map(v=>v.target||"")}/>}
       {busy && node && <p role="status">正在查 · {node.title}</p>}
       {history.length > 0 && (
         <ol className="tree-evidence">

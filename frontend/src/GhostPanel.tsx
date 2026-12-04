@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { ghostloss } from "../wailsjs/go/models";
@@ -151,6 +152,8 @@ export function GhostPanel({
     last = frames.at(-1);
   return (
     <FieldBox expanded={expanded} title="4 点同轴幽灵丢包取证">
+      {!active && frames.length>0 && <AskAIButton moduleName="幽灵丢包与黑匣子"
+        summaryText={"共 "+frames.length+" 轮 · 已配置 "+labels.filter(Boolean).length+" 个测量点。"} />}
       <p>
         按实际线路填写，可留空。运营商第一跳可从 MTR
         确认。页面切走后继续记录，最长 30 分钟。

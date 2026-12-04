@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import type {SwitchLink,SwitchProposal} from "./aiSwitch";
 import { useEffect, useState } from "react";
 import { BookOpen, Copy, Search, Terminal } from "lucide-react";
@@ -135,6 +136,8 @@ export default function Switchboard({ tab, setTab, initialTarget, masked, log, p
           </Field>
           <small className="muted">90 条离线词典，输入后自动匹配。</small>
           <Notice>{error && masked ? "读取失败，请重试。" : error}</Notice>
+          {!!translations.length && <AskAIButton moduleName="交换机 Syslog 告警" summaryText={"收到 "+translations.length+" 条日志 · "+translations.filter(v=>v.title).length+" 条匹配离线词条"}
+            suggestedQuestion="请按告警数量和匹配情况给出只读的现场核对顺序。"/>}
           {translations.map((v, i) => (
             <div className="result" key={i}>
               <small>{v.vendor || "通用"}</small>

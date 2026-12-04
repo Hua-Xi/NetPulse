@@ -1,4 +1,4 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import {useEffect, useRef, useState} from "react";
 import type {Adapter} from "./types";
 import {native, message, request} from "./api";
@@ -94,7 +94,7 @@ function Bench({adapter,site,entry}:{entry?:{tab:number};adapter?:Adapter;site:s
       {tab<2 && <>
         <p>{adapter ? "现场网卡 "+adapter.name+" · "+adapter.ip : "请先选择现场网卡。"}</p>
         {tab===0 && <>
-          <Field label="接收端地址（可带端口）"><input value={target} onChange={e=>setTarget(normalizeNetworkInput(e.target.value))}/></Field>
+          <Field label="接收端地址（可带端口）"><input {...networkTextInput} value={target} onChange={e=>setTarget(normalizeNetworkInput(e.target.value))}/></Field>
           <Field label="接收端口令"><input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)}/></Field>
         </>}
         <NumberField label="TCP 起始端口" value={port} set={setPort}/>

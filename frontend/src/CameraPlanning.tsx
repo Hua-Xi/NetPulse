@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import { useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { handover } from "../wailsjs/go/models";
@@ -104,6 +105,9 @@ export function CameraPlanning() {
         <button className="primary">计算用量</button>
       </form>
       <p role="status">{msg}</p>
+      {estimate && <AskAIButton moduleName="监控存储与 PoE 算量" summaryText={
+        "总码流 "+estimate.videoMbps+" Mbps · 录像空间 "+estimate.storageTB+" TB · 千兆余量 "+estimate.gbMargin+" Mbps"
+      }/>}
       {estimate && (
         <div className="evidence-cards">
           <article>

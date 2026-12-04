@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { useEffect, useState } from "react";
 import "./lanbench.css";
-import { askDiagnosticAI } from "./diagnosticAI";
+import { AskAIButton } from "./aiHandoff";
 
 export type BenchConfig = {
   target: string; source: string; pin: string; mode: string; direction: string;
@@ -176,7 +176,7 @@ export function LanBenchPanel({ api, preferred = "" }: { api: BenchAPI; preferre
           <option value={0}>不限速</option><option value={50}>50 Mbps</option><option value={100}>100 Mbps</option>
         </select></label>}
       </div>
-      <details>
+      <details className="lanbench-guard-options">
         <summary>业务保护 · 盯防电视墙或平台（选填）</summary>
         <div className="lanbench-fields">{watch.map((ip,i) => <label key={i}>盯防 IP {i+1}<input disabled={!ready} value={ip} onChange={e => {
           const copy = watch.slice(); copy[i] = e.currentTarget.value; setWatch(copy);
@@ -218,7 +218,7 @@ export function LanBenchPanel({ api, preferred = "" }: { api: BenchAPI; preferre
         <small>按实测较弱方向带宽预留 25% 余量估算，单向测试仅参考该方向。已有业务占用、编码和画面复杂度会影响实际可挂路数。</small>
         {result.fastEthernet && !result.limitMbps && <p className="lanbench-warning">实测接近百兆上限（典型约 94 Mbps）。若本链路应为千兆，请检查网线是否缺芯（仅通 4 芯）或交换机端口是否协商为 100M。</p>}
       </>}
-      <div className="lanbench-actions"><button onClick={() => void run(() => api.copy(summary(result, client.target)), "已复制测速结果")}>复制测速结果</button><button onClick={() => askDiagnosticAI("内网测速",summary(result,client.target))}>交给 AI 分析</button></div>
+      <div className="lanbench-actions"><button onClick={() => void run(() => api.copy(summary(result, client.target)), "已复制测速结果")}>复制测速结果</button><AskAIButton moduleName="内网测速" summaryText={summary(result, "")}/></div>
     </section>}
   </section>;
 }

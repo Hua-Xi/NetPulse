@@ -1,3 +1,4 @@
+import { networkTextInput } from "./networkInput";
 import { useEffect,useState } from "react";
 import { native,request } from "./api";
 import {mergeLibrary} from "./playbookLibrary";
@@ -82,7 +83,7 @@ function Sync({adapter,onSite,playbook}:Props) {
       <p>在电脑「跨端直传」的「同步现场包与图纸」中开启配对，识别配对码图片或输入地址和六位码。</p>
       <button disabled={job.busy} onClick={()=>{const bridge=native();if(bridge.scanPairQr)bridge.scanPairQr();else setNote("当前应用未提供相机入口，请从图片识别。")}}>拍摄配对二维码</button>
       <button disabled={job.busy} onClick={()=>{const bridge=native();if(bridge.pickQrImage)bridge.pickQrImage();else setNote("此系统没有提供选图入口。")}}>从图片识别配对二维码</button>
-      <Field label="电脑 HTTP 地址"><input value={origin} onChange={e=>setOrigin(e.target.value)} placeholder="http://192.168.1.10:8080"/></Field>
+      <Field label="电脑 HTTP 地址"><input {...networkTextInput} value={origin} onChange={e=>setOrigin(e.target.value)} placeholder="http://192.168.1.10:8080"/></Field>
       <Field label="配对码"><input type="password" inputMode="numeric" maxLength={6} value={pin} onChange={e=>setPin(e.target.value)}/></Field>
       <button disabled={job.busy||!adapter||!origin||pin.length!==6} onClick={()=>void job.run(connect)}>连接电脑</button>
     </>}

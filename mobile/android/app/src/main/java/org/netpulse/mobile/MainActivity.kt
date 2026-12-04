@@ -3,6 +3,7 @@ package org.netpulse.mobile
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -47,6 +48,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Let adjustResize handle the keyboard in this non-edge-to-edge window.
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         legacyPlaybooks = LegacyPlaybooks(this) { event("netpulse-legacy-playbooks") }
         core = TaskRuntime.attach(applicationContext, this)
         serial = SerialConsole(applicationContext)

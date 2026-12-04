@@ -1,4 +1,4 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import {useEffect,useRef,useState} from "react";
 import {markTextSeen} from "./DropNotices";
 import type {ReactNode} from "react";
@@ -62,7 +62,7 @@ export default function DropPanel({api}:{api:DropAPI}){
  {(view.recent||[]).map(p=><span key={p.address}><button aria-pressed={addr===p.address} onClick={()=>{setAddr(p.address);void run(async()=>{const peer=await api.connect(p.address);setNote("已连接 "+peer.name+"，接收码 "+peer.pinHint)})}}>{p.name} · {p.os} · {p.address}</button>{' '}
  <button aria-label={"删除常用设备 "+p.name} onClick={()=>void run(()=>api.forget(p.address))}>删除</button></span>)}
  </div></section>}
- <div><label>接收地址 <input value={addr} onChange={e=>setAddr(normalizeNetworkInput(e.target.value))} placeholder="192.168.1.10:37921"/></label>
+ <div><label>接收地址 <input {...networkTextInput} value={addr} onChange={e=>setAddr(normalizeNetworkInput(e.target.value))} placeholder="192.168.1.10:37921"/></label>
  <button disabled={!addr} onClick={()=>void run(async()=>{const p=await api.connect(addr);setNote("已连接 "+p.name+"，接收码 "+p.pinHint)})}>验证直连</button>
  {api.scan&&<button onClick={()=>{scan.current=true;api.scan!()}}>扫描接收二维码</button>}</div>
  <label>发送文字或链接<textarea value={msg} maxLength={65536} onChange={e=>setMsg(e.target.value)}/></label>

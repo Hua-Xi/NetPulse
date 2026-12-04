@@ -1,3 +1,4 @@
+import { AskAIButton } from "./aiHandoff";
 import { DeviceIdentity } from "./DeviceIdentity";
 import { readDrawing, useDrawingImage, FloorView } from "./CadFloor";
 import type { Drawing } from "./cad";
@@ -476,6 +477,7 @@ export function ToolboxPage({
               <p>
                 {net.prefix} · 末地址 {net.last} · {net.addresses} 个地址
               </p>
+              <AskAIButton moduleName="子网与掩码" summaryText={"输入前缀长度 "+net.prefix.split("/")[1]+" · 地址总量 "+net.addresses+" · 拆分得到 "+net.parts.length+" 个子网"}/>
               <pre>{net.parts.join("\n")}</pre>
             </>
           )}

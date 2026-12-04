@@ -11,6 +11,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { build } from "esbuild";
 
 const fixtures = [
+  ["Chromium AI 交接：点结果带入草稿，最近结果可选，遮蔽现场网络信息","ai-handoff-browser","AI_HANDOFF_PASS",800,480],
+  ["Chromium 横屏路由负载：确认、停止、台数与单机分离、脱敏交接", "routeload-browser", "ROUTE_LOAD_PASS", 800, 480],
+  ["Chromium 横屏软键盘：焦点滚动避开底栏，并支持内层滚动区", "focus-input-browser", "FOCUS_INPUT_PASS", 800, 240],
   ["Chromium 横屏值守、同步时间轴、平台清单与离线分享","watchfield-browser","WATCH_FIELD_PASS",800,480],
   ["Chromium 后台任务：跨页去重而保活、长 Ping 目标与计时、停止","activity-browser","ACTIVITY_PASS"],
   ["Chromium Root 抓包：实时摘要、切页恢复、停止并原样保存","root-capture-browser","CAPTURE_PASS"],
@@ -144,9 +147,15 @@ for (const [title, fixture, expected, width = 360, height = 800] of fixtures) te
         }
       }
       assert.ok(port, "Chromium 启动超时");
-      const [target] = await (
-        await fetch("http://127.0.0.1:" + port + "/json/list")
-      ).json();
+      let target;
+      // The DevTools port can be ready before Chromium creates the first page.
+      for (let i = 0; i < 30; i++) {
+        const targets = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
+        target = targets.find(item => item.type === "page");
+        if (target) break;
+        await sleep(100);
+      }
+      assert.ok(target, "Chromium 调试页面创建超时");
       socket = new WebSocket(target.webSocketDebuggerUrl);
       await new Promise((resolve, reject) => {
         socket.onopen = resolve;
@@ -176,6 +185,7 @@ for (const [title, fixture, expected, width = 360, height = 800] of fixtures) te
         deviceScaleFactor: 1,
         mobile: true,
       });
+      if (fixture === "focus-input-browser") await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
       await cdp("Page.navigate", {
         url: "http://127.0.0.1:" + server.address().port + "/",
       });

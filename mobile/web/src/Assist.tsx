@@ -1,4 +1,5 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { AIRecentButton, scrubAIText, type HandoffDraft } from "./aiHandoff";
+import { normalizeNetworkInput, normalizeCIDRInput, networkTextInput } from "./networkInput";
 import {configPrompt,extractSwitchConfig,switchVendors} from "./aiSwitch";
 import type {SwitchLink,SwitchProposal} from "./aiSwitch";
 import "./assist.css";
@@ -21,6 +22,7 @@ import type { Report } from "./types";
 type Mode = "ai" | "playbook" | "recovery" | "handover";
 type Props = {
   initialQuestion?: string;
+  handoffDraft?: HandoffDraft;
   switchLink?: SwitchLink;
   onSwitchProposal?: (proposal:SwitchProposal)=>void;
   mode: Mode;
@@ -52,7 +54,7 @@ function saveKey(base: string, value: string) {
   if (!result) throw Error("系统密钥库保存失败。");
 }
 
-function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchProposal }: Props) {
+function Assistant({ masked, reports, initialQuestion, handoffDraft, switchLink, onSwitchProposal }: Props) {
   const [presets, setPresets] = useState<Preset[]>([]),
     [base, setBase] = useState(""),
     [model, setModel] = useState(""),
@@ -66,6 +68,17 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
     [ghost, setGhost] = useState(false),
     [watchdiag, setWatchDiag] = useState(false);
   const [configure, setConfigure] = useState(false);
+  const [handoff, setHandoff] = useState(handoffDraft);
+  function useHandoff(entry: HandoffDraft) {
+    setHandoff(entry);
+    setQuestion(masked ? entry.masked : entry.plain);
+    setConfigure(false);
+    setNote("");
+  }
+  useEffect(()=>{ if (handoffDraft) useHandoff(handoffDraft); }, [handoffDraft]);
+  useEffect(()=>{
+    if (masked && handoff) setQuestion(current=>scrubAIText(current,true,handoff.privateValues));
+  }, [masked,handoff]);
   const [preview, setPreview] = useState(""),
     [answer, setAnswer] = useState(""),
     [note, setNote] = useState(""),
@@ -144,13 +157,16 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
       validateModel(model);
       if (key && (scope.includes(key) || model.includes(key)))
         throw Error("请只在 API Key 栏输入密钥。");
-      const safeQuestion = key ? question.split(key).join("[密钥]") : question;
+      const entered = key ? question.split(key).join("[密钥]") : question;
+      const safeQuestion = masked || handoff ? scrubAIText(entered, masked, handoff?.privateValues) : entered;
+      const includeAttachments = !masked && !handoff;
       const r = await request<{ reviewed: string }>("assist/preview", {
-        question: configure&&switchLink ? configPrompt(switchLink.vendor)+"\n现场需求："+safeQuestion : safeQuestion,
-        inventory,
-        topology,
-        ghost, watchdiag,
-        reports: reports
+        question: includeAttachments&&configure&&switchLink ? configPrompt(switchLink.vendor)+"\n现场需求："+safeQuestion : safeQuestion,
+        inventory: includeAttachments && inventory,
+        topology: includeAttachments && topology,
+        ghost: includeAttachments && ghost,
+        watchdiag: includeAttachments && watchdiag,
+        reports: (includeAttachments ? reports : [])
           .filter((r) => (r.title === "交换机日志" ? switchLogs : diagnostics))
           .slice(-8)
           .map((r) => ({ title: r.title, summary: r.publicText, at: r.at })),
@@ -183,23 +199,24 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
       );
       setAnswer(r.answer);
       setPreview("");
-      if(configure&&switchLink&&onSwitchProposal){
+      if(!masked&&!handoff&&configure&&switchLink&&onSwitchProposal){
         const raw=extractSwitchConfig(r.answer);
         if(raw)onSwitchProposal({raw,vendor:switchLink.vendor,connection:switchLink.connection});
         else setNote("回答没有唯一的配置命令块，未进入下发确认。");
       }
     });
-  if (masked)
+  if (masked && !handoff)
     return (
       <Card title="AI 问答">
-        <p>外发打码已开启，服务配置、问题和回答已隐藏。</p>
+        <p>外发打码已开启。可带入一份经脱敏的测量结果。</p>
+        <AIRecentButton onPick={useHandoff}/>
       </Card>
     );
   return (
     <Card title="AI 问答">
       <p>选择服务并填写自己的 API Key。先预览，再决定是否发送。</p>
       <fieldset disabled={job.busy} className="assist-fields">
-        {switchLink&&onSwitchProposal&&<label className="assist-check">
+        {!masked&&!handoff&&switchLink&&onSwitchProposal&&<label className="assist-check">
           <input type="checkbox" checked={configure} onChange={e=>setConfigure(e.target.checked)}/>
           为当前{switchVendors[switchLink.vendor]}交换机生成待批配置（{switchLink.kind==="ssh"?"SSH":"USB 串口"}）
         </label>}
@@ -214,8 +231,9 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
         </Field>
         <Field label="服务 Base URL">
           <input
+            {...networkTextInput}
             value={base}
-            type="url"
+            type="text"
             onChange={(e) => {
               setBase(e.target.value);
               setName("自定义");
@@ -278,6 +296,8 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
             清除已存密钥
           </button>
         </div>
+        <div className="cctv-wrap"><AIRecentButton onPick={useHandoff}/></div>
+        {handoff && <p>本次仅带入结果摘要。未配置 AI Key 时，请先填写上方设置。</p>}
         <Field label="想问什么">
           <textarea
             value={question}
@@ -285,7 +305,7 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
             onChange={(e) => setQuestion(e.target.value)}
           />
         </Field>
-        <p>可附带的现场信息</p>
+        {!masked && !handoff && <><p>可附带的现场信息</p>
         {(
           [
             [inventory, setInventory, "资产数量"],
@@ -305,6 +325,7 @@ function Assistant({ masked, reports, initialQuestion, switchLink, onSwitchPropo
             {label}
           </label>
         ))}
+        </>}
         <button disabled={!question.trim()} onClick={prepare}>
           预览发送内容
         </button>
@@ -519,7 +540,7 @@ function Handover({ masked, reports, siteId }: Props) {
         siteId,
         masked,
         share,
-        cidr: cidr.trim(),
+        cidr: normalizeCIDRInput(cidr),
         cameras,
         measurements,
       });
@@ -534,6 +555,7 @@ function Handover({ masked, reports, siteId }: Props) {
       </p>
       <Field label="IPAM 网段（选填，IPv4 /24）">
         <input
+          {...networkTextInput}
           type={masked ? "password" : "text"}
           value={cidr}
           onChange={(e) => setCIDR(normalizeNetworkInput(e.target.value))}

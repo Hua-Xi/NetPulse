@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package routeload
+
+import (
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestServiceRequiresPairedPrivateTargetAndConfirmation(t *testing.T) {
+	s := new(Service)
+	base := Request{Method: "paired", Source: "192.168.1.10", Target: "192.168.2.10:37932",
+		PIN: "1234", Scenario: "office", Mode: "low"}
+	for _, change := range []func(*Request){
+		func(q *Request) { q.Target = "198.51.100.1:37932" },
+		func(q *Request) { q.Target = "192.168.2.10:443" },
+		func(q *Request) { q.Target = "192.168.1.10:37932" },
+		func(q *Request) { q.PIN = "１２３４" },
+		func(q *Request) { q.Mode = "extreme" },
+		func(q *Request) { q.Method = "single" },
+		func(q *Request) { q.Guard = "203.0.113.1" },
+	} {
+		q := base
+		change(&q)
+		if err := s.Start(q, Link{Prefix: netip.MustParsePrefix("192.168.1.0/24")}, false, nil, nil, ""); err == nil {
+			s.Stop()
+			t.Fatalf("started an invalid request: %+v", q)
+		}
+		if s.View(nil, "").Client.Running {
+			t.Fatal("invalid request changed activity")
+		}
+	}
+}
+
+func TestServiceSavesOnlyMeasuredResultForSameSite(t *testing.T) {
+	dir := t.TempDir()
+	one := filepath.Join(dir, "site1.json")
+	two := filepath.Join(dir, "site2.json")
+	s := Service{
+		baselinePath: one,
+		status: ClientStatus{Result: &Measurement{
+			Method: "paired", Scenario: "office", Mode: "low", Stable: 35, AtLeast: true,
+			Rows: []Row{{Devices: 35, Feel: "流畅"}},
+		}},
+	}
+	if err := s.SaveBaseline(two); err == nil {
+		t.Fatal("allowed another site's result")
+	}
+	if err := s.SaveBaseline(one); err != nil {
+		t.Fatal(err)
+	}
+	cached := s.View(nil, one).Baseline
+	if cached == nil || cached.Stable != 35 || !cached.AtLeast {
+		t.Fatalf("failed to read saved measurement: %+v", cached)
+	}
+	raw, err := os.ReadFile(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"pin"`, `"url"`, `"source"`, `"target"`} {
+		if strings.Contains(string(raw), key) {
+			t.Fatalf("unexpected secret field %s in baseline", key)
+		}
+	}
+}

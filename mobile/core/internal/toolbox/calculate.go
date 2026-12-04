@@ -23,16 +23,20 @@ func CIDR(s string, bits int) (Network, error) {
 	var out Network
 	s = strings.TrimSpace(networkinput.Normalize(s))
 	addr, mask, hasMask := strings.Cut(s, "/")
-	if hasMask && strings.Contains(mask, ".") {
-		ip := net.ParseIP(strings.TrimSpace(mask)).To4()
-		if ip == nil {
-			return out, errors.New("IPv4 掩码格式无效")
+	if hasMask {
+		addr, mask = strings.TrimSpace(addr), strings.TrimSpace(mask)
+		if strings.Contains(mask, ".") {
+			ip := net.ParseIP(mask).To4()
+			if ip == nil {
+				return out, errors.New("IPv4 掩码格式无效")
+			}
+			prefix, total := net.IPMask(ip).Size()
+			if total != 32 {
+				return out, errors.New("请输入连续的 IPv4 掩码")
+			}
+			mask = strconv.Itoa(prefix)
 		}
-		prefix, total := net.IPMask(ip).Size()
-		if total != 32 {
-			return out, errors.New("请输入连续的 IPv4 掩码")
-		}
-		s = strings.TrimSpace(addr) + "/" + strconv.Itoa(prefix)
+		s = addr + "/" + mask
 	}
 	p, e := netip.ParsePrefix(s)
 	if e != nil {

@@ -1,4 +1,5 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { AskAIButton } from "./aiHandoff";
+import { normalizeNetworkInput, normalizeCIDRInput, networkTextInput } from "./networkInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import qrCode from "qrcode-generator";
 import { message, native, request } from "./api";
@@ -317,7 +318,7 @@ function Toolbox({ adapter, masked }: Props) {
       if (mode === "subnet") {
         if (bits !== "" && !/^\d+$/.test(bits))
           throw Error("细分前缀长度请输入整数。");
-        const r = await send<Subnet>({ cidr: cidr.trim(), bits: Number(bits) });
+        const r = await send<Subnet>({ cidr: normalizeCIDRInput(cidr), bits: Number(bits) });
         safe = ["地址总数 · " + r.addresses, "子网数 · " + r.parts.length];
         rows = [
           "网络 · " + r.prefix,
@@ -408,6 +409,7 @@ function Toolbox({ adapter, masked }: Props) {
         <>
           <Field label="IP / 前缀或掩码">
             <input
+              {...networkTextInput}
               type={masked ? "password" : "text"}
               placeholder={masked ? "输入地址与前缀" : "192.168.1.20/24"}
               value={cidr}
@@ -445,6 +447,7 @@ function Toolbox({ adapter, masked }: Props) {
       {(mode === "ports" || mode === "morse") && (
         <Field label="单台设备 IPv4">
           <input
+            {...networkTextInput}
             type={masked ? "password" : "text"}
             value={target}
             onChange={(e) => setTarget(normalizeNetworkInput(e.target.value))}
@@ -524,11 +527,12 @@ function Toolbox({ adapter, masked }: Props) {
       <Notice>
         {masked && job.error ? "操作未完成，请检查输入和网卡。" : job.error}
       </Notice>
-      {result && (
+      {result && <>
         <pre className="brief field-result">
           {(masked ? result.safe : result.general).join("\n")}
         </pre>
-      )}
+        {mode!=="diff" && <AskAIButton moduleName={titles[mode]} summaryText={result.safe.join("\n")}/>}
+      </>}
     </Card>
   );
 }

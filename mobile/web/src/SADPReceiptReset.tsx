@@ -1,3 +1,4 @@
+import { AskAIButton, recoveryOutcomeSummary } from "./aiHandoff";
 import {consumeDropCode} from "./dropCode";
 import {passwordHint} from "./passwordHint";
 import {useEffect,useRef,useState} from "react";
@@ -100,6 +101,7 @@ export default function SADPReceiptReset({device,adapter,shared}:{
     <small>{passwordHint(password)}</small>
     <button disabled={job.busy||(!file&&!validSADPCode(code))||!validSADPPassword(password)} onClick={()=>setConfirm(true)}>重置所选设备密码</button>
     <Notice>{job.error||status}</Notice>
+    {!job.busy && <AskAIButton moduleName="单台找回结果" summaryText={recoveryOutcomeSummary([job.error||status])}/>}
     {confirm&&<Confirmation title={experimental?"确认实验性回执重置":"确认重置所选设备密码"} cancel={()=>setConfirm(false)} submit={()=>void job.run(submit)}>
       {experimental?<p>实验性功能：尚未针对这种回执格式完成实机抓包验证，将单次提交回执。失败后请先核对设备。</p>:
         <p>确认使用本轮官方找回凭证为这台设备设置新密码。若 2 秒内完全无回包，同一报文最多补发一次。结果待核对时，请先检查设备状态。</p>}

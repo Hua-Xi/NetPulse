@@ -387,7 +387,7 @@ try {
           interface: "以太网",
         },
         MACVendor: "TP-Link",
-        Topology: { nodes: { "up":{id:"up",label:"192.168.1.1",ip:"192.168.1.1",parent:"fog",uplink:true}, "fog":{id:"fog",label:"未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）",ip:"",mac:"",evidence:"当前网口",fog:true,parent:""}, "gw":{id:"gw",label:"测试网关",ip:"192.0.2.1",parent:""}, "peer":{id:"peer",label:"192.168.0.100",ip:"192.168.0.100",mac:"",evidence:"ARP",parent:"gw"} } },
+        Topology: { nodes: { "up":{id:"up",label:"192.168.1.1",ip:"192.168.1.1",parent:"fog",uplink:true}, "fog":{id:"fog",label:"未知连接设备（可能经普通交换机或 Wi-Fi 接入）",ip:"",mac:"",evidence:"当前网口",fog:true,parent:""}, "gw":{id:"gw",label:"测试网关",ip:"192.0.2.1",parent:""}, "peer":{id:"peer",label:"192.168.0.100",ip:"192.168.0.100",mac:"",evidence:"ARP",parent:"gw"} } },
         PhotoMap: {
           photo: map.toDataURL(),
           pins: [{ ip: "192.0.2.9", label: "摄像头", x: 0.25, y: 0.4 }],
@@ -515,6 +515,7 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if (key === "RouteLoadStatus") return {addresses:["192.168.1.10"],client:{running:false}};
                   if (key === "LanBenchStatus") return {addresses:["192.168.1.10"], listener:window.testLanListener, client:{running:false,progress:{}}};
                   if (key === "LanBenchReceive") { window.testLanStarts=(window.testLanStarts||0)+1;window.testLanListener={address:"192.168.1.10:37932",port:37932,pin:"4321",busy:false};return; }
                   if (key === "LanBenchStopReceiver") { window.testLanListener=undefined;return; }
@@ -1027,7 +1028,7 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.lastMonitorWorkspace.targets.map(t=>t.ip)),["192.0.2.52","192.0.2.53"]);
     await checkBox("现场网络拓扑",/展开外网路由路径/);
     await page.locator(".rel-canvas").getByText("未知连接设备",{exact:true}).waitFor();
-    const node=page.locator(".rel-canvas text").filter({hasText:"可能接在傻瓜交换机 / Wi-Fi"});
+    const node=page.locator(".rel-canvas text").filter({hasText:"可能经普通交换机或 Wi-Fi 接入"});
     await node.waitFor();
     assert.equal(await node.evaluate(el=>el.parentElement.getAttribute("overflow")),"hidden");
     await page.locator(".topology-pagination").scrollIntoViewIfNeeded();
@@ -1160,12 +1161,13 @@ try {
     assert.equal(await page.getByLabel("快速探测目标").inputValue(),"192.0.2.1");
     assert.deepEqual((await page.locator(".quick-grid button strong").allTextContents()).slice(0,2),["上不了网 / 网页打不开","网很卡 / 偶发掉线"]);
     const names = await page.locator(".quick-grid button strong").allTextContents();
-    assert.equal(names.length,8);
+    assert.equal(names.length,9);
+    assert.ok(names.includes("一键整网监控诊断"));
     assert.ok(names.includes("忘记密码"));
     assert.ok(names.includes("分支排障树"));
     const symptom=page.locator(".symptom-grid");
     const cardRows=await symptom.locator("button").evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));
-    assert.deepEqual([...new Set(cardRows)].map(y=>cardRows.filter(v=>v===y).length),[3,3,2]);
+    assert.deepEqual([...new Set(cardRows)].map(y=>cardRows.filter(v=>v===y).length),[3,3,3]);
     await symptom.getByRole("button",{name:/打印机脱机/}).click();
     await heading("打印机与共享急救");await page.getByText("25 条常见现象速查",{exact:true}).click();await page.getByLabel("按现象或错误码搜索").fill("0x00000709");
     await page.getByText("共享驱动核对",{exact:false}).first().waitFor();
@@ -1211,6 +1213,13 @@ try {
       .locator('select[aria-label="当前现场"] option[value="site-2"]')
       .waitFor({ state: "attached" });
     await jump("测速与质量");
+    await page.getByRole("button",{name:"路由负载模拟",exact:true}).click();
+    const load = page.getByRole("region",{name:"路由器混合负载测试"});
+    assert.equal(await load.getByLabel("力度").inputValue(),"low");
+    assert.equal(await load.getByRole("button",{name:"开始测试",exact:true}).isDisabled(),true);
+    await load.getByLabel("力度").selectOption("extreme");
+    assert.equal(await load.getByRole("checkbox").isChecked(),false);
+    await page.getByRole("button",{name:"内网对打测速（推荐）",exact:true}).click();
     const startReceiver=page.getByRole("button",{name:"开启测速接收端",exact:true});
     await startReceiver.waitFor();
     assert.equal(await page.evaluate(()=>window.testLanStarts||0),0);
@@ -1550,7 +1559,7 @@ try {
     await jump("交换机终端");await page.getByText("MAC 物理口溯源",{exact:true}).click();await page.getByLabel("终端 IP 或 MAC").fill("02:00:00:00:00:44");await page.getByRole("button",{name:"追到交换机端口"}).click();await page.getByText("落点为三楼 17 口").waitFor();
     await page.getByText("交换机配置排雷",{exact:true}).click();await page.getByLabel("导入配置（.cfg / .txt）").setInputFiles({name:"lab.cfg",mimeType:"text/plain",buffer:Buffer.from("hostname lab")});await page.getByRole("button",{name:"检查所选配置"}).click();await page.getByText("发现测试配置隐患").waitFor();
     await jump("故障黑匣子");await page.getByText("4 点同轴幽灵丢包取证",{exact:true}).click();await page.getByRole("button",{name:"开始同轴取证"}).click();await page.getByText(/业务端点出现延迟尖峰/).waitFor();await page.getByRole("button",{name:"导出交互式 HTML 时间胶囊"}).click();await page.getByText(/已保存 test-capsule.html/).waitFor();
-    await page.evaluate(()=>{window.hasSyslog=true});await jump("临时现场服务");await page.getByRole("checkbox",{name:"英文日志人话翻译"}).check();await page.getByText("链路变化测试",{exact:true}).waitFor();
+    await page.evaluate(()=>{window.hasSyslog=true});await jump("临时现场服务");await page.getByRole("checkbox",{name:"英文日志人话翻译"}).check();await page.getByRole("cell",{name:"链路变化测试 · 核对网线",exact:true}).waitFor();
     await page.evaluate(()=>window.fieldVoice("roam"));assert.equal(await page.evaluate(()=>window.spoken.length),0);
     await page.getByRole("button",{name:"语音播报关"}).click();await page.evaluate(()=>window.fieldVoice("roam"));assert.equal(await page.evaluate(()=>window.spoken.length),0);
     await page.evaluate(()=>{window.voiceList=[{lang:"zh-CN",localService:true}];window.fieldVoice("roam");window.fieldVoice("roam")});assert.deepEqual(await page.evaluate(()=>window.spoken),["无线接入点已切换"]);await page.getByRole("button",{name:"语音播报开"}).click();

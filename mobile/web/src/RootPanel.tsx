@@ -1,4 +1,5 @@
-import { normalizeNetworkInput } from "./networkInput";
+import { AskAIButton } from "./aiHandoff";
+import { normalizeNetworkInput, networkTextInput } from "./networkInput";
 import {DiagnosisCards,type CaptureDiagnosis,type LinkNeighbor} from "./CaptureDiagnosis";
 import { RootAliases, ROOT_ALIAS_CHANGE } from "./RootAliases";
 import { useEffect, useState } from "react";
@@ -135,7 +136,7 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
         <option value="tftp">交换机 TFTP · UDP 69</option>
       </select></Field>
       {(action === "mtr" || action === "tftp") && <Field label={action === "tftp" ? "指定交换机 IPv4" : "目的 IPv4"}>
-        <input value={target} onChange={event => setTarget(normalizeNetworkInput(event.target.value))} />
+        <input {...networkTextInput} value={target} onChange={event => setTarget(normalizeNetworkInput(event.target.value))} />
       </Field>}
       {!masked && (action === "radar" || action === "l2scan") && <label><input type="checkbox" checked={capture}
         onChange={event => setCapture(event.target.checked)}/> 同时保留本次 PCAPNG</label>}
@@ -149,9 +150,18 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
       </>}
       <button disabled={capturing || probeJob.busy || !adapter || (action === "tftp" && (masked || !target || !name || (mode === "download" && !file)))}
         onClick={() => void probeJob.run(run)}>{probeJob.busy ? "等待现场结果…" : action === "tftp" ? "监听一次 TFTP 传输" : "开始检测"}</button>
+      {!!hops?.length && <AskAIButton moduleName="IPv4 路由追踪" summaryText={hops.map(hop=>
+        "第 "+hop.ttl+" 跳 · "+hop.received+"/"+hop.sent+" 次应答 · 平均 "+hop.averageMs.toFixed(1)+" ms"
+      ).join("\n")}/>}
       {hops && <ol>{hops.map(hop => <li key={hop.ttl}>{masked ? "已打码" : hop.address || "*"} · {hop.received}/{hop.sent}
         {hop.received > 0 && " · " + hop.averageMs.toFixed(1) + " ms"}</li>)}</ol>}
       {report && <>
+        {(action==="dhcp" || action==="radar" || action==="l2scan") && !probeJob.busy &&
+          <AskAIButton moduleName={action==="dhcp"?"DHCP 响应与冲突核对":"二层雷达与盲扫"}
+            summaryText={action==="dhcp"
+              ? report.offers ? "收到 "+report.offers.length+" 条去重 DHCP Offer · "+(report.offers.length>1?"疑似多台 DHCP 服务器":"可结合网关配置复核")
+                : "本次未取得 DHCP Offer 证据"
+              : "已观察 "+(report.frames||0)+" 帧 · 邻居 "+(report.neighbors?.length||0)+" 个 · 告警 "+(report.alerts?.length||0)+" 条"}/>}
         <p>{report.detail}{report.frames != null && "观察到 " + report.frames + " 帧。"}{report.bytes != null && "TFTP 已传输 " + report.bytes + " 字节。"}</p>
         {report.offers && <p>收到 {report.offers.length} 条去重 Offer{!masked && report.offers.map(offer => " · " + offer.server).join("")}</p>}
         {report.alerts?.length ? <ul>{report.alerts.map((alert,i) => <li key={i}>{masked ? "已打码的二层告警" : alert}</li>)}</ul> : null}

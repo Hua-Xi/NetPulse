@@ -890,6 +890,30 @@ export function RoamingView() {
   return window['go']['main']['App']['RoamingView']();
 }
 
+export function RouteLoadReceive(arg1) {
+  return window['go']['main']['App']['RouteLoadReceive'](arg1);
+}
+
+export function RouteLoadSaveBaseline() {
+  return window['go']['main']['App']['RouteLoadSaveBaseline']();
+}
+
+export function RouteLoadStart(arg1) {
+  return window['go']['main']['App']['RouteLoadStart'](arg1);
+}
+
+export function RouteLoadStatus() {
+  return window['go']['main']['App']['RouteLoadStatus']();
+}
+
+export function RouteLoadStop() {
+  return window['go']['main']['App']['RouteLoadStop']();
+}
+
+export function RouteLoadStopReceiver() {
+  return window['go']['main']['App']['RouteLoadStopReceiver']();
+}
+
 export function RunBlame(arg1) {
   return window['go']['main']['App']['RunBlame'](arg1);
 }
