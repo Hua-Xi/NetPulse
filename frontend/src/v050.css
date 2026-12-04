@@ -126,3 +126,9 @@
 .camera-metadata th,.camera-metadata td { white-space: nowrap; }
 :root[data-share-mask="on"] .camera-serial { visibility: hidden; }
 :root[data-share-mask="on"] .recovery-string { -webkit-text-security: disc; }
+
+.camera-recovery .recovery-picker { align-items: end; }
+.camera-recovery .recovery-picker label { display: grid; gap: 4px; margin-block: 0; }
+.camera-recovery .recovery-picker :is(button, select) { min-height: 38px; }
+.camera-recovery .recovery-device-select { flex: 1 1 19rem; min-width: min(100%, 19rem); }
+.camera-recovery .recovery-device-select select { width: 100%; min-width: 0; }

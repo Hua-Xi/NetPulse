@@ -893,7 +893,7 @@ export function TopologyPage() {
                       <text x="0" y="17" textLength={n.label?.startsWith("同一路由器") ? 153 : undefined} lengthAdjust="spacingAndGlyphs">{n.label?.startsWith("未知连接设备")?"未知连接设备":n.label || n.ip || n.mac}</text>
                     </svg>
                     <svg x="9" y="23" width="176" height="18" overflow="hidden">
-                      <text className="rel-svg-sub" x="0" y="11">{n.uplink?"↑ 上行 / 宽带出口":n.label?.startsWith("同一路由器")?n.evidence:n.label?.startsWith("未知连接设备")?"可能接在傻瓜交换机 / Wi-Fi":n.manual?"人工挂载":n.ip || n.evidence}</text>
+                      <text className="rel-svg-sub" x="0" y="11">{n.uplink?"↑ 上行 / 宽带出口":n.label?.startsWith("同一路由器")?n.evidence:n.label?.startsWith("未知连接设备")?"可能经普通交换机或 Wi-Fi 接入":n.manual?"人工挂载":n.ip || n.evidence}</text>
                     </svg>
                   </g>
                 );

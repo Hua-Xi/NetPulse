@@ -203,6 +203,8 @@ export function CurrentProject():Promise<string>;
 
 export function CurrentWiFi():Promise<envcheck.Link>;
 
+export function DefaultNetwork():Promise<envcheck.Link>;
+
 export function DeleteInspection(arg1:string):Promise<void>;
 
 export function DescribeHeal(arg1:number,arg2:string,arg3:string):Promise<autoheal.Plan>;

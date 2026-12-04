@@ -198,7 +198,7 @@ export const routes: Record<Mode, Route> = {
     group: "probes",
   },
   size: {
-    title: "不同包长梯度测",
+    title: "不同包长梯度测试",
     sub: "Size Sweep",
     icon: "bars",
     group: "probes",

@@ -14,7 +14,7 @@ type Props =
   | { mode: "edit"; current: string; onSelect: (id: string) => void }
   | { mode?: "run"; current: string; visited: string[]; onRewind: (id: string) => void };
 
-const cardWidth = 216, cardHeight = 78, columnGap = 52, rowGap = 34;
+const cardWidth = 216, cardHeight = 78, columnGap = 44, rowGap = 34;
 const margin = 24;
 const statusText: Record<string, string> = {
   green: "正常", yellow: "留意", red: "异常",
@@ -30,7 +30,7 @@ function connections(node: MapNode, byID: Map<string, MapNode>) {
   }
   for (const route of node.routes || []) {
     const label = [statusText[route.status || ""], route.match].filter(Boolean).join(" · ");
-    add(route.next, label || "兜底");
+    add(route.next, label || "其他情况");
   }
   for (const choice of node.choices || []) add(choice.next, choice.label || "选项");
   return labels;
@@ -108,9 +108,9 @@ export function TreeMap(props: Props & { tree: MapTree; busy: boolean }) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // Fit the first three columns. More distant branches stay reachable by scrolling.
-  const firstThree = 2 * margin + 3 * cardWidth + 2 * columnGap;
-  const scale = visibleWidth ? Math.min(1, visibleWidth / Math.min(firstThree, width)) : 1;
+  // Fit four columns while keeping deeper branches reachable by scrolling.
+  const firstFour = 2 * margin + 4 * cardWidth + 3 * columnGap;
+  const scale = visibleWidth ? Math.min(1, visibleWidth / Math.min(firstFour, width)) : 1;
   const position = positions.get(current || tree.start);
   const x = position && position.x * scale, y = position && position.y * scale;
   useLayoutEffect(() => {

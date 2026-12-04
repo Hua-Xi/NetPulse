@@ -76,3 +76,14 @@
   color: var(--warning);
   background: var(--warning-soft);
 }
+
+.audit-scroll .field-log-table { table-layout: auto; }
+.field-log-table :is(th, td):nth-child(-n + 3) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.field-log-table :is(th, td):nth-child(1) { min-width: 11rem; }
+.field-log-table :is(th, td):nth-child(2) { min-width: 4.5rem; }
+.field-log-table :is(th, td):nth-child(3) { min-width: 10.5rem; }
+.field-log-table :is(th, td):nth-child(n + 4) { min-width: 10rem; white-space: normal; overflow-wrap: anywhere; }

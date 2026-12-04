@@ -15,3 +15,5 @@ func (a *App) StartQuickHealth() error {
 }
 func (a *App) QuickHealthProgress() health.HealthProgress { return a.health.View() }
 func (a *App) StopQuickHealth()                           { a.health.Stop() }
+
+func (a *App) DefaultNetwork() (envcheck.Link, error) { return envcheck.DefaultLink() }

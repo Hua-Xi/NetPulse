@@ -110,6 +110,8 @@ func (a *App) RunBlame(target string) (blamesplit.Report, error) {
 		a.phone.mu.Lock()
 		a.phone.data.Blame = r.Conclusion
 		a.phone.mu.Unlock()
+	} else if errors.Is(e, context.Canceled) {
+		e = errors.New("已停止分层诊断")
 	}
 	return r, e
 }

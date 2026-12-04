@@ -1,7 +1,6 @@
 import { conflictingIPs, rowKey, useScanArrivals } from "./scanArrivals";
 import { RosterPanel } from "./RosterPanel";
 import { useDevicePicker } from "./DeviceSelection";
-import { DeviceIdentity } from "./DeviceIdentity";
 import {cameraColumns,useCameraFilter,type CameraDetails} from "./CameraFields";
 import { usePageEvidence } from "./evidence";
 import { estimateScan } from "./estimate";
@@ -524,13 +523,13 @@ export function DiscoveryPage({
           )}
           {r.currentDevices && <RosterPanel key={r.index} observedAt={r.at} devices={r.currentDevices} />}
           {arrivals.controls}{filter.controls}{picker.controls}
-          <div className="table-scroll device-columns">
+          <div className="table-scroll device-columns discovery-device-table">
             <table>
               <thead>
                 <tr>
                   <th>选择</th><th>地址与网段</th>
                   <th>厂商 / 型号</th>
-                  {cameraColumns({ip:""}).filter(([k])=>!["IP","MAC","型号","子网掩码"].includes(k!)).map(([k])=><th key={k}>{k}</th>)}
+                  {cameraColumns({ip:""}).filter(([k])=>!["IP","MAC","型号","子网掩码"].includes(k!)).map(([k])=><th key={k} className={k==="序列号"?"discovery-serial":undefined}>{k}</th>)}
                   <th>命中稳定度</th>
                   <th>发现依据</th>
                   <th>操作</th>
@@ -543,7 +542,7 @@ export function DiscoveryPage({
                       {d.ip || "未公布管理 IP"} {d.mask}
                       {arrivals.label(d) && <strong className="arrival-label">{arrivals.label(d)}</strong>}
                       {conflicts.has(d.ip) && <strong className="ip-conflict">同 IP · 身份冲突</strong>}
-                      <div>{d.mac}</div>
+                      <div>{d.mac || "MAC 未获取"}</div>
                       {d.linkIPv6&&<small>{d.ip===d.linkIPv6?"IPv4 可能不在当前网段，已通过 IPv6 链路本地发现":"IPv6 链路本地 · "+d.linkIPv6}</small>}
                       {d.ip &&
                         (d.sameSubnet ? "与所选网卡同网段" : "非本机网段")}
@@ -557,9 +556,10 @@ export function DiscoveryPage({
                           ...d.protocols,
                         ].join(" ")}
                       />{" "}
-                      <DeviceIdentity device={d}/>
+                      <span className="discovery-model">{d.model || "型号未上报"}</span>
+                      <small className="discovery-vendor">{d.vendor || "厂商未识别"}</small>
                     </td>
-                    {cameraColumns(d).filter(([k])=>!["IP","MAC","型号","子网掩码"].includes(k!)).map(([k,v])=><td key={k} className={k==="序列号"?"camera-serial":undefined}>{v||"—"}</td>)}
+                    {cameraColumns(d).filter(([k])=>!["IP","MAC","型号","子网掩码"].includes(k!)).map(([k,v])=><td key={k} className={k==="序列号"?"camera-serial discovery-serial":undefined}>{v || (k==="序列号" ? "未上报" : k==="设备类型" ? "未识别" : "—")}</td>)}
                     <td>
                       {d.hits || 1}/{r.rounds || 1}{" "}
                       {(d.hits || 1) === (r.rounds || 1)

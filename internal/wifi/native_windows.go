@@ -3,7 +3,6 @@ package wifi
 import (
 	"context"
 	"errors"
-	"fmt"
 	"golang.org/x/sys/windows"
 	"net"
 	"strings"
@@ -141,7 +140,7 @@ func degraded(r *Report, e error) bool {
 	}
 	return false
 }
-func Scan(ctx context.Context) (Report, error) {
+func scanNative(ctx context.Context) (Report, error) {
 	r := Report{APs: []AP{}, Channels: []Channel{}}
 	if e := ctx.Err(); e != nil {
 		return r, e
@@ -151,7 +150,8 @@ func Scan(ctx context.Context) (Report, error) {
 		if degraded(&r, e) {
 			return r, nil
 		}
-		return r, fmt.Errorf("读取无线网卡失败：%w", e)
+		r.Note = "无法读取无线网卡。请检查 Wi-Fi 开关、无线驱动与 Windows 位置权限。"
+		return r, nil
 	}
 	defer closeHandle.Call(h, 0)
 	if len(ads) == 0 {
@@ -159,14 +159,21 @@ func Scan(ctx context.Context) (Report, error) {
 		return r, nil
 	}
 	var active []adapter
-	var misses []string
+	missed := false
 	for _, a := range ads {
+		if err := ctx.Err(); err != nil {
+			return r, err
+		}
+		if a.State == 0 { // wlan_interface_state_not_ready
+			missed = true
+			continue
+		}
 		c, _, _ := scan.Call(h, uintptr(unsafe.Pointer(&a.ID)), 0, 0, 0)
 		if e := checked(c); e != nil {
 			if degraded(&r, e) {
 				return r, nil
 			}
-			misses = append(misses, e.Error())
+			missed = true
 			continue
 		}
 		active = append(active, a)
@@ -189,17 +196,18 @@ func Scan(ctx context.Context) (Report, error) {
 			if degraded(&r, e) {
 				return r, nil
 			}
-			misses = append(misses, e.Error())
+			missed = true
 			continue
 		}
 		r.APs = append(r.APs, aps...)
 	}
 	r.Note = "按驱动最近一次扫描估算拥挤度，选信道还需核对 AP 支持的地区、带宽和 DFS 设置。"
-	if len(r.APs) == 0 {
-		r.Note = "未看到附近 AP，请检查 Wi-Fi 开关或稍后再扫。"
-	}
-	if len(misses) > 0 {
-		r.Note += " 部分网卡未完成扫描：" + misses[0]
+	if len(r.APs) == 0 && missed {
+		r.Note = "无线网卡尚未就绪。请开启 Wi-Fi、关闭飞行模式，并检查「Windows 设置 → 隐私和安全性 → 位置」的权限。"
+	} else if len(r.APs) == 0 {
+		r.Note = "未看到附近 Wi-Fi。请确认无线功能已打开，再靠近接入点重试。"
+	} else if missed {
+		r.Note += " 部分无线网卡未就绪，当前仅显示已读取的结果。"
 	}
 	summarize(&r)
 	return r, nil

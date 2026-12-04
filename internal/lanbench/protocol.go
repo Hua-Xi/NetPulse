@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"netpulse/internal/envcheck"
 )
 
 const (
@@ -202,15 +204,9 @@ func (c Config) phases() ([]frame, error) {
 }
 
 func addresses() []string {
-	out := []string{}
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		p, err := netip.ParsePrefix(a.String())
-		if err == nil && localAddress(p.Addr()) && !p.Addr().IsLoopback() {
-			out = append(out, p.Addr().String())
-		}
-	}
-	return out
+	return envcheck.LocalIPv4(func(ip netip.Addr) bool {
+		return localAddress(ip) && !ip.IsLoopback()
+	})
 }
 
 func pin() (string, error) {

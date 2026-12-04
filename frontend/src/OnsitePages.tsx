@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { useState, useEffect } from "react";
-import {LogHelper} from "./SwitchChecks";
+import {LogHelper,type LogTranslations} from "./SwitchChecks";
 import license from "../../LICENSE?raw";
 import qrReaderLicense from "../licenses/gozxing.txt?raw";
 import qrWriterLicense from "../licenses/qrcode-generator.txt?raw";
@@ -24,7 +24,8 @@ export function FieldServices() {
     [key, k] = useState(""),
     [state, set] = useState<State>(),
     [busy, b] = useState(false),
-    [msg, m] = useState("");
+    [msg, m] = useState(""),
+    [translations,setTranslations] = useState<LogTranslations>();
   useEffect(() => {
     void api
       .FieldOptions()
@@ -96,7 +97,7 @@ export function FieldServices() {
             disabled={busy}
             aria-pressed={x === kind}
             onClick={() => {
-              choose(x);setPortConflict(false);
+              choose(x);setPortConflict(false);setTranslations(undefined);
               p(defaults[x]);
               set(undefined);
               l("");
@@ -216,16 +217,17 @@ export function FieldServices() {
           导出筛选日志
         </button>
       </div>
-      {kind==="syslog"&&<LogHelper lines={rows.map(r=>r.text)}/>}
+      {kind==="syslog"&&<LogHelper lines={rows.map(r=>r.text)} onTranslations={setTranslations}/>}
       {rows.length ? (
         <div className="audit-scroll">
-          <table>
+          <table className="field-log-table">
             <thead>
               <tr>
                 <th>时间</th>
                 <th>级别</th>
                 <th>来源</th>
-                <th>消息</th>
+                <th>日志内容</th>
+                {translations && <th>中文翻译</th>}
               </tr>
             </thead>
             <tbody>
@@ -249,6 +251,7 @@ export function FieldServices() {
                     </td>
                     <td>{e.peer}</td>
                     <td>{e.text}</td>
+                    {translations && <td>{[translations.get(e.text)?.title, translations.get(e.text)?.action].filter(Boolean).join(" · ") || "—"}</td>}
                   </tr>
                 ))}
             </tbody>

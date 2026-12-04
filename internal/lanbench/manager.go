@@ -53,12 +53,13 @@ func (m *Manager) Activity() Status {
 }
 
 func (m *Manager) status(includeAddresses bool) Status {
+	var available []string
+	if includeAddresses {
+		available = addresses()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	view := Status{Client: m.client}
-	if includeAddresses {
-		view.Addresses = addresses()
-	}
+	view := Status{Client: m.client, Addresses: available}
 	if r := m.listener; r != nil && r.ctx.Err() == nil {
 		r.mu.Lock()
 		view.Listener = &ListenerStatus{Address: socketAddress(r.ip, r.port), Port: r.port, StartedAt: r.started.UnixMilli(), Busy: r.active != nil}

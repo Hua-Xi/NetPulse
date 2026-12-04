@@ -16,6 +16,8 @@ type Adapter struct {
 	DNS              []string `json:"dns,omitempty"`
 	Wireless         bool     `json:"wireless,omitempty"`
 	guid             string
+	physical         bool
+	description      string
 	Name             string   `json:"name"`
 	Index            int      `json:"index"`
 	Addresses        []string `json:"addresses"`
@@ -42,18 +44,19 @@ type Capabilities struct {
 }
 
 type Report struct {
-	WiFi         *WiFi         `json:"wifi"`
-	Proxy        *ProxyState   `json:"proxy"`
-	OS           string        `json:"os"`
-	Arch         string        `json:"arch"`
-	Admin        bool          `json:"admin"`
-	Hostname     string        `json:"hostname"`
-	GoVersion    string        `json:"goVersion"`
-	CheckedAt    string        `json:"checkedAt"`
-	Interfaces   []Adapter     `json:"interfaces"`
-	Checks       []CheckResult `json:"checks"`
-	Capabilities Capabilities  `json:"capabilities"`
-	DataDir      string        `json:"dataDir"`
+	PreferredLink *Link         `json:"preferredLink,omitempty"`
+	WiFi          *WiFi         `json:"wifi"`
+	Proxy         *ProxyState   `json:"proxy"`
+	OS            string        `json:"os"`
+	Arch          string        `json:"arch"`
+	Admin         bool          `json:"admin"`
+	Hostname      string        `json:"hostname"`
+	GoVersion     string        `json:"goVersion"`
+	CheckedAt     string        `json:"checkedAt"`
+	Interfaces    []Adapter     `json:"interfaces"`
+	Checks        []CheckResult `json:"checks"`
+	Capabilities  Capabilities  `json:"capabilities"`
+	DataDir       string        `json:"dataDir"`
 }
 
 type platformInfo struct {
@@ -77,13 +80,9 @@ func Check(dataDir string) Report {
 	} else {
 		sort.Slice(interfaces, func(i, j int) bool { return interfaces[i].Index < interfaces[j].Index })
 		for _, n := range interfaces {
-			item := Adapter{Name: n.Name, Index: n.Index, Addresses: []string{}, Gateways: []string{}, MAC: n.HardwareAddr.String(), MTU: n.MTU, Up: n.Flags&net.FlagUp != 0}
-			addresses, e := n.Addrs()
+			item, e := adapterAddresses(n)
 			if e != nil {
 				r.Checks = append(r.Checks, CheckResult{"网卡地址", "warn", n.Name + "：" + e.Error()})
-			}
-			for _, a := range addresses {
-				item.Addresses = append(item.Addresses, a.String())
 			}
 			r.Interfaces = append(r.Interfaces, item)
 		}
@@ -106,7 +105,9 @@ func Check(dataDir string) Report {
 	} else {
 		r.Checks = append(r.Checks, CheckResult{"数据目录", "ok", dataDir + "（写入权限由 SQLite 初始化结果确认）"})
 	}
-	if link, e := ActiveLink(); e == nil {
+	if choice, e := preferredLink(r.Interfaces); e == nil {
+		link := choice.withWiFi()
+		r.PreferredLink = &link
 		r.WiFi = link.WiFi
 	}
 	if p, e := ReadProxy(); e == nil {

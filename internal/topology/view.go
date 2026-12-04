@@ -111,7 +111,7 @@ func (g Graph) ViewForLink(locals map[string]bool, wifiGateway string) Graph {
 			n.IP = ""
 		}
 		if strings.HasPrefix(id, "segment/") || strings.HasPrefix(id, "fog/") {
-			n.Label = "未知连接设备（可能接在傻瓜交换机或 Wi-Fi 下）"
+			n.Label = "未知连接设备（可能经普通交换机或 Wi-Fi 接入）"
 			n.Evidence = "同一接入口下的设备"
 			if wifiGateway != "" && g.Nodes[n.Parent].IP == wifiGateway {
 				n.Label = "同一路由器 / Wi-Fi 下其他设备"

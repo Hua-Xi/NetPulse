@@ -237,7 +237,11 @@ export function AuditPanel() {
     </FieldBox>
   );
 }
-export function LogHelper({ lines }: { lines: string[] }) {
+export type LogTranslations = ReadonlyMap<string, {title:string; action:string}>;
+export function LogHelper({ lines, onTranslations }: {
+  lines: string[];
+  onTranslations?: (rows?: LogTranslations) => void;
+}) {
   const [on, S] = useState(false),
     [rows, R] = useState<{ index: number; title: string; action: string }[]>(
       [],
@@ -251,25 +255,21 @@ export function LogHelper({ lines }: { lines: string[] }) {
       t = 0,
       last = "";
     async function translate() {
-      const sample = ref.current.slice(-40).map((s) => s.slice(0, 1800)),
-        key = JSON.stringify(sample);
+      const original = ref.current.slice(-40);
+      const sample = original.map(line => line.slice(0,1800));
+      const key = JSON.stringify(original);
       try {
         if (key !== last) {
           const result = await api.TranslateSwitchLines(sample);
           if (alive) {
-            R(
-              result.flatMap((r, i) =>
-                r.matched
-                  ? [
-                      {
-                        index: sample.length - i,
-                        title: r.title,
-                        action: r.action,
-                      },
-                    ]
-                  : [],
-              ),
-            );
+            const matches = result.flatMap((r, i) => r.matched ? [{
+              line: original[i], index: sample.length - i, title:r.title, action:r.action,
+            }] : []);
+            if (onTranslations) {
+              onTranslations(new Map(matches.map(row => [row.line,row])));
+            } else {
+              R(matches);
+            }
             M("");
             last = key;
           }
@@ -285,21 +285,25 @@ export function LogHelper({ lines }: { lines: string[] }) {
       alive = false;
       clearTimeout(t);
     };
-  }, [on]);
+  }, [on,onTranslations]);
   return (
     <div className="field080">
       <label>
         <input
           type="checkbox"
           checked={on}
-          onChange={(e) => S(e.target.checked)}
+          onChange={e => {
+            const enabled = e.currentTarget.checked;
+            S(enabled);
+            onTranslations?.(enabled ? new Map() : undefined);
+          }}
         />
         英文日志人话翻译
       </label>
       {on && (
         <div className="log-lines">
           {msg && <p role="alert">{msg}</p>}
-          {rows.length ? (
+          {!onTranslations && (rows.length ? (
             rows
               .slice()
               .reverse()
@@ -310,7 +314,7 @@ export function LogHelper({ lines }: { lines: string[] }) {
               ))
           ) : (
             <small>最近 40 行暂未命中离线词典。</small>
-          )}
+          ))}
         </div>
       )}
     </div>

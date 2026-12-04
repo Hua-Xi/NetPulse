@@ -298,6 +298,10 @@ export function CurrentWiFi() {
   return window['go']['main']['App']['CurrentWiFi']();
 }
 
+export function DefaultNetwork() {
+  return window['go']['main']['App']['DefaultNetwork']();
+}
+
 export function DeleteInspection(arg1) {
   return window['go']['main']['App']['DeleteInspection'](arg1);
 }

@@ -1,13 +1,13 @@
 import { HomeAPIPA } from "./HomeAPIPA";
 import { QuickHealth } from "./QuickHealth";
 import { cleanTarget } from "./targets";
-import {CurrentWiFi} from "../wailsjs/go/main/App";
+import {DefaultNetwork} from "../wailsjs/go/main/App";
 import { useEffect, useState } from "react";
 import type { Mode, Environment, HistoryRecord } from "./types";
 import { groups, routes, toolGroups, commandHits, type SearchDestination } from "./navigation";
 import { Icon } from "./Icon";
 import { Dialog } from "./Dialog";
-type Nav = (page: Mode) => void;
+type Nav = (page: Mode, tab?: string) => void;
 export function CommandSearch({ go, close }: { go: (page:Mode,tab?:string)=>void; close: () => void }) {
   const [q, query] = useState(""),
     [idx, pick] = useState(0);
@@ -208,7 +208,7 @@ export function ToolHub({ go }: { go: Nav }) {
     </>
   );
 }
-const symptoms: {page: Mode; title: string; detail: string; icon: string}[] = [
+const symptoms: {page: Mode; tab?: string; title: string; detail: string; icon: string}[] = [
   {page:"home",title:"上不了网 / 网页打不开",detail:"从网线到网页查五步，看看能修哪一步",icon:"network"},
   {page:"blame",title:"网很卡 / 偶发掉线",detail:"先查哪段慢，也能同时盯住四个位置",icon:"pulse"},
   {page:"printer",title:"打印机脱机 / 共享报错",detail:"看队列堵在哪，按报错找处理办法",icon:"printer"},
@@ -217,6 +217,7 @@ const symptoms: {page: Mode; title: string; detail: string; icon: string}[] = [
   {page:"recovery",title:"忘记密码",detail:"选择摄像头或录像机，找回管理员密码",icon:"shield"},
   {page:"branchTree",title:"分支排障树",detail:"根据每一步的结果继续排查，也能编辑流程",icon:"network"},
   {page:"playbook",title:"一键排障剧本 / 验收导出",detail:"按步骤检查，整理现场交付材料",icon:"history"},
+  {page:"home",tab:"watchdiag",title:"一键整网监控诊断",detail:"查看录像机、摄像头与链路状态",icon:"monitor"},
 ];
 export function Home({
   preferredAdapterID, openAPIPATree,
@@ -245,22 +246,27 @@ export function Home({
   const [question, setQuestion]=useState("");
   const [healthRequest,requestHealth]=useState(0);
   const [draft, set] = useState<string>();
-  const [activeLink, setActiveLink]=useState<Awaited<ReturnType<typeof CurrentWiFi>>>();
-  useEffect(()=>{let live=true;CurrentWiFi().then(v=>{if(live)setActiveLink(v)}).catch(()=>{});return ()=>{live=false}},[]);
-  const nic = env?.interfaces.find(i=>i.up && i.index===activeLink?.index) || env?.interfaces.find((i) => i.up && i.gateways?.length),
-    gw = activeLink?.gateway || nic?.gateways?.find(g => /^\d+\./.test(g)) || nic?.gateways?.[0];
-  const address = draft ?? gw ?? "127.0.0.1";
+  const [local, setLocal] = useState<Awaited<ReturnType<typeof DefaultNetwork>>>();
+  useEffect(() => {
+    if (env?.preferredLink) return;
+    let live = true;
+    void DefaultNetwork().then(link => { if (live) setLocal(link); }).catch(() => {});
+    return () => { live = false; };
+  }, [env?.preferredLink]);
+  const nic = env?.preferredLink || local;
+  const gw = nic?.gateway;
+  const address = draft ?? (gw || nic?.source || "");
   return (
     <>
       {openAPIPATree && <HomeAPIPA preferredID={preferredAdapterID} activeIndex={nic?.index} openTree={openAPIPATree}/>}
       <div className="alpha-controls"><h2 className="section-title">你遇到了什么问题？</h2>
         <button onClick={()=>go("netcard")}>工程网卡档案</button></div>
       <div className="quick-grid symptom-grid">
-        {symptoms.map(({page, title, detail, icon}) => <button key={page} onClick={() => {
-          if (page === "home") {
+        {symptoms.map(({page, tab, title, detail, icon}) => <button key={page + (tab || "")} onClick={() => {
+          if (page === "home" && !tab) {
             document.querySelector(".quick-health")?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
             requestHealth(n=>n+1);
-          } else go(page);
+          } else go(page, tab);
         }}><span className="tile-icon"><Icon name={icon}/></span><strong>{title}</strong><span>{detail}</span><b aria-hidden="true">↗</b></button>)}
       </div>
       <form className="home-ai-entry panel" onSubmit={e=>{e.preventDefault();if(question.trim())askAgent(question.trim())}}>
@@ -274,7 +280,7 @@ export function Home({
           [masked ? "本机" : env?.hostname || "待检测", "本机主机", "monitor"],
           [nic?.name || "待检测", "活跃网卡", "network"],
           [
-            nic?.linkSpeedMbps ? nic.linkSpeedMbps + " Mbps" : "—",
+            nic?.speed ? nic.speed + " Mbps" : "—",
             "协商速率",
             "bars",
           ],

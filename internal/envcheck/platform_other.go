@@ -7,7 +7,12 @@ import (
 	"errors"
 )
 
-func enrichInterfaces(items []Adapter) error { return nil }
+func enrichInterfaces(items []Adapter) error {
+	for i := range items {
+		items[i].physical = items[i].MAC != ""
+	}
+	return nil
+}
 
 func ARP(ctx context.Context) (map[string]string, error) {
 	if err := ctx.Err(); err != nil {

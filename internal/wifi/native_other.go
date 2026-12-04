@@ -7,7 +7,7 @@ import (
 	"errors"
 )
 
-func Scan(context.Context) (Report, error) {
+func scanNative(context.Context) (Report, error) {
 	return Report{}, errors.New("Wi-Fi 雷达需要 Windows 无线网卡")
 }
 func Current(context.Context) (Connection, error) {

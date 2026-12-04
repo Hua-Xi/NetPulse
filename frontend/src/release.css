@@ -180,3 +180,9 @@
 
 .rel .blackbox-fields { align-items: flex-end; }
 .rel .blackbox-fields textarea { min-width: 260px; box-sizing: border-box; }
+
+.discovery-device-table :is(th, td):nth-child(3) { min-width: 12rem; white-space: normal; }
+.discovery-device-table .discovery-model, .discovery-device-table .discovery-vendor { display: block; overflow-wrap: anywhere; }
+.discovery-device-table .discovery-vendor { margin-top: 2px; color: var(--muted); }
+.discovery-device-table :is(th, td).discovery-serial { min-width: 17rem; }
+.lanlink-pair-start { margin-block: 10px; }

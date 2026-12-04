@@ -259,6 +259,7 @@ function SyncPanel({ masked = false, initialTree = "" }: { masked?: boolean; ini
                 允许已配对手机观测此网卡的 DHCP 与二层流量
               </label>
               <button
+                className="lanlink-pair-start"
                 disabled={!api || !nic || busy}
                 onClick={() =>
                   void run(() =>

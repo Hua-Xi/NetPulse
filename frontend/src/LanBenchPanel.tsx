@@ -172,10 +172,10 @@ export function LanBenchPanel({ api, preferred = "" }: { api: BenchAPI; preferre
         <label>每方向时长<select disabled={!ready} value={config.seconds} onChange={e => setField("seconds", Number(e.currentTarget.value))}>
           {[5,10,30].map(n => <option key={n} value={n}>{n} 秒</option>)}
         </select></label>
+        {config.mode === "tcp" && <label>柔和限速<select disabled={!ready} value={config.limitMbps} onChange={e => setField("limitMbps", Number(e.currentTarget.value))}>
+          <option value={0}>不限速</option><option value={50}>50 Mbps</option><option value={100}>100 Mbps</option>
+        </select></label>}
       </div>
-      {config.mode === "tcp" && <label className="lanbench-limit">柔和限速 <select disabled={!ready} value={config.limitMbps} onChange={e => setField("limitMbps", Number(e.currentTarget.value))}>
-        <option value={0}>不限速</option><option value={50}>50 Mbps</option><option value={100}>100 Mbps</option>
-      </select></label>}
       <details>
         <summary>业务保护 · 盯防电视墙或平台（选填）</summary>
         <div className="lanbench-fields">{watch.map((ip,i) => <label key={i}>盯防 IP {i+1}<input disabled={!ready} value={ip} onChange={e => {
@@ -183,7 +183,7 @@ export function LanBenchPanel({ api, preferred = "" }: { api: BenchAPI; preferre
         }} /></label>)}</div>
         <small>使用所选监听地址对应的网卡发起测量。先核对 2 秒空载基线，再开始测速。</small>
       </details>
-      <div className="lanbench-actions">
+      <div className="lanbench-actions lanbench-submit">
         {client?.running ? <button type="button" disabled={pending} onClick={() => void run(api.stop)}>停止测速</button> :
           <button className="primary" type="submit" disabled={!ready || !config.target.trim() || !/^[0-9]{4}$/.test(config.pin)}>开始内网测速</button>}
       </div>

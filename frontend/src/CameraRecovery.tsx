@@ -325,7 +325,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
             </select>
           </label>
           {(brand === "hikvision" || brand === "dahua") && <>
-          <div className="rel-toolbar">
+          <div className="rel-toolbar recovery-picker">
             <label>
               连接设备的网卡
               <select value={nic} onChange={e => {
@@ -363,7 +363,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
             >
               扫局域网设备
             </button>
-            <label>
+            <label className="recovery-device-select">
               发现的设备
               <select
                 value={key}

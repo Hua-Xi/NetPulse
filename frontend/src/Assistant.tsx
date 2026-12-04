@@ -400,6 +400,8 @@ export function Assistant({
   useEffect(() => {
     if (draft) setPrompt(draft.text);
   }, [draft]);
+  const [quickHint,setQuickHint]=useState(false);
+  const promptBox = useRef<HTMLTextAreaElement>(null);
   const [keyGuide,guide]=useState(false);
   const [guideNote,guideMessage]=useState("");
   const consumed=useRef(0);
@@ -441,6 +443,17 @@ export function Assistant({
       clearTimeout(timer);
     };
   }, [open, active]);
+  function useQuickPhrase(action: string) {
+    const details = quickHint ? "" : prompt.trim();
+    const instruction = action + "。请引用本次会话的实测证据，标明尚未核实的部分。";
+    const template = instruction + "\n\n故障现象：";
+    setPrompt(details ? instruction + "\n\n" + details : template + "\n影响范围：\n已经做过的检查：");
+    setQuickHint(!details);
+    requestAnimationFrame(() => {
+      promptBox.current?.focus();
+      if (!details) promptBox.current?.setSelectionRange(template.length, template.length);
+    });
+  }
   async function start(question: string, attach: boolean, automatic = false) {
     if (!assistant || lock.current) return;
     lock.current = true;
@@ -808,17 +821,16 @@ export function Assistant({
           ].map((q) => (
             <button
               key={q}
-              onClick={() =>
-                setPrompt(
-                  q + "。请引用本次会话的实测证据，标明尚未核实的部分。",
-                )
-              }
+              type="button"
+              onClick={() => useQuickPhrase(q)}
             >
               {q}
             </button>
           ))}
         </div>
+        {quickHint && <p className="ai-note" role="status">请补充故障现象（未配 AI Key 时可先去设置配置）</p>}
         <textarea
+          ref={promptBox}
           aria-label="现场问题或补充线索"
           maxLength={8192}
           rows={3}
@@ -826,7 +838,7 @@ export function Assistant({
           placeholder={
             active ? "补充新线索或更改排查方向…" : "描述故障、目标和发生时间…"
           }
-          onChange={(e) => setPrompt(e.target.value)}
+          onChange={(e) => {setPrompt(e.target.value);setQuickHint(false);}}
         />
         <div className="ai-actions">
           <button

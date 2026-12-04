@@ -30,8 +30,6 @@ func (a *App) WirelessScan() (wifi.Report, error) {
 		return wifi.Report{}, err
 	}
 	defer end()
-	ctx, stop := context.WithTimeout(ctx, 15*time.Second)
-	defer stop()
 	return wifi.Scan(ctx)
 }
 func (a *App) LocationSettings() error { return launchInstaller("ms-settings:privacy-location") }

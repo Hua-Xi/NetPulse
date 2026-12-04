@@ -227,6 +227,8 @@ button:hover:not(:disabled) {
   padding: 0 0 1px;
 }
 .group-tabs button {
+  flex: 0 0 auto;
+  white-space: nowrap;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;

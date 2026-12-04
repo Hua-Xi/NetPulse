@@ -1665,6 +1665,7 @@ export namespace envcheck {
 	    }
 	}
 	export class Link {
+	    source: string;
 	    name: string;
 	    index: number;
 	    gateway: string;
@@ -1683,6 +1684,7 @@ export namespace envcheck {
 	        this.name = source["name"];
 	        this.index = source["index"];
 	        this.gateway = source["gateway"];
+	        this.source = source["source"];
 	        this.dns = source["dns"];
 	        this.speed = source["speed"];
 	        this.wireless = source["wireless"];
@@ -1729,6 +1731,7 @@ export namespace envcheck {
 	    }
 	}
 	export class Report {
+	    preferredLink?: Link;
 	    wifi?: WiFi;
 	    proxy?: ProxyState;
 	    os: string;
@@ -1749,6 +1752,7 @@ export namespace envcheck {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.wifi = this.convertValues(source["wifi"], WiFi);
+	        this.preferredLink = this.convertValues(source["preferredLink"], Link);
 	        this.proxy = this.convertValues(source["proxy"], ProxyState);
 	        this.os = source["os"];
 	        this.arch = source["arch"];
@@ -9551,6 +9555,7 @@ export namespace wifi {
 	    recommended24: number;
 	    recommended5: number;
 	    locationDenied: boolean;
+	    timedOut?: boolean;
 	    note: string;
 	
 	    static createFrom(source: any = {}) {
@@ -9564,6 +9569,7 @@ export namespace wifi {
 	        this.recommended24 = source["recommended24"];
 	        this.recommended5 = source["recommended5"];
 	        this.locationDenied = source["locationDenied"];
+	        this.timedOut = source["timedOut"];
 	        this.note = source["note"];
 	    }
 	

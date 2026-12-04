@@ -47,9 +47,7 @@ export function StatusBar({
 }) {
   const [opened, open] = useState(false),
     [showCmd, cmd] = useState(false);
-  const nic =
-    env?.interfaces.find((n) => n.up && n.gateways?.length) ||
-    env?.interfaces.find((n) => n.up && n.linkSpeedMbps);
+  const nic = env?.preferredLink;
   return (
     <footer className="global-status">
       <span className="ready-status">
@@ -59,7 +57,7 @@ export function StatusBar({
       <span title="本机主机名">{masked ? "本机" : env?.hostname || "主机待检测"}</span>
       <span className="active-nic" title={nic?.name}>
         {nic?.name || "网卡待检测"}
-        {nic?.linkSpeedMbps ? " · " + nic.linkSpeedMbps + " Mbps" : ""}
+        {nic?.speed ? " · " + nic.speed + " Mbps" : ""}
       </span>
       <button className="status-tasks" onClick={() => open(true)}>
         <Icon name="pulse" size={14} />

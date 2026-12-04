@@ -10,7 +10,7 @@ NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版�
 
 本轮版本新增有界跨网段录像机发现、VRRP / HSRP / OSPF Hello 被动线索、RTSP 短时码流取样及摄像头台账对账。
 
-**当前源码版本为桌面 1.5.0 和 Android 1.7.0。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
+**当前源码版本为桌面 1.5.1 和 Android 1.7.0。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
 
 
 ## 内网测速和整网监控诊断

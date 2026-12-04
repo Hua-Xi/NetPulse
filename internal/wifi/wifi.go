@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -24,6 +25,7 @@ type Channel struct {
 	Load    int    `json:"load"`
 }
 type Report struct {
+	TimedOut       bool      `json:"timedOut,omitempty"`
 	APs            []AP      `json:"aps"`
 	Channels       []Channel `json:"channels"`
 	Recommended24  int       `json:"recommended24"`
@@ -48,6 +50,46 @@ type RoamEvent struct {
 	PreviousBSSID string `json:"previousBSSID"`
 	Quality       int    `json:"quality"`
 	Note          string `json:"note"`
+}
+
+const scanTimeout = 8 * time.Second
+const wifiTimeoutNote = "读取附近 Wi-Fi 超时。请检查无线网卡是否启用，以及「Windows 设置 → 隐私和安全性 → 位置」中的定位与桌面应用权限。"
+
+var scanLock sync.Mutex
+
+func Scan(parent context.Context) (Report, error) {
+	ctx, cancel := context.WithTimeout(parent, scanTimeout)
+	defer cancel()
+	return waitForScan(ctx, &scanLock, scanNative)
+}
+
+// Native WLAN calls may wait on an unresponsive driver. Keep at most one such call in flight.
+func waitForScan(ctx context.Context, lock *sync.Mutex, read func(context.Context) (Report, error)) (Report, error) {
+	if !lock.TryLock() {
+		return Report{Note: "上一次无线驱动读取尚未结束。请稍后重试，或在 Windows 设置中关闭再开启 Wi-Fi。"}, nil
+	}
+	type response struct {
+		report Report
+		err    error
+	}
+	done := make(chan response, 1)
+	go func() {
+		r, err := read(ctx)
+		lock.Unlock()
+		done <- response{r, err}
+	}()
+	select {
+	case result := <-done:
+		if errors.Is(result.err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return Report{TimedOut: true, Note: wifiTimeoutNote}, nil
+		}
+		return result.report, result.err
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return Report{TimedOut: true, Note: wifiTimeoutNote}, nil
+		}
+		return Report{}, errors.New("已停止 Wi-Fi 扫描")
+	}
 }
 
 const locationNote = "Windows 拒绝读取 Wi-Fi 位置数据。请在「设置 → 隐私和安全性 → 位置」开启定位服务和「允许桌面应用访问你的位置」，然后重试。"

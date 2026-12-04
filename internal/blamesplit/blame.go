@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"math"
 	"net"
 	"net/http"
@@ -87,11 +86,11 @@ func parse(raw string) (endpoint, error) {
 func elapsed(t probeclock.Instant) float64 {
 	return float64(probeclock.Since(t)) / float64(time.Millisecond)
 }
-func echo(ctx context.Context, host string) Echo {
+func echo(ctx context.Context, host, source string) Echo {
 	var v Echo
 	lo, hi := 1e9, 0.
 	for i := 1; i <= 3 && ctx.Err() == nil; i++ {
-		s := ping.Probe(ctx, ping.Config{Target: host, Protocol: "icmp", TimeoutMS: 500, IntervalMS: 100, TTL: 64, Size: 32}, i)
+		s := ping.Probe(ctx, ping.Config{Target: host, Source: source, Protocol: "icmp", TimeoutMS: 500, IntervalMS: 100, TTL: 64, Size: 32}, i)
 		v.Sent++
 		if s.Status == "success" {
 			v.Received++
@@ -134,7 +133,7 @@ func Judge(r Report) string {
 	}
 }
 func Run(parent context.Context, target string) (Report, error) {
-	return diagnose(parent, target, envcheck.ActiveLink)
+	return diagnose(parent, target, envcheck.DefaultLink)
 }
 func diagnose(parent context.Context, target string, active func() (envcheck.Link, error)) (Report, error) {
 	if err := parent.Err(); err != nil {
@@ -153,7 +152,7 @@ func diagnose(parent context.Context, target string, active func() (envcheck.Lin
 	var wg sync.WaitGroup
 	if link.Gateway != "" {
 		wg.Add(1)
-		go func() { defer wg.Done(); r.Local = echo(ctx, link.Gateway) }()
+		go func() { defer wg.Done(); r.Local = echo(ctx, link.Gateway, link.Source) }()
 	}
 	start := probeclock.Now()
 	if ip := net.ParseIP(v.host); ip != nil {
@@ -163,14 +162,27 @@ func diagnose(parent context.Context, target string, active func() (envcheck.Lin
 		r.DNSMS = elapsed(start)
 	}
 	if e == nil && len(r.IPs) > 0 {
+		targetIP := r.IPs[0]
+		source := ""
+		if net.ParseIP(link.Source).To4() != nil {
+			for _, candidate := range r.IPs {
+				if ip := net.ParseIP(candidate); ip.To4() != nil && !ip.IsLoopback() {
+					targetIP, source = candidate, link.Source
+					break
+				}
+			}
+		}
 		wg.Add(2)
-		go func() { defer wg.Done(); r.Remote = echo(ctx, r.IPs[0]) }()
+		go func() { defer wg.Done(); r.Remote = echo(ctx, targetIP, source) }()
 		go func() {
 			defer wg.Done()
-			_ = mtr.Run(ctx, mtr.Config{Target: r.IPs[0], MaxHops: 8, Count: 2, IntervalMS: 100, TimeoutMS: 250, Size: 32}, func(s mtr.Snapshot) { r.Hops = append([]mtr.Hop(nil), s.Hops...) })
+			_ = mtr.Run(ctx, mtr.Config{Target: targetIP, Source: source, MaxHops: 8, Count: 2, IntervalMS: 100, TimeoutMS: 250, Size: 32}, func(s mtr.Snapshot) { r.Hops = append([]mtr.Hop(nil), s.Hops...) })
 		}()
 		d := net.Dialer{Timeout: 3 * time.Second}
-		addr := net.JoinHostPort(r.IPs[0], v.port)
+		if source != "" {
+			d.LocalAddr = &net.TCPAddr{IP: net.ParseIP(source)}
+		}
+		addr := net.JoinHostPort(targetIP, v.port)
 		if v.website == "" {
 			t := probeclock.Now()
 			var c net.Conn
@@ -220,7 +232,7 @@ func diagnose(parent context.Context, target string, active func() (envcheck.Lin
 		return Report{}, parent.Err()
 	}
 	if e != nil {
-		r.Error = fmt.Sprint(e)
+		r.Error = diagnosticError(e, r.Connected)
 	}
 	r.Conclusion = Judge(r)
 	r.roundTimings()

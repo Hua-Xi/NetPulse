@@ -433,9 +433,11 @@ try {
         ExportGhost:"test-capsule.html",Broadband:{download:{mbps:88.25,bytes:1000,seconds:1},upload:{mbps:43,bytes:500,seconds:1},note:"回环吞吐"},
         GhostFrames:{id:0,total:0,from:0,frames:[],config:{targets:[]}},
         CurrentWiFi:{index:8,gateway:"192.0.2.1"},
+        DefaultNetwork:{name:"以太网",index:8,source:"192.0.2.5",gateway:"192.0.2.1",speed:1000},
         QuickHealthProgress:{running:false,ssid:"TP-LINK_5G_9D44",steps:["本机链路 / Wi-Fi","默认网关","系统代理与 Hosts","DNS","HTTPS"].map((title,i)=>({title,status:"ok",detail:i===0?"Wi-Fi · TP-LINK_5G_9D44 · 信号 81%":"检查通过"})),conclusion:"五项检查通过"},
         CheckEnvironment: {
           hostname: "FIELD-01",
+          preferredLink: {name:"以太网",index:8,source:"192.0.2.5",gateway:"192.0.2.1",speed:1000},
           interfaces: [
             {
               up: true,

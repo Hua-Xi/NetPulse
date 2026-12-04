@@ -71,11 +71,14 @@ func enrichInterfaces(items []Adapter) error {
 		}
 		for a := head; a != nil; a = a.Next {
 			for i := range items {
-				if uint32(items[i].Index) != a.IfIndex && uint32(items[i].Index) != a.Ipv6IfIndex {
+				if a.IfIndex != 0 && uint32(items[i].Index) != a.IfIndex ||
+					a.IfIndex == 0 && uint32(items[i].Index) != a.Ipv6IfIndex {
 					continue
 				}
 				items[i].Wireless = a.IfType == 71 // IF_TYPE_IEEE80211
 				items[i].guid = windows.BytePtrToString(a.AdapterName)
+				items[i].description = windows.UTF16PtrToString(a.Description)
+				items[i].physical = IsPhysicalInterface(items[i].Index)
 				for dns := a.FirstDnsServerAddress; dns != nil; dns = dns.Next {
 					if dns.Address.Sockaddr != nil {
 						if ip := dns.Address.IP(); ip != nil && !ip.IsUnspecified() {
@@ -204,4 +207,16 @@ func webViewVersion() string {
 		}
 	}
 	return ""
+}
+
+// IsPhysicalInterface reads the Windows hardware flag for Ethernet and WLAN.
+func IsPhysicalInterface(index int) bool {
+	if index <= 0 {
+		return false
+	}
+	row := windows.MibIfRow2{InterfaceIndex: uint32(index)}
+	const hardwareInterface = 1
+	return windows.GetIfEntry2Ex(0, &row) == nil &&
+		row.InterfaceAndOperStatusFlags&hardwareInterface != 0 &&
+		(row.Type == 6 || row.Type == 71)
 }

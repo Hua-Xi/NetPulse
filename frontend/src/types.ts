@@ -171,7 +171,15 @@ export interface HistoryRecord {
   startedAt: string;
   finishedAt?: string;
 }
+export interface PreferredNetwork {
+  name: string;
+  index: number;
+  source: string;
+  gateway: string;
+  speed: number;
+}
 export interface Environment {
+  preferredLink?: PreferredNetwork;
   os: string;
   arch: string;
   admin: boolean;

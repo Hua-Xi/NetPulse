@@ -1,4 +1,4 @@
-import { CheckEnvironment, CurrentWiFi, PhysicalProbeAddress } from "../wailsjs/go/main/App";
+import { DefaultNetwork } from "../wailsjs/go/main/App";
 
 export function subnet24(address: string): string {
   const parts = address.split("/")[0].split(".");
@@ -7,14 +7,8 @@ export function subnet24(address: string): string {
   return parts.slice(0,3).join(".")+".0/24";
 }
 export async function currentSubnet24(): Promise<string> {
-  try {
-    const [link,env]=await Promise.all([CurrentWiFi(),CheckEnvironment()]);
-    const adapter=env.interfaces?.find(n=>n.up && n.index===link.index);
-    const cidr=adapter?.addresses?.map(subnet24).find(Boolean);
-    if(cidr)return cidr;
-  } catch { /* A computer with no default route may still have a connected network. */ }
-  const selected=await PhysicalProbeAddress(false);
-  const cidr=subnet24(selected.source || "");
-  if(!cidr)throw new Error("没有找到可用的本机 IPv4 地址，可手动填写网段。");
+  const network = await DefaultNetwork();
+  const cidr = subnet24(network.source);
+  if (!cidr) throw new Error("没有找到可用的本机 IPv4 地址，可手动填写网段。");
   return cidr;
 }

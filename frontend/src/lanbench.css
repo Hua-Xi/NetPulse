@@ -29,3 +29,6 @@
 .watchdiag-options summary { cursor:pointer; }
 .watchdiag-recorder { margin:6px 0; padding:8px; border:1px solid var(--line); border-radius:6px; }
 .watchdiag-recorder .lanbench-fields { margin-top:4px; }
+
+.lanbench-submit { justify-content: flex-end; align-items: center; margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line); }
+.lanbench-submit > button { margin: 0; }

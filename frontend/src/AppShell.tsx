@@ -148,6 +148,11 @@ function Shell() {
   };
   const [linkSync,setLinkSync] = useState(false);
   const [destination, navigateTab]=useState({tab:"",seq:0});
+  useEffect(() => {
+    if (mode === "home" && destination.tab === "watchdiag") {
+      document.querySelector('[aria-label="一键整网监控诊断"]')?.scrollIntoView({block:"start"});
+    }
+  }, [mode,destination]);
   const [recoveryOrigin, setRecoveryOrigin] = useState<RecoveryOrigin>();
   const [returnPage, setReturnPage] = useState<{page: Mode; tab: string}>({page: "home", tab: ""});
   // Keep the camera observer attached to the existing Go stream across navigation.
@@ -495,7 +500,7 @@ function Shell() {
               {["mtu", "size", "sweep"].includes(mode) && (
                 <ProbeOperations model={m} />
               )}
-              {(mode==="monitor"&&!compact||mode==="blackbox")&&<GhostPanel key={mode==="monitor"?destination.seq:"blackbox"} expanded={mode==="monitor"&&destination.tab==="ghost"} masked={shareMask} gateway={m.environment?.interfaces.find(i=>i.up&&i.gateways?.length)?.gateways?.[0]||""}/>}
+              {(mode==="monitor"&&!compact||mode==="blackbox")&&<GhostPanel key={mode==="monitor"?destination.seq:"blackbox"} expanded={mode==="monitor"&&destination.tab==="ghost"} masked={shareMask} gateway={m.environment?.preferredLink?.gateway||""}/>}
               {mode==="monitor" && !compact && <WatchDiag key={destination.seq} segment visible={destination.tab==="segments"} masked={shareMask}/>}
               {mode === "monitor" && (
                 <MonitorPage

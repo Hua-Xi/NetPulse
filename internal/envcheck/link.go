@@ -5,12 +5,12 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"net"
 	"strings"
 )
 
-// Link describes the adapter Windows would use for the public DNS check.
+// Link describes the chosen local IPv4 interface and gateway.
 type Link struct {
+	Source   string   `json:"source"`
 	Name     string   `json:"name"`
 	Index    int      `json:"index"`
 	Gateway  string   `json:"gateway"`
@@ -36,46 +36,28 @@ func (w WiFi) Advice(jitter float64) string {
 	return ""
 }
 func ActiveLink() (Link, error) {
-	nics, err := net.Interfaces()
+	adapters, err := localAdapters()
 	if err != nil {
 		return Link{}, err
 	}
-	adapters := make([]Adapter, 0, len(nics))
-	for _, n := range nics {
-		if n.Flags&net.FlagUp != 0 && n.Flags&net.FlagLoopback == 0 {
-			adapters = append(adapters, Adapter{Name: n.Name, Index: n.Index, Up: true})
-		}
-	}
-	if err = enrichInterfaces(adapters); err != nil {
+	choice, err := preferredLink(adapters)
+	if err != nil {
 		return Link{}, err
 	}
-	preferred := bestInterface()
-	for _, a := range adapters {
-		if preferred > 0 && preferred != a.Index {
-			continue
+	return choice.withWiFi(), nil
+}
+
+func (c linkChoice) withWiFi() Link {
+	link := c.link()
+	if link.Wireless {
+		w, err := readWiFi(c.adapter.guid)
+		if err == nil {
+			link.WiFi = &w
+		} else {
+			link.Note = "未能读取 WLAN 连接信息，请检查 Windows 位置权限或无线服务。"
 		}
-		gateway := ""
-		for _, g := range a.Gateways {
-			if net.ParseIP(g).To4() != nil {
-				gateway = g
-				break
-			}
-		}
-		if gateway == "" && preferred == 0 {
-			continue
-		}
-		l := Link{Name: a.Name, Index: a.Index, Gateway: gateway, DNS: a.DNS, Speed: a.LinkSpeedMbps, Wireless: a.Wireless}
-		if a.Wireless {
-			w, e := readWiFi(a.guid)
-			if e == nil {
-				l.WiFi = &w
-			} else {
-				l.Note = "未能读取 WLAN 连接信息，请检查 Windows 位置权限或无线服务。"
-			}
-		}
-		return l, nil
 	}
-	return Link{}, errors.New("没有找到启用的出口网卡，请检查网线、Wi-Fi 或默认路由")
+	return link
 }
 
 var le = binary.LittleEndian

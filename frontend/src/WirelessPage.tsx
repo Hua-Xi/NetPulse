@@ -8,6 +8,7 @@ export function WirelessPage({ masked }: { masked: boolean }) {
     [view, setView] = useState<Awaited<ReturnType<typeof api.RoamingView>>>(),
     [seconds, setSeconds] = useState(3),
     [busy, lock] = useState(false),
+    [scanning, setScanning] = useState(false),
     [msg, say] = useState("");
   useEffect(() => {
     let live = true,
@@ -39,6 +40,14 @@ export function WirelessPage({ masked }: { masked: boolean }) {
       lock(false);
     }
   }
+  async function scan() {
+    setScanning(true);
+    try {
+      await run(async () => setReport(await api.WirelessScan()));
+    } finally {
+      setScanning(false);
+    }
+  }
   return (
     <section className="panel rel final-page">
       <header>
@@ -46,11 +55,9 @@ export function WirelessPage({ masked }: { masked: boolean }) {
         <button
           className="primary"
           disabled={busy}
-          onClick={() =>
-            void run(async () => setReport(await api.WirelessScan()))
-          }
+          onClick={() => void scan()}
         >
-          {busy ? "正在读取…" : "扫描附近 Wi-Fi"}
+          {scanning ? "正在读取…" : "扫描附近 Wi-Fi"}
         </button>
       </header>
       <p role="status">
@@ -58,7 +65,7 @@ export function WirelessPage({ masked }: { masked: boolean }) {
           report?.note ||
           "扫描后可查看附近 AP 的信号，并比较同频与相邻信道的拥挤程度。"}
       </p>
-      {report?.locationDenied && (
+      {(report?.locationDenied || report?.timedOut || report?.note?.includes("隐私和安全性")) && (
         <button onClick={() => void run(() => api.LocationSettings())}>
           打开 Windows 位置权限设置
         </button>
