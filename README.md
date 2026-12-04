@@ -6,8 +6,8 @@
 
 | 平台 | 安装包 | 对应源码 |
 | --- | --- | --- |
-| Windows 64 位 | [桌面版 1.4.2 ZIP][windows] · 解压后运行 `NetPulse.exe`，需要 WebView2 | [桌面源码 ZIP][desktop-src] |
-| Android 手机 / 工程宝 | [手机版 1.6.3 APK][android] · FieldTest 测试版，支持 Android 6.0 起的 ARM 32 位和 64 位设备 | [手机源码 ZIP][mobile-src] |
+| Windows 64 位 | [桌面版 1.4.3 ZIP][windows] · 解压后运行 `NetPulse.exe`，需要 WebView2 | [桌面源码 ZIP][desktop-src] |
+| Android 手机 / 工程宝 | [手机版 1.6.4 APK][android] · FieldTest 测试版，支持 Android 6.0 起的 ARM 32 位和 64 位设备 | [手机源码 ZIP][mobile-src] |
 
 [桌面版发布说明][desktop-release] · [手机版发布说明][mobile-release] · [桌面 SHA-256][checksums] · [手机 SHA-256][mobile-checksums]
 
@@ -15,7 +15,7 @@
 
 - **设备扫描识别**固定展示设备类型、型号、MAC、厂商和序列号，复制结果时会带上这些字段。未识别的项目会明确标记。
 - **内网对打测速**可在电脑、Android 手机和工程宝之间测 TCP 上下行及 UDP 丢包和抖动。显示空载与满载延迟，也可限速并监测电视墙或平台，探活异常时自动停止测速。
-- **一键整网监控诊断**从首页打开。输入已知的录像机凭据后，按当前网卡发现并只读检查设备。可查看 NVR 码流、分段丢包和优先整改项，复制诊断单或交给 AI 分析。
+- **一键整网监控诊断**从首页打开。先在当前网卡免密扫描 NVR，再逐台填写或沿用已加密保存的凭据。跨网段录像机可手动添加。可查看 NVR 码流、分段丢包和优先整改项，复制诊断单或交给 AI 分析。
 
 ## 现场遇到什么，先用哪个功能
 
@@ -80,20 +80,20 @@
 
 - 工具的使用条件、命令行参数和便携模式见[现场使用手册](docs/FIELD_GUIDE.md)及[手机版使用说明][mobile-guide]。
 - 想把班组经验做成大家都能用的剧本，可以从[社区排障树](community-playbooks/README.md)下载示例，也可以提交自己的剧本。
-- 想复现发布版本，请使用上表对应的源码包，或检出[桌面 1.4.2 源码][desktop-tag]及[手机 1.6.3 源码][mobile-tag]。Windows 在仓库根目录运行 `.\\scripts\\build.ps1`，Android 构建步骤见[手机版源码说明][mobile-build]。
+- 想复现发布版本，请使用上表对应的源码包，或检出[桌面 1.4.3 源码][desktop-tag]及[手机 1.6.4 源码][mobile-tag]。Windows 在仓库根目录运行 `.\\scripts\\build.ps1`，Android 构建步骤见[手机版源码说明][mobile-build]。
 
 NetPulse 采用 **GPL-3.0-only** 许可证。感谢 GPT、Gemini 和反重力在项目开发中提供的支持。[许可证](LICENSE) · [第三方组件与来源](docs/THIRD_PARTY.md)
 
-[windows]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/d2651f8f40dc02a6f8a56567256280b6972a470f/NetPulse-1.4.2-Windows-x64.zip
-[android]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/d2651f8f40dc02a6f8a56567256280b6972a470f/NetPulse-Mobile-1.6.3-FieldTest.apk
-[desktop-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/d2651f8f40dc02a6f8a56567256280b6972a470f/NetPulse-1.4.2-source.zip
-[mobile-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/d2651f8f40dc02a6f8a56567256280b6972a470f/NetPulse-Mobile-1.6.3-source.zip
-[checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/d2651f8f40dc02a6f8a56567256280b6972a470f/SHA256SUMS.txt
-[desktop-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/v1.4.2
-[mobile-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.6.3
-[desktop-tag]: https://github.com/Hua-Xi/NetPulse/tree/v1.4.2
-[mobile-tag]: https://github.com/Hua-Xi/NetPulse/tree/mobile-v1.6.3/mobile
-[mobile-guide]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.6.3/mobile/docs/MOBILE_RELEASE.md
-[mobile-build]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.6.3/mobile/README.md
+[windows]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/9e79cd1d5a8b3d6f4111723937c70b26b2a1e7de/NetPulse-1.4.3-Windows-x64.zip
+[android]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/9e79cd1d5a8b3d6f4111723937c70b26b2a1e7de/NetPulse-Mobile-1.6.4-FieldTest.apk
+[desktop-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/9e79cd1d5a8b3d6f4111723937c70b26b2a1e7de/NetPulse-1.4.3-source.zip
+[mobile-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/9e79cd1d5a8b3d6f4111723937c70b26b2a1e7de/NetPulse-Mobile-1.6.4-source.zip
+[checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/9e79cd1d5a8b3d6f4111723937c70b26b2a1e7de/SHA256SUMS.txt
+[desktop-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/v1.4.3
+[mobile-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.6.4
+[desktop-tag]: https://github.com/Hua-Xi/NetPulse/tree/v1.4.3
+[mobile-tag]: https://github.com/Hua-Xi/NetPulse/tree/mobile-v1.6.4/mobile
+[mobile-guide]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.6.4/mobile/docs/MOBILE_RELEASE.md
+[mobile-build]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.6.4/mobile/README.md
 
-[mobile-checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/d2651f8f40dc02a6f8a56567256280b6972a470f/SHA256SUMS.txt
+[mobile-checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/9e79cd1d5a8b3d6f4111723937c70b26b2a1e7de/SHA256SUMS.txt
