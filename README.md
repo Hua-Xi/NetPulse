@@ -6,13 +6,14 @@
 
 | 平台 | 安装包 | 对应源码 |
 | --- | --- | --- |
-| Windows 64 位 | [桌面版 1.5.0 ZIP][windows] · 解压后运行 `NetPulse.exe`，需要 WebView2 | [桌面源码 ZIP][desktop-src] |
+| Windows 64 位 | [桌面版 1.5.1 ZIP][windows] · 解压后运行 `NetPulse.exe`，需要 WebView2 | [桌面源码 ZIP][desktop-src] |
 | Android 手机 / 工程宝 | [手机版 1.7.0 APK][android] · FieldTest 测试版，支持 Android 6.0 起的 ARM 32 位和 64 位设备 | [手机源码 ZIP][mobile-src] |
 
 [桌面版发布说明][desktop-release] · [手机版发布说明][mobile-release] · [桌面 SHA-256][checksums] · [手机 SHA-256][mobile-checksums]
 
 ## 本轮新增
 
+- **Windows 1.5.1**统一默认网卡选择，修复 Wi-Fi 扫描等待、分锅诊断英文报错和现场工具的布局问题。
 - **整网监控诊断**补充录像计划和时钟核对，支持导入平台 CSV / XLSX 做三表对账，可导出带异常时间轴的离线 HTML。分段丢包可开启过夜哨兵。
 - **NVR 跨网段发现与摄像头对账**支持在指定范围内发现录像机、做 RTSP 短时取样，并核对重复挂载、疑似漏录及历史在线设备。抓包可显示 VRRP、HSRP 和 OSPF Hello 线索。
 - **设备扫描识别**固定展示设备类型、型号、MAC、厂商和序列号，复制结果时会带上这些字段。未识别的项目会明确标记。
@@ -82,18 +83,18 @@
 
 - 工具的使用条件、命令行参数和便携模式见[现场使用手册](docs/FIELD_GUIDE.md)及[手机版使用说明][mobile-guide]。
 - 想把班组经验做成大家都能用的剧本，可以从[社区排障树](community-playbooks/README.md)下载示例，也可以提交自己的剧本。
-- 想复现发布版本，请使用上表对应的源码包，或检出[桌面 1.5.0 源码][desktop-tag]及[手机 1.7.0 源码][mobile-tag]。Windows 在仓库根目录运行 `.\\scripts\\build.ps1`，Android 构建步骤见[手机版源码说明][mobile-build]。
+- 想复现发布版本，请使用上表对应的源码包，或检出[桌面 1.5.1 源码][desktop-tag]及[手机 1.7.0 源码][mobile-tag]。Windows 在仓库根目录运行 `.\\scripts\\build.ps1`，Android 构建步骤见[手机版源码说明][mobile-build]。
 
 NetPulse 采用 **GPL-3.0-only** 许可证。感谢 GPT、Gemini 和反重力在项目开发中提供的支持。[许可证](LICENSE) · [第三方组件与来源](docs/THIRD_PARTY.md)
 
-[windows]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/7a7f4ba3b7edb9f24e2a3e9d264956d3b7f8c63e/NetPulse-1.5.0-Windows-x64.zip
+[windows]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/b6de76006bbf197c9d99d6a529d03e863cc1cc88/NetPulse-1.5.1-Windows-x64.zip
 [android]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/7a7f4ba3b7edb9f24e2a3e9d264956d3b7f8c63e/NetPulse-Mobile-1.7.0-FieldTest.apk
-[desktop-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/7a7f4ba3b7edb9f24e2a3e9d264956d3b7f8c63e/NetPulse-1.5.0-source.zip
+[desktop-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/b6de76006bbf197c9d99d6a529d03e863cc1cc88/NetPulse-1.5.1-source.zip
 [mobile-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/7a7f4ba3b7edb9f24e2a3e9d264956d3b7f8c63e/NetPulse-Mobile-1.7.0-source.zip
-[checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/7a7f4ba3b7edb9f24e2a3e9d264956d3b7f8c63e/SHA256SUMS.txt
-[desktop-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/v1.5.0
+[checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/b6de76006bbf197c9d99d6a529d03e863cc1cc88/SHA256SUMS.txt
+[desktop-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/v1.5.1
 [mobile-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.7.0
-[desktop-tag]: https://github.com/Hua-Xi/NetPulse/tree/v1.5.0
+[desktop-tag]: https://github.com/Hua-Xi/NetPulse/tree/v1.5.1
 [mobile-tag]: https://github.com/Hua-Xi/NetPulse/tree/mobile-v1.7.0/mobile
 [mobile-guide]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.7.0/mobile/docs/MOBILE_RELEASE.md
 [mobile-build]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.7.0/mobile/README.md
