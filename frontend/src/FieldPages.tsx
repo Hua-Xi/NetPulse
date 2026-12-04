@@ -1,6 +1,7 @@
 import { conflictingIPs, rowKey, useScanArrivals } from "./scanArrivals";
 import { RosterPanel } from "./RosterPanel";
 import { useDevicePicker } from "./DeviceSelection";
+import { DeviceIdentity } from "./DeviceIdentity";
 import {cameraColumns,useCameraFilter,type CameraDetails} from "./CameraFields";
 import { usePageEvidence } from "./evidence";
 import { estimateScan } from "./estimate";
@@ -8,6 +9,7 @@ import { RoleBadge } from "./CanvasTools";
 import { useEffect, useState } from "react";
 export type Prefill = { ip: string; index: number; prefix: number };
 type Device = CameraDetails & {
+  kind?:string;
   gateway?: boolean;
   hits?: number;
   ip: string;
@@ -555,7 +557,7 @@ export function DiscoveryPage({
                           ...d.protocols,
                         ].join(" ")}
                       />{" "}
-                      {d.vendor} {d.model}
+                      <DeviceIdentity device={d}/>
                     </td>
                     {cameraColumns(d).filter(([k])=>!["IP","MAC","型号","子网掩码"].includes(k!)).map(([k,v])=><td key={k} className={k==="序列号"?"camera-serial":undefined}>{v||"—"}</td>)}
                     <td>

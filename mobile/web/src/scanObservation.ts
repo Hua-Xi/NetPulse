@@ -1,4 +1,5 @@
 import { ambiguousIdentity, deviceKey, hasIPConflict, normalizedMAC } from "./deviceIdentity";
+import { identityFields } from "./DeviceIdentity";
 import type { Adapter, Device, Discovery } from "./types";
 
 export type ObservedDevice = Device & { managementCheck?: string };
@@ -137,7 +138,6 @@ export function deviceChecks(snapshot: Observation, d: ObservedDevice) {
 
 export function deviceSummary(snapshot: Observation, d: ObservedDevice, historical: boolean) {
   return [["检测时间", new Date(snapshot.at).toLocaleString() + (historical ? "（上次结果）" : "")],
-    ["检测网卡", snapshot.adapter + " · " + snapshot.ip], ["IP", d.ip], ["型号", d.name || "未提供"],
-    ["MAC", d.mac || "未提供"], ["序列号", d.serial || "未提供"], ...deviceChecks(snapshot, d)]
+    ["检测网卡", snapshot.adapter + " · " + snapshot.ip], ["IP", d.ip], ...identityFields(d).map(([key,value,empty]) => [key,value || empty]), ...deviceChecks(snapshot, d)]
     .map(([key, value]) => key + "：" + value).join("\n");
 }

@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"netpulse/internal/ai"
 	"netpulse/internal/discovery"
+	"netpulse/internal/l3inventory"
 	"netpulse/internal/scanner"
 	"netpulse/internal/session"
 	"netpulse/internal/storage"
@@ -60,6 +61,9 @@ func (a *App) runScan(ctx context.Context, live bool, target string, measure fun
 		a.scanWG.Done()
 	}()
 	r, e = measure(ctx)
+	if e == nil {
+		fillScanIdentity(ctx, &r)
+	}
 	if e == nil {
 		e = a.store.MergeNames(ctx, &r)
 	}
@@ -229,7 +233,10 @@ func mergeLiveCameras(r *scanner.Report, rows []discovery.Device) {
 				h.Discovery = strings.Join(d.Protocols, " / ") + " 设备发现应答"
 			}
 			h.State = "up"
-			h.Kind = "摄像头 / 录像机"
+			if d.Kind != "" {
+				h.Kind = d.Kind
+			}
+			h.Model, h.Serial = d.Model, d.Serial
 			if d.Model != "" {
 				h.Name = d.Model
 			}
@@ -323,5 +330,47 @@ func (a *App) CancelServiceCheck() {
 	defer a.scanMu.Unlock()
 	if a.scanCancel != nil {
 		a.scanCancel()
+	}
+}
+
+func fillScanIdentity(ctx context.Context, r *scanner.Report) {
+	var candidates []string
+	for _, h := range r.Hosts {
+		if h.State == "up" && !h.CameraConflict && (h.Model == "" || h.MAC == "") {
+			candidates = append(candidates, h.Address)
+		}
+	}
+	hints := l3inventory.IdentityHints(ctx, candidates, "")
+	for i := range r.Hosts {
+		h := &r.Hosts[i]
+		d := hints[h.Address]
+		if d.MAC != "" && h.MAC != "" && d.MAC != discovery.DeviceIdentity(discovery.Device{MAC: h.MAC}).MAC {
+			d = l3inventory.Device{}
+		}
+		if h.MAC == "" {
+			h.MAC = d.MAC
+		}
+		if h.Name == "" {
+			h.Name = d.Name
+		}
+		if h.Vendor == "" {
+			h.Vendor = d.Vendor
+		}
+		if h.Model == "" {
+			h.Model = d.Model
+		}
+		if h.Serial == "" {
+			h.Serial = d.Serial
+		}
+		if h.Kind == "" {
+			h.Kind = d.Kind
+		}
+		var open []int
+		for _, service := range h.Services {
+			if service.State == "open" {
+				open = append(open, service.Port)
+			}
+		}
+		h.Kind = l3inventory.IdentifyKind(h.Kind, h.Vendor, h.Model, open)
 	}
 }

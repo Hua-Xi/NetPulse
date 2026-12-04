@@ -15,7 +15,7 @@ import (
 
 type Device struct {
 	LinkIPv6       string `json:"linkIPv6,omitempty"`
-	Kind           string `json:"kind,omitempty"`
+	Kind           string `json:"kind"`
 	Gateway        bool   `json:"gateway,omitempty"`
 	Hits           int    `json:"hits"`
 	IP             string `json:"ip"`

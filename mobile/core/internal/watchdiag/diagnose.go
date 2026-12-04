@@ -26,7 +26,15 @@ type Input struct {
 	Targets    []Target `json:"targets"`
 }
 
-type Device struct{ IP, Vendor, Kind, Name, URL, MAC string }
+type Device struct{ IP, Vendor, Kind, Name, URL, MAC, Model, Serial string }
+type ObservedDevice struct {
+	IP     string `json:"ip"`
+	Kind   string `json:"kind"`
+	Model  string `json:"model"`
+	MAC    string `json:"mac"`
+	Vendor string `json:"vendor"`
+	Serial string `json:"serial"`
+}
 type Recorder struct {
 	IP       string             `json:"ip"`
 	Vendor   string             `json:"vendor"`
@@ -38,21 +46,22 @@ type Recorder struct {
 }
 
 type Result struct {
-	Verdict     string     `json:"verdict"`
-	Tone        string     `json:"tone"`
-	Devices     int        `json:"devices"`
-	Checked     int        `json:"checked"`
-	Online      int        `json:"online"`
-	Offline     int        `json:"offline"`
-	DisksBad    int        `json:"disksBad"`
-	LiveMbps    float64    `json:"liveMbps"`
-	ConfigMbps  float64    `json:"configMbps"`
-	HighStreams int        `json:"highStreams"`
-	Recorders   []Recorder `json:"recorders"`
-	Segment     Segment    `json:"segment"`
-	Passive     string     `json:"passive"`
-	Findings    []string   `json:"findings"`
-	Actions     []string   `json:"actions"`
+	Observations []ObservedDevice `json:"observations,omitempty"`
+	Verdict      string           `json:"verdict"`
+	Tone         string           `json:"tone"`
+	Devices      int              `json:"devices"`
+	Checked      int              `json:"checked"`
+	Online       int              `json:"online"`
+	Offline      int              `json:"offline"`
+	DisksBad     int              `json:"disksBad"`
+	LiveMbps     float64          `json:"liveMbps"`
+	ConfigMbps   float64          `json:"configMbps"`
+	HighStreams  int              `json:"highStreams"`
+	Recorders    []Recorder       `json:"recorders"`
+	Segment      Segment          `json:"segment"`
+	Passive      string           `json:"passive"`
+	Findings     []string         `json:"findings"`
+	Actions      []string         `json:"actions"`
 }
 
 type Work struct {
@@ -212,6 +221,9 @@ func pipeline(ctx context.Context, q Input, w Work, progress func(string)) (Resu
 		result.Passive += " 设备发现未完成。"
 	}
 	result.Devices = len(found)
+	for _, d := range found {
+		result.Observations = append(result.Observations, ObservedDevice{d.IP, d.Kind, d.Model, d.MAC, d.Vendor, d.Serial})
+	}
 	additional, _ := extra(q.Additional)
 	devices, targets, findings := discoverTargets(w.Scope, found, additional, q.Critical, w.Gateway)
 	result.Findings = append(result.Findings, findings...)

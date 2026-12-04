@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 
-export type L3Device = {linkIPv6?:string;services?:string[];badges?:string[];vlan?:string;tls?:{cn?:string;organization?:string[];dnsNames?:string[];notBefore:string;notAfter:string;validity:string};smb?:{computer?:string;domain?:string;dnsHost?:string;version?:string};ip:string;mac:string;name:string;vendor:string;kind:string;segment:string;interface:string;port:string;open:number[]|null;evidence:string[];urls:string[]|null;rtt:number};
+import { DeviceIdentity } from "./DeviceIdentity";
+export type L3Device = {model?:string;serial?:string;linkIPv6?:string;services?:string[];badges?:string[];vlan?:string;tls?:{cn?:string;organization?:string[];dnsNames?:string[];notBefore:string;notAfter:string;validity:string};smb?:{computer?:string;domain?:string;dnsHost?:string;version?:string};ip:string;mac:string;name:string;vendor:string;kind:string;segment:string;interface:string;port:string;open:number[]|null;evidence:string[];urls:string[]|null;rtt:number};
 type Config = {gatewayFirst:boolean;scope:string;switch:string;community:string;ports:boolean;confirmed:boolean;source:string};
 type Status = {skipped?:string[];running:boolean;started:string;done:number;total:number;devices:L3Device[];routes:string[];error:string;report:string};
 export type L3API = { candidates:()=>Promise<string[]|null>;start:(config:Config)=>Promise<unknown>;status:()=>Promise<Status>;stop:()=>Promise<unknown> };
@@ -42,7 +43,8 @@ export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:
  <label>按网段筛选<select aria-label="按网段筛选" value={group} onChange={e=>setGroup(e.target.value)}><option value="">全部网段</option>{groups.sort().map(g=><option key={g}>{g}</option>)}</select></label>
  <p>SNMP 邻居表可能包含缓存记录。TCP 连接成功或明确被拒绝时会记录响应时间。</p>
  {visible.map((d,i)=><article key={d.ip+"/"+d.mac+"/"+i}><strong>{d.ip} {d.name}</strong>
- <p>{[d.kind,d.mac,d.vendor,d.segment,d.interface,d.port,d.vlan].filter(Boolean).join(" · ")}</p>
+ <DeviceIdentity device={d}/>
+ <small>{[d.segment,d.interface,d.port,d.vlan].filter(Boolean).join(" · ")}</small>
  {d.linkIPv6&&<p>IPv6 链路本地 · {d.linkIPv6}{d.ip===d.linkIPv6?" · IPv4 可能不在当前网段，已通过 IPv6 链路本地发现":""}</p>}
  {d.badges?.map(b=><strong className="audit-warn" key={b} title={badgeHint(b)}> {b} </strong>)}
  {d.tls&&<p>证书 · {[d.tls.cn,...(d.tls.organization||[]),...(d.tls.dnsNames||[]),d.tls.validity].filter(Boolean).join(" · ")} · {d.tls.notBefore.slice(0,10)} 至 {d.tls.notAfter.slice(0,10)}</p>}

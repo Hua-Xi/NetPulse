@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { DeviceIdentity, type Identity } from "./DeviceIdentity";
 import { useEffect, useState } from "react";
 import { askDiagnosticAI } from "./diagnosticAI";
 import { NVRStreams, type StreamSummary } from "./NVRStreams";
@@ -16,7 +17,7 @@ type Segment = {
 type Report = {
   verdict: string; tone: string; devices: number; checked: number; online: number; offline: number;
   disksBad: number; highStreams: number; liveMbps: number; configMbps: number; segment: Segment;
-  passive: string; actions?: string[];
+  passive: string; actions?: string[]; observations?: (Identity & {ip:string})[];
   recorders?: { ip: string; vendor: string; online: number; streams: StreamSummary; error?: string }[];
 };
 type Status = { running: boolean; mode: string; stage: string; report?: Report; error?: string };
@@ -127,6 +128,12 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
         <p>{counts(report)}</p><p>已上报实时合计 {report.liveMbps.toFixed(1)} Mbps · 配置上限合计 {report.configMbps.toFixed(1)} Mbps</p>
         <small>{report.passive}</small>
         {report.actions?.length ? <ol>{report.actions.map((action,i) => <li key={i}>{masked ? action.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g,"设备") : action}</li>)}</ol> : null}
+        {!!report.observations?.length && <details><summary>发现的设备 · {report.observations.length} 台</summary>
+          {report.observations.map((device,i) => <div key={device.ip + "/" + i}>
+            <strong>{masked ? "设备 " + (i+1) : device.ip}</strong>
+            {!masked && <DeviceIdentity device={device}/>}
+          </div>)}
+        </details>}
         {report.recorders?.map((recorder,i) => <details key={recorder.ip}>
           <summary>{masked ? "录像机 "+(i+1) : recorder.ip} · {recorder.vendor} · {recorder.error ? "需核对" : recorder.online + " 路在线"}</summary>
           {recorder.error ? <p>{masked ? "未完成体检" : recorder.error}</p> : <NVRStreams summary={recorder.streams} masked={masked} />}

@@ -1,3 +1,4 @@
+import { DeviceIdentity } from "./DeviceIdentity";
 import {useDecision} from "./Dialog";
 import { useCallback, useEffect, useState } from "react";
 import { fieldAPI } from "./FieldPages";
@@ -176,7 +177,8 @@ export function InventoryPage({
             {rows.slice(page * 50, page * 50 + 50).map((a) => (
               <tr key={a.key}>
                 <td>
-                  {a.last.address} {a.last.mac}
+                  {a.last.address}
+                  <DeviceIdentity device={a.last}/>
                   <div>
                     {a.last.vendor} {a.last.name}
                   </div>

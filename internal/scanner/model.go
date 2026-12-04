@@ -59,6 +59,8 @@ type PortGroup struct {
 	Count    int    `json:"count"`
 }
 type Host struct {
+	Model            string             `json:"model"`
+	Serial           string             `json:"serial"`
 	CameraIdentities []discovery.Device `json:"cameraIdentities,omitempty"`
 	CameraConflict   bool               `json:"cameraConflict,omitempty"`
 	Camera           *discovery.Device  `json:"camera,omitempty"`
@@ -68,8 +70,8 @@ type Host struct {
 	Discovery        string             `json:"discovery,omitempty"`
 	Address          string             `json:"address"`
 	Name             string             `json:"name,omitempty"`
-	MAC              string             `json:"mac,omitempty"`
-	Vendor           string             `json:"vendor,omitempty"`
+	MAC              string             `json:"mac"`
+	Vendor           string             `json:"vendor"`
 	OS               string             `json:"os,omitempty"`
 	Kind             string             `json:"kind"`
 	State            string             `json:"state"`

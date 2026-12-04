@@ -27,7 +27,7 @@ import (
 	"netpulse/internal/storage"
 )
 
-const version = "1.4.1"
+const version = "1.4.2"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {

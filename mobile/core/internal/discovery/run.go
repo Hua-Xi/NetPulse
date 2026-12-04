@@ -29,7 +29,7 @@ func addRecord(records observations, v Device) {
 	if !exists && len(records) >= 4096 {
 		return
 	}
-	row := network.Device{IP: v.IP, LinkIPv6: v.LinkIPv6, LinkPort: v.Port, MAC: k.mac, State: "online", Kind: v.Kind, Name: v.Model,
+	row := network.Device{IP: v.IP, LinkIPv6: v.LinkIPv6, LinkPort: v.Port, MAC: k.mac, State: "online", Kind: v.Kind, Name: v.Model, Model: v.Model,
 		Vendor: v.Vendor, ManagementURL: v.ManagementURL, Serial: v.Serial, Firmware: v.Firmware,
 		Mask: v.Mask, DefaultGateway: v.DefaultGateway, DHCP: v.DHCP, BootTime: v.BootTime,
 		Activation: v.Activation, ResetAbility: v.ResetAbility, HTTPPort: v.HTTPPort, SDKPort: v.SDKPort,
@@ -56,7 +56,7 @@ func mergeObservation(d *network.Device, row network.Device) {
 		dst   *string
 		value string
 	}{
-		{&d.LinkIPv6, row.LinkIPv6}, {&d.LinkPort, row.LinkPort}, {&d.Name, row.Name}, {&d.Kind, row.Kind}, {&d.Vendor, row.Vendor}, {&d.ManagementURL, row.ManagementURL},
+		{&d.LinkIPv6, row.LinkIPv6}, {&d.LinkPort, row.LinkPort}, {&d.Name, row.Name}, {&d.Model, row.Model}, {&d.Kind, row.Kind}, {&d.Vendor, row.Vendor}, {&d.ManagementURL, row.ManagementURL},
 		{&d.Serial, row.Serial}, {&d.Firmware, row.Firmware}, {&d.Mask, row.Mask}, {&d.DefaultGateway, row.DefaultGateway},
 		{&d.DHCP, row.DHCP}, {&d.BootTime, row.BootTime}, {&d.Activation, row.Activation}, {&d.ResetAbility, row.ResetAbility},
 		{&d.HTTPPort, row.HTTPPort}, {&d.SDKPort, row.SDKPort},

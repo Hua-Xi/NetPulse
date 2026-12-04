@@ -122,6 +122,7 @@ func observe(parent context.Context, ip netip.Addr, source string) Device {
 	for _, dev := range onvif {
 		if dev.IP == d.IP {
 			d.Name, d.URLs = dev.Model, endpoints
+			d.Model, d.Serial = dev.Model, dev.Serial
 			d.Kind = dev.Kind
 			d.Activation = dev.Activation
 			if dev.Vendor != "" {

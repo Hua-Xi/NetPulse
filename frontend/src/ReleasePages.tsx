@@ -1,3 +1,4 @@
+import { DeviceIdentity } from "./DeviceIdentity";
 import { readDrawing, useDrawingImage, FloorView } from "./CadFloor";
 import type { Drawing } from "./cad";
 import { GraphCanvas, PhotoPin, roleOf, exportFloor } from "./CanvasTools";
@@ -181,7 +182,8 @@ export function MatrixPage({ analyze }: { analyze: () => void }) {
                     <td>
                       {r.alias || r.model || r.ip}
                       <small>
-                        {r.ip} {r.mac}
+                        {r.ip}
+                        <DeviceIdentity device={r}/>
                       </small>
                     </td>
                     {r.cells.map((c, i) => (

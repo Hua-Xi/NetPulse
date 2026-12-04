@@ -13,9 +13,9 @@ import (
 
 type Device struct {
 	LinkIPv6           string   `json:"linkIPv6,omitempty"`
-	Kind               string   `json:"kind,omitempty"`
+	Kind               string   `json:"kind"`
 	ConflictingSerials []string `json:"conflictingSerials,omitempty"`
-	Serial             string   `json:"serial,omitempty"`
+	Serial             string   `json:"serial"`
 	Firmware           string   `json:"firmware,omitempty"`
 	HTTPPort           string   `json:"httpPort,omitempty"`
 	SDKPort            string   `json:"sdkPort,omitempty"`

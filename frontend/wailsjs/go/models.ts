@@ -2627,6 +2627,9 @@ export namespace inventory {
 	    }
 	}
 	export class Row {
+	    kind?: string;
+	    vendor?: string;
+	    serial?: string;
 	    key: string;
 	    ip: string;
 	    mac: string;
@@ -2641,6 +2644,9 @@ export namespace inventory {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.vendor = source["vendor"];
+	        this.serial = source["serial"];
 	        this.key = source["key"];
 	        this.ip = source["ip"];
 	        this.mac = source["mac"];
@@ -3025,6 +3031,8 @@ export namespace l3inventory {
 	    }
 	}
 	export class Device {
+	    model?: string;
+	    serial?: string;
 	    services?: string[];
 	    ip: string;
 	    mac: string;
@@ -3045,6 +3053,8 @@ export namespace l3inventory {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.model = source["model"];
+	        this.serial = source["serial"];
 	        this.services = source["services"];
 	        this.ip = source["ip"];
 	        this.mac = source["mac"];
@@ -6323,6 +6333,8 @@ export namespace scanner {
 	    }
 	}
 	export class Host {
+	    model?: string;
+	    serial?: string;
 	    cameraIdentities?: discovery.Device[];
 	    cameraConflict?: boolean;
 	    camera?: discovery.Device;
@@ -6345,6 +6357,8 @@ export namespace scanner {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.model = source["model"];
+	        this.serial = source["serial"];
 	        this.cameraIdentities = this.convertValues(source["cameraIdentities"], discovery.Device);
 	        this.cameraConflict = source["cameraConflict"];
 	        this.camera = this.convertValues(source["camera"], discovery.Device);

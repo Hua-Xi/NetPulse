@@ -69,7 +69,7 @@ func (a *App) WatchDiagStart(q watchdiag.Input) error {
 					}
 				}
 			}
-			rows = append(rows, watchdiag.Device{IP: d.IP, Vendor: d.Vendor, Kind: d.Kind, Name: d.Model, URL: url, MAC: d.MAC})
+			rows = append(rows, watchdiag.Device{IP: d.IP, Vendor: d.Vendor, Kind: d.Kind, Name: d.Model, Model: d.Model, Serial: d.Serial, URL: url, MAC: d.MAC})
 		}
 		return rows, e
 	}

@@ -80,7 +80,7 @@ func (a *App) StartL3Inventory(config l3inventory.Config) error {
 			}
 			for _, row := range rows {
 				if row.IP != "" {
-					config.LinkRows = append(config.LinkRows, l3inventory.Device{IP: row.IP, LinkIPv6: row.LinkIPv6, MAC: row.MAC, Name: row.Model, Vendor: row.Vendor, Kind: row.Kind, Activation: row.Activation, Evidence: row.Protocols, Port: row.Port})
+					config.LinkRows = append(config.LinkRows, l3inventory.Device{IP: row.IP, LinkIPv6: row.LinkIPv6, MAC: row.MAC, Name: row.Model, Model: row.Model, Serial: row.Serial, Vendor: row.Vendor, Kind: row.Kind, Activation: row.Activation, Evidence: row.Protocols, Port: row.Port})
 				}
 			}
 		}
@@ -96,7 +96,7 @@ func (a *App) StartL3Inventory(config l3inventory.Config) error {
 			if d.RTT > 0 {
 				state = "up"
 			}
-			h := scanner.Host{OS: d.Summary(), Address: d.IP, MAC: d.MAC, Name: d.Name, Vendor: d.Vendor, Kind: d.Kind, Discovery: strings.Join(d.Evidence, " / "), State: state}
+			h := scanner.Host{OS: d.Summary(), Address: d.IP, MAC: d.MAC, Name: d.Name, Model: d.Model, Serial: d.Serial, Vendor: d.Vendor, Kind: d.Kind, Discovery: strings.Join(d.Evidence, " / "), State: state}
 			for _, tag := range d.Evidence {
 				h.Evidence = append(h.Evidence, scanner.Evidence{ID: tag, Output: strings.TrimSpace(d.Segment + " " + d.Interface + " " + d.Port)})
 			}

@@ -22,13 +22,16 @@ type Cell struct {
 	Detail string `json:"detail"`
 }
 type Row struct {
-	Key   string   `json:"key"`
-	IP    string   `json:"ip"`
-	MAC   string   `json:"mac"`
-	Model string   `json:"model"`
-	Alias string   `json:"alias"`
-	Cells []Cell   `json:"cells"`
-	Tags  []string `json:"tags"`
+	Kind   string   `json:"kind"`
+	Vendor string   `json:"vendor"`
+	Serial string   `json:"serial"`
+	Key    string   `json:"key"`
+	IP     string   `json:"ip"`
+	MAC    string   `json:"mac"`
+	Model  string   `json:"model"`
+	Alias  string   `json:"alias"`
+	Cells  []Cell   `json:"cells"`
+	Tags   []string `json:"tags"`
 }
 type Matrix struct {
 	Columns []Column       `json:"columns"`
@@ -101,10 +104,25 @@ func Attendance(reports []scanner.Report, assets []Asset) (Matrix, error) {
 			if h.MAC != "" {
 				row.MAC = h.MAC
 			}
-			if h.Name != "" {
-				row.Model = h.Name
-			} else if row.Model == "" {
-				row.Model = h.Kind
+			if h.Model != "" {
+				row.Model = h.Model
+			}
+			if h.Kind != "" {
+				row.Kind = h.Kind
+			}
+			if h.Vendor != "" {
+				row.Vendor = h.Vendor
+			}
+			if h.Serial != "" {
+				row.Serial = h.Serial
+			}
+			if h.Camera != nil && !h.CameraConflict {
+				if row.Model == "" {
+					row.Model = h.Camera.Model
+				}
+				if row.Serial == "" {
+					row.Serial = h.Camera.Serial
+				}
 			}
 			cell := Cell{State: "在线"}
 			var notes []string

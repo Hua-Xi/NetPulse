@@ -89,6 +89,12 @@ func mergeDevice(rows []Device, d Device) []Device {
 	if old.MAC == "" {
 		old.MAC = d.MAC
 	}
+	if d.Model != "" && (old.Model == "" || newRank > oldRank) {
+		old.Model = d.Model
+	}
+	if d.Serial != "" && (old.Serial == "" || newRank > oldRank) {
+		old.Serial = d.Serial
+	}
 	if d.Name != "" && (old.Name == "" || newRank > oldRank) {
 		old.Name = d.Name
 	}

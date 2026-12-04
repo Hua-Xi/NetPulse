@@ -52,7 +52,7 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 		devices := []watchdiag.Device{}
 		for _, d := range r.Devices {
 			if !d.IPConflict && !d.IdentityAmbiguous {
-				devices = append(devices, watchdiag.Device{IP: d.IP, Vendor: d.Vendor, Kind: d.Kind, Name: d.Name, URL: d.ManagementURL, MAC: d.MAC})
+				devices = append(devices, watchdiag.Device{IP: d.IP, Vendor: d.Vendor, Kind: d.Kind, Name: d.Name, Model: d.Model, Serial: d.Serial, URL: d.ManagementURL, MAC: d.MAC})
 			}
 		}
 		return devices, e

@@ -1,6 +1,7 @@
 import {L3Inventory,type L3API,type L3Device} from "./L3Inventory";
 import PowerTimerCard from "./PowerTimerCard";
 import { attachAlias, mayAttachAlias, ROOT_ALIAS_CHANGE, useRootAliases } from "./RootAliases";
+import { DeviceIdentity } from "./DeviceIdentity";
 import { ScanRoster } from "./ScanRoster";
 import {CameraFields} from "./CameraRecovery";
 import { useEffect, useRef, useState } from "react";
@@ -351,7 +352,9 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
             </small>}
             {d.linkPort&&<small>对端接口 · {d.linkPort}</small>}
             {d.linkIPv6&&<small>{d.ip===d.linkIPv6?"IPv4 可能不在当前网段，已通过 IPv6 链路本地发现":"IPv6 链路本地 · "+d.linkIPv6}</small>}
-            <CameraFields d={d}/>
+            <DeviceIdentity device={d}/>
+            <div className="buttons">
+            <details><summary>更多设备字段</summary><CameraFields d={d}/></details>
             {!historical && !collision && !ambiguousIdentity(d,result.devices) && adapter && mayAttachAlias(root,adapter,d.ip) &&
               <button disabled={aliasJob.busy} onClick={() => void aliasJob.run(async () => {
                 setAttached({key,message:""});
@@ -367,6 +370,7 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
             <button onClick={() => { setCopiedKey(key); try { native().copyText(deviceSummary(result, d, historical)); setCopyNote("已复制设备摘要。"); }
               catch (e) { setCopyNote(message(e)); } }}>复制设备摘要</button>
             {copiedKey === key && <Notice>{copyNote}</Notice>}
+            </div>
             {flapping(d) && <button disabled={historical || collision} onClick={() => onProbe(d.ip)}>复测此地址</button>}
           </>}
         </div>;

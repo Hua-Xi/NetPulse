@@ -130,7 +130,7 @@ func (a *App) archiveDiscovery(r discovery.Result, at string) (int, error) {
 	}
 	var hosts []scanner.Host
 	for _, d := range r.Devices {
-		hosts = append(hosts, scanner.Host{Address: d.IP, MAC: d.MAC, Name: d.Model, Discovery: strings.TrimSpace(strings.Join(d.Protocols, " / ") + " " + d.Mask + " " + d.Port + " " + strings.Join(d.URLs, " ")), Vendor: d.Vendor, Kind: strings.Join(d.Protocols, " / "), State: "up"})
+		hosts = append(hosts, scanner.Host{Address: d.IP, MAC: d.MAC, Name: d.Model, Model: d.Model, Serial: d.Serial, Discovery: strings.TrimSpace(strings.Join(d.Protocols, " / ") + " " + d.Mask + " " + d.Port + " " + strings.Join(d.URLs, " ")), Vendor: d.Vendor, Kind: d.Kind, State: "up"})
 	}
 	return a.store.Archive(a.ctx, hosts, r.At)
 }

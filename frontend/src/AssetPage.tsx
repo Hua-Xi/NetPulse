@@ -1,5 +1,7 @@
 import { conflictingIPs, rowKey, useScanArrivals } from "./scanArrivals";
 import { RosterPanel } from "./RosterPanel";
+import {DeviceIdentity, identitySummary} from "./DeviceIdentity";
+import { ClipboardSetText } from "../wailsjs/runtime/runtime";
 import {CameraTable,useCameraFilter,type CameraDetails} from "./CameraFields";
 import { RoleBadge } from "./CanvasTools";
 import { useEffect, useMemo, useState } from "react";
@@ -30,6 +32,8 @@ type Service = {
   risk?: string;
 };
 type Host = {
+  model?:string;
+  serial?:string;
   camera?:CameraDetails;
   cameraConflict?:boolean;
   cameraIdentities?:CameraDetails[];
@@ -613,7 +617,7 @@ export function AssetPage({
                               <RoleBadge
                                 value={h.kind + " " + h.name + " " + h.vendor}
                               />{" "}
-                              {h.kind === "网关 / 路由器" ? "" : h.kind} {h.mac}
+                              <DeviceIdentity device={hostFields(h)}/>
                             </small>
                           </td>
                           <td>
@@ -775,6 +779,7 @@ export function HostList({ hosts:source, reportID }: { hosts: Host[]; reportID?:
               .filter((s) => s.state === "open")
               .map((s) => s.port)
               .join("、") || (h.cameraConflict && h.camera ? "端口归属待核对" : "未发现开放端口")}
+            <DeviceIdentity device={hostFields(h)}/>
           </summary>
           {expanded === hostKey(h) && (
             <>
@@ -785,6 +790,7 @@ export function HostList({ hosts:source, reportID }: { hosts: Host[]; reportID?:
                   ?.map((v) => v.ttl + " " + v.ip + " " + v.rtt + " ms")
                   .join(" → ")}
               </p>
+              <button type="button" onClick={() => void ClipboardSetText(identitySummary(h.address,hostFields(h)))}>复制设备摘要</button>
               {h.cameraConflict && h.camera ? <p>端口归属待核对</p> : <HostPorts host={h} />}
             </>
           )}
@@ -891,4 +897,10 @@ function HostPorts({ host: h }: { host: Host }) {
       )}
     </div>
   );
+}
+
+
+function hostFields(h:Host) {
+  const observed=h.cameraConflict ? undefined : h.camera;
+  return {kind:h.kind,model:h.model || observed?.model,serial:h.serial || observed?.serial,mac:h.mac || observed?.mac,vendor:h.vendor || observed?.vendor};
 }

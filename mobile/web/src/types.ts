@@ -25,6 +25,7 @@ export type Stage = {
   summary?: string;
 };
 export type Device = {
+  model?: string;
   linkPort?: string;
   linkIPv6?: string;
   kind?: string;

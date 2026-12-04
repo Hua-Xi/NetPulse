@@ -25,6 +25,8 @@ type Config struct {
 	Source       string   `json:"source"`
 }
 type Device struct {
+	Model      string       `json:"model"`
+	Serial     string       `json:"serial"`
 	LinkIPv6   string       `json:"linkIPv6,omitempty"`
 	TLS        *TLSIdentity `json:"tls,omitempty"`
 	SMB        *SMBIdentity `json:"smb,omitempty"`

@@ -16,13 +16,14 @@ import (
 )
 
 type Device struct {
+	Model             string `json:"model"`
 	LinkPort          string `json:"linkPort,omitempty"`
 	LinkIPv6          string `json:"linkIPv6,omitempty"`
 	MACFromNeighbor   bool   `json:"macFromNeighbor,omitempty"`
 	ManagementCheck   string `json:"managementCheck,omitempty"`
 	IPConflict        bool   `json:"ipConflict,omitempty"`
 	IdentityAmbiguous bool   `json:"identityAmbiguous,omitempty"`
-	Kind              string `json:"kind,omitempty"`
+	Kind              string `json:"kind"`
 	IP                string `json:"ip"`
 	MAC               string `json:"mac"`
 	Vendor            string `json:"vendor"`
@@ -30,7 +31,7 @@ type Device struct {
 	State             string `json:"state"`
 	Method            string `json:"method"`
 	ManagementURL     string `json:"managementUrl,omitempty"`
-	Serial            string `json:"serial,omitempty"`
+	Serial            string `json:"serial"`
 	Firmware          string `json:"firmware,omitempty"`
 	Mask              string `json:"mask,omitempty"`
 	DefaultGateway    string `json:"defaultGateway,omitempty"`

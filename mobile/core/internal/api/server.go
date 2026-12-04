@@ -453,10 +453,33 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		networkKey := surveyNetworkKey(links, link)
 		var report network.Report
 		if path == "scan" {
+			var local <-chan []network.Device
+			if link.Name != "" {
+				results := make(chan []network.Device, 1)
+				local = results
+				go func() {
+					var nic *net.Interface
+					if link.Index > 0 {
+						nic = &net.Interface{Name: link.Name, Index: link.Index}
+					}
+					found, _ := discovery.RunOnInterface(ctx, link.IP, nic)
+					results <- found.Devices
+				}()
+			}
 			if link.Name == "" {
 				report, err = network.ScanWithKnown(ctx, v.CIDR, knownScanIPs(project))
 			} else {
 				report, err = network.ScanOnLink(ctx, v.CIDR, scopedKnownIPs(project, networkKey), link)
+			}
+			if err == nil {
+				var lan []network.Device
+				if local != nil {
+					select {
+					case lan = <-local:
+					case <-ctx.Done():
+					}
+				}
+				fillScanIdentity(ctx, &report, lan, link.IP)
 			}
 		} else {
 			var nic *net.Interface
@@ -490,7 +513,7 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 				if state == "online" {
 					state = "up"
 				}
-				ds = append(ds, site.Device{Source: inventoryDiscoverySource(d), LinkIPv6: d.LinkIPv6, LinkPort: d.LinkPort, IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Name: d.Name, State: state, Kind: d.Kind})
+				ds = append(ds, site.Device{Source: inventoryDiscoverySource(d), LinkIPv6: d.LinkIPv6, LinkPort: d.LinkPort, IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Name: d.Name, Model: d.Model, Serial: d.Serial, State: state, Kind: d.Kind})
 			}
 		}
 		if err = s.observeFabricSurvey(gen, ds, path, report.Scope, report, networkKey); err != nil {

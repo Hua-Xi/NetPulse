@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"netpulse/internal/discovery"
 	"netpulse/internal/scanner"
-	"strings"
 )
 
 func discoveryKey(index int) string {
@@ -40,7 +39,7 @@ func (s *Store) SaveDiscovery(ctx context.Context, r discovery.Result) (discover
 		if len(d.Protocols) != 1 || d.Protocols[0] != "ARP" {
 			report.ArrivalRows = append(report.ArrivalRows, discovery.DeviceIdentity(d))
 		}
-		report.Hosts = append(report.Hosts, scanner.Host{Address: d.IP, MAC: d.MAC, Name: d.Model, Vendor: d.Vendor, State: "up", Kind: strings.Join(d.Protocols, " / "), Discovery: d.Port, Camera: &d, Services: []scanner.Service{}})
+		report.Hosts = append(report.Hosts, scanner.Host{Address: d.IP, MAC: d.MAC, Name: d.Model, Model: d.Model, Serial: d.Serial, Vendor: d.Vendor, State: "up", Kind: d.Kind, Discovery: d.Port, Camera: &d, Services: []scanner.Service{}})
 	}
 	err := s.saveScan(ctx, report, func(tx *sql.Tx) error {
 		var b []byte
