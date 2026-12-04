@@ -11,7 +11,6 @@ import (
 )
 
 func sendTCP(ctx context.Context, w wire, p frame, count *atomic.Uint64) error {
-
 	start := time.Now()
 	end := start.Add(time.Duration(p.Seconds) * time.Second)
 	// Allow one bounded final write so the receiver can drain normally.
@@ -19,9 +18,10 @@ func sendTCP(ctx context.Context, w wire, p frame, count *atomic.Uint64) error {
 	buffer := make([]byte, 64*1024)
 	written := uint64(0)
 	for time.Now().Before(end) && ctx.Err() == nil {
-		if p.LimitMbps != 0 {
+		if p.LimitMbps > 0 {
 			bits := (written + uint64(len(buffer))) * 8 * uint64(p.Flows)
-			due := start.Add(time.Duration(bits * 10)) // 100 Mbit/s shared by all flows.
+			// Valid phases run at most 30 seconds; the paced bit count fits in uint64 after scaling.
+			due := start.Add(time.Duration(bits * 1000 / uint64(p.LimitMbps)))
 			if due.After(end) {
 				if err := wait(ctx, end); err != nil {
 					return err

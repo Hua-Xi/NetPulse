@@ -176,7 +176,6 @@ func (m *Manager) StartGuarded(c Config, echo Echo) error {
 		if errors.As(context.Cause(measureCtx), &tripped) {
 			result.Protection = tripped.Error()
 		}
-		result.LimitMbps = c.LimitMbps
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.client.Running = false

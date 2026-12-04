@@ -19,7 +19,9 @@ type udpStats struct {
 }
 
 func newUDP(p frame) *udpStats {
-	return &udpStats{seen: make([]bool, p.Seconds*p.Mbps*1_000_000/(packetSize*8)+2)}
+	// Use wide arithmetic for the 30-second, 100 Mbps phase on 32-bit devices.
+	nominalPackets := int64(p.Seconds) * int64(p.Mbps) * 1_000_000 / (packetSize * 8)
+	return &udpStats{seen: make([]bool, nominalPackets+1024)}
 }
 
 func (u *udpStats) add(seq uint32, sent int64, arrived time.Time) {

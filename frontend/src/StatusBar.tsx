@@ -114,7 +114,10 @@ export function StatusBar({
 async function stopTask(r: Activity,notify:(s:string,error?:boolean)=>void) {
     try {
       switch (r.kind) {
-        case "watchdiag","watchdiag-segment":await api.WatchDiagStop();break;
+        case "watchdiag":
+        case "watchdiag-segment":
+          await api.WatchDiagStop();
+          break;
         case "lanbench":await api.LanBenchStop();break;
         case "lanbench-rx":await api.LanBenchStopReceiver();break;
         case "sink":await api.StopSessionSink(Number(r.id));break;

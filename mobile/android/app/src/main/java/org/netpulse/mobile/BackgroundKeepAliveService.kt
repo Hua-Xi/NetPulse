@@ -7,12 +7,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /** All lifecycle transitions are serialized on the main looper. The process may
@@ -139,7 +141,7 @@ class BackgroundKeepAliveService : Service() {
         val notification = NotificationCompat.Builder(this, channel).setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle("网脉正在后台运行").setContentText(intent?.getStringExtra("tasks") ?: "现场任务")
             .setContentIntent(pending).setOnlyAlertOnce(true).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).build()
-        startForeground(17920, notification)
+        ServiceCompat.startForeground(this, 17920, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         multicast(intent?.getBooleanExtra("discovery", false) == true)
         return START_NOT_STICKY
     }

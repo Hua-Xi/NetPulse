@@ -21,6 +21,7 @@ type Progress struct {
 }
 
 func run(ctx context.Context, c Config, dest netip.AddrPort, phases []frame, progress func(Progress)) (result Result, failure error) {
+	result.LimitMbps = c.LimitMbps
 	source := net.ParseIP(c.Source)
 	ctrl, err := dial(ctx, dest.String(), source)
 	if err != nil {

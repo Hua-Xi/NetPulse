@@ -3,6 +3,8 @@ package lanbench
 
 import (
 	"context"
+	"encoding/binary"
+	"encoding/hex"
 	"math"
 	"net"
 	"strings"
@@ -66,6 +68,36 @@ func TestLoopback(t *testing.T) {
 	u := v.Result.UDP
 	if u.Received == 0 || u.Average <= 0 || u.Average > 10.1 || u.Loss < 0 || u.Loss >= 100 || u.Bytes != uint64(u.Received)*packetSize {
 		t.Fatalf("UDP 统计异常: %+v", u)
+	}
+}
+
+func TestTCPLimit50Mbps(t *testing.T) {
+	var server, client Manager
+	defer server.Close()
+	defer client.Close()
+	if err := server.StartReceiver("127.0.0.1", freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	receiver := server.Status().Listener
+	cfg := Config{Target: receiver.Address, PIN: receiver.PIN, Mode: "tcp", Direction: "both", Seconds: 5, Flows: 4, LimitMbps: 50}
+	if err := client.Start(cfg); err != nil {
+		t.Fatal(err)
+	}
+	view := awaitClient(t, &client)
+	if view.Error != "" || view.Result == nil || view.Result.Download == nil || view.Result.Upload == nil || view.Result.LimitMbps != 50 {
+		t.Fatalf("50 Mbps 测速缺少结果: %+v", view)
+	}
+	for _, measurement := range []struct {
+		name string
+		rate float64
+	}{
+		{"下载", view.Result.Download.Average},
+		{"上传", view.Result.Upload.Average},
+	} {
+		t.Logf("%s实测 %.2f Mbps", measurement.name, measurement.rate)
+		if measurement.rate < 43 || measurement.rate > 51 {
+			t.Errorf("%s实际 %.2f Mbps，预期接近 50 Mbps", measurement.name, measurement.rate)
+		}
 	}
 }
 
@@ -191,6 +223,78 @@ func TestUDPStatistics(t *testing.T) {
 	// D = 10 ms, then 30 ms. J = 0.625 + (30 - 0.625)/16.
 	if r.Received != 3 || r.Loss != 40 || r.Reordered != 1 || math.Abs(r.Jitter-2.4609375) > 1e-9 || r.Bytes != 3600 {
 		t.Fatalf("UDP 统计异常: %+v", r)
+	}
+}
+
+func TestUDPResultAcceptsPacketsAboveNominal(t *testing.T) {
+	receiver, err := listen("127.0.0.1", freePort(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receiver.close()
+	control, err := dial(context.Background(), socketAddress(receiver.ip, receiver.port), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer control.Close()
+	if err := control.send(frame{Protocol: protocol, Kind: "open", PIN: receiver.code}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := control.require("ready"); err != nil {
+		t.Fatal(err)
+	}
+	// 30 seconds at 100 Mbps requires 3 billion bits, above int32's range.
+	if err := control.send(frame{Kind: "phase", Phase: "udp", Seconds: 30, Mbps: 100}); err != nil {
+		t.Fatal(err)
+	}
+	phase, err := control.require("phase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := hex.DecodeString(phase.Key)
+	if err != nil || len(key) != 16 {
+		t.Fatalf("无效会话密钥: %v", err)
+	}
+	udp, err := net.DialUDP("udp4", nil, receiver.udp.LocalAddr().(*net.UDPAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer udp.Close()
+
+	const sent = uint32(312500 + 3)
+	packet := make([]byte, packetSize)
+	copy(packet, key)
+	binary.BigEndian.PutUint32(packet[16:20], sent)
+	if _, err := udp.Write(packet); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for {
+		receiver.mu.Lock()
+		recorded := receiver.active.udp.highest == sent
+		receiver.mu.Unlock()
+		if recorded {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("超出理论包数的序号未被接收端记录")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := control.send(frame{Kind: "udp-done", Sent: sent}); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := control.require("udp-result")
+	if err != nil || reply.UDP == nil || reply.UDP.Sent != sent || reply.UDP.Received != 1 {
+		t.Fatalf("对端未返回超出理论包数的统计: %+v，%v", reply.UDP, err)
+	}
+}
+
+func TestLimited100MbpsDoesNotWarnAboutFastEthernet(t *testing.T) {
+	result := Result{Download: &Reading{Average: 94}, LimitMbps: 100}
+	estimate(&result)
+	if result.FastEthernet || result.WeakMbps != 94 || result.Cameras4 != 17 {
+		t.Fatalf("限速时仍须计算路数，但不能标为百兆降速：%+v", result)
 	}
 }
 

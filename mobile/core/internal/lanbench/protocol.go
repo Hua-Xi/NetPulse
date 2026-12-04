@@ -86,9 +86,14 @@ func estimate(result *Result) {
 	result.WeakMbps = rate
 	result.Cameras4 = int(rate * .75 / 4)
 	result.Cameras8 = int(rate * .75 / 8)
+	result.FastEthernet = false
+	if result.LimitMbps != 0 {
+		return
+	}
 	for _, reading := range []*Reading{result.Download, result.Upload} {
 		if reading != nil && reading.Average >= 80 && reading.Average <= 98 {
 			result.FastEthernet = true
+			return
 		}
 	}
 }
