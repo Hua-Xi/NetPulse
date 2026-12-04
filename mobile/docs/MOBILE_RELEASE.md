@@ -1,4 +1,4 @@
-# NetPulse Mobile 1.6.4 现场使用说明
+# NetPulse Mobile 1.6.5 现场使用说明
 
 ## 工程宝直连异网段设备
 

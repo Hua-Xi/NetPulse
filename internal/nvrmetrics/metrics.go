@@ -17,6 +17,9 @@ import (
 )
 
 type Stream struct {
+	FullRate   bool    `json:"fullRate,omitempty"`
+	SampleKbps float64 `json:"sampleKbps,omitempty"`
+	SampleFPS  float64 `json:"sampleFPS,omitempty"`
 	ID         string  `json:"id"`
 	IP         string  `json:"ip,omitempty"`
 	Codec      string  `json:"codec,omitempty"`
@@ -125,11 +128,16 @@ func field(row *Stream, k, v string) {
 		row.Width = int(num(v))
 	case "videoresolutionheight", "height":
 		row.Height = int(num(v))
-	case "maxframerate":
-		row.FPS = num(v)
-		if row.FPS > 120 {
-			row.FPS /= 100
+	case "maxframerate", "videoframerate":
+		fps, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(fps) || math.IsInf(fps, 0) || fps < 0 || fps > 100000 {
+			break
 		}
+		row.FullRate = fps == 0
+		if fps > 120 {
+			fps /= 100
+		}
+		row.FPS = fps
 	case "fps", "framerate":
 		row.FPS = num(v)
 	case "vbruppercap", "constantbitrate", "bitrate", "maxbitrate", "bitrateupperlimit":
@@ -169,6 +177,7 @@ func hik(rows map[string]Stream, data []byte) error {
 				Width    string `xml:"videoResolutionWidth"`
 				Height   string `xml:"videoResolutionHeight"`
 				FPS      string `xml:"maxFrameRate"`
+				AltFPS   string `xml:"videoFrameRate"`
 				Cap      string `xml:"vbrUpperCap"`
 				Constant string `xml:"constantBitRate"`
 				Live     string `xml:"currentBitRate"`
@@ -193,6 +202,9 @@ func hik(rows map[string]Stream, data []byte) error {
 		}
 		r := rows[id]
 		r.ID = id
+		if v.Video.FPS == "" {
+			v.Video.FPS = v.Video.AltFPS
+		}
 		for _, pair := range [][2]string{
 			{"ipAddress", v.Source}, {"ipAddress", v.StreamIP}, {"videoCodecType", v.Video.Codec}, {"smartCodec", v.Video.Smart},
 			{"width", v.Video.Width}, {"height", v.Video.Height}, {"maxFrameRate", v.Video.FPS},

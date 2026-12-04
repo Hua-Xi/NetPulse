@@ -1,4 +1,5 @@
 import {useEffect,useState} from "react";
+import {captureRoutes} from "./captureRoutingHints";
 
 import { DeviceIdentity } from "./DeviceIdentity";
 export type L3Device = {model?:string;serial?:string;linkIPv6?:string;services?:string[];badges?:string[];vlan?:string;tls?:{cn?:string;organization?:string[];dnsNames?:string[];notBefore:string;notAfter:string;validity:string};smb?:{computer?:string;domain?:string;dnsHost?:string;version?:string};ip:string;mac:string;name:string;vendor:string;kind:string;segment:string;interface:string;port:string;open:number[]|null;evidence:string[];urls:string[]|null;rtt:number};
@@ -8,13 +9,21 @@ export type L3API = { candidates:()=>Promise<string[]|null>;start:(config:Config
 export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:L3API;source?:string;actions?:(device:L3Device)=>React.ReactNode;openReport?:(id:string)=>void;exportRows?:(rows:L3Device[])=>void}){
  const [gateways,setGateways]=useState(false);
  const [scope,setScope]=useState(""),[target,setTarget]=useState(""),[community,setCommunity]=useState(""),[ports,setPorts]=useState(false);
- const [candidates,setCandidates]=useState<string[]>([]),[status,setStatus]=useState<Status>(),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[group,setGroup]=useState(""),[filter,setFilter]=useState("");
+ const [candidates,setCandidates]=useState<string[]>(captureRoutes),[status,setStatus]=useState<Status>(),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[group,setGroup]=useState(""),[filter,setFilter]=useState("");
  useEffect(()=>{
   let live=true, timer:ReturnType<typeof setTimeout>;
   async function poll(){try{const next=await api.status();if(live)setStatus(next)}catch(e){if(live)setNote(String(e))}
     finally{if(live)timer=setTimeout(()=>void poll(),1200)}}
   void poll();return ()=>{live=false;clearTimeout(timer)};
  },[api]);
+ useEffect(()=>{
+  function add(event:Event) {
+   const value=(event as CustomEvent<string>).detail;
+   if(value) setCandidates(list=>list.indexOf(value)<0?list.concat(value):list);
+  }
+  window.addEventListener("netpulse-l3-routing-hint",add);
+  return ()=>window.removeEventListener("netpulse-l3-routing-hint",add);
+ },[]);
  const run=async(op:()=>Promise<unknown>)=>{setBusy(true);setNote("");try{await op();setStatus(await api.status())}catch(e){setNote(String(e))}finally{setBusy(false)}};
  const toggle=(net:string)=>{const list=scope.split(/[,，;\s]+/).filter(Boolean);setScope((list.indexOf(net)>=0?list.filter(p=>p!==net):list.concat(net)).join(", "))};
  const devices=status?.devices||[], groups:string[]=[];
@@ -25,7 +34,7 @@ export function L3Inventory({api, source="",actions,openReport,exportRows}:{api:
  <h3>三层跨网段透视</h3>
  <fieldset disabled={busy||status?.running}>
  <label>本次授权网段或 IP<input value={scope} onChange={e=>setScope(e.target.value)} placeholder="10.10.1.0/24, 10.10.2.8"/></label>
- <button type="button" onClick={()=>void run(async()=>{const v=await api.candidates()||[];setCandidates(v);if(!v.length)setNote("未发现可用候选，请手工填写现场网段。")})}>读取本机候选网段</button>
+ <button type="button" onClick={()=>void run(async()=>{const v=await api.candidates()||[];setCandidates(v.concat(captureRoutes()));if(!v.length)setNote("未发现可用候选，请手工填写现场网段。")})}>读取本机候选网段</button>
  {(candidates.concat(status?.routes||[])).filter((x,i,a)=>a.indexOf(x)===i).map(net=><button type="button" key={net} aria-pressed={scope.split(/[,，;\s]+/).indexOf(net)>=0} onClick={()=>toggle(net)}>{net}</button>)}
  <label><input type="checkbox" checked={gateways} onChange={e=>setGateways(e.target.checked)}/>先探通网关再扫网段（推荐，省时间）</label>
  <details><summary>核心交换机 SNMP 全网透视</summary>

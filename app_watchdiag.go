@@ -12,12 +12,15 @@ import (
 	"strings"
 	"time"
 
+	"netpulse/internal/cctv"
 	"netpulse/internal/cctvprov"
 	"netpulse/internal/discovery"
 	"netpulse/internal/envcheck"
+	"netpulse/internal/l3inventory"
 	"netpulse/internal/nvr"
 	"netpulse/internal/packetdiag"
 	"netpulse/internal/ping"
+	"netpulse/internal/toolbox"
 	"netpulse/internal/vault"
 	"netpulse/internal/watchdiag"
 )
@@ -29,6 +32,49 @@ func (a *App) WatchDiagDiscover(q watchdiag.Input) (watchdiag.Survey, error) {
 	w, err := watchDiagWork(q)
 	if err != nil {
 		return watchdiag.Survey{}, err
+	}
+	w.Site = a.CurrentProject()
+	if q.Cross {
+		var passive func(context.Context) ([]packetdiag.RoutingHint, error)
+		if discovery.PassiveAvailable() {
+			passive = func(ctx context.Context) ([]packetdiag.RoutingHint, error) {
+				an := packetdiag.New([]netip.Prefix{w.Scope.Masked()}, nil)
+				err := discovery.CapturePackets(ctx, q.Adapter, func(frame []byte, _ int, at time.Time) { an.Observe(frame, at) })
+				if errors.Is(err, context.DeadlineExceeded) {
+					err = nil
+				}
+				return an.Report(time.Now()).Routing, err
+			}
+		}
+		w.Extend = func(ctx context.Context, input watchdiag.Input) (watchdiag.CrossResult, error) {
+			return watchdiag.CrossSurvey(ctx, input, w.Scope, w.Gateway, func(ctx context.Context) watchdiag.CrossEvidence {
+				hints := watchdiag.CrossEvidence{Routes: []string{w.Gateway}}
+				if peers, e := toolbox.ActiveSockets(ctx); e == nil {
+					for _, peer := range peers {
+						hints.Peers = append(hints.Peers, l3inventory.Peer{Source: peer.PortInfo.Address, Address: peer.Remote, Port: peer.RemotePort})
+					}
+				} else {
+					hints.Notice = "本机活跃 TCP 连接表不可用。"
+				}
+				phase, cancel := context.WithTimeout(ctx, 3*time.Second)
+				defer cancel()
+				if a.netcard != nil {
+					if inv, e := a.netcard.Inspect(phase); e == nil {
+						for _, route := range inv.Routes {
+							if route.Index == q.Adapter {
+								hints.Routes = append(hints.Routes, route.Destination)
+							}
+						}
+						for _, nic := range inv.Adapters {
+							if nic.Index == q.Adapter {
+								hints.Routes = append(hints.Routes, nic.DNS...)
+							}
+						}
+					}
+				}
+				return hints
+			}, passive)
+		}
 	}
 	survey, err := a.watchDiag.Discover(a.ctx, q, w)
 	if err != nil {
@@ -64,6 +110,7 @@ func (a *App) WatchDiagStart(q watchdiag.Input) error {
 	if err != nil {
 		return err
 	}
+	w.Site = a.CurrentProject()
 	if len(q.Targets) == 0 && a.store != nil {
 		project := a.CurrentProject()
 		w.Load = func(d watchdiag.Device) (string, string, error) {
@@ -84,6 +131,33 @@ func (a *App) WatchDiagStart(q watchdiag.Input) error {
 		}
 	} else if q.Remember {
 		return errors.New("本机加密凭据存储不可用，请取消勾选后重试")
+	}
+	if len(q.Targets) == 0 && a.store != nil {
+		w.History = func(ctx context.Context) []watchdiag.Sight {
+			records, _ := a.store.RecentScans(ctx, 10)
+			var history []watchdiag.Sight
+			var adapterScope string
+			interfaces, _ := discovery.Adapters()
+			for _, nic := range interfaces {
+				if nic.Index == q.Adapter {
+					adapterScope = discovery.AdapterScope(nic)
+					break
+				}
+			}
+			for _, item := range records {
+				report, err := a.store.Scan(ctx, item.ID)
+				if err != nil || adapterScope == "" || report.ArrivalScope != fmt.Sprintf("go-%x", sha256.Sum256([]byte(report.Scope+"/"+adapterScope))) {
+					continue
+				}
+				for _, h := range report.Hosts {
+					if h.State != "up" || h.CameraConflict {
+						continue
+					}
+					history = append(history, watchdiag.Sight{At: report.Time, Device: watchdiag.ObservedDevice{IP: h.Address, Kind: h.Kind, Model: h.Model, Serial: h.Serial, MAC: h.MAC, Vendor: h.Vendor}})
+				}
+			}
+			return history
+		}
 	}
 	return a.watchDiag.Start(q, w)
 }
@@ -165,6 +239,7 @@ func watchDiagWork(q watchdiag.Input) (watchdiag.Work, error) {
 		for _, c := range report.Channels {
 			if c.State == "在线" {
 				out.Online++
+				out.OnlineChannels = append(out.OnlineChannels, c.ID)
 			}
 			if c.State == "离线" {
 				out.Offline++
@@ -183,6 +258,23 @@ func watchDiagWork(q watchdiag.Input) (watchdiag.Work, error) {
 	w.Echo = func(ctx context.Context, ip string) watchdiag.Point {
 		sample := ping.Probe(ctx, ping.Config{Target: ip, Address: ip, Source: from, Protocol: "icmp", TimeoutMS: 400, Count: 1}, 1)
 		return watchdiag.Point{OK: sample.Status == "success", Unknown: sample.Status != "success" && sample.Status != "timeout", RTT: sample.RTTMs}
+	}
+	w.Sample = func(ctx context.Context, d watchdiag.Device, channel, user, password string, seconds int) (float64, float64, error) {
+		target, err := watchdiag.StreamURL(d, channel)
+		if err != nil {
+			return 0, 0, err
+		}
+		result, err := cctv.Audit(ctx, nil, cctv.Request{Targets: []string{target}, User: user, Password: password, Seconds: seconds, Transport: "tcp"})
+		if cctvprov.Blocked(d.IP) {
+			return 0, 0, watchdiag.ErrSampleDenied
+		}
+		if err != nil {
+			return 0, 0, err
+		}
+		if len(result) != 1 || result[0].Issue != "" {
+			return 0, 0, errors.New("未读到录像机 RTSP 视频样本")
+		}
+		return result[0].Metrics.Mbps * 1000, result[0].Metrics.FPS, nil
 	}
 	return w, nil
 }

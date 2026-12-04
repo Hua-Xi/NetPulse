@@ -30,3 +30,15 @@ func TestDahuaReadStopsOnDenied(t *testing.T) {
 		t.Fatalf("鉴权拒绝后不得继续发请求：%d %v", count, err)
 	}
 }
+
+func TestHikFullFrameRateAndAlternateTag(t *testing.T) {
+	rows := map[string]Stream{}
+	err := hik(rows, []byte(`<StreamingChannelList>
+<StreamingChannel><id>101</id><Video><maxFrameRate>0</maxFrameRate></Video></StreamingChannel>
+<StreamingChannel><id>201</id><Video><videoFrameRate>2500</videoFrameRate></Video></StreamingChannel>
+<StreamingChannel><id>301</id><Video><maxFrameRate>unknown</maxFrameRate></Video></StreamingChannel>
+</StreamingChannelList>`))
+	if err != nil || !rows["1"].FullRate || rows["1"].FPS != 0 || rows["2"].FPS != 25 || rows["3"].FullRate {
+		t.Fatalf("%+v %v", rows, err)
+	}
+}

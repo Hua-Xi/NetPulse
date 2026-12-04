@@ -197,7 +197,7 @@ func (c *client) request(method, uri, extra string) (response, error) {
 		if _, e = io.ReadFull(c.r, out.body); e != nil {
 			return out, bad
 		}
-		if cctvprov.LoginHeadersRejected(func(k string) string { return out.h[strings.ToLower(k)] }) || cctvprov.LoginRejected(out.code, []byte(strings.Join(fields[2:], " "))) || cctvprov.LoginRejected(out.code, out.body) || out.code == 401 && (header != "" || attempt != 0 || c.cred.User == "" || out.h["www-authenticate"] == "") {
+		if out.code == 403 || cctvprov.LoginHeadersRejected(func(k string) string { return out.h[strings.ToLower(k)] }) || cctvprov.LoginRejected(out.code, []byte(strings.Join(fields[2:], " "))) || cctvprov.LoginRejected(out.code, out.body) || out.code == 401 && (header != "" || attempt != 0 || c.cred.User == "" || out.h["www-authenticate"] == "") {
 			return out, fmt.Errorf("RTSP %d：%w", out.code, cctvprov.Trip(c.host))
 		}
 		if out.code != 401 {

@@ -111,7 +111,8 @@ func netOrder(v uint16) uint16 {
 }
 
 type layerResult struct {
-	Findings []string `json:"findings,omitempty"`
+	Routing  []packetdiag.RoutingHint `json:"routing,omitempty"`
+	Findings []string                 `json:"findings,omitempty"`
 	Report
 	Data    []byte `json:"data,omitempty"`
 	Clipped bool   `json:"clipped,omitempty"`
@@ -242,7 +243,9 @@ func observeLink(parent context.Context, nic *net.Interface, source netip.Prefix
 	}
 	result.Report = a.finish(time.Since(start))
 	if health != nil {
-		for _, f := range health.Report(time.Now()).Findings {
+		report := health.Report(time.Now())
+		result.Routing = report.Routing
+		for _, f := range report.Findings {
 			if f.Kind == "arp-conflict" || f.Kind == "dhcp-multiple" {
 				result.Findings = append(result.Findings, f.Title+" "+f.Target)
 			}

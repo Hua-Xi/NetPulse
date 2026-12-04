@@ -25,6 +25,9 @@ func lookupVendor(mac string) string { return oui.LookupVendor(mac) }
 var checkPorts = []int{80, 443, 554, 8000, 8080, 8443, 37777, 22, 23, 445, 3389, 9100}
 
 func observe(parent context.Context, ip netip.Addr, source string) Device {
+	return observePorts(parent, ip, source, checkPorts, false)
+}
+func observePorts(parent context.Context, ip netip.Addr, source string, ports []int, surveillance bool) Device {
 	var d Device
 	d.IP = ip.String()
 	ctx, cancel := context.WithTimeout(parent, 800*time.Millisecond)
@@ -33,7 +36,7 @@ func observe(parent context.Context, ip netip.Addr, source string) Device {
 	defer stopPorts()
 	var wg sync.WaitGroup
 	var lock sync.Mutex
-	for _, port := range checkPorts {
+	for _, port := range ports {
 		wg.Add(1)
 		go func(port int) {
 			defer wg.Done()
@@ -57,10 +60,12 @@ func observe(parent context.Context, ip netip.Addr, source string) Device {
 	}
 	wg.Wait()
 	sort.Ints(d.Open)
-	if d.RTT == 0 || parent.Err() != nil {
+	if (d.RTT == 0 && !surveillance) || parent.Err() != nil {
 		return d
 	}
-	d.Evidence = []string{"L3-TCP"}
+	if d.RTT > 0 {
+		d.Evidence = []string{"L3-TCP"}
+	}
 	baseline(&d)
 	var endpoints []string
 	var onvif []discovery.Device
@@ -105,6 +110,9 @@ func observe(parent context.Context, ip netip.Addr, source string) Device {
 	}()
 	go func() {
 		defer wg.Done()
+		if surveillance {
+			return
+		}
 		q := nbQuery()
 		if q != nil {
 			name, mac, group = nbStatus(udpRead(ctx, source, ip, 137, q), binary.BigEndian.Uint16(q))

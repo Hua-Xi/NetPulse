@@ -13,8 +13,12 @@ import (
 	"time"
 
 	"netpulse.mobile/internal/cctv"
+	"netpulse.mobile/internal/cctvguard"
+	"netpulse.mobile/internal/cctvrtsp"
 	"netpulse.mobile/internal/discovery"
+	"netpulse.mobile/internal/l3inventory"
 	"netpulse.mobile/internal/network"
+	"netpulse.mobile/internal/packetdiag"
 	"netpulse.mobile/internal/rootprobe"
 	"netpulse.mobile/internal/watchdiag"
 )
@@ -46,7 +50,8 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 		return nil, errors.New("请选中连接监控网的 IPv4 网卡")
 	}
 	prefix := netip.PrefixFrom(ip, nic.Prefix)
-	w := watchdiag.Work{Scope: prefix, Gateway: nic.Gateway}
+	project, _ := s.store.Snapshot()
+	w := watchdiag.Work{Scope: prefix, Gateway: nic.Gateway, Site: project.Project.ID}
 	w.Discover = func(ctx context.Context) ([]watchdiag.Device, error) {
 		iface, _ := net.InterfaceByName(nic.Name)
 		r, e := discovery.RunOnInterface(ctx, nic.IP, iface)
@@ -57,6 +62,35 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 		return devices, e
 	}
 	if action == "discover" {
+		if q.Cross {
+			var passive func(context.Context) ([]packetdiag.RoutingHint, error)
+			if s.root.Status() {
+				passive = func(ctx context.Context) ([]packetdiag.RoutingHint, error) {
+					raw, err := s.root.Call(ctx, rootprobe.Request{Action: "radar", Adapter: nic.Name, Source: nic.IP, Seconds: 3, HealthOnly: true})
+					if err != nil {
+						return nil, err
+					}
+					var report struct {
+						Routing []packetdiag.RoutingHint `json:"routing"`
+					}
+					err = json.Unmarshal(raw, &report)
+					return report.Routing, err
+				}
+			}
+			w.Extend = func(ctx context.Context, q watchdiag.Input) (watchdiag.CrossResult, error) {
+				return watchdiag.CrossSurvey(ctx, q, prefix, nic.Gateway, func(context.Context) watchdiag.CrossEvidence {
+					hints := watchdiag.CrossEvidence{Routes: append(append([]string{nic.Gateway}, nic.Routes...), nic.DNS...)}
+					peers, e := network.EstablishedTCPPeers()
+					if e != nil {
+						hints.Notice = "当前 Android 未开放本机活跃 TCP 连接表，可指定补充网段。"
+					}
+					for _, peer := range peers {
+						hints.Peers = append(hints.Peers, l3inventory.Peer{Source: peer.Source, Address: peer.Address, Port: peer.Port})
+					}
+					return hints
+				}, passive)
+			}
+		}
 		return s.watchDiag.Discover(r.Context(), q, w)
 	}
 	if s.root.Status() {
@@ -102,6 +136,7 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 		for _, c := range report.Channels {
 			if c.Status == "在线" {
 				out.Online++
+				out.OnlineChannels = append(out.OnlineChannels, c.ID)
 			}
 			if c.Status == "离线" {
 				out.Offline++
@@ -117,6 +152,45 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 			out.Error = "未读到通道、码流或硬盘状态"
 		}
 		return out
+	}
+	w.Sample = func(ctx context.Context, d watchdiag.Device, channel, user, password string, seconds int) (float64, float64, error) {
+		target, err := watchdiag.StreamURL(d, channel)
+		if err != nil {
+			return 0, 0, err
+		}
+		result, err := cctvrtsp.Probe(ctx, cctvrtsp.Request{URL: target, Username: user, Password: password, Seconds: seconds})
+		if cctvguard.Blocked(d.IP) {
+			return 0, 0, watchdiag.ErrSampleDenied
+		}
+		return result.Kbps, result.FPS, err
+	}
+	if len(q.Targets) == 0 {
+		key := surveyNetworkKey(s.net.Links(), nic)
+		w.History = func(context.Context) []watchdiag.Sight {
+			var history []watchdiag.Sight
+			if key == "" {
+				return nil
+			}
+			for i := len(project.Scans) - 1; i >= max(0, len(project.Scans)-16); i-- {
+				scan := project.Scans[i]
+				if !scan.Complete || scan.NetworkKey != key || scan.Adapter != nic.Name || scan.LocalIP != nic.IP {
+					continue
+				}
+				for _, d := range scan.Devices {
+					if d.State != "online" && d.State != "up" && d.State != "在线" {
+						continue
+					}
+					row := watchdiag.ObservedDevice{IP: d.IP, Kind: d.Kind, Model: d.Model, Serial: d.Serial, MAC: d.MAC, Vendor: d.Vendor}
+					for _, port := range d.Ports {
+						if port.State == "open" {
+							row.Open = append(row.Open, port.Number)
+						}
+					}
+					history = append(history, watchdiag.Sight{At: scan.Time, Device: row})
+				}
+			}
+			return history
+		}
 	}
 	if err = s.watchDiag.Start(q, w); err != nil {
 		return nil, err

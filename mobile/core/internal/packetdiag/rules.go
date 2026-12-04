@@ -198,6 +198,10 @@ func (a *Analyzer) Report(now time.Time) Report {
 		x, y := r.Neighbors[i], r.Neighbors[j]
 		return x.MAC+"/"+x.Port+"/"+x.Protocol < y.MAC+"/"+y.Port+"/"+y.Protocol
 	})
+	for _, hint := range a.routing {
+		r.Routing = append(r.Routing, hint)
+	}
+	sort.Slice(r.Routing, func(i, j int) bool { return r.Routing[i].key() < r.Routing[j].key() })
 	seen := make(map[[3]string]Finding, len(a.findings))
 	for k, v := range a.findings {
 		seen[k] = v
@@ -271,7 +275,7 @@ func vlanLabel(vlan uint16) string {
 func (r Report) brief(masked bool) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "## NetPulse 抓包诊断\n共采集 %d 帧。以下是本次观测窗口内的线索。\n", r.Frames)
-	if len(r.Neighbors) == 0 && len(r.Findings) == 0 {
+	if len(r.Neighbors) == 0 && len(r.Findings) == 0 && len(r.Routing) == 0 {
 		out.WriteString("- 本轮未捕获可确认的链路或故障线索。\n")
 	}
 	for _, n := range r.Neighbors[:min(8, len(r.Neighbors))] {
@@ -280,6 +284,24 @@ func (r Report) brief(masked bool) string {
 		} else {
 			fmt.Fprintf(&out, "- %s：%s · %s · 端口 %s · %s · 管理地址 %s · %s\n", n.Protocol, n.Name, n.Model, n.Port, n.PortDescription, n.Management, vlanLabel(uint16(n.VLAN)))
 		}
+	}
+	for _, h := range r.Routing[:min(12, len(r.Routing))] {
+		fmt.Fprintf(&out, "- %s 路由组播线索", h.Protocol)
+		if !masked {
+			fmt.Fprintf(&out, " · 源地址 %s", h.Source)
+			if h.Group != nil {
+				fmt.Fprintf(&out, " · 组 %d", *h.Group)
+			}
+			if h.Priority != nil {
+				fmt.Fprintf(&out, " · 优先级 %d", *h.Priority)
+			}
+			for _, item := range []struct{ label, value string }{{"状态", h.State}, {"虚拟网关", h.VirtualIP}, {"Router ID", h.RouterID}, {"候选直连网段", h.Network}} {
+				if item.value != "" {
+					fmt.Fprintf(&out, " · %s %s", item.label, item.value)
+				}
+			}
+		}
+		out.WriteByte('\n')
 	}
 	for _, f := range r.Findings[:min(16, len(r.Findings))] {
 		fmt.Fprintf(&out, "- %s", f.Title)

@@ -16,12 +16,18 @@ import (
 )
 
 type Input struct {
-	Adapter   int         `json:"adapter"`
-	Source    string      `json:"source"`
-	Critical  string      `json:"critical"`
-	Remember  bool        `json:"remember"`
-	Targets   []Target    `json:"targets"`
-	Recorders []Selection `json:"recorders"`
+	DisableSample bool        `json:"disableSample"`
+	SampleIP      string      `json:"sampleIP"`
+	SampleChannel string      `json:"sampleChannel"`
+	Cross         bool        `json:"cross"`
+	ExtraScope    string      `json:"extraScope"`
+	SNMPCommunity string      `json:"snmpCommunity"`
+	Adapter       int         `json:"adapter"`
+	Source        string      `json:"source"`
+	Critical      string      `json:"critical"`
+	Remember      bool        `json:"remember"`
+	Targets       []Target    `json:"targets"`
+	Recorders     []Selection `json:"recorders"`
 }
 
 type Selection struct {
@@ -33,25 +39,31 @@ type Selection struct {
 }
 
 type Device struct {
-	IP       string `json:"ip"`
-	Vendor   string `json:"vendor"`
-	Kind     string `json:"kind"`
-	Model    string `json:"model"`
-	Serial   string `json:"serial"`
-	MAC      string `json:"mac"`
-	Saved    bool   `json:"saved"`
-	URL      string `json:"-"`
-	Conflict bool   `json:"-"`
+	Open       []int  `json:"-"`
+	Cross      bool   `json:"cross,omitempty"`
+	Unverified bool   `json:"unverified,omitempty"`
+	IP         string `json:"ip"`
+	Vendor     string `json:"vendor"`
+	Kind       string `json:"kind"`
+	Model      string `json:"model"`
+	Serial     string `json:"serial"`
+	MAC        string `json:"mac"`
+	Saved      bool   `json:"saved"`
+	URL        string `json:"-"`
+	Conflict   bool   `json:"-"`
 }
 
 type Survey struct {
-	Recorders []Device `json:"recorders"`
-	Findings  []string `json:"findings"`
+	Candidates []string `json:"candidates,omitempty"`
+	Notes      []string `json:"notes,omitempty"`
+	Recorders  []Device `json:"recorders"`
+	Findings   []string `json:"findings"`
 }
 
 type surveySnapshot struct {
 	Survey
 	adapter      int
+	site         string
 	scope        netip.Prefix
 	expires      time.Time
 	observations []ObservedDevice
@@ -65,47 +77,56 @@ type selectedRecorder struct {
 	save           bool
 }
 type ObservedDevice struct {
-	IP     string `json:"ip"`
-	Kind   string `json:"kind"`
-	Model  string `json:"model"`
-	MAC    string `json:"mac"`
-	Vendor string `json:"vendor"`
-	Serial string `json:"serial"`
+	Open     []int  `json:"-"`
+	Conflict bool   `json:"-"`
+	IP       string `json:"ip"`
+	Kind     string `json:"kind"`
+	Model    string `json:"model"`
+	MAC      string `json:"mac"`
+	Vendor   string `json:"vendor"`
+	Serial   string `json:"serial"`
 }
 type Recorder struct {
-	IP       string             `json:"ip"`
-	Vendor   string             `json:"vendor"`
-	Online   int                `json:"online"`
-	Offline  int                `json:"offline"`
-	DisksBad int                `json:"disksBad"`
-	Streams  nvrmetrics.Summary `json:"streams"`
-	Error    string             `json:"error,omitempty"`
-	Notice   string             `json:"notice,omitempty"`
+	SampleNotice   string             `json:"sampleNotice,omitempty"`
+	OnlineChannels []string           `json:"-"`
+	IP             string             `json:"ip"`
+	Vendor         string             `json:"vendor"`
+	Online         int                `json:"online"`
+	Offline        int                `json:"offline"`
+	DisksBad       int                `json:"disksBad"`
+	Streams        nvrmetrics.Summary `json:"streams"`
+	Error          string             `json:"error,omitempty"`
+	Notice         string             `json:"notice,omitempty"`
 }
 
 type Result struct {
-	Observations []ObservedDevice `json:"observations,omitempty"`
-	Verdict      string           `json:"verdict"`
-	Tone         string           `json:"tone"`
-	Devices      int              `json:"devices"`
-	Checked      int              `json:"checked"`
-	Online       int              `json:"online"`
-	Offline      int              `json:"offline"`
-	DisksBad     int              `json:"disksBad"`
-	LiveMbps     float64          `json:"liveMbps"`
-	ConfigMbps   float64          `json:"configMbps"`
-	HighStreams  int              `json:"highStreams"`
-	Recorders    []Recorder       `json:"recorders"`
-	Segment      Segment          `json:"segment"`
-	Passive      string           `json:"passive"`
-	Findings     []string         `json:"findings"`
-	Actions      []string         `json:"actions"`
+	Reconciliation *Reconciliation  `json:"reconciliation,omitempty"`
+	Observations   []ObservedDevice `json:"observations,omitempty"`
+	Verdict        string           `json:"verdict"`
+	Tone           string           `json:"tone"`
+	Devices        int              `json:"devices"`
+	Checked        int              `json:"checked"`
+	Online         int              `json:"online"`
+	Offline        int              `json:"offline"`
+	DisksBad       int              `json:"disksBad"`
+	LiveMbps       float64          `json:"liveMbps"`
+	ConfigMbps     float64          `json:"configMbps"`
+	HighStreams    int              `json:"highStreams"`
+	Recorders      []Recorder       `json:"recorders"`
+	Segment        Segment          `json:"segment"`
+	Passive        string           `json:"passive"`
+	Findings       []string         `json:"findings"`
+	Actions        []string         `json:"actions"`
 }
 
 type Work struct {
+	Sample   SampleFunc
+	Site     string
+	History  func(context.Context) []Sight
 	Scope    netip.Prefix
 	Gateway  string
 	Discover func(context.Context) ([]Device, error)
+	Extend   func(context.Context, Input) (CrossResult, error)
 	Passive  func(context.Context) ([]string, error)
 	Inspect  func(context.Context, Device, string, string) Recorder
 	Load     func(Device) (string, string, error)
@@ -153,13 +174,13 @@ func summarizeSurvey(scope netip.Prefix, found []Device) surveySnapshot {
 		if !PrivateIP(d.IP) || d.IP == scope.Addr().String() {
 			continue
 		}
-		survey.observations = append(survey.observations, ObservedDevice{d.IP, d.Kind, d.Model, d.MAC, d.Vendor, d.Serial})
+		survey.observations = append(survey.observations, ObservedDevice{IP: d.IP, Kind: d.Kind, Model: d.Model, MAC: d.MAC, Vendor: d.Vendor, Serial: d.Serial, Open: d.Open, Conflict: d.Conflict})
 		if seen[d.IP] || d.Conflict {
 			survey.blocked[d.IP] = true
 		}
 		seen[d.IP] = true
 		ip, _ := netip.ParseAddr(d.IP)
-		if !scope.Contains(ip) {
+		if !scope.Contains(ip) && !d.Cross {
 			continue
 		}
 		if strings.Contains(d.Kind, "解码") && survey.decoder == "" {
@@ -176,6 +197,9 @@ func summarizeSurvey(scope netip.Prefix, found []Device) surveySnapshot {
 	if len(survey.blocked) > 0 {
 		survey.Findings = append(survey.Findings, "发现同一地址有多条设备身份，已跳过该地址的凭据请求。")
 	}
+	for i := range survey.observations {
+		survey.observations[i].Conflict = survey.blocked[survey.observations[i].IP]
+	}
 	for ip, d := range chosen {
 		if !survey.blocked[ip] {
 			survey.Recorders = append(survey.Recorders, d)
@@ -189,18 +213,38 @@ func (m *Manager) Discover(ctx context.Context, q Input, w Work) (Survey, error)
 	if w.Discover == nil || !w.Scope.IsValid() {
 		return Survey{}, errors.New("请选择现场网卡")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5500*time.Millisecond)
-	defer cancel()
-	found, err := w.Discover(ctx)
+	var cross CrossResult
+	var crossErr error
+	var wg sync.WaitGroup
+	if q.Cross && w.Extend != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			phase, cancel := context.WithTimeout(ctx, 37*time.Second)
+			defer cancel()
+			cross, crossErr = w.Extend(phase, q)
+		}()
+	}
+	phase, cancel := context.WithTimeout(ctx, 5500*time.Millisecond)
+	found, err := w.Discover(phase)
+	cancel()
+	wg.Wait()
+	if crossErr != nil {
+		return Survey{}, crossErr
+	}
 	if err != nil {
 		return Survey{}, err
 	}
-	snapshot := summarizeSurvey(w.Scope, found)
-	snapshot.scope, snapshot.adapter, snapshot.expires = w.Scope, q.Adapter, time.Now().Add(10*time.Minute)
+	if ctx.Err() != nil {
+		return Survey{}, ctx.Err()
+	}
+	snapshot := summarizeSurvey(w.Scope, append(found, cross.Devices...))
+	snapshot.Candidates, snapshot.Notes = cross.Candidates, cross.Notes
+	snapshot.scope, snapshot.adapter, snapshot.expires, snapshot.site = w.Scope, q.Adapter, time.Now().Add(10*time.Minute), w.Site
 	m.mu.Lock()
 	m.survey = snapshot
 	m.mu.Unlock()
-	return Survey{Recorders: slices.Clone(snapshot.Recorders), Findings: slices.Clone(snapshot.Findings)}, nil
+	return Survey{Recorders: slices.Clone(snapshot.Recorders), Findings: slices.Clone(snapshot.Findings), Candidates: slices.Clone(snapshot.Candidates), Notes: slices.Clone(snapshot.Notes)}, nil
 }
 
 func (survey surveySnapshot) resolve(q Input, w Work) ([]selectedRecorder, error) {
@@ -276,7 +320,7 @@ func pipeline(ctx context.Context, q Input, w Work, survey surveySnapshot, devic
 	for _, row := range devices {
 		d := row.device
 		if !slices.ContainsFunc(result.Observations, func(observed ObservedDevice) bool { return observed.IP == d.IP }) {
-			result.Observations = append(result.Observations, ObservedDevice{d.IP, d.Kind, d.Model, d.MAC, d.Vendor, d.Serial})
+			result.Observations = append(result.Observations, ObservedDevice{IP: d.IP, Kind: d.Kind, Model: d.Model, MAC: d.MAC, Vendor: d.Vendor, Serial: d.Serial, Open: d.Open, Conflict: d.Conflict})
 		}
 	}
 	if q.Critical == "" {
@@ -332,6 +376,10 @@ func pipeline(ctx context.Context, q Input, w Work, survey surveySnapshot, devic
 	}
 	wg.Wait()
 	cancel()
+	if !q.DisableSample && w.Sample != nil {
+		progress("RTSP 短时取样")
+		automaticSamples(ctx, rows, devices, w.Sample)
+	}
 	result.Recorders = rows
 	result.Passive = passive
 	result.Findings = append(result.Findings, passiveFindings...)
@@ -357,6 +405,12 @@ func pipeline(ctx context.Context, q Input, w Work, survey surveySnapshot, devic
 			}
 		}
 	}
+	var history []Sight
+	if w.History != nil && survey.scope.IsValid() {
+		history = w.History(ctx)
+	}
+	audit := reconcile(w.Scope, result.Observations, rows, history)
+	result.Reconciliation = &audit
 	progress("分段 Ping 对照")
 	var frames []Frame
 	if len(reps) > 0 {
@@ -438,12 +492,14 @@ type Status struct {
 }
 
 type Manager struct {
-	mu     sync.Mutex
-	state  Status
-	cancel context.CancelFunc
-	done   chan struct{}
-	closed bool
-	survey surveySnapshot
+	mu        sync.Mutex
+	state     Status
+	cancel    context.CancelFunc
+	done      chan struct{}
+	closed    bool
+	survey    surveySnapshot
+	lastScope netip.Prefix
+	lastSite  string
 }
 
 func (m *Manager) Start(q Input, w Work) error {
@@ -456,26 +512,53 @@ func (m *Manager) Start(q Input, w Work) error {
 		return errors.New("整网诊断正在运行或工作台已关闭")
 	}
 	survey := m.survey
-	if survey.scope != w.Scope || survey.adapter != q.Adapter || time.Now().After(survey.expires) {
+	if survey.scope != w.Scope || survey.adapter != q.Adapter || survey.site != w.Site || time.Now().After(survey.expires) {
 		survey = surveySnapshot{}
 	}
 	devices, err := survey.resolve(q, w)
 	if err != nil {
 		return err
 	}
+	var existing *Result
+	index := -1
+	if q.SampleIP != "" {
+		existing = m.state.Report
+		if len(devices) != 1 || devices[0].device.IP != q.SampleIP || w.Sample == nil || existing == nil || m.state.Mode != "network" ||
+			m.lastScope != w.Scope || m.lastSite != w.Site {
+			return errors.New("请先完成该录像机的体检，再选择要实测的通道")
+		}
+		index = slices.IndexFunc(existing.Recorders, func(r Recorder) bool { return r.IP == q.SampleIP && r.Vendor == devices[0].device.Vendor })
+		if index < 0 || q.SampleChannel == "" || len(samplingPlan(existing.Recorders[index], q.SampleChannel)) == 0 {
+			return errors.New("该录像机没有可用的所选通道")
+		}
+	}
 	q.Recorders = nil
-	ctx, cancel := context.WithTimeout(context.Background(), 33*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
 	done := make(chan struct{})
 	m.cancel, m.done = cancel, done
 	mode := "network"
 	if len(q.Targets) > 0 {
 		mode = "segment"
 	}
-	m.state = Status{Running: true, StartedAt: time.Now().UnixMilli(), Mode: mode, Stage: "准备中"}
+	m.state = Status{Running: true, StartedAt: time.Now().UnixMilli(), Mode: mode, Stage: "准备中", Report: existing}
 	go func() {
 		defer cancel()
 		defer close(done)
-		r, e := pipeline(ctx, q, w, survey, devices, func(stage string) { m.mu.Lock(); m.state.Stage = stage; m.mu.Unlock() })
+		progress := func(stage string) { m.mu.Lock(); m.state.Stage = stage; m.mu.Unlock() }
+		var r Result
+		var e error
+		if index >= 0 {
+			progress("RTSP 手动取样")
+			r = *existing
+			r.Recorders = slices.Clone(r.Recorders)
+			r.Recorders[index].SampleNotice = ""
+			phase, cancel := context.WithTimeout(ctx, 22*time.Second)
+			collectSamples(phase, &r.Recorders[index], devices[0], q.SampleChannel, w.Sample)
+			cancel()
+			e = ctx.Err()
+		} else {
+			r, e = pipeline(ctx, q, w, survey, devices, progress)
+		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.state.Running = false
@@ -484,6 +567,7 @@ func (m *Manager) Start(q Input, w Work) error {
 			m.state.Error = "诊断未完整结束：" + e.Error()
 		}
 		m.state.Report = &r
+		m.lastScope, m.lastSite = w.Scope, w.Site
 	}()
 	return nil
 }

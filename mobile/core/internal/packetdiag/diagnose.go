@@ -36,11 +36,12 @@ type Finding struct {
 	Devices []Device `json:"devices,omitempty"`
 }
 type Report struct {
-	Frames    int        `json:"frames"`
-	Neighbors []Neighbor `json:"neighbors"`
-	Findings  []Finding  `json:"findings"`
-	Brief     string     `json:"brief"`
-	Redacted  string     `json:"redacted"`
+	Routing   []RoutingHint `json:"routing,omitempty"`
+	Frames    int           `json:"frames"`
+	Neighbors []Neighbor    `json:"neighbors"`
+	Findings  []Finding     `json:"findings"`
+	Brief     string        `json:"brief"`
+	Redacted  string        `json:"redacted"`
 }
 
 var be = binary.BigEndian
@@ -314,6 +315,7 @@ type Analyzer struct {
 	lookup    func(string) string
 	frames    int
 	neighbors map[string]Neighbor
+	routing   map[string]RoutingHint
 	ghost     map[Device]bool
 	arp       map[arpKey]map[string]Device
 	dhcp      map[dhcpKey]map[string]Device
@@ -325,7 +327,7 @@ type Analyzer struct {
 }
 
 func New(prefixes []netip.Prefix, lookup func(string) string) *Analyzer {
-	return &Analyzer{prefixes: prefixes, lookup: lookup, neighbors: make(map[string]Neighbor), ghost: make(map[Device]bool),
+	return &Analyzer{prefixes: prefixes, lookup: lookup, neighbors: make(map[string]Neighbor), routing: make(map[string]RoutingHint), ghost: make(map[Device]bool),
 		arp: make(map[arpKey]map[string]Device), dhcp: make(map[dhcpKey]map[string]Device), syns: make(map[flow]syn),
 		sequence: make(map[flow]sequence), dns: make(map[dnsKey]time.Time), camera: make(map[string]timed), findings: make(map[[3]string]Finding)}
 }
@@ -395,6 +397,12 @@ func (a *Analyzer) Observe(raw []byte, at time.Time) {
 			}
 		}
 		return
+	}
+	for _, hint := range routing(f) {
+		key := hint.key()
+		if _, exists := a.routing[key]; exists || len(a.routing) < 96 {
+			a.routing[key] = hint
+		}
 	}
 	p := decodePacket(f)
 	if p.protocol == 0 {

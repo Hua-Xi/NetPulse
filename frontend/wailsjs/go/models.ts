@@ -8599,6 +8599,13 @@ export namespace watchdiag {
 	    }
 	}
 	export class Input {
+	    cross?: boolean;
+	    extraScope?: string;
+	    snmpCommunity?: string;
+	    disableSample?: boolean;
+	    sampleIP?: string;
+	    sampleChannel?: string;
+
 	    adapter: number;
 	    source: string;
 	    critical: string;
@@ -8613,6 +8620,13 @@ export namespace watchdiag {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.adapter = source["adapter"];
+	        this.cross = source["cross"];
+	        this.extraScope = source["extraScope"];
+	        this.snmpCommunity = source["snmpCommunity"];
+	        this.disableSample = source["disableSample"];
+	        this.sampleIP = source["sampleIP"];
+	        this.sampleChannel = source["sampleChannel"];
+
 	        this.source = source["source"];
 	        this.critical = source["critical"];
 	        this.remember = source["remember"];
@@ -8639,6 +8653,8 @@ export namespace watchdiag {
 		}
 	}
 	export class Device {
+	    cross?: boolean;
+	    unverified?: boolean;
 	    ip: string;
 	    vendor: string;
 	    kind: string;
@@ -8653,6 +8669,8 @@ export namespace watchdiag {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cross = source["cross"];
+	        this.unverified = source["unverified"];
 	        this.ip = source["ip"];
 	        this.vendor = source["vendor"];
 	        this.kind = source["kind"];
@@ -8663,6 +8681,8 @@ export namespace watchdiag {
 	    }
 	}
 	export class Survey {
+	    candidates?: string[];
+	    notes?: string[];
 	    recorders: Device[];
 	    findings: string[];
 
@@ -8672,11 +8692,14 @@ export namespace watchdiag {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.candidates = source["candidates"];
+	        this.notes = source["notes"];
 	        this.recorders = source["recorders"];
 	        this.findings = source["findings"];
 	    }
 	}
 	export class Recorder {
+	    sampleNotice?: string;
 	    ip: string;
 	    vendor: string;
 	    online: number;
@@ -8692,6 +8715,7 @@ export namespace watchdiag {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sampleNotice = source["sampleNotice"];
 	        this.ip = source["ip"];
 	        this.vendor = source["vendor"];
 	        this.online = source["online"];

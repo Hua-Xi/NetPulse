@@ -121,7 +121,7 @@ func TestNVRWizardIndependentCredentials(t *testing.T) {
 				{IP: right.IP, Vendor: right.Vendor, User: "second", Password: "second-pass"},
 			}}
 			found, err := m.Discover(ctx, q, w)
-			if err != nil || len(found.Recorders) != 1 || found.Recorders[0] != left {
+			if err != nil || len(found.Recorders) != 1 || found.Recorders[0].IP != left.IP || found.Recorders[0].Serial != left.Serial {
 				t.Fatalf("device-only discovery returned %+v, %v", found, err)
 			}
 			if len(started) != 0 {

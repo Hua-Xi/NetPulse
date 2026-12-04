@@ -31,6 +31,7 @@ type Request struct {
 }
 
 type Report struct {
+	Kbps          float64 `json:"kbps,omitempty"`
 	SourceIP      string  `json:"sourceIP,omitempty"`
 	FPS           float64 `json:"fps"`
 	Lost          int     `json:"lost"`
@@ -383,13 +384,19 @@ func probeOnLink(ctx context.Context, in Request, allowLoopback bool, local net.
 	if e != nil {
 		return Report{}, e
 	}
-	channel, e := interleaved(r.h.Get("Transport"))
-	if e != nil {
-		return Report{}, e
-	}
 	session, _, _ := strings.Cut(r.h.Get("Session"), ";")
 	if session == "" || !headerSafe(session) {
 		return Report{}, errWire
+	}
+	defer func() {
+		if !cctvguard.Blocked(host) && ctx.Err() == nil {
+			conn.SetWriteDeadline(time.Now().Add(150 * time.Millisecond))
+			_ = p.write("TEARDOWN", u.String(), http.Header{"Session": {session}})
+		}
+	}()
+	channel, e := interleaved(r.h.Get("Transport"))
+	if e != nil {
+		return Report{}, e
 	}
 	r, e = request("PLAY", u.String(), http.Header{"Session": {session}})
 	if e != nil {
@@ -442,9 +449,6 @@ func probeOnLink(ctx context.Context, in Request, allowLoopback bool, local net.
 	if first == nil && len(s.received) == 0 && !in.IncludeEvidence {
 		return Report{}, errors.New("取样期间没有收到视频 RTP 数据")
 	}
-	// Release stream resources without waiting behind media already buffered on TCP.
-	conn.SetWriteDeadline(time.Now().Add(150 * time.Millisecond))
-	_ = p.write("TEARDOWN", u.String(), http.Header{"Session": {session}})
 	if first != nil {
 		if first.IsZero() {
 			return Report{}, ErrNoFrame
@@ -461,6 +465,7 @@ func probeOnLink(ctx context.Context, in Request, allowLoopback bool, local net.
 }
 
 type sample struct {
+	bytes    int64
 	received map[int]bool
 	frames   map[uint32]bool
 	lo, hi   int
@@ -518,10 +523,14 @@ func (s *sample) add(p []byte, pt int) error {
 			s.lo = seq
 		}
 	}
+	if s.received[seq] {
+		return nil
+	}
 	if len(s.received) >= 250000 {
 		return errors.New("样本过大，请缩短取样时间")
 	}
 	s.received[seq] = true
+	s.bytes += int64(len(p))
 	s.frames[binary.BigEndian.Uint32(p[4:8])] = true
 	return nil
 }
@@ -529,6 +538,7 @@ func (s *sample) report(codec string, dt float64) Report {
 	want := s.hi - s.lo + 1
 	lost := want - len(s.received)
 	return Report{
+		Kbps: math.Round(float64(s.bytes)*8/dt) / 1000,
 		FPS:  math.Round(float64(len(s.frames))/dt*100) / 100,
 		Lost: lost, LossPercent: math.Round(float64(lost)/float64(want)*10000) / 100,
 		Packets: len(s.received), Frames: len(s.frames), SampleSeconds: math.Round(dt*1000) / 1000,

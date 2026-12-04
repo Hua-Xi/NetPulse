@@ -23,7 +23,7 @@ func (s *Server) dropCommand(r *http.Request, op string) (any, error) {
 		for _, nic := range s.net.Links().Interfaces {
 			links = append(links, p2pdrop.Interface{Index: nic.Index, Name: nic.Name, IP: nic.IP, Bits: nic.Prefix})
 		}
-		e := s.drop.Start(filepath.Join(s.store.Directory(), "p2pdrop"), "", "android", "1.6.4", links...)
+		e := s.drop.Start(filepath.Join(s.store.Directory(), "p2pdrop"), "", "android", "1.6.5", links...)
 		if e == nil {
 			s.drop.Hint(q.IP)
 		}
