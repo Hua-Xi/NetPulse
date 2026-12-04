@@ -725,7 +725,11 @@ export function LanBenchStopReceiver():Promise<void>;
 
 import {watchdiag} from '../models';
 
+export function WatchDiagDiscover(arg1:watchdiag.Input):Promise<watchdiag.Survey>;
+
 export function WatchDiagExport(arg1:string):Promise<string>;
+
+export function WatchDiagSaved(arg1:string,arg2:string):Promise<boolean>;
 
 export function WatchDiagStart(arg1:watchdiag.Input):Promise<void>;
 

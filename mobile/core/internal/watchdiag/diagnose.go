@@ -16,17 +16,54 @@ import (
 )
 
 type Input struct {
-	Adapter    int      `json:"adapter"`
-	Source     string   `json:"source"`
-	User       string   `json:"user"`
-	Password   string   `json:"password"`
-	Critical   string   `json:"critical"`
-	Additional string   `json:"additional"`
-	Remember   bool     `json:"remember"`
-	Targets    []Target `json:"targets"`
+	Adapter   int         `json:"adapter"`
+	Source    string      `json:"source"`
+	Critical  string      `json:"critical"`
+	Remember  bool        `json:"remember"`
+	Targets   []Target    `json:"targets"`
+	Recorders []Selection `json:"recorders"`
 }
 
-type Device struct{ IP, Vendor, Kind, Name, URL, MAC, Model, Serial string }
+type Selection struct {
+	IP         string `json:"ip"`
+	Vendor     string `json:"vendor"`
+	User       string `json:"user"`
+	Password   string `json:"password"`
+	Discovered bool   `json:"discovered"`
+}
+
+type Device struct {
+	IP       string `json:"ip"`
+	Vendor   string `json:"vendor"`
+	Kind     string `json:"kind"`
+	Model    string `json:"model"`
+	Serial   string `json:"serial"`
+	MAC      string `json:"mac"`
+	Saved    bool   `json:"saved"`
+	URL      string `json:"-"`
+	Conflict bool   `json:"-"`
+}
+
+type Survey struct {
+	Recorders []Device `json:"recorders"`
+	Findings  []string `json:"findings"`
+}
+
+type surveySnapshot struct {
+	Survey
+	adapter      int
+	scope        netip.Prefix
+	expires      time.Time
+	observations []ObservedDevice
+	blocked      map[string]bool
+	decoder      string
+}
+
+type selectedRecorder struct {
+	device         Device
+	user, password string
+	save           bool
+}
 type ObservedDevice struct {
 	IP     string `json:"ip"`
 	Kind   string `json:"kind"`
@@ -43,6 +80,7 @@ type Recorder struct {
 	DisksBad int                `json:"disksBad"`
 	Streams  nvrmetrics.Summary `json:"streams"`
 	Error    string             `json:"error,omitempty"`
+	Notice   string             `json:"notice,omitempty"`
 }
 
 type Result struct {
@@ -70,25 +108,9 @@ type Work struct {
 	Discover func(context.Context) ([]Device, error)
 	Passive  func(context.Context) ([]string, error)
 	Inspect  func(context.Context, Device, string, string) Recorder
+	Load     func(Device) (string, string, error)
+	Save     func(Device, string, string) error
 	Echo     Echo
-}
-
-func extra(text string) (Device, error) {
-	parts := strings.Fields(text)
-	if len(parts) == 0 {
-		return Device{}, nil
-	}
-	if len(parts) > 2 || !PrivateIP(parts[0]) {
-		return Device{}, errors.New("额外 NVR 请填写局域网 IPv4，可在地址后加 hikvision 或 dahua")
-	}
-	d := Device{IP: parts[0], Kind: "录像机", Vendor: "hikvision"}
-	if len(parts) == 2 {
-		d.Vendor = strings.ToLower(parts[1])
-	}
-	if d.Vendor != "dahua" && d.Vendor != "hikvision" {
-		return Device{}, errors.New("额外 NVR 品牌请选择 hikvision 或 dahua")
-	}
-	return d, nil
 }
 
 func (q Input) validate(work Work) error {
@@ -96,19 +118,18 @@ func (q Input) validate(work Work) error {
 		return errors.New("请选择有局域网 IPv4 的现场网卡")
 	}
 	if len(q.Targets) > 0 {
+		if len(q.Recorders) > 0 {
+			return errors.New("录像机体检和独立分段采样请分别运行")
+		}
 		return validTargets(q.Targets)
 	}
-	if strings.TrimSpace(q.User) == "" || len(q.User) > 128 || q.Password == "" || len(q.Password) > 512 {
-		return errors.New("请填写已知的录像机账号和密码")
+	if work.Inspect == nil || len(q.Recorders) == 0 || len(q.Recorders) > 32 {
+		return errors.New("请勾选 1 至 32 台录像机参加本轮体检")
 	}
 	if q.Critical != "" && !PrivateIP(q.Critical) {
 		return errors.New("关键业务 IP 须为局域网 IPv4")
 	}
-	if work.Discover == nil || work.Inspect == nil {
-		return errors.New("当前环境无法执行录像机体检")
-	}
-	_, e := extra(q.Additional)
-	return e
+	return nil
 }
 
 func cameraVendor(v string) string {
@@ -121,50 +142,107 @@ func cameraVendor(v string) string {
 	return ""
 }
 
-func discoverTargets(scope netip.Prefix, found []Device, additional Device, critical, gateway string) ([]Device, []Target, []string) {
-	addr := func(raw string) netip.Addr { ip, _ := netip.ParseAddr(raw); return ip }
+func summarizeSurvey(scope netip.Prefix, found []Device) surveySnapshot {
+	survey := surveySnapshot{
+		Survey:  Survey{Recorders: []Device{}, Findings: []string{}},
+		blocked: make(map[string]bool),
+	}
 	chosen := map[string]Device{}
 	seen := map[string]bool{}
-	conflicts := map[string]bool{}
-	var findings []string
 	for _, d := range found {
 		if !PrivateIP(d.IP) || d.IP == scope.Addr().String() {
 			continue
 		}
-		if seen[d.IP] {
-			conflicts[d.IP] = true
+		survey.observations = append(survey.observations, ObservedDevice{d.IP, d.Kind, d.Model, d.MAC, d.Vendor, d.Serial})
+		if seen[d.IP] || d.Conflict {
+			survey.blocked[d.IP] = true
 		}
 		seen[d.IP] = true
-		if strings.Contains(d.Kind, "解码") && critical == "" {
-			critical = d.IP
+		ip, _ := netip.ParseAddr(d.IP)
+		if !scope.Contains(ip) {
+			continue
+		}
+		if strings.Contains(d.Kind, "解码") && survey.decoder == "" {
+			survey.decoder = d.IP
 		}
 		if !strings.Contains(d.Kind, "录像") && !strings.Contains(strings.ToUpper(d.Kind), "NVR") {
 			continue
 		}
 		d.Vendor = cameraVendor(d.Vendor)
-		if d.Vendor != "" && scope.Contains(addr(d.IP)) {
+		if d.Vendor != "" {
 			chosen[d.IP] = d
 		}
 	}
-	if additional.IP != "" {
-		if old, ok := chosen[additional.IP]; ok {
-			if old.Vendor != additional.Vendor && additional.Vendor == "dahua" {
-				chosen[additional.IP] = additional
-			}
-		} else {
-			chosen[additional.IP] = additional
-		}
+	if len(survey.blocked) > 0 {
+		survey.Findings = append(survey.Findings, "发现同一地址有多条设备身份，已跳过该地址的凭据请求。")
 	}
-	if len(conflicts) > 0 {
-		findings = append(findings, "发现同一地址有多条设备身份，已跳过该地址的凭据请求。")
-	}
-	devices := []Device{}
 	for ip, d := range chosen {
-		if !conflicts[ip] {
-			devices = append(devices, d)
+		if !survey.blocked[ip] {
+			survey.Recorders = append(survey.Recorders, d)
 		}
 	}
-	sort.Slice(devices, func(i, j int) bool { return devices[i].IP < devices[j].IP })
+	sort.Slice(survey.Recorders, func(i, j int) bool { return survey.Recorders[i].IP < survey.Recorders[j].IP })
+	return survey
+}
+
+func (m *Manager) Discover(ctx context.Context, q Input, w Work) (Survey, error) {
+	if w.Discover == nil || !w.Scope.IsValid() {
+		return Survey{}, errors.New("请选择现场网卡")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5500*time.Millisecond)
+	defer cancel()
+	found, err := w.Discover(ctx)
+	if err != nil {
+		return Survey{}, err
+	}
+	snapshot := summarizeSurvey(w.Scope, found)
+	snapshot.scope, snapshot.adapter, snapshot.expires = w.Scope, q.Adapter, time.Now().Add(10*time.Minute)
+	m.mu.Lock()
+	m.survey = snapshot
+	m.mu.Unlock()
+	return Survey{Recorders: slices.Clone(snapshot.Recorders), Findings: slices.Clone(snapshot.Findings)}, nil
+}
+
+func (survey surveySnapshot) resolve(q Input, w Work) ([]selectedRecorder, error) {
+	rows := make([]selectedRecorder, 0, len(q.Recorders))
+	seen := make(map[string]bool)
+	for _, sel := range q.Recorders {
+		vendor := cameraVendor(sel.Vendor)
+		if !PrivateIP(sel.IP) || sel.IP == w.Scope.Addr().String() || vendor == "" {
+			return nil, errors.New("请填写录像机的局域网 IPv4 并选择海康或大华")
+		}
+		if survey.blocked[sel.IP] || seen[sel.IP] {
+			return nil, fmt.Errorf("%s 的地址重复或存在 IP 冲突，请核对后再试", sel.IP)
+		}
+		seen[sel.IP] = true
+		d := Device{IP: sel.IP, Vendor: vendor, Kind: "录像机"}
+		index := slices.IndexFunc(survey.Recorders, func(candidate Device) bool { return candidate.IP == sel.IP })
+		if index >= 0 {
+			d = survey.Recorders[index]
+			if d.Vendor != vendor {
+				return nil, fmt.Errorf("%s 的品牌与本轮发现结果不同，请核对", sel.IP)
+			}
+		} else if sel.Discovered {
+			return nil, fmt.Errorf("%s 的发现记录已失效，请重新扫描或手动添加", sel.IP)
+		}
+		user, password := strings.TrimSpace(sel.User), sel.Password
+		save := q.Remember && password != ""
+		if password == "" && w.Load != nil {
+			var err error
+			user, password, err = w.Load(d)
+			if err != nil {
+				return nil, fmt.Errorf("%s 的本机凭据无法读取，请重新填写", d.IP)
+			}
+		}
+		if strings.TrimSpace(user) == "" || len(user) > 128 || password == "" || len(password) > 512 {
+			return nil, fmt.Errorf("请填写 %s 的已知账号和密码", sel.IP)
+		}
+		rows = append(rows, selectedRecorder{d, user, password, save})
+	}
+	return rows, nil
+}
+
+func pingTargets(scope netip.Prefix, devices []selectedRecorder, critical, gateway string) []Target {
 	targets := []Target{}
 	add := func(ip, group string) {
 		if !PrivateIP(ip) || ip == scope.Addr().String() || slices.ContainsFunc(targets, func(t Target) bool { return t.IP == ip }) {
@@ -174,62 +252,55 @@ func discoverTargets(scope netip.Prefix, found []Device, additional Device, crit
 	}
 	add(critical, Platform)
 	add(gateway, Platform)
-	for _, d := range devices {
+	for _, row := range devices {
+		ip, _ := netip.ParseAddr(row.device.IP)
 		group := Core
-		if scope.Contains(addr(d.IP)) {
+		if scope.Contains(ip) {
 			group = Access
 		}
-		add(d.IP, group)
+		add(row.device.IP, group)
 	}
-	return devices, targets, findings
+	return targets
 }
 
-func pipeline(ctx context.Context, q Input, w Work, progress func(string)) (Result, error) {
+func pipeline(ctx context.Context, q Input, w Work, survey surveySnapshot, devices []selectedRecorder, progress func(string)) (Result, error) {
 	var result Result
 	if len(q.Targets) > 0 {
 		progress("分段 Ping 采样")
 		result.Segment = Analyze(q.Targets, sample(ctx, q.Targets, w.Echo))
 		return result, ctx.Err()
 	}
-	progress("发现局域网设备")
-	phase, cancel := context.WithTimeout(ctx, 5200*time.Millisecond)
-	var found []Device
-	var scanErr error
+	result.Observations = slices.Clone(survey.observations)
+	result.Devices = len(result.Observations)
+	result.Findings = slices.Clone(survey.Findings)
+	for _, row := range devices {
+		d := row.device
+		if !slices.ContainsFunc(result.Observations, func(observed ObservedDevice) bool { return observed.IP == d.IP }) {
+			result.Observations = append(result.Observations, ObservedDevice{d.IP, d.Kind, d.Model, d.MAC, d.Vendor, d.Serial})
+		}
+	}
+	if q.Critical == "" {
+		q.Critical = survey.decoder
+	}
+	targets := pingTargets(w.Scope, devices, q.Critical, w.Gateway)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() { defer wg.Done(); found, scanErr = w.Discover(phase) }()
+	var passiveFindings []string
 	result.Passive = "本机未开启被动抓包能力，已跳过二层静听。"
+	passive := result.Passive
 	if w.Passive != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			phase, cancel := context.WithTimeout(ctx, 5200*time.Millisecond)
+			defer cancel()
 			findings, err := w.Passive(phase)
 			if err == nil {
-				result.Findings = findings
-				result.Passive = "已在当前网卡静听 5 秒。"
+				passiveFindings = findings
+				passive = "已在当前网卡静听 5 秒。"
 			} else {
-				result.Passive = "二层静听未完成。"
+				passive = "二层静听未完成。"
 			}
 		}()
-	}
-	wg.Wait()
-	cancel()
-	if ctx.Err() != nil {
-		return result, ctx.Err()
-	}
-	if scanErr != nil {
-		result.Passive += " 设备发现未完成。"
-	}
-	result.Devices = len(found)
-	for _, d := range found {
-		result.Observations = append(result.Observations, ObservedDevice{d.IP, d.Kind, d.Model, d.MAC, d.Vendor, d.Serial})
-	}
-	additional, _ := extra(q.Additional)
-	devices, targets, findings := discoverTargets(w.Scope, found, additional, q.Critical, w.Gateway)
-	result.Findings = append(result.Findings, findings...)
-	if len(devices) > 32 {
-		result.Passive += " 本轮仅体检前 32 台录像机。"
-		devices = devices[:32]
 	}
 	progress("读取录像机码流与硬盘")
 	inspect, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -244,18 +315,26 @@ func pipeline(ctx context.Context, q Input, w Work, progress func(string)) (Resu
 		go func() {
 			defer wg.Done()
 			for i := range queue {
-				d := devices[i]
+				row := devices[i]
+				d := row.device
 				if inspect.Err() != nil {
 					rows[i] = Recorder{IP: d.IP, Vendor: d.Vendor, Error: "体检超时"}
 					continue
 				}
-				rows[i] = w.Inspect(inspect, d, q.User, q.Password)
+				rows[i] = w.Inspect(inspect, d, row.user, row.password)
+				if rows[i].Error == "" && row.save && w.Save != nil && inspect.Err() == nil {
+					if err := w.Save(d, row.user, row.password); err != nil {
+						rows[i].Notice = "体检完成，未能加密保存本机凭据"
+					}
+				}
 			}
 		}()
 	}
 	wg.Wait()
 	cancel()
 	result.Recorders = rows
+	result.Passive = passive
+	result.Findings = append(result.Findings, passiveFindings...)
 	if ctx.Err() != nil {
 		return result, ctx.Err()
 	}
@@ -306,7 +385,14 @@ func makeVerdict(r *Result) {
 		r.HighStreams += len(v.Streams.High)
 		if v.DisksBad > 0 || v.Offline > 0 {
 			failure = true
-			r.Actions = append(r.Actions, fmt.Sprintf("先查 %s 的 %d 块异常硬盘和 %d 路离线通道。", v.IP, v.DisksBad, v.Offline))
+			var issues []string
+			if v.DisksBad > 0 {
+				issues = append(issues, fmt.Sprintf("%d 块异常硬盘", v.DisksBad))
+			}
+			if v.Offline > 0 {
+				issues = append(issues, fmt.Sprintf("%d 路离线通道", v.Offline))
+			}
+			r.Actions = append(r.Actions, fmt.Sprintf("先查 %s 的 %s。", v.IP, strings.Join(issues, "和")))
 		}
 	}
 	if r.Segment.Bad {
@@ -357,6 +443,7 @@ type Manager struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	closed bool
+	survey surveySnapshot
 }
 
 func (m *Manager) Start(q Input, w Work) error {
@@ -368,6 +455,15 @@ func (m *Manager) Start(q Input, w Work) error {
 	if m.closed || m.state.Running {
 		return errors.New("整网诊断正在运行或工作台已关闭")
 	}
+	survey := m.survey
+	if survey.scope != w.Scope || survey.adapter != q.Adapter || time.Now().After(survey.expires) {
+		survey = surveySnapshot{}
+	}
+	devices, err := survey.resolve(q, w)
+	if err != nil {
+		return err
+	}
+	q.Recorders = nil
 	ctx, cancel := context.WithTimeout(context.Background(), 33*time.Second)
 	done := make(chan struct{})
 	m.cancel, m.done = cancel, done
@@ -379,7 +475,7 @@ func (m *Manager) Start(q Input, w Work) error {
 	go func() {
 		defer cancel()
 		defer close(done)
-		r, e := pipeline(ctx, q, w, func(stage string) { m.mu.Lock(); m.state.Stage = stage; m.mu.Unlock() })
+		r, e := pipeline(ctx, q, w, survey, devices, func(stage string) { m.mu.Lock(); m.state.Stage = stage; m.mu.Unlock() })
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.state.Running = false

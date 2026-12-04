@@ -3,8 +3,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"sort"
 	"strings"
@@ -23,10 +25,73 @@ import (
 func (a *App) WatchDiagStatus() watchdiag.Status { return a.watchDiag.Status() }
 func (a *App) WatchDiagStop()                    { a.watchDiag.Stop() }
 
+func (a *App) WatchDiagDiscover(q watchdiag.Input) (watchdiag.Survey, error) {
+	w, err := watchDiagWork(q)
+	if err != nil {
+		return watchdiag.Survey{}, err
+	}
+	survey, err := a.watchDiag.Discover(a.ctx, q, w)
+	if err != nil {
+		return survey, err
+	}
+	project := a.CurrentProject()
+	for i := range survey.Recorders {
+		d := &survey.Recorders[i]
+		d.Saved = a.watchDiagSaved(project, d.IP, d.Vendor)
+	}
+	return survey, nil
+}
+
+func watchDiagSlot(project, ip, vendor string) vault.Slot {
+	key := sha256.Sum256([]byte(project + "\x00" + ip + "\x00" + vendor))
+	return vault.Slot{Namespace: "cctv", Name: fmt.Sprintf("watchdiag-nvr-%x", key)}
+}
+
+func (a *App) watchDiagSaved(project, ip, vendor string) bool {
+	if a.store == nil || !watchdiag.PrivateIP(ip) || (vendor != "hikvision" && vendor != "dahua") {
+		return false
+	}
+	raw, err := watchDiagSlot(project, ip, vendor).Cipher(a.ctx, a.store)
+	return err == nil && len(raw) > 0
+}
+
+func (a *App) WatchDiagSaved(ip, vendor string) bool {
+	return a.watchDiagSaved(a.CurrentProject(), ip, vendor)
+}
+
 func (a *App) WatchDiagStart(q watchdiag.Input) error {
-	adapters, err := discovery.Adapters()
+	w, err := watchDiagWork(q)
 	if err != nil {
 		return err
+	}
+	if len(q.Targets) == 0 && a.store != nil {
+		project := a.CurrentProject()
+		w.Load = func(d watchdiag.Device) (string, string, error) {
+			raw, err := watchDiagSlot(project, d.IP, d.Vendor).Get(a.ctx, a.store)
+			if err != nil || len(raw) == 0 {
+				return "", "", err
+			}
+			var cr cctvprov.Credentials
+			err = json.Unmarshal(raw, &cr)
+			return cr.User, cr.Password, err
+		}
+		w.Save = func(d watchdiag.Device, user, password string) error {
+			data, err := json.Marshal(cctvprov.Credentials{User: user, Password: password})
+			if err != nil {
+				return err
+			}
+			return watchDiagSlot(project, d.IP, d.Vendor).Put(a.ctx, a.store, data)
+		}
+	} else if q.Remember {
+		return errors.New("本机加密凭据存储不可用，请取消勾选后重试")
+	}
+	return a.watchDiag.Start(q, w)
+}
+
+func watchDiagWork(q watchdiag.Input) (watchdiag.Work, error) {
+	adapters, err := discovery.Adapters()
+	if err != nil {
+		return watchdiag.Work{}, err
 	}
 	var prefix netip.Prefix
 	for _, nic := range adapters {
@@ -42,7 +107,7 @@ func (a *App) WatchDiagStart(q watchdiag.Input) error {
 		}
 	}
 	if !prefix.IsValid() {
-		return errors.New("请选择现场网卡的局域网 IPv4")
+		return watchdiag.Work{}, errors.New("请选择现场网卡的局域网 IPv4")
 	}
 	from := prefix.Addr().String()
 	gateways := []string{}
@@ -69,7 +134,7 @@ func (a *App) WatchDiagStart(q watchdiag.Input) error {
 					}
 				}
 			}
-			rows = append(rows, watchdiag.Device{IP: d.IP, Vendor: d.Vendor, Kind: d.Kind, Name: d.Model, Model: d.Model, Serial: d.Serial, URL: url, MAC: d.MAC})
+			rows = append(rows, watchdiag.Device{IP: d.IP, Vendor: d.Vendor, Kind: d.Kind, Model: d.Model, Serial: d.Serial, URL: url, MAC: d.MAC})
 		}
 		return rows, e
 	}
@@ -119,32 +184,7 @@ func (a *App) WatchDiagStart(q watchdiag.Input) error {
 		sample := ping.Probe(ctx, ping.Config{Target: ip, Address: ip, Source: from, Protocol: "icmp", TimeoutMS: 400, Count: 1}, 1)
 		return watchdiag.Point{OK: sample.Status == "success", Unknown: sample.Status != "success" && sample.Status != "timeout", RTT: sample.RTTMs}
 	}
-	slot := vault.Slot{Namespace: "cctv", Name: "watchdiag-" + a.CurrentProject()}
-	if len(q.Targets) == 0 && q.User == "" && q.Password == "" && a.store != nil {
-		raw, e := slot.Get(a.ctx, a.store)
-		if e != nil {
-			return e
-		}
-		if len(raw) > 0 {
-			var cr cctvprov.Credentials
-			if json.Unmarshal(raw, &cr) == nil {
-				q.User, q.Password = cr.User, cr.Password
-			}
-		}
-	}
-	if err = a.watchDiag.Start(q, w); err != nil {
-		return err
-	}
-	if q.Remember && len(q.Targets) == 0 && a.store != nil {
-		raw, e := json.Marshal(cctvprov.Credentials{User: q.User, Password: q.Password})
-		if e == nil {
-			e = slot.Put(a.ctx, a.store, raw)
-		}
-		if e != nil {
-			return errors.New("诊断已启动，保存凭据失败")
-		}
-	}
-	return nil
+	return w, nil
 }
 
 func (a *App) WatchDiagExport(text string) (string, error) {

@@ -8578,15 +8578,33 @@ export namespace watchdiag {
 	        this.group = source["group"];
 	    }
 	}
+	export class Selection {
+	    ip: string;
+	    vendor: string;
+	    user: string;
+	    password: string;
+	    discovered: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new Selection(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.vendor = source["vendor"];
+	        this.user = source["user"];
+	        this.password = source["password"];
+	        this.discovered = source["discovered"];
+	    }
+	}
 	export class Input {
 	    adapter: number;
 	    source: string;
-	    user: string;
-	    password: string;
 	    critical: string;
-	    additional: string;
 	    remember: boolean;
 	    targets: Target[];
+	    recorders: Selection[];
 
 	    static createFrom(source: any = {}) {
 	        return new Input(source);
@@ -8596,12 +8614,10 @@ export namespace watchdiag {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.adapter = source["adapter"];
 	        this.source = source["source"];
-	        this.user = source["user"];
-	        this.password = source["password"];
 	        this.critical = source["critical"];
-	        this.additional = source["additional"];
 	        this.remember = source["remember"];
 	        this.targets = this.convertValues(source["targets"], Target);
+	        this.recorders = this.convertValues(source["recorders"], Selection);
 	    }
 
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -8622,6 +8638,44 @@ export namespace watchdiag {
 		    return a;
 		}
 	}
+	export class Device {
+	    ip: string;
+	    vendor: string;
+	    kind: string;
+	    model: string;
+	    serial: string;
+	    mac: string;
+	    saved: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new Device(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.vendor = source["vendor"];
+	        this.kind = source["kind"];
+	        this.model = source["model"];
+	        this.serial = source["serial"];
+	        this.mac = source["mac"];
+	        this.saved = source["saved"];
+	    }
+	}
+	export class Survey {
+	    recorders: Device[];
+	    findings: string[];
+
+	    static createFrom(source: any = {}) {
+	        return new Survey(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.recorders = source["recorders"];
+	        this.findings = source["findings"];
+	    }
+	}
 	export class Recorder {
 	    ip: string;
 	    vendor: string;
@@ -8630,6 +8684,7 @@ export namespace watchdiag {
 	    disksBad: number;
 	    streams: nvrmetrics.Summary;
 	    error?: string;
+	    notice?: string;
 
 	    static createFrom(source: any = {}) {
 	        return new Recorder(source);
@@ -8644,6 +8699,7 @@ export namespace watchdiag {
 	        this.disksBad = source["disksBad"];
 	        this.streams = this.convertValues(source["streams"], nvrmetrics.Summary);
 	        this.error = source["error"];
+	        this.notice = source["notice"];
 	    }
 
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

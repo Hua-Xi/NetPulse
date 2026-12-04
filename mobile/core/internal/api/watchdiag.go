@@ -26,7 +26,7 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 	case "stop":
 		s.watchDiag.Stop()
 		return s.watchDiag.Status(), nil
-	case "start":
+	case "start", "discover":
 	default:
 		return nil, errors.New("未知整网诊断操作")
 	}
@@ -36,7 +36,7 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 	}
 	var nic network.Interface
 	for _, link := range s.net.Links().Interfaces {
-		if link.IP == q.Source && watchdiag.PrivateIP(link.IP) {
+		if link.IP == q.Source && (q.Adapter == 0 || link.Index == q.Adapter) && watchdiag.PrivateIP(link.IP) {
 			nic = link
 			break
 		}
@@ -48,14 +48,16 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 	prefix := netip.PrefixFrom(ip, nic.Prefix)
 	w := watchdiag.Work{Scope: prefix, Gateway: nic.Gateway}
 	w.Discover = func(ctx context.Context) ([]watchdiag.Device, error) {
-		r, e := discovery.Run(ctx, nic.IP)
+		iface, _ := net.InterfaceByName(nic.Name)
+		r, e := discovery.RunOnInterface(ctx, nic.IP, iface)
 		devices := []watchdiag.Device{}
 		for _, d := range r.Devices {
-			if !d.IPConflict && !d.IdentityAmbiguous {
-				devices = append(devices, watchdiag.Device{IP: d.IP, Vendor: d.Vendor, Kind: d.Kind, Name: d.Name, Model: d.Model, Serial: d.Serial, URL: d.ManagementURL, MAC: d.MAC})
-			}
+			devices = append(devices, watchdiag.Device{IP: d.IP, Vendor: d.Vendor, Kind: d.Kind, Model: d.Model, Serial: d.Serial, URL: d.ManagementURL, MAC: d.MAC, Conflict: d.IPConflict || d.IdentityAmbiguous})
 		}
 		return devices, e
+	}
+	if action == "discover" {
+		return s.watchDiag.Discover(r.Context(), q, w)
 	}
 	if s.root.Status() {
 		w.Passive = func(ctx context.Context) ([]string, error) {

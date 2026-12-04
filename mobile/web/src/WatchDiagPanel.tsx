@@ -7,9 +7,14 @@ import "./lanbench.css";
 
 export type Interface = { index: number; name: string; source: string };
 type Target = { ip: string; group: string };
+type Address = { ip: string; vendor: string };
+type Candidate = Identity & Address & { saved: boolean };
+type Credential = { user: string; password: string };
+type RecorderInput = Address & Credential & { discovered: boolean };
+type RecorderDraft = Candidate & Credential & { discovered: boolean; checked: boolean };
+type Survey = { recorders: Candidate[]; findings: string[] };
 export type WatchInput = {
-  adapter: number; source: string; user: string; password: string; critical: string;
-  additional: string; remember: boolean; targets: Target[];
+  adapter: number; source: string; critical: string; remember: boolean; targets: Target[]; recorders: RecorderInput[];
 };
 type Segment = {
   rounds: number; verdict: string; groups?: { name: string; attempts: number; replies: number; loss: number; p95: number }[];
@@ -18,22 +23,28 @@ type Report = {
   verdict: string; tone: string; devices: number; checked: number; online: number; offline: number;
   disksBad: number; highStreams: number; liveMbps: number; configMbps: number; segment: Segment;
   passive: string; actions?: string[]; observations?: (Identity & {ip:string})[];
-  recorders?: { ip: string; vendor: string; online: number; streams: StreamSummary; error?: string }[];
+  recorders?: { ip: string; vendor: string; online: number; streams: StreamSummary; error?: string; notice?: string }[];
 };
 type Status = { running: boolean; mode: string; stage: string; report?: Report; error?: string };
 export type WatchAPI = {
   adapters(): Promise<Interface[]>;
   status(): Promise<Status>;
-  start(input: WatchInput): Promise<unknown>;
+  start(input: WatchInput): Promise<void | {notice?:string}>;
   stop(): Promise<unknown>;
   copy(text: string): Promise<unknown>;
   save(text: string): Promise<unknown>;
-  onSaved?(input: WatchInput): void;
-  useSaved?(): {user:string;password:string} | undefined;
+  discover(input: WatchInput): Promise<Survey>;
+  hasSaved(device: Address): Promise<boolean>;
 };
 
 const groups = ["本侧接入", "汇聚 / 平台", "对侧核心"];
-const init = { user:"",password:"",critical:"",additional:"",remember:false };
+const brand = (vendor: string) => vendor === "dahua" ? "大华" : "海康威视";
+const isPrivateIPv4 = (raw: string) => {
+  const parts = raw.split(".");
+  if (parts.length !== 4 || parts.some(part => !/^(0|[1-9][0-9]{0,2})$/.test(part) || Number(part) > 255)) return false;
+  const [a, b] = parts.map(Number);
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+};
 function metrics(segment: Segment) {
   return (segment.groups || []).map(g => g.name + " · " + (g.attempts
     ? "丢包 " + g.loss.toFixed(1) + "% · P95 " + (g.replies ? g.p95.toFixed(1) + " ms" : "无回应") + " · " + g.attempts + " 次"
@@ -51,7 +62,13 @@ function reportText(r: Report, segment: boolean) {
 export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
   api: WatchAPI; segment?: boolean; masked?: boolean; current?: Interface;
 }) {
-  const [form, update] = useState(init);
+  const [critical, setCritical] = useState("");
+  const [remember, setRemember] = useState(false);
+  const [batch, setBatch] = useState<Credential>({user:"",password:""});
+  const [manual, setManual] = useState<Address>({ip:"",vendor:"hikvision"});
+  const [draft, setDraft] = useState<{scope:string; rows:RecorderDraft[]}>({scope:"",rows:[]});
+  const [findings, setFindings] = useState<{scope:string; items:string[]}>({scope:"",items:[]});
+  const [scanning, setScanning] = useState(false);
   const [choices, setChoices] = useState<Interface[]>([]);
   const [selected, pick] = useState("");
   const [watch, setWatch] = useState(["","",""]);
@@ -70,32 +87,88 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
     return () => { live=false; clearTimeout(timer); };
   }, [api, current]);
   const nic = current || choices.find(a => a.source === selected) || choices[0];
-  const busy = pending || !!view?.running;
-  async function start(saved: boolean) {
+  const scope = nic ? nic.index + "/" + nic.source : "";
+  const rows = draft.scope === scope ? draft.rows : [];
+  const findingsForScope = findings.scope === scope ? findings.items : [];
+  const busy = scanning || pending || !!view?.running;
+  function updateRows(next: RecorderDraft[]) { setDraft({scope, rows:next}); }
+  function changeRow(ip: string, values: Partial<RecorderDraft>) {
+    updateRows(rows.map(row => row.ip === ip ? {...row,...values} : row));
+  }
+  function input(): WatchInput {
+    return {adapter:nic?.index || 0,source:nic?.source || "",critical:critical.trim(),remember,targets:[],recorders:[]};
+  }
+  async function scan() {
     if (!nic || busy) return;
-    let remembered: {user:string;password:string} | undefined;
-    try { remembered = saved ? api.useSaved?.() : undefined; } catch (err) { setNote(String(err)); return; }
-    if (saved && api.useSaved && !remembered) { setNote("当前现场没有已保存的录像机凭据"); return; }
-    const q: WatchInput = {
-      ...form, ...(saved ? remembered || {user:"",password:""} : {}), adapter:nic.index,source:nic.source,
-      targets:segment ? groups.reduce<Target[]>((list,group,i) =>
-        list.concat(watch[i].trim().split(/[\s,，]+/).filter(Boolean).map(ip => ({group,ip}))),[]) : [],
-    };
-    if (segment && !q.targets.length) { setNote("请至少填一个分段目标"); return; }
+    setScanning(true);
+    setNote("");
+    try {
+      const report = await api.discover(input());
+      const found = report.recorders || [];
+      const next: RecorderDraft[] = found.map(device => {
+        const previous = rows.find(row => row.ip === device.ip && row.vendor === device.vendor && row.mac === device.mac && row.serial === device.serial);
+        return {...device, user:previous?.user || "", password:previous?.password || "", checked:previous?.checked ?? true, discovered:true};
+      });
+      updateRows(next.concat(rows.filter(row => !row.discovered && !found.some(device => device.ip === row.ip))));
+      setFindings({scope,items:report.findings || []});
+      setNote(found.length ? "发现 " + found.length + " 台 NVR，请逐台核对凭据。" : "没有发现支持的 NVR，可以手动添加跨网段设备。");
+    } catch (err) { setNote(String(err)); }
+    finally { setScanning(false); }
+  }
+  async function addManual() {
+    const ip = manual.ip.trim();
+    if (!nic || busy) return;
+    if (!isPrivateIPv4(ip) || ip === nic.source) { setNote("请填写录像机的局域网 IPv4 地址"); return; }
+    if (rows.some(row => row.ip === ip)) { setNote("该 IP 已在列表中"); return; }
+    if (rows.length >= 32) { setNote("每轮最多体检 32 台 NVR"); return; }
+    setPending(true);
+    try {
+      const saved = await api.hasSaved({ip,vendor:manual.vendor});
+      updateRows(rows.concat({ip, vendor:manual.vendor, kind:"录像机", user:"", password:"", saved, checked:true, discovered:false}));
+      setManual({...manual,ip:""});
+      setNote("");
+    } catch (err) { setNote(String(err)); }
+    finally { setPending(false); }
+  }
+  function applyBatch() {
+    if (!batch.password) { setNote("请先填写要套用的密码"); return; }
+    const pendingRows = rows.filter(row => row.checked && !row.password && !row.saved);
+    if (!pendingRows.length) { setNote("勾选的设备均已填写密码或已有保存凭据"); return; }
+    updateRows(rows.map(row => pendingRows.indexOf(row) >= 0 ? {...row,user:row.user || batch.user,password:batch.password} : row));
+    setBatch({user:"",password:""});
+    setNote("已填入 " + pendingRows.length + " 台 NVR");
+  }
+  async function start() {
+    if (!nic || busy) return;
+    const q = input();
+    if (segment) {
+      q.critical = "";
+      q.remember = false;
+      q.targets = groups.reduce<Target[]>((list,group,i) =>
+        list.concat(watch[i].trim().split(/[\s,，]+/).filter(Boolean).map(ip => ({group,ip}))),[]);
+      if (!q.targets.length) { setNote("请至少填一个分段目标"); return; }
+    } else {
+      const selectedRows = rows.filter(row => row.checked);
+      if (!selectedRows.length || selectedRows.length > 32) { setNote("请勾选 1 至 32 台录像机"); return; }
+      const missing = selectedRows.find(row => !row.password && (!row.saved || !!row.user.trim()));
+      if (missing) { setNote("请填写 " + missing.ip + " 的密码。沿用保存凭据时，账号和密码都留空。"); return; }
+      q.recorders = selectedRows.map(({ip,vendor,user,password,discovered}) => ({ip,vendor,user:password ? user.trim() || "admin" : "",password,discovered}));
+    }
     setPending(true);
     setNote("");
     try {
-      await api.start(q);
-      if (!segment && !saved && q.remember) api.onSaved?.(q);
+      const started = await api.start(q);
+      if (started?.notice) setNote(started.notice);
+      if (!segment) updateRows(rows.map(row => ({...row,user:"",password:""})));
       setView(await api.status());
     } catch (err) { setNote(String(err)); }
-    finally { setPending(false); update(old => ({ ...old, password:"" })); }
+    finally { setPending(false); }
   }
   const own = view?.mode === (segment ? "segment" : "network");
   const report = own ? view?.report : undefined;
   return <section className="lanbench-card" data-task-controls={own ? segment ? "watchdiag-segment" : "watchdiag" : undefined} aria-label={segment ? "分段丢包诊断" : "一键整网监控诊断"}>
     <h3>{segment ? "分段丢包诊断" : "一键整网监控诊断"}</h3>
-    {!masked && <form onSubmit={e => { e.preventDefault(); void start(false); }}>
+    {!masked && <form onSubmit={e => { e.preventDefault(); void start(); }}>
       <fieldset disabled={busy}>
         {!current && <label>现场网卡 <select value={nic?.source || ""} onChange={e => pick(e.currentTarget.value)}>
           {!nic && <option value="">未获得局域网 IPv4</option>}
@@ -104,18 +177,56 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
         {segment ? <div className="lanbench-fields">{groups.map((group,i) => <label key={group}>{group}<input value={watch[i]} onChange={e => {
           const next=watch.slice(); next[i]=e.currentTarget.value; setWatch(next);
         }} placeholder="多个 IP 用空格隔开" /></label>)}</div> : <>
-          <p>本轮会对所选网卡发现的海康和大华录像机使用填写的凭据进行只读体检。</p>
-          <div className="lanbench-fields">
-            <label>录像机账号 <input required value={form.user} onChange={e => update({...form,user:e.currentTarget.value})} autoComplete="off" /></label>
-            <label>录像机密码 <input required type="password" value={form.password} onChange={e => update({...form,password:e.currentTarget.value})} autoComplete="off" /></label>
-            <label>关键业务 IP（选填） <input value={form.critical} onChange={e => update({...form,critical:e.currentTarget.value.trim()})} placeholder="电视墙解码器 / 平台" /></label>
-            <label>额外 NVR（选填） <input value={form.additional} onChange={e => update({...form,additional:e.currentTarget.value})} placeholder="IPv4，末尾加 dahua 指定大华" /></label>
+          <h4>第 1 步 · 发现录像机</h4>
+          <div className="lanbench-actions">
+            <button className={rows.length ? undefined : "primary"} type="button" disabled={!nic} onClick={() => void scan()}>
+              {scanning ? "正在免密扫描 NVR…" : "先扫描现场 NVR"}
+            </button>
           </div>
-          <label className="lanbench-limit"><input type="checkbox" checked={form.remember} onChange={e => update({...form,remember:e.currentTarget.checked})} /> 加密保存凭据供该现场下次使用</label>
+          <details className="watchdiag-options">
+            <summary>+ 手动添加跨网段 NVR</summary>
+            <div className="lanbench-fields">
+              <label>录像机 IPv4<input value={manual.ip} onChange={e => setManual({...manual,ip:e.currentTarget.value})} placeholder="192.168.10.168" onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addManual(); } }} /></label>
+              <label>品牌<select value={manual.vendor} onChange={e => setManual({...manual,vendor:e.currentTarget.value})}>
+                <option value="hikvision">海康威视</option><option value="dahua">大华</option>
+              </select></label>
+            </div>
+            <button type="button" onClick={() => void addManual()} disabled={!nic || !manual.ip.trim()}>加入体检列表</button>
+          </details>
+          {findingsForScope.map(finding => <p key={finding}>{finding}</p>)}
+          {!!rows.length && <>
+            <h4>第 2 步 · 为每台 NVR 设置凭据</h4>
+            <details className="watchdiag-options">
+              <summary>统一填入账号密码并应用到未填项</summary>
+              <div className="lanbench-fields">
+                <label>统一账号<input value={batch.user} maxLength={128} placeholder="admin" autoComplete="off" onChange={e => setBatch({...batch,user:e.currentTarget.value})} /></label>
+                <label>统一密码<input type="password" value={batch.password} maxLength={512} autoComplete="new-password" onChange={e => setBatch({...batch,password:e.currentTarget.value})} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); applyBatch(); } }} /></label>
+              </div>
+              <button type="button" onClick={applyBatch}>应用到未填项</button>
+            </details>
+            <div className="watchdiag-recorders">
+              {rows.map(row => <div className="watchdiag-recorder" key={row.ip}>
+                <div className="lanbench-actions">
+                  <label className="lanbench-limit"><input type="checkbox" checked={row.checked} onChange={e => changeRow(row.ip,{checked:e.currentTarget.checked})} /> {row.ip} · {brand(row.vendor)}</label>
+                  {row.saved && <small>已保存凭据</small>}
+                  {!row.discovered && <button type="button" onClick={() => updateRows(rows.filter(value => value.ip !== row.ip))}>移除</button>}
+                </div>
+                <DeviceIdentity device={{...row,vendor:brand(row.vendor)}} />
+                <div className="lanbench-fields">
+                  <label>账号<input aria-label={row.ip+" 的账号"} value={row.user} maxLength={128} placeholder={row.saved ? "留空沿用已保存账号" : "admin"} disabled={!row.checked} onChange={e => changeRow(row.ip,{user:e.currentTarget.value})} autoComplete="off" /></label>
+                  <label>密码<input aria-label={row.ip+" 的密码"} type="password" value={row.password} maxLength={512} placeholder={row.saved ? "已使用已保存凭据，留空沿用" : "该台 NVR 的密码"} disabled={!row.checked} onChange={e => changeRow(row.ip,{password:e.currentTarget.value})} autoComplete="new-password" /></label>
+                </div>
+              </div>)}
+            </div>
+            <div className="lanbench-fields">
+              <label>关键业务 IP（选填）<input value={critical} onChange={e => setCritical(e.currentTarget.value)} placeholder="电视墙解码器 / 平台" /></label>
+            </div>
+            <label className="lanbench-limit"><input type="checkbox" checked={remember} onChange={e => setRemember(e.currentTarget.checked)} /> 加密保存本次各台 NVR 凭据</label>
+          </>}
         </>}
         <div className="lanbench-actions">
-          <button className="primary" type="submit" disabled={!nic}>{segment ? "开始 30 轮采样" : "开始只读诊断"}</button>
-          {!segment && <button type="button" disabled={!nic} onClick={() => void start(true)}>使用已保存凭据</button>}
+          {segment ? <button className="primary" type="submit" disabled={!nic}>开始 30 轮采样</button> :
+            !!rows.length && <button className="primary" type="submit" disabled={!nic || !rows.some(row => row.checked)}>开始整网体检与判断</button>}
         </div>
       </fieldset>
     </form>}
@@ -136,6 +247,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
         </details>}
         {report.recorders?.map((recorder,i) => <details key={recorder.ip}>
           <summary>{masked ? "录像机 "+(i+1) : recorder.ip} · {recorder.vendor} · {recorder.error ? "需核对" : recorder.online + " 路在线"}</summary>
+          {!masked && recorder.notice && <p>{recorder.notice}</p>}
           {recorder.error ? <p>{masked ? "未完成体检" : recorder.error}</p> : <NVRStreams summary={recorder.streams} masked={masked} />}
         </details>)}
       </>}

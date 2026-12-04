@@ -24,3 +24,8 @@
 .watch-verdict { border-left: 4px solid #438965; padding: 4px 8px; }
 .watch-warn { border-left-color: #bc812e; }
 .watch-bad { border-left-color: #b74d4d; }
+
+.watchdiag-options { margin:8px 0; }
+.watchdiag-options summary { cursor:pointer; }
+.watchdiag-recorder { margin:6px 0; padding:8px; border:1px solid var(--line); border-radius:6px; }
+.watchdiag-recorder .lanbench-fields { margin-top:4px; }

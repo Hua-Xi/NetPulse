@@ -1338,8 +1338,16 @@ export function LanBenchStopReceiver() {
   return window['go']['main']['App']['LanBenchStopReceiver']();
 }
 
+export function WatchDiagDiscover(arg1) {
+  return window['go']['main']['App']['WatchDiagDiscover'](arg1);
+}
+
 export function WatchDiagExport(arg1) {
   return window['go']['main']['App']['WatchDiagExport'](arg1);
+}
+
+export function WatchDiagSaved(arg1, arg2) {
+  return window['go']['main']['App']['WatchDiagSaved'](arg1, arg2);
 }
 
 export function WatchDiagStart(arg1) {

@@ -7,6 +7,8 @@ const api: WatchAPI = {
   adapters: async () => (await go.FieldOptions()).adapters.flatMap(nic =>
     nic.prefixes.map(prefix => ({ index:nic.index,name:nic.name,source:prefix.split("/")[0] }))),
   status: go.WatchDiagStatus,
+  discover: go.WatchDiagDiscover,
+  hasSaved: ({ip,vendor}) => go.WatchDiagSaved(ip,vendor),
   start: go.WatchDiagStart,
   stop: go.WatchDiagStop,
   copy: async text => { if (!await ClipboardSetText(text)) throw Error("无法写入剪贴板"); },
