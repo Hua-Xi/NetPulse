@@ -1,4 +1,4 @@
-# NetPulse Mobile 1.3.0 现场使用说明
+# NetPulse Mobile 1.6.0 现场使用说明
 
 ## 在现场找到正确的设备并带走申请文件
 
@@ -23,7 +23,7 @@
 
 适用于 Android 6.0（API 23）及以上的 ARM 安卓手机、平板和带 Android WebView 的工程宝。应用可离线启动，包内前端提供 Chrome 44 兼容的 ES5 脚本和静态主题配色。建议在 360px 及以上的竖屏或 1024×600、1280×800 的横屏使用。USB 串口需要设备支持 OTG Host；现场拍照需要有可处理系统拍照请求的相机应用。若看到 WebView 修复提示，请在系统设置中启用或更新该机型支持的 Android System WebView 或 Chrome，然后回到应用重试。部分定制系统需由设备厂商提供与固件匹配的 WebView。
 
-源码随附 Android arm64 核心和静态 Linux ARMv7 兼容核心。两者都关闭 CGO。
+发布 APK 随附 Android arm64 核心和静态 Linux ARMv7 兼容核心，两者都关闭 CGO。源码包可通过构建脚本重新生成这两份核心。
 
 ## 家里断网或摄像头没画面
 
