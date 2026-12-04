@@ -1317,3 +1317,23 @@ export function WirelessScan() {
 export function WorkspaceNames() {
   return window['go']['main']['App']['WorkspaceNames']();
 }
+
+export function LanBenchReceive(arg1) {
+  return window['go']['main']['App']['LanBenchReceive'](arg1);
+}
+
+export function LanBenchStart(arg1) {
+  return window['go']['main']['App']['LanBenchStart'](arg1);
+}
+
+export function LanBenchStatus() {
+  return window['go']['main']['App']['LanBenchStatus']();
+}
+
+export function LanBenchStop() {
+  return window['go']['main']['App']['LanBenchStop']();
+}
+
+export function LanBenchStopReceiver() {
+  return window['go']['main']['App']['LanBenchStopReceiver']();
+}

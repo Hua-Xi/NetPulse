@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.lanbench-panel { margin: 8px 0; max-width: 100%; }
+.lanbench-card { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 8px; padding: 10px 12px; }
+.lanbench-card h3, .lanbench-card h4, .lanbench-card p { margin: 0 0 6px; }
+.lanbench-card small { display: block; line-height: 1.4; }
+.lanbench-fields, .lanbench-actions { display: flex; flex-wrap: wrap; align-items: flex-end; margin-top: 4px; }
+.lanbench-fields label, .lanbench-actions > * { margin: 0 8px 6px 0; }
+.lanbench-fields label, .lanbench-actions label { min-width: 110px; display: block; }
+.lanbench-fields input, .lanbench-fields select, .lanbench-actions select { display: block; width: 100%; min-height: 30px; box-sizing: border-box; margin-top: 3px; }
+.lanbench-actions button { min-height: 32px; }
+.lanbench-limit { display: block; margin: 0 0 6px; }
+.lanbench-limit input { height: 20px; width: 20px; vertical-align: middle; }
+.lanbench-mode button[aria-pressed=true], .lanbench-tabs button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 -2px var(--accent); font-weight: bold; }
+.lanbench-live { display: block; font-size: 30px; line-height: 1.2; }
+.lanbench-progress { height: 6px; margin-top: 6px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.lanbench-progress span { display: block; height: 100%; background: var(--accent); }
+.lanbench-warning { margin-top: 8px !important; padding: 6px 8px; border-left: 4px solid #be7e24; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .lanbench-card { padding: 6px 8px; margin-bottom: 6px; }
+  .lanbench-actions button { min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
+  .lanbench-live { font-size: 25px; }
+}

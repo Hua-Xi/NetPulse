@@ -114,6 +114,8 @@ export function StatusBar({
 async function stopTask(r: Activity,notify:(s:string,error?:boolean)=>void) {
     try {
       switch (r.kind) {
+        case "lanbench":await api.LanBenchStop();break;
+        case "lanbench-rx":await api.LanBenchStopReceiver();break;
         case "sink":await api.StopSessionSink(Number(r.id));break;
         case "bench":await api.StopSessionProbe(Number(r.id));break;
         case "video":window.dispatchEvent(new Event("netpulse-wall-stop"));await api.StopFieldAudit(r.id);break;
@@ -144,17 +146,18 @@ async function stopTask(r: Activity,notify:(s:string,error?:boolean)=>void) {
 export function ActiveTaskBar({rows,go,notify,masked,mode,currentID}:{rows:Activity[];go:(mode:Mode,tab?:string,id?:string)=>void;notify:(s:string,error?:boolean)=>void;masked:boolean;mode:Mode;currentID?:string}){
   const controls=useTaskControls();
   const mapping:Record<string,[Mode,string,string]>={
+    "lanbench":["perf","lanbench","内网测速"],"lanbench-rx":["perf","lanbench","测速接收端"],
     power:["cctv","batch","设备上电计时"],bench:["perf","sessionbench","会话诊断"],sink:["perf","sessionbench","会话接收端"],capture:["capture","","抓包"],
     video:["cctv","wall","监控预览"],l3:["scanner","","三层透视"],drop:["lanlink","","局域网快传"],ghostloss:["monitor","ghost","断网取证"],ping:["ping","","Ping"]
   };
   const sessionKinds=["ping","mtr","mtu","size","sweep"];
   const owners=["capture","monitor","scanner","discovery","ai"];
-  const visible=rows.filter(r=>controls.indexOf(r.kind)<0 &&
+  const visible=rows.filter(r=>(r.kind.indexOf("lanbench")===0 || controls.indexOf(r.kind)<0) &&
     !(r.kind===mode && (owners.indexOf(mode)>=0 || (sessionKinds.indexOf(mode)>=0 && currentID===r.id))));
   if(!visible.length)return null;
   return <aside className="background-tasks" aria-label="运行中任务">{visible.map(r=>{
     const [page,tab,label]=mapping[r.kind] || [r.kind in routes?r.kind as Mode:"history","",routes[r.kind as Mode]?.title||"诊断会话"];
     return <span key={r.kind+r.id}><button onClick={()=>{go(page,tab,sessionKinds.indexOf(r.kind)>=0?r.id:undefined);if(r.kind==="l3")setTimeout(()=>window.dispatchEvent(new Event("netpulse-open-l3")),0);}}>{activityText(label,r.target,r.progress,r.startedAt||Date.now(),masked)}</button>
-      <button aria-label={"停止"+label} onClick={()=>void stopTask(r,notify)}>停止</button></span>;
+      {controls.indexOf(r.kind)<0&&<button aria-label={"停止"+label} onClick={()=>void stopTask(r,notify)}>停止</button>}</span>;
   })}</aside>;
 }

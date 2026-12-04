@@ -1,6 +1,7 @@
 import { CameraCredentialFields } from "./CameraCredentialFields";
 import { cctvprov } from "../wailsjs/go/models";
 import type { RecoveryOrigin } from "./CameraRecovery";
+import { LanBench } from "./LanBench";
 import {SessionBench} from "./SessionBench";
 import {BroadbandPanel} from "./InternetChecks";
 import { CameraPlanning, CameraEvidencePanel } from "./CameraPlanning";
@@ -699,7 +700,7 @@ export function NetworkTool({
   mode: Mode; masked:boolean; openNetcard:()=>void; openRecovery: (origin?: RecoveryOrigin) => void; destination:{tab:string;seq:number};
   command: Command;
 }) {
-  const [tab, setTab] = useState(destination.tab||"audit");
+  const [tab, setTab] = useState(destination.tab||(mode==="perf"?"lanbench":"audit"));
   const [keepWall,setKeepWall]=useState(false);
   useEffect(()=>{const change=(ev:Event)=>setKeepWall(Boolean((ev as CustomEvent).detail));window.addEventListener("netpulse-wall-active",change);return ()=>window.removeEventListener("netpulse-wall-active",change);},[]);
   useEffect(()=>{if(destination.tab)setTab(destination.tab)},[destination]);
@@ -724,7 +725,17 @@ export function NetworkTool({
       )}
       {mode==="cctv"&&<LoginAlerts/>}
       {mode === "perf" ? (
-        <><div className="rel-tabs" aria-label="测速方式">{[["audit","双端带宽测试"],["broadband","外网宽带测速"],["sessionbench","NAT / 会话容量"]].map(([k,s])=><button key={k} aria-pressed={tab===k} onClick={()=>setTab(k)}>{s}</button>)}</div>{tab==="sessionbench"?(masked?<p>关闭外发打码后可使用会话诊断。</p>:<SessionBench/>):tab==="broadband"?<BroadbandPanel command={command}/>:<PerfPage command={command}/>}</>
+        <>
+          <div className="rel-tabs lanbench-tabs" aria-label="测速方式">
+            {[["lanbench","内网对打测速（推荐）"],["broadband","外网 HTTP 测速"],["sessionbench","NAT / 会话容量"]].map(([key,label]) =>
+              <button key={key} aria-pressed={tab===key || (tab==="audit" && key==="lanbench")} onClick={()=>setTab(key)}>{label}</button>)}
+          </div>
+          {tab==="sessionbench" ? (masked ? <p>关闭外发打码后可使用会话诊断。</p> : <SessionBench/>) :
+            tab==="broadband" ? <BroadbandPanel command={command}/> : <>
+              {masked ? <p>关闭外发打码后可开启内网测速。</p> : <LanBench/>}
+              <details><summary>旧版双端测速与链路检查</summary><PerfPage command={command}/></details>
+            </>}
+        </>
       ) : mode === "traffic" ? (
         <TrafficPage masked={masked} command={command} />
       ) : tab==="nvr"? <NVRPanel/> : tab === "audit" ? (

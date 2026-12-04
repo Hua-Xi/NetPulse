@@ -47,6 +47,14 @@ func (a *App) UIActivity() []session.Activity {
 		}
 	}
 	a.bench.mu.Unlock()
+	if active := a.lanBench.Activity(); active.Listener != nil || active.Client.Running {
+		if v := active.Listener; v != nil {
+			rows = append(rows, session.Activity{ID: "lanbench-rx", Kind: "lanbench-rx", StartedAt: v.StartedAt, Target: fmt.Sprintf("监听中 :%d", v.Port)})
+		}
+		if v := active.Client; v.Running {
+			rows = append(rows, session.Activity{ID: "lanbench", Kind: "lanbench", StartedAt: v.StartedAt, Target: v.Target, Progress: fmt.Sprintf("%.0f Mbps", v.Progress.Mbps)})
+		}
+	}
 	if v := a.L3InventoryStatus(); v.Running {
 		started, _ := time.Parse(time.RFC3339Nano, v.Started)
 		rows = append(rows, session.Activity{ID: "l3", Kind: "l3", StartedAt: started.UnixMilli(), Target: fmt.Sprintf("%d/%d 个地址", v.Done, v.Total)})

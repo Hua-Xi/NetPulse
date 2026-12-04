@@ -114,10 +114,10 @@ export const routes: Record<Mode, Route> = {
     group: "toolbox",
   },
   perf: {
-    title: "宽带与双端测速",
+    title: "测速与质量",
     sub: "外网测速与局域网对打",
     icon: "route",
-    group: "toolbox",
+    group: "probes",
   },
   traffic: {
     title: "流量 Top N",
@@ -307,7 +307,7 @@ export const toolGroups: { title: string; items: Mode[] }[] = [
   },
   {
     title: "计算与测量",
-    items: ["cidr", "mac", "perf", "blame", "cctv", "fiber"],
+    items: ["cidr", "mac", "blame", "cctv", "fiber"],
   },
   {
     title: "记录与体检",
@@ -337,7 +337,8 @@ export const evidencePage = (mode: Mode): Mode =>
 export type SearchDestination = {page:Mode; tab?:string; title:string};
 const shortcuts: (SearchDestination & {aliases:string[]})[] = [
  {page:"monitor",tab:"ghost",title:"4 点同轴幽灵丢包取证",aliases:["幽灵","4点","四点","4 点"]},
- {page:"perf",tab:"broadband",title:"外网宽带测速",aliases:["外网测速","宽带","双端带宽测速"]},
+ {page:"perf",tab:"lanbench",title:"内网对打测速",aliases:["局域网测速","iperf","双端带宽测速"]},
+ {page:"perf",tab:"broadband",title:"外网 HTTP 测速",aliases:["外网测速","宽带"]},
  {page:"perf",tab:"sessionbench",title:"NAT / 宽带会话容量诊断",aliases:["nat","cgnat","会话容量","剩余会话","会话压测"]},
  {page:"handover",title:"现场交付",aliases:["xlsx","excel","验收单"]},
  {page:"recovery",title:"忘记密码",aliases:["忘记密码","摄像头忘记密码","找回密码","找回设备密码","密码找回","密码重置","重置密码","新机激活","重置二维码","海康二维码","海康xml","sadp"]},

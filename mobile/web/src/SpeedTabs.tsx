@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { native, request } from "./api";
+import { LanBenchPanel, type BenchAPI } from "./LanBenchPanel";
+import SpeedMeasure from "./SpeedMeasure";
+
+const api: BenchAPI = {
+  status: () => request("lanbench/status"),
+  peers: () => request("drop/status", {}),
+  receive: ip => request("lanbench/receive-start", {ip}),
+  stopReceiver: () => request("lanbench/receive-stop", {}),
+  start: config => request("lanbench/start", config),
+  stop: () => request("lanbench/stop", {}),
+  copy: async text => native().copyText(text),
+};
+
+export function SpeedTabs({ masked, preferred, tab, change }: {
+  masked: boolean; preferred?: string; tab: number; change(value: number): void;
+}) {
+  return <>
+    <div className="tabs lanbench-tabs" aria-label="测速方式">
+      <button aria-pressed={tab === 0} onClick={() => change(0)}>内网对打测速（推荐）</button>
+      <button aria-pressed={tab === 1} onClick={() => change(1)}>外网 HTTP 测速</button>
+    </div>
+    {tab === 0 ? masked ? <p>关闭外发打码后可开启内网测速。</p> : <LanBenchPanel api={api} mobile preferred={preferred} /> :
+      <SpeedMeasure masked={masked} />}
+  </>;
+}

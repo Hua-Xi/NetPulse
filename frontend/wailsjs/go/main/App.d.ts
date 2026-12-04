@@ -710,3 +710,15 @@ export function WakeDevice(arg1:string,arg2:boolean):Promise<void>;
 export function WirelessScan():Promise<wifi.Report>;
 
 export function WorkspaceNames():Promise<Array<string>>;
+
+import {lanbench} from '../models';
+
+export function LanBenchReceive(arg1:string):Promise<void>;
+
+export function LanBenchStart(arg1:lanbench.Config):Promise<void>;
+
+export function LanBenchStatus():Promise<lanbench.Status>;
+
+export function LanBenchStop():Promise<void>;
+
+export function LanBenchStopReceiver():Promise<void>;

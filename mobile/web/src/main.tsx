@@ -29,7 +29,7 @@ import {
 import Assist from "./Assist";
 import Fabric from "./Fabric";
 import FieldTools from "./FieldTools";
-import SpeedMeasure from "./SpeedMeasure";
+import { SpeedTabs } from "./SpeedTabs";
 import Blackbox from "./Blackbox";
 import BatchPing from "./BatchPing";
 import RunningWork from "./RunningWork";
@@ -87,6 +87,7 @@ function App() {
     [switchTab, setSwitchTab] = useState(0),
     [tool, setTool] = useState(0),
     [diagnosticTab, setDiagnosticTab] = useState(0),
+    [speedTab, setSpeedTab] = useState(0),
     [lossTab, setLossTab] = useState(0),
     [layerEntry, setLayerEntry] = useState(0),
     [batchInput, setBatchInput] = useState(""),
@@ -325,6 +326,8 @@ function App() {
         </div>
       <RunningWork masked={mask} hideDrop={mask||(!task&&page===3&&tool===6&&toolSub===0)} onOpen={group => {
           if(task)leaveTask();
+          if(group==="lanbench" || group==="lanbench-rx"){setSpeedTab(0);setDiagnosticTab(1);nav(0);return;}
+          if(group==="speed" || group==="lan-server"){setSpeedTab(1);setDiagnosticTab(1);nav(0);return;}
           if(group==="drop"){setTransferPlaybook("");goTool(6);nav(3);return;}
           if(group==="sink"||group==="bench"){setBenchEntry({tab:group==="sink"?1:0});goTool(0);setToolSub(2);nav(3);return;}
           if(group==="capture"){goTool(7);nav(3);return;}
@@ -333,7 +336,7 @@ function App() {
           if (group === "batch" || group === "ghost") openLoss(group === "batch" ? 1 : 0);
           else if (group === "share") { goTool(6); nav(3); requestAnimationFrame(()=>document.getElementById("web-file-share")?.scrollIntoView()); }
           else if (group === "morse") { goTool(0); nav(3); }
-          else { setDiagnosticTab(group === "speed" || group === "lan-server" ? 1 : 2); nav(0); }
+          else { setDiagnosticTab(2); nav(0); }
         }} />
       </header>
       <main>
@@ -387,7 +390,7 @@ function App() {
           {diagnosticTab === 0
             ? <Diagnostics pinnedTarget={currentPin?.ip} pinConflict={currentPin?.ipConflict} apipaOrigin={localOrigin} onAPIPAOrigin={confirmOrigin} onAPIPATree={openAPIPATree} evidenceEntry={evidenceEntry} key={layerKey + linkKey + ":" + (jumpTarget || currentPin?.ip || "") + ":" + layerEntry} layerKey={layerKey} startLayer={layerEntry > 0} initialTarget={jumpTarget || (!mask && !layerEntry ? currentPin?.ip : "") || ""} network={network} nic={adapter} choose={setChosen}
                 refresh={refresh} masked={mask} log={log} openCamera={openCamera} />
-            : diagnosticTab === 1 ? <SpeedMeasure masked={mask}/> : <>
+            : diagnosticTab === 1 ? <SpeedTabs masked={mask} preferred={adapter?.ip} tab={speedTab} change={setSpeedTab}/> : <>
                 <Tabs labels={["4 点幽灵丢包", "批量长 Ping"]} value={lossTab} onChange={setLossTab}/>
                 {lossTab === 0 ? <Blackbox masked={mask}/> : <BatchPing masked={mask} input={batchInput} onInput={setBatchInput}/>}
               </>}

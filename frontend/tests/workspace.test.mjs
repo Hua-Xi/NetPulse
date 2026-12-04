@@ -139,7 +139,7 @@ try {
   assert.equal(toolGroups.length, 4);
   assert.deepEqual(
     toolGroups.map((g) => g.items.length),
-    [7, 8, 6, 6],
+    [7, 8, 5, 6],
   );
   assert.deepEqual(toolGroups[0].items, ["netcard", "ports", "hosts", "traffic", "fieldserv", "remote", "lanlink"]);
   const { HostList, matchesHostFilter } = await load("AssetPage.tsx");
@@ -513,6 +513,9 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if (key === "LanBenchStatus") return {addresses:["192.168.1.10"], listener:window.testLanListener, client:{running:false,progress:{}}};
+                  if (key === "LanBenchReceive") { window.testLanStarts=(window.testLanStarts||0)+1;window.testLanListener={address:"192.168.1.10:37932",port:37932,pin:"4321",busy:false};return; }
+                  if (key === "LanBenchStopReceiver") { window.testLanListener=undefined;return; }
                   if (window.dropScenario) {
                     const drop=window.dropScenario;
                     if(key==="DropStart"){drop.active=true;drop.starts=(drop.starts||0)+1;return;}
@@ -1205,7 +1208,16 @@ try {
     await page
       .locator('select[aria-label="当前现场"] option[value="site-2"]')
       .waitFor({ state: "attached" });
-    await jump("宽带与双端测速");
+    await jump("测速与质量");
+    const startReceiver=page.getByRole("button",{name:"开启测速接收端",exact:true});
+    await startReceiver.waitFor();
+    assert.equal(await page.evaluate(()=>window.testLanStarts||0),0);
+    await startReceiver.click();
+    await page.getByText("192.168.1.10:37932",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"停止接收端",exact:true}).click();
+    await startReceiver.waitFor();
+    assert.equal(await page.evaluate(()=>window.testLanStarts),1);
+    await page.getByText("旧版双端测速与链路检查",{exact:true}).click();
     await page.getByLabel("对端地址").fill("127.0.0.1:19520");
     await page.getByLabel("一次性口令", { exact: true }).fill("test-session");
     await page.getByRole("button", { name: "开始测速" }).click();
@@ -1530,7 +1542,7 @@ try {
     await page.getByText(/夜间占全部断线的 75%/).waitFor();
     await page.getByText("此时段没有故障记录").waitFor();
     await jump("监听端口查进程");await page.getByRole("img",{name:"TCP 状态与 UDP 端点分布"}).waitFor();await page.getByText("浏览器示例",{exact:true}).waitFor();
-    await jump("宽带与双端测速");await page.getByRole("button",{name:"外网宽带测速",exact:true}).click();await page.getByRole("button",{name:"开始带宽测速"}).click();await page.getByText("下行 88.25 Mbps",{exact:true}).waitFor();
+    await jump("测速与质量");await page.getByRole("button",{name:"外网 HTTP 测速",exact:true}).click();await page.getByRole("button",{name:"开始带宽测速"}).click();await page.getByText("下行 88.25 Mbps",{exact:true}).waitFor();
     await jump("单目标深度 Ping");await page.getByLabel("探测协议").selectOption("dns");await page.getByText("多 DNS / DoH 并发比武",{exact:true}).click();await page.getByLabel("要对照的域名").fill("example.test");await page.getByRole("button",{name:"同时查四路 DNS"}).click();await page.getByText("测试 DoH",{exact:true}).waitFor();
     await page.getByText("HTTPS / SSL 证书到期体检",{exact:true}).click();await page.getByLabel("域名或主机:端口").fill("example.test");await page.getByRole("button",{name:"读取证书",exact:true}).click();await page.getByText("剩余 4 天",{exact:true}).waitFor();await page.getByLabel("探测协议").selectOption("icmp");
     await jump("交换机终端");await page.getByText("MAC 物理口溯源",{exact:true}).click();await page.getByLabel("终端 IP 或 MAC").fill("02:00:00:00:00:44");await page.getByRole("button",{name:"追到交换机端口"}).click();await page.getByText("落点为三楼 17 口").waitFor();
@@ -1637,17 +1649,18 @@ try {
     await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async s=>window.helpCopy=s}}));
     await help.click();const brief=await page.evaluate(()=>window.helpCopy);
     assert(brief.split("\n").length<=5 && brief.includes("Windows 11")&&!/TP-LINK|FIELD-01|192\.0\.2\.1/.test(brief));
-    for(const [query,headingName,tab] of [["四点","多目标同屏监控",""],["宽带","宽带与双端测速","外网宽带测速"],["CGNAT","宽带与双端测速","NAT / 会话容量"],["xlsx","现场交付",""],["NVR","摄像头 RTSP 体检","NVR 体检"],["254","IPAM 地址矩阵",""]]){
+    for(const [query,headingName,tab] of [["四点","多目标同屏监控",""],["宽带","测速与质量","外网 HTTP 测速"],["CGNAT","测速与质量","NAT / 会话容量"],["xlsx","现场交付",""],["NVR","摄像头 RTSP 体检","NVR 体检"],["254","IPAM 地址矩阵",""]]){
       await page.keyboard.press("Control+k");await page.getByLabel("搜索功能或工具").fill(query);
       await page.keyboard.press("Enter");await heading(headingName);
       if (tab) await page.getByRole("button", {name:tab, exact:true, pressed:true}).first().waitFor();
     }
     await page.setViewportSize({width:1440,height:940});
     for(const [route,label,button] of [
-      ["宽带与双端测速","采样秒数","开始测速"],["Wi-Fi 信道雷达","采样间隔（秒）","开始漫游记录"],
+      ["测速与质量","采样秒数","开始测速"],["Wi-Fi 信道雷达","采样间隔（秒）","开始漫游记录"],
       ["摄像头 RTSP 体检","采样秒数","开始摄像头体检"],["IPAM 地址矩阵","IPv4 /24 网段","查看地址矩阵"],["现场交付","IPAM 网段","刷新交付明细"]
     ]){
       await jump(route);
+      if(route==="测速与质量") await page.getByText("旧版双端测速与链路检查",{exact:true}).click();
       const field=await page.getByLabel(label,{exact:true}).boundingBox();
       const action=await page.getByRole("button",{name:button,exact:true}).boundingBox();
       assert(field&&action&&[field.height,action.height].every(n=>n>=36 && n<=38),route+" 控件高度 "+JSON.stringify([field,action]));

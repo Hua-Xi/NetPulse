@@ -11,6 +11,7 @@ import (
 	"netpulse/internal/datadir"
 	"netpulse/internal/health"
 	"netpulse/internal/l3inventory"
+	"netpulse/internal/lanbench"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,7 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	lanBench          lanbench.Manager
 	power             cameraPower
 	l3                l3inventory.Manager
 	drop              p2pdrop.Service
@@ -147,6 +149,7 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) shutdown(context.Context) {
 	a.l3.Close()
 	a.bench.shutdown()
+	a.lanBench.Close()
 	a.link.shutdown()
 	a.drop.Stop()
 	a.roaming.stop(true)

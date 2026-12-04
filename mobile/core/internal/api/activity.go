@@ -67,6 +67,13 @@ func (s *Server) activityDetails() []activityDetail {
 	if v := s.bench.manager.ProbeStatus(); v.Running {
 		add("bench", v.StartedAt, v.Target, fmt.Sprintf("%d/%d", v.Samples, v.Total))
 	}
+	link := s.lanBench.Activity()
+	if v := link.Listener; v != nil {
+		add("lanbench-rx", v.StartedAt, fmt.Sprintf("监听中 :%d", v.Port), "")
+	}
+	if v := link.Client; v.Running {
+		add("lanbench", v.StartedAt, v.Target, fmt.Sprintf("%.0f Mbps", v.Progress.Mbps))
+	}
 	if v := s.l3.Status(); v.Running {
 		started, _ := time.Parse(time.RFC3339Nano, v.Started)
 		add("l3", started.UnixMilli(), fmt.Sprintf("%d/%d 个地址", v.Done, v.Total), "")

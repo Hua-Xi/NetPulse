@@ -71,8 +71,8 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	a.site.mu.Unlock()
 	if !hide {
 		for _, v := range a.UIActivity() {
-			if v.Kind == "capture" || v.Kind == "bench" || v.Kind == "sink" {
-				decision, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "退出工作台", Message: "仍有抓包或会话诊断在运行。退出会停止任务并释放连接，确定退出？", Buttons: []string{"Yes", "No"}, DefaultButton: "No", CancelButton: "No"})
+			if v.Kind == "capture" || v.Kind == "bench" || v.Kind == "sink" || v.Kind == "lanbench" || v.Kind == "lanbench-rx" {
+				decision, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "退出工作台", Message: "仍有抓包、测速或会话诊断在运行。退出会停止任务并释放连接，确定退出？", Buttons: []string{"Yes", "No"}, DefaultButton: "No", CancelButton: "No"})
 				if err != nil || decision != "Yes" {
 					a.site.quit.Store(false)
 					return true

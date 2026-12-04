@@ -19,6 +19,7 @@ import (
 	"netpulse.mobile/internal/ghostloss"
 	"netpulse.mobile/internal/knowledge"
 	"netpulse.mobile/internal/l3inventory"
+	"netpulse.mobile/internal/lanbench"
 	"netpulse.mobile/internal/network"
 	"netpulse.mobile/internal/p2pdrop"
 	"netpulse.mobile/internal/remote"
@@ -32,6 +33,7 @@ import (
 )
 
 type Server struct {
+	lanBench       lanbench.Manager
 	captureFile    captureArchive
 	wall           cctvwall.Manager
 	l3             l3inventory.Manager
@@ -73,6 +75,7 @@ func (s *Server) Close() {
 	s.captureFile.close()
 	s.power.stop(true)
 	s.bench.stop(true)
+	s.lanBench.Close()
 	s.peer.clear()
 	s.root.Close()
 	s.share.Close()
@@ -134,7 +137,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	method := "POST"
 	switch path {
-	case "cctv/live/status", "batch-ping/status", "activities", "root/capture-status", "root/capture-result", "assist/catalog", "trees", "trees/library", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
+	case "lanbench/status", "cctv/live/status", "batch-ping/status", "activities", "root/capture-status", "root/capture-result", "assist/catalog", "trees", "trees/library", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
 		method = "GET"
 	case "project", "map":
 		if r.Method == "GET" {
@@ -255,6 +258,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		}
 		return s.powerRead(r, sub)
 	}
+	if sub, found := strings.CutPrefix(path, "lanbench/"); found {
+		return s.lanBenchRequest(r, sub)
+	}
 	if sub, found := strings.CutPrefix(path, "sessionbench/"); found {
 		return s.benchRequest(r, sub)
 	}
@@ -323,6 +329,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		active["capture"] = s.capture.snapshot().Running
 		active["power"] = s.power.snapshot().Running
 		active["bench"] = s.bench.manager.ProbeStatus().Running
+		link := s.lanBench.Activity()
+		active["lanbench"] = link.Client.Running
+		active["lanbench-rx"] = link.Listener != nil
 		active["sink"] = s.bench.manager.SinkStatus().Running
 		active["drop"] = s.drop.View().Active
 		active["video"] = s.wall.Status().Active
@@ -373,6 +382,10 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			s.bench.manager.StopProbe()
 		case "sink":
 			s.bench.manager.StopSink()
+		case "lanbench":
+			s.lanBench.Stop()
+		case "lanbench-rx":
+			s.lanBench.StopReceiver()
 		case "drop":
 			s.drop.Stop()
 		case "video":

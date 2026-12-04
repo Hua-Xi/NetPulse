@@ -33,6 +33,8 @@ export function activityText(name:string,target:string,progress:string|undefined
   const seconds = Math.max(0,Math.floor((now-startedAt)/1000));
   const two = (value:number) => (value<10?"0":"")+value;
   const clock = two(Math.floor(seconds/60))+":"+two(seconds%60);
+  if (name === "内网测速") return name+" · "+(progress || "准备中")+" · 已跑 "+clock;
+  if (name === "测速接收端") return name+" · "+(masked ? "监听中" : target);
   const subject = masked ? "目标已打码" : (target || "本机");
   return name+" · "+subject+(progress?"（"+progress+"）":"")+" · 已运行 "+clock;
 }
