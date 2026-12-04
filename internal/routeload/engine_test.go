@@ -75,6 +75,7 @@ func TestPresetsModesAndLimits(t *testing.T) {
 
 type fakeTransport struct {
 	active, created  atomic.Int32
+	rtt              time.Duration
 	delayAfter       int32
 	failAfter        int32
 	started          atomic.Bool
@@ -94,7 +95,10 @@ func (h *fakeHold) Close() error {
 	return nil
 }
 
-func (f *fakeTransport) Hold(context.Context) (io.Closer, error) {
+func (f *fakeTransport) Hold(ctx context.Context) (io.Closer, error) {
+	if f.rtt > 0 && !sleep(ctx, 2*f.rtt) {
+		return nil, ctx.Err()
+	}
 	f.started.Store(true)
 	if f.failAfter > 0 && f.active.Load() >= f.failAfter {
 		return nil, syscall.EMFILE
@@ -104,14 +108,26 @@ func (f *fakeTransport) Hold(context.Context) (io.Closer, error) {
 	return &fakeHold{fake: f}, nil
 }
 
-func (f *fakeTransport) Probe(context.Context) (time.Duration, error) {
+func (f *fakeTransport) Probe(ctx context.Context) (time.Duration, error) {
+	if f.rtt > 0 {
+		if !sleep(ctx, 2*f.rtt) {
+			return 0, ctx.Err()
+		}
+		return f.rtt, nil
+	}
 	if f.delayAfter > 0 && f.active.Load() >= f.delayAfter {
 		return 180 * time.Millisecond, nil
 	}
 	return 5 * time.Millisecond, nil
 }
 
-func (f *fakeTransport) Echo(context.Context) (time.Duration, error) {
+func (f *fakeTransport) Echo(ctx context.Context) (time.Duration, error) {
+	if f.rtt > 0 {
+		if !sleep(ctx, f.rtt) {
+			return 0, ctx.Err()
+		}
+		return f.rtt, nil
+	}
 	return 5 * time.Millisecond, nil
 }
 
@@ -125,6 +141,11 @@ func (f *fakeTransport) Burst(ctx context.Context, _ bool, _ int) error {
 	}
 	if f.blackhole {
 		return errors.New("本轮未能传输")
+	}
+	// A new burst TCP connection needs one RTT for TCP and one for the
+	// application handshake, even before transferring data.
+	if f.rtt > 0 && !sleep(ctx, 2*f.rtt) {
+		return ctx.Err()
 	}
 	return nil
 }
@@ -209,15 +230,15 @@ func TestManualStopReturnsWithWorkersAndHoldsReleased(t *testing.T) {
 }
 
 func TestDeliveryRequiresEachTrafficClass(t *testing.T) {
-	all := samples{probes: 20, echoes: 20, downBytes: 350, upBytes: 350}
+	all := samples{probes: 16, echoes: 16, downBytes: 280, upBytes: 280}
 	if !delivered(all, 20, 20, 1000, 1000, time.Second) {
-		t.Fatal("full mixed load was not accepted")
+		t.Fatal("mixed load within the scheduling tolerance was not accepted")
 	}
 	for _, drop := range []func(*samples){
-		func(v *samples) { v.probes = 17 },
-		func(v *samples) { v.echoes = 17 },
-		func(v *samples) { v.downBytes = 300 },
-		func(v *samples) { v.upBytes = 300 },
+		func(v *samples) { v.probes = 14 },
+		func(v *samples) { v.echoes = 14 },
+		func(v *samples) { v.downBytes = 250 },
+		func(v *samples) { v.upBytes = 250 },
 	} {
 		test := all
 		drop(&test)
@@ -237,5 +258,23 @@ func TestUnderDeliveredStageIsNotReportedStable(t *testing.T) {
 	result := waitUntilDone(t, m)
 	if result.Stable != 0 || result.Reason != underDelivered.reason() || result.AtLeast || wire.active.Load() != 0 {
 		t.Fatalf("under-delivered stage reported as capacity: %+v", result)
+	}
+}
+
+func TestFiveDeviceStageAtWiFiRTT(t *testing.T) {
+	const rtt = 25 * time.Millisecond
+	wire := &fakeTransport{rtt: rtt}
+	test := run{wire: wire, baseline: rtt}
+	row, outcome := test.stage(context.Background(), scenarios["office"], 5, false, standardTiming, func() {}, func() {})
+	for _, socket := range test.holds {
+		_ = socket.Close()
+	}
+	if outcome != success || row.Feel != "流畅" || row.RTTMs == nil || *row.RTTMs != 25 ||
+		row.LossPct == nil || *row.LossPct != 0 {
+		t.Fatalf("healthy 25 ms link: outcome=%s, row=%+v", outcome.reason(), row)
+	}
+	if wire.created.Load() != 100 || wire.active.Load() != 0 || wire.inFlight.Load() != 0 {
+		t.Fatalf("unexpected socket accounting: opened=%d, held=%d, bursts=%d",
+			wire.created.Load(), wire.active.Load(), wire.inFlight.Load())
 	}
 }

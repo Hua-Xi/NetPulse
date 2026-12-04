@@ -308,14 +308,18 @@ func (test *run) stage(ctx context.Context, profile scenario, devices int, extre
 	return s.total.row(devices, outcome, s.hadWarning), outcome
 }
 
+const burstDutyPercent = 35
+const minDelivery = .75
+
 func delivered(s samples, probeRate, echoRate, downRate, upRate int, duration time.Duration) bool {
 	seconds := duration.Seconds()
 	// Leave room for scheduler jitter and partially completed requests, but do
 	// not present a starved tester/receiver as a stable device count.
-	return s.probes >= int(.9*seconds*float64(probeRate)) &&
-		s.echoes >= int(.9*seconds*float64(echoRate)) &&
-		s.downBytes >= int64(.9*.35*seconds*float64(downRate)) &&
-		s.upBytes >= int64(.9*.35*seconds*float64(upRate))
+	burstSeconds := seconds * burstDutyPercent / 100
+	return s.probes >= int(minDelivery*seconds*float64(probeRate)) &&
+		s.echoes >= int(minDelivery*seconds*float64(echoRate)) &&
+		s.downBytes >= int64(minDelivery*burstSeconds*float64(downRate)) &&
+		s.upBytes >= int64(minDelivery*burstSeconds*float64(upRate))
 }
 
 func waitForStage(ctx context.Context, stats *stageSamples, start time.Time, extreme bool, baseline time.Duration, clock timing, warn, recover func()) stageOutcome {
@@ -444,7 +448,9 @@ func paced(ctx context.Context, start time.Time, total, rate, concurrency int, c
 
 func (test *run) bursts(ctx context.Context, s *stageSamples, download bool, rate int, clock timing) {
 	cycle := min(time.Second, clock.stage/5)
-	active := cycle * 35 / 100
+	active := cycle * burstDutyPercent / 100
+	budget := int(active.Seconds() * float64(rate))
+	timeout := max(active, 2*clock.timeout)
 	for next := time.Now(); ctx.Err() == nil; next = next.Add(cycle) {
 		if now := time.Now(); now.Sub(next) >= cycle {
 			next = now
@@ -452,15 +458,20 @@ func (test *run) bursts(ctx context.Context, s *stageSamples, download bool, rat
 		if !sleep(ctx, time.Until(next)) {
 			return
 		}
-		activeEnd := next.Add(active)
-		budget := int(active.Seconds() * float64(rate))
-		for offset := 0; offset < budget; {
-			chunk := min(budget-offset, min(1<<20, max(1, rate/50)))
-			when := next.Add(time.Duration(float64(offset) / float64(rate) * float64(time.Second)))
-			if time.Now().After(activeEnd) || !sleep(ctx, time.Until(when)) {
+		cycleEnd := next.Add(cycle)
+		for remaining := budget; remaining > 0 && ctx.Err() == nil; {
+			now := time.Now()
+			if !now.Before(cycleEnd) {
 				break
 			}
-			op, cancel := context.WithDeadline(ctx, activeEnd)
+			// Use one connection per window unless the wire payload limit
+			// requires splitting. Handshake time comes from the cycle budget.
+			chunk := min(remaining, maxBurst)
+			deadline := now.Add(timeout)
+			if deadline.After(cycleEnd) {
+				deadline = cycleEnd
+			}
+			op, cancel := context.WithDeadline(ctx, deadline)
 			err := test.wire.Burst(op, download, chunk)
 			cancel()
 			s.add(ctx, err, func(v *samples) {
@@ -475,7 +486,7 @@ func (test *run) bursts(ctx context.Context, s *stageSamples, download bool, rat
 			if err != nil {
 				break
 			}
-			offset += chunk
+			remaining -= chunk
 		}
 	}
 }
