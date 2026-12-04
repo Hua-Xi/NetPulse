@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import { useEffect, useState } from "react";
 import { request } from "./api";
 import { type PowerStage, type PowerView } from "./powerTimer";
@@ -39,7 +40,7 @@ export default function PowerTimerCard({ device, receipt, adapter, conflict }: {
     <details><summary>授权视频取样（选填）</summary>
       <Field label="视频账号"><input autoComplete="off" value={user} disabled={view?.active} onChange={e=>setUser(e.target.value)}/></Field>
       <Field label="视频密码"><input autoComplete="off" type="password" value={password} disabled={view?.active} onChange={e=>setPassword(e.target.value)}/></Field>
-      <Field label="RTSP 端口"><input type="number" value={port} disabled={view?.active} onChange={e=>setPort(e.target.value)}/></Field>
+      <Field label="RTSP 端口"><input inputMode="numeric" value={port} disabled={view?.active} onChange={e=>setPort(normalizeNetworkInput(e.target.value))}/></Field>
       <Field label="设备视频路径"><input value={path} disabled={view?.active} onChange={e=>setPath(e.target.value)}/></Field>
     </details>
     <div className="buttons"><button className="primary" disabled={starting||conflict||view?.active} onClick={start}>开始上电计时</button>

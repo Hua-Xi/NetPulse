@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"netpulse.mobile/internal/fieldserv"
+	"netpulse.mobile/internal/networkinput"
 	"netpulse.mobile/internal/toolbox"
 )
 
@@ -40,7 +41,7 @@ func (s *Server) fieldToolsRequest(r *http.Request, action string) (any, error) 
 	case "subnet":
 		return toolbox.CIDR(q.CIDR, q.Bits)
 	case "oui":
-		return toolbox.MAC(q.MAC)
+		return toolbox.MAC(networkinput.Normalize(q.MAC))
 	case "diff":
 		return toolbox.Diff(q.Before, q.After)
 	}
@@ -57,7 +58,7 @@ func (s *Server) fieldToolsRequest(r *http.Request, action string) (any, error) 
 	case "ports":
 		return toolbox.Ports(r.Context(), link, q.Target)
 	case "wol":
-		err := toolbox.Wake(r.Context(), link, q.MAC)
+		err := toolbox.Wake(r.Context(), link, networkinput.Normalize(q.MAC))
 		if err != nil {
 			return nil, err
 		}

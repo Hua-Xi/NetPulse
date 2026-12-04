@@ -68,7 +68,8 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
     private val prefs = activity.getSharedPreferences("legacy-playbook-import-v126", Activity.MODE_PRIVATE)
     private val docs = linkedMapOf<String, JSONObject>()
     private var characters = 0
-    private var hadIssue = false
+    // Track unresolved reads only after finding a nonempty playbook key.
+    private val missingOrigins = mutableSetOf<String>()
     private var reader: WebView? = null
     @Volatile private var closed = false
     private var started = false
@@ -110,7 +111,7 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
             launched = true
             worker.execute {
                 val ports = origins.toMutableSet()
-                try { readProfiles(ports) } catch (_: Exception) { hadIssue = true }
+                runCatching { readProfiles(ports) }
                 main.post { if (!closed) readOrigins(ports.toList()) }
             }
         }
@@ -142,7 +143,7 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
                         }
                     }
                 }
-            }.onFailure { hadIssue=true }
+            }
             val local = File(profile, "Local Storage")
             if (!local.isDirectory || !local.canonicalPath.startsWith(base)) continue
             for (f in local.listFiles().orEmpty()) {
@@ -153,9 +154,10 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
                 ports.add(addr)
                 runCatching {
                     openReadOnly(f).use { db ->
-                        readSQLiteValue(db)?.takeIf(String::isNotEmpty)?.let(::collect)
+                        val raw = readSQLiteValue(db) { missingOrigins.add(addr) }
+                        if (!raw.isNullOrEmpty()) collectFrom(addr, raw)
                     }
-                }.onFailure { hadIssue=true }
+                }
             }
             val level = File(local,"leveldb")
             var budget = 64L*1024*1024
@@ -163,12 +165,11 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
                 for (f in level.listFiles().orEmpty().sortedByDescending { it.lastModified() }) {
                     if (closed) return
                     if (!(f.extension in setOf("log","ldb","sst")) || !f.isFile || !f.canonicalPath.startsWith(base)) continue
-                    if (budget <= 0) { hadIssue=true; break }
+                    if (budget <= 0) break
                     runCatching {
                         val used = if(f.extension=="log") readIndexOrigins(f,budget) { ports.add(it) } else LegacyOriginIndex.origins(f,budget) { ports.add(it) }
-                        if (f.extension=="log" && used<f.length()) hadIssue=true
                         budget-=used
-                    }.onFailure { hadIssue=true }
+                    }
                 }
             }
         }
@@ -176,12 +177,13 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
     private fun openReadOnly(f: File) = SQLiteDatabase.openDatabase(f.path, null,
         SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
 
-    private fun readSQLiteValue(db: SQLiteDatabase):String? {
+    private fun readSQLiteValue(db: SQLiteDatabase, found: () -> Unit):String? {
         // A single BLOB can exceed the Android 6 CursorWindow even when it fits localStorage.
         val (blob,size) = db.rawQuery("SELECT typeof(value),length(value) FROM ItemTable WHERE key=?", arrayOf(KEY)).use {
             if(!it.moveToFirst()) return null
             val blob=it.getString(0)=="blob"
             val length=it.getLong(1)
+            if (length > 0) found()
             require(length in 0L..(if(blob) MAX_CHARS*2L else MAX_CHARS.toLong()))
             Pair(blob,length.toInt())
         }
@@ -210,6 +212,12 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
         return String(raw,cs)
     }
 
+    private fun collectFrom(origin: String, raw: String) {
+        missingOrigins.add(origin)
+        collect(raw)
+        missingOrigins.remove(origin)
+    }
+
     private fun collect(raw: String) {
         for (tree in legacyObjects(raw)) {
             val text = tree.toString()
@@ -223,7 +231,7 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
 
     private fun readOrigins(origins: List<String>) {
         if (origins.isEmpty()) { finish(); return }
-        val view = SystemWebView.create(activity) ?: run { hadIssue=true; finish(); return }
+        val view = SystemWebView.create(activity) ?: run { finish(); return }
         reader = view
         with(view.settings) {
             javaScriptEnabled=true
@@ -246,7 +254,6 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
             main.postDelayed({
                 if (!closed && reader===view && id==ticket) {
                     ticket++
-                    hadIssue=true
                     view.stopLoading()
                     process()
                 }
@@ -263,16 +270,17 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
             override fun onPageFinished(v:WebView,url:String) {
                 if (closed || reader!==view || url!=expected || view.url!=expected) return
                 val id=ticket
-                val expectedOrigin=JSONObject.quote(expected.substringBefore("/__playbook_migration__"))
-                val js="(function(){if(location.origin!=="+expectedOrigin+")return null;try{var s=localStorage.getItem('netpulse.branch-trees');return s===null?'':s.length<="+MAX_CHARS+"?s:null;}catch(e){return null;}})()"
+                val source=expected.substringBefore("/__playbook_migration__")
+                val expectedOrigin=JSONObject.quote(source)
+                val js="(function(){if(location.origin!=="+expectedOrigin+")return null;try{var s=localStorage.getItem('netpulse.branch-trees');return s===null?'':s.length<="+MAX_CHARS+"?s:'[oversize]';}catch(e){return null;}})()"
                 view.evaluateJavascript(js) { encoded ->
                     if (id!=ticket || closed || reader!==view) return@evaluateJavascript
                     ticket++
                     worker.execute {
-                        try {
-                            val raw=JSONTokener(encoded?:"null").nextValue() as? String ?: throw IllegalArgumentException()
-                            if(raw.isNotEmpty()) collect(raw)
-                        } catch (_:Exception) { hadIssue=true }
+                        runCatching {
+                            val raw = JSONTokener(encoded ?: "null").nextValue() as? String
+                            if (!raw.isNullOrEmpty()) collectFrom(source, raw)
+                        }
                         main.post { if (!closed) process() }
                     }
                 }
@@ -287,7 +295,7 @@ internal class LegacyPlaybooks(private val activity: Activity, private val ready
         synchronized(this) {
             payload=JSONArray(docs.values.toList()).toString()
             pending=docs.keys.toSet()
-            if (hadIssue) status="部分旧剧本来源未能完整读取。可重新打开应用重试，原资料仍保存在本机。"
+            if (missingOrigins.isNotEmpty()) status="部分旧剧本来源未能完整读取。可重新打开应用重试，原资料仍保存在本机。"
         }
         if (!closed) ready()
     }

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"netpulse.mobile/internal/networkinput"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -271,6 +272,8 @@ func (m *measureService) handle(r *http.Request, sub string) (any, error) {
 		if err := parse(r, &c); err != nil {
 			return nil, err
 		}
+		c.Host = networkinput.Normalize(c.Host)
+		c.Server = networkinput.Normalize(c.Server)
 		return m.startSpeed(sub, c.Host, func(ctx context.Context) (any, error) { return engine.DNS(ctx, c) })
 	case "tls":
 		var c struct{ Target string }
@@ -286,6 +289,7 @@ func (m *measureService) handle(r *http.Request, sub string) (any, error) {
 		if err := parse(r, &c); err != nil {
 			return nil, err
 		}
+		c.Config.Target = networkinput.Normalize(c.Config.Target)
 		return m.startSpeed(sub, c.Config.Target, func(ctx context.Context) (any, error) { return perf.Test(ctx, c.Config, c.Token) })
 	case "lan-start":
 		var c struct {
@@ -296,7 +300,7 @@ func (m *measureService) handle(r *http.Request, sub string) (any, error) {
 		if err := parse(r, &c); err != nil {
 			return nil, err
 		}
-		return m.startLAN(c.IP, c.Port, c.RateMbps)
+		return m.startLAN(networkinput.Normalize(c.IP), c.Port, c.RateMbps)
 	case "lan-ticket":
 		m.mu.Lock()
 		defer m.mu.Unlock()

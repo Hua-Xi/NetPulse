@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	"sort"
 	"strings"
 	"sync"
@@ -99,7 +100,7 @@ func privateIP(s string) bool {
 }
 func scope(input string) (map[netip.Addr]string, error) {
 	ips := map[netip.Addr]string{}
-	for _, s := range strings.FieldsFunc(input, func(r rune) bool { return strings.ContainsRune(",，; \r\n\t", r) }) {
+	for _, s := range strings.FieldsFunc(networkinput.Normalize(input), func(r rune) bool { return strings.ContainsRune(",，; \r\n\t", r) }) {
 		p, e := netip.ParsePrefix(s)
 		if e != nil {
 			a, e := netip.ParseAddr(s)

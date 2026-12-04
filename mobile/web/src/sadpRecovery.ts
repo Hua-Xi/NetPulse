@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import type { Adapter, Device } from "./types";
 
 export type SADPFile = {name:string; data:string};
@@ -57,7 +58,7 @@ export function matchSADPCodes(text:string, devices:Device[]) {
     if(!line.trim()) return;
     const fields=line.trim().split(/\s+/);
     if(fields.length!==2 || !validSADPCode(fields[1])) throw Error("第 "+(i+1)+" 行应为「序列号或 IP 空格 安全码或长口令」。");
-    const identifier=fields[0].toUpperCase();
+    const identifier=normalizeNetworkInput(fields[0]).toUpperCase();
     const targets=devices.filter(d=>d.ip===identifier || (!!d.serial &&
       (d.serial.toUpperCase()===identifier || d.serial.toUpperCase().slice(-9)===identifier)));
     if(targets.length!==1) throw Error("第 "+(i+1)+" 行未唯一匹配一台已勾选设备。");

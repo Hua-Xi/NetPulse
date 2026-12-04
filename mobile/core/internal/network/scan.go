@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	oui "netpulse.mobile/internal/oui"
 	"os"
 	"strconv"
@@ -148,7 +149,7 @@ func managementCheck(v ProbeResult) string {
 // A last-octet range is local to the chosen LAN interface. Enumerate exactly
 // its endpoints instead of rounding up to a larger prefix.
 func scanBounds(raw string, link Interface) (netip.Addr, int, string, error) {
-	raw = strings.TrimSpace(raw)
+	raw = strings.TrimSpace(networkinput.Normalize(raw))
 	if left, right, ok := strings.Cut(raw, "-"); ok {
 		first, err := netip.ParseAddr(left)
 		last, endErr := strconv.ParseUint(right, 10, 8)

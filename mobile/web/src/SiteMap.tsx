@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import type { Graph } from "./fabricView";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { message, native, request } from "./api";
@@ -575,7 +576,7 @@ export default function SiteMap({masked,siteId,onTopology}: {masked:boolean;site
                   autoComplete="off"
                   value={ip}
                   onChange={(e) => {
-                    setIp(e.target.value);
+                    setIp(normalizeNetworkInput(e.target.value));
                     setPlacing(false);
                   }}
                 />

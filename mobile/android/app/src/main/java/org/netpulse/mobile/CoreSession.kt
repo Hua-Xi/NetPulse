@@ -42,6 +42,7 @@ internal class CoreSession(private val context: Context) {
                                 environment()["NETPULSE_AI_ROUTE"] = tunnel.address
                                 environment()["NETPULSE_AI_ROUTE_TOKEN"] = tunnel.token
                             }
+                            environment()["NETPULSE_DEVICE_MODEL"] = Build.MODEL.orEmpty().trim().ifEmpty { "android" }
                             environment()["TMPDIR"] = context.cacheDir.absolutePath
                         }.start().also { child = it }
                 }

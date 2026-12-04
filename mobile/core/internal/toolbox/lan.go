@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"netpulse.mobile/internal/networkinput"
 
 	"net"
 	"net/netip"
@@ -39,7 +40,7 @@ func broadcast(p netip.Prefix) netip.Addr {
 }
 
 func peer(p netip.Prefix, target string) (netip.Addr, error) {
-	ip, err := netip.ParseAddr(target)
+	ip, err := netip.ParseAddr(networkinput.Normalize(target))
 	if err != nil || !ip.Is4() || !(ip.IsPrivate() || ip.IsLinkLocalUnicast()) || !p.Contains(ip) || ip == p.Addr() || (p.Bits() < 31 && (ip == p.Masked().Addr() || ip == broadcast(p))) {
 		return netip.Addr{}, errors.New("请输入所选网卡同一网段内的一台设备 IPv4 地址")
 	}

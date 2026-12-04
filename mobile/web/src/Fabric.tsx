@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import ScanMatrix from "./ScanMatrix";
 import type { Snapshot } from "./ScanMatrix";
 import Confirmation from "./Confirmation";
@@ -137,7 +138,7 @@ function Editor({
           disabled={busy}
           value={p.target}
           onChange={(e) =>
-            set({ ...p, target: e.target.value.trim(), community: "" })
+            set({ ...p, target: normalizeNetworkInput(e.target.value).trim(), community: "" })
           }
         />
       </Field>
@@ -480,7 +481,7 @@ function TracePage({ site, masked }: Base) {
           disabled={job.busy}
           value={target}
           onChange={(e) => {
-            setTarget(e.target.value);
+            setTarget(normalizeNetworkInput(e.target.value));
             setResult(null);
           }}
         />

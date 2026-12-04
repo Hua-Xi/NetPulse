@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import LiveVideo from "./LiveVideo";
 import OccupancyCheck from "./OccupancyCheck";
 import CameraReboot from "./CameraReboot";
@@ -1238,7 +1239,7 @@ function CameraHealth({
         <input
           value={port}
           type="number"
-          onChange={(e) => setPort(e.target.value)}
+          onChange={(e) => setPort(normalizeNetworkInput(e.target.value))}
         />
       </Field>
       <Field label="RTSP 媒体路径">

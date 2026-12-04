@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import {L3Inventory,type L3API,type L3Device} from "./L3Inventory";
 import PowerTimerCard from "./PowerTimerCard";
 import { attachAlias, mayAttachAlias, ROOT_ALIAS_CHANGE, useRootAliases } from "./RootAliases";
@@ -296,7 +297,7 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
       </div>
       <Field label="网段范围（如 192.168.1.0/24 或 10.10.20.1-50）">
         <input value={cidr} type={masked ? "password" : "text"} disabled={job.busy} placeholder="192.168.1.0/24"
-          onChange={e => { setCidr(e.target.value); setPicked([]); setCopyNote(""); }}/>
+          onChange={e => { setCidr(normalizeNetworkInput(e.target.value)); setPicked([]); setCopyNote(""); }}/>
       </Field>
       <div className="buttons">
         <button className="primary" disabled={!ready || job.busy || !cidr.trim()} onClick={() => search(false)}>
@@ -527,7 +528,7 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
           value={cidr}
           disabled={job.busy}
           onChange={(e) => {
-            setCidr(e.target.value);
+            setCidr(normalizeNetworkInput(e.target.value));
             setMatrix(null);
             setSelected(null);
             setScanNotice("");

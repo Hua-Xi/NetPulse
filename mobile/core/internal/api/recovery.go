@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 
 	"netpulse.mobile/internal/cctv"
 	"netpulse.mobile/internal/lanlink"
@@ -21,7 +22,7 @@ func (s *Server) recovery(r *http.Request, op string) (any, error) {
 			return nil, err
 		}
 		defer clear(raw)
-		format, err := cctv.SADPReceiptFormat(raw, r.URL.Query().Get("serial"))
+		format, err := cctv.SADPReceiptFormat(raw, networkinput.Normalize(r.URL.Query().Get("serial")))
 		if err != nil {
 			return nil, err
 		}
@@ -32,7 +33,7 @@ func (s *Server) recovery(r *http.Request, op string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return recovery.InspectXML(raw, r.URL.Query().Get("serial"))
+		return recovery.InspectXML(raw, networkinput.Normalize(r.URL.Query().Get("serial")))
 	}
 	if op != "list" && op != "xml" && op != "qr" {
 		return nil, errors.New("未知材料操作")
@@ -126,6 +127,7 @@ func (s *Server) localSADPRecovery(r *http.Request, read func(context.Context, *
 	if err != nil || current != link {
 		return nil, errors.New("读取期间现场网卡已切换，请重新选择摄像头")
 	}
+	q.Serial = networkinput.Normalize(q.Serial)
 	result = result.WithRecoveryIdentity(q.Model, q.Serial)
 	challenge := result.Challenge
 	if challenge == "" {
@@ -180,7 +182,7 @@ func (s *Server) localSADPReceiptReset(r *http.Request,
 		return nil, err
 	}
 	err = write(r.Context(), &net.Interface{Name: link.name, Index: link.index}, q.MAC,
-		net.ParseIP(q.Source).To4(), q.Serial, q.Password, q.Receipt)
+		net.ParseIP(q.Source).To4(), networkinput.Normalize(q.Serial), q.Password, q.Receipt)
 	switch {
 	case err == nil:
 		return map[string]string{"status": "success"}, nil

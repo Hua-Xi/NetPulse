@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { normalizeNetworkInput } from "./networkInput";
 import { WatchField,type FieldAPI } from "./WatchField";
 import { DeviceIdentity, type Identity } from "./DeviceIdentityView";
 import { useEffect, useState } from "react";
@@ -215,7 +216,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
           <label className="lanbench-limit"><input type="checkbox" checked={cross} onChange={e => setCross(e.currentTarget.checked)} /> 同时跨网段查找 NVR</label>
           {cross && <>
             <div className="lanbench-fields">
-              <label>指定补充网段（选填）<input value={extraScope} onChange={e=>setExtraScope(e.currentTarget.value)} placeholder="留空时只复核本机已连接的设备" /></label>
+              <label>指定补充网段（选填）<input value={extraScope} onChange={e=>setExtraScope(normalizeNetworkInput(e.currentTarget.value))} placeholder="留空时只复核本机已连接的设备" /></label>
             </div>
             <details className="watchdiag-options"><summary>网关 SNMP（选填）</summary>
               <div className="lanbench-fields">
@@ -229,7 +230,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
           <details className="watchdiag-options">
             <summary>+ 手动添加跨网段 NVR</summary>
             <div className="lanbench-fields">
-              <label>录像机 IPv4<input value={manual.ip} onChange={e => setManual({...manual,ip:e.currentTarget.value})} placeholder="192.168.10.168" onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addManual(); } }} /></label>
+              <label>录像机 IPv4<input value={manual.ip} onChange={e => setManual({...manual,ip:normalizeNetworkInput(e.currentTarget.value)})} placeholder="192.168.10.168" onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addManual(); } }} /></label>
               <label>品牌<select value={manual.vendor} onChange={e => setManual({...manual,vendor:e.currentTarget.value})}>
                 <option value="hikvision">海康威视</option><option value="dahua">大华</option>
               </select></label>
@@ -264,7 +265,7 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
               </div>)}
             </div>
             <div className="lanbench-fields">
-              <label>关键业务 IP（选填）<input value={critical} onChange={e => setCritical(e.currentTarget.value)} placeholder="电视墙解码器 / 平台" /></label>
+              <label>关键业务 IP（选填）<input value={critical} onChange={e => setCritical(normalizeNetworkInput(e.currentTarget.value))} placeholder="电视墙解码器 / 平台" /></label>
             </div>
             <label className="lanbench-limit"><input type="checkbox" checked={remember} onChange={e => setRemember(e.currentTarget.checked)} /> 加密保存本次各台 NVR 凭据</label>
             <label className="lanbench-limit"><input type="checkbox" checked={!disableSample} onChange={e=>setDisableSample(!e.currentTarget.checked)} /> 小型 NVR 自动 RTSP 短时取样</label>

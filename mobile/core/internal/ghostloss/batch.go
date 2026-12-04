@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,7 +24,7 @@ func BatchTargets(raw string) ([]netip.Addr, error) {
 	}
 	var out []netip.Addr
 	seen := map[netip.Addr]bool{}
-	for _, token := range strings.FieldsFunc(raw, func(c rune) bool { return unicode.IsSpace(c) || c == ',' || c == '，' }) {
+	for _, token := range strings.FieldsFunc(networkinput.Normalize(raw), func(c rune) bool { return unicode.IsSpace(c) || c == ',' || c == '，' }) {
 		first, last, span := strings.Cut(token, "-")
 		start, err := netip.ParseAddr(first)
 		if err != nil || start.Zone() != "" {

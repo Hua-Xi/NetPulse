@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import { useEffect, useState } from "react";
 import { message, request } from "./api";
 import { Card, Field, Notice, useJob } from "./ui";
@@ -39,7 +40,7 @@ export default function BatchPing({ input, onInput, masked }: {
     <Card title="批量长 Ping">
       {!masked && <Field label="IP 地址或连续段">
         <textarea rows={4} maxLength={4096} value={input} disabled={status.running}
-          placeholder="192.168.2.10-30" onChange={(e) => onInput(e.target.value)} />
+          placeholder="192.168.2.10-30" onChange={(e) => onInput(normalizeNetworkInput(e.target.value))} />
       </Field>}
       <small data-task-controls="batch">最多 24 台，每 2 秒探测一次，最长 30 分钟。</small>
       <div className="buttons">

@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { message, native, request } from "./api";
 import { Card, Field, Notice, useJob } from "./ui";
@@ -304,7 +305,7 @@ export default function Blackbox({ masked }: { masked: boolean }) {
                     value={targets[i]}
                     placeholder="IP 或主机名"
                     onChange={(e) => {
-                      const v = e.target.value;
+                      const v = normalizeNetworkInput(e.target.value);
                       setTargets((old) => old.map((t, j) => (j === i ? v : t)));
                     }}
                   />

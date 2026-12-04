@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import { InterfaceEvidence } from "./APIPA";
 import type { LocalOrigin } from "./apipaModel";
 import { adapterKey } from "./field";
@@ -472,7 +473,7 @@ export default function Diagnostics({
                     placeholder={
                       masked ? "输入目标或使用网关" : gateway || "输入目标地址"
                     }
-                    onChange={(e) => setHost(e.target.value)}
+                    onChange={(e) => setHost(normalizeNetworkInput(e.target.value))}
                   />
                 </Field>
                 <Field label="TCP 端口（选填）">
@@ -480,7 +481,7 @@ export default function Diagnostics({
                     inputMode="numeric"
                     placeholder="自动"
                     value={port}
-                    onChange={(e) => setPort(e.target.value)}
+                    onChange={(e) => setPort(normalizeNetworkInput(e.target.value))}
                   />
                 </Field>
               </div>

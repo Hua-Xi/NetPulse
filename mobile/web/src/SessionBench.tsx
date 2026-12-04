@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import {useEffect, useRef, useState} from "react";
 import type {Adapter} from "./types";
 import {native, message, request} from "./api";
@@ -13,7 +14,7 @@ type Saved = {capacity:number;source:string};
 const phases:Record<string,string>={idle:"待开始",preflight:"核验接收端",probing:"采样中",completed:"已完成",tripped:"已熔断",stopped:"已停止"};
 const call=<T,>(route:string,body:unknown)=>request<T>("sessionbench/"+route,body);
 function NumberField({label,value,set}:{label:string;value:string;set:(s:string)=>void}) {
-  return <Field label={label}><input type="number" min="0" value={value} onChange={e=>set(e.target.value)}/></Field>;
+  return <Field label={label}><input inputMode="numeric" value={value} onChange={e=>set(normalizeNetworkInput(e.target.value))}/></Field>;
 }
 function validInt(s:string){
   if(!/^\d+$/.test(s.trim()) || !Number.isSafeInteger(Number(s))) throw Error("请输入有效的非负整数");
@@ -93,7 +94,7 @@ function Bench({adapter,site,entry}:{entry?:{tab:number};adapter?:Adapter;site:s
       {tab<2 && <>
         <p>{adapter ? "现场网卡 "+adapter.name+" · "+adapter.ip : "请先选择现场网卡。"}</p>
         {tab===0 && <>
-          <Field label="接收端地址（可带端口）"><input value={target} onChange={e=>setTarget(e.target.value)}/></Field>
+          <Field label="接收端地址（可带端口）"><input value={target} onChange={e=>setTarget(normalizeNetworkInput(e.target.value))}/></Field>
           <Field label="接收端口令"><input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)}/></Field>
         </>}
         <NumberField label="TCP 起始端口" value={port} set={setPort}/>

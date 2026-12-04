@@ -12,6 +12,7 @@ import (
 	"golang.org/x/net/ipv6"
 	"net"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	"os"
 	"os/exec"
 
@@ -184,7 +185,7 @@ func ProbeIPv4OnLink(ctx context.Context, ip netip.Addr, link Interface, port in
 }
 
 func (n *Network) Probe(ctx context.Context, host string, port int) (ProbeResult, error) {
-	host = strings.TrimSpace(host)
+	host = strings.TrimSpace(networkinput.Normalize(host))
 	if host == "" || len(host) > 253 || strings.ContainsAny(host, " /@?#") || port < 0 || port > 65535 {
 		return ProbeResult{}, errors.New("请输入有效主机与端口")
 	}

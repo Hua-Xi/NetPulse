@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"netpulse.mobile/internal/lanbench"
 	"netpulse.mobile/internal/network"
+	"netpulse.mobile/internal/networkinput"
 	"slices"
 	"time"
 )
@@ -25,7 +26,7 @@ func (s *Server) lanBenchRequest(r *http.Request, action string) (any, error) {
 		if err := parse(r, &input); err != nil {
 			return nil, err
 		}
-		if err := s.lanBench.StartReceiver(input.IP, lanbench.DefaultPort); err != nil {
+		if err := s.lanBench.StartReceiver(networkinput.Normalize(input.IP), lanbench.DefaultPort); err != nil {
 			return nil, err
 		}
 	case "receive-stop":

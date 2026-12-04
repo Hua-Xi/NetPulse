@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import {switchVendors,vendorFamily} from "./aiSwitch";
 import type {SwitchLink,SwitchProposal} from "./aiSwitch";
 import { useEffect, useRef, useState } from "react";
@@ -530,19 +531,17 @@ export default function Console({ masked, initialTarget = "", proposal, takeProp
                   autoCapitalize="none"
                   autoComplete="off"
                   onChange={(e) => {
-                    setHost(e.target.value);
+                    setHost(normalizeNetworkInput(e.target.value));
                     setPassword("");
                   }}
                 />
               </Field>
               <Field label="端口">
                 <input
-                  type="number"
-                  min={1}
-                  max={65535}
+                  inputMode="numeric"
                   value={port}
                   onChange={(e) => {
-                    setPort(e.target.value);
+                    setPort(normalizeNetworkInput(e.target.value));
                     setPassword("");
                   }}
                 />

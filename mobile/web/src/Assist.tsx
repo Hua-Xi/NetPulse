@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import {configPrompt,extractSwitchConfig,switchVendors} from "./aiSwitch";
 import type {SwitchLink,SwitchProposal} from "./aiSwitch";
 import "./assist.css";
@@ -535,7 +536,7 @@ function Handover({ masked, reports, siteId }: Props) {
         <input
           type={masked ? "password" : "text"}
           value={cidr}
-          onChange={(e) => setCIDR(e.target.value)}
+          onChange={(e) => setCIDR(normalizeNetworkInput(e.target.value))}
           placeholder={masked ? "输入网段" : "例如 192.168.1.0/24"}
         />
       </Field>

@@ -4,8 +4,13 @@ package api
 import (
 	"errors"
 	"net/http"
-	"netpulse.mobile/internal/p2pdrop"
+	"netpulse.mobile/internal/networkinput"
+	"os"
 	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	"netpulse.mobile/internal/p2pdrop"
 )
 
 func (s *Server) dropCommand(r *http.Request, op string) (any, error) {
@@ -17,13 +22,15 @@ func (s *Server) dropCommand(r *http.Request, op string) (any, error) {
 	if err := parse(r, &q); err != nil {
 		return nil, err
 	}
+	q.Address = networkinput.Normalize(q.Address)
+	q.IP = networkinput.Normalize(q.IP)
 	switch op {
 	case "start":
 		var links []p2pdrop.Interface
 		for _, nic := range s.net.Links().Interfaces {
 			links = append(links, p2pdrop.Interface{Index: nic.Index, Name: nic.Name, IP: nic.IP, Bits: nic.Prefix})
 		}
-		e := s.drop.Start(filepath.Join(s.store.Directory(), "p2pdrop"), "", "android", "1.7.0", links...)
+		e := s.drop.Start(filepath.Join(s.store.Directory(), "p2pdrop"), androidDropName(os.Getenv("NETPULSE_DEVICE_MODEL")), "android", "1.7.1", links...)
 		if e == nil {
 			s.drop.Hint(q.IP)
 		}
@@ -74,4 +81,20 @@ func (s *Server) dropCommand(r *http.Request, op string) (any, error) {
 		return nil, errors.New("未知快传操作")
 	}
 	return true, nil
+}
+
+// Match the byte limit enforced by the discovery receiver, preserving UTF-8.
+func androidDropName(model string) string {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		return "android"
+	}
+	if len(model) > 160 {
+		end := 160
+		for !utf8.RuneStart(model[end]) {
+			end--
+		}
+		return model[:end]
+	}
+	return model
 }

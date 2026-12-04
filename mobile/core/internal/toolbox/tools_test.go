@@ -36,7 +36,7 @@ func TestLocalSourcesAndSinglePeer(t *testing.T) {
 	}
 }
 func TestSubnetMACAndMagic(t *testing.T) {
-	for _, c := range []string{"10.0.0.7/24", "10.0.0.7/255.255.255.0"} {
+	for _, c := range []string{"10.0.0.7/24", "10.0.0.7/255.255.255.0", "　１０．０。０．７／２４　", "１０。０。０。７／２５５．２５５．２５５．０"} {
 		got, e := CIDR(c, 26)
 		if e != nil || got.Prefix != "10.0.0.0/24" || got.Mask != "255.255.255.0" || got.Addresses != "256" || len(got.Parts) != 4 || got.Parts[3] != "10.0.0.192/26" {
 			t.Fatal(got, e)

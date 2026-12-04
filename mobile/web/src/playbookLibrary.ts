@@ -57,7 +57,7 @@ export async function migratePlaybooks():Promise<{trees:Tree[];issues:string[]}>
   if(!usesAppLibrary())return {trees:await loadLibrary(),issues:[]};
   const bridge=native(), issues:string[]=[];
   let old:string|null=null;
-  try{old=localStorage.getItem(playbookKey);}catch{issues.push("当前来源无法读取，已保留旧版存储。");}
+  try{old=localStorage.getItem(playbookKey);}catch{/* No confirmed entries in this source. Native migration checks the stored profiles. */}
   if(old){
     try{
       const result=await mergeLibrary(array(old),[],undefined,true);

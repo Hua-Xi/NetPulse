@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	"netpulse.mobile/internal/site"
 	"strconv"
 	"time"
@@ -48,7 +49,7 @@ func (s *Server) handleRoot(r *http.Request, path string) (any, error) {
 		}
 		switch q.Action {
 		case "list_aliases", "add_alias", "del_alias", "clear_aliases":
-			return s.root.Call(r.Context(), rootprobe.Request{Action: q.Action, NIC: q.NIC, TargetIP: q.TargetIP, CIDR: q.CIDR})
+			return s.root.Call(r.Context(), rootprobe.Request{Action: q.Action, NIC: q.NIC, TargetIP: networkinput.Normalize(q.TargetIP), CIDR: networkinput.Normalize(q.CIDR)})
 		default:
 			return nil, errors.New("未知临时辅助地址操作")
 		}

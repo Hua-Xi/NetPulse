@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,7 +56,7 @@ func (m *Manager) StartProbe(cfg ProbeConfig) (ProbeStatus, error) {
 	if err := validConfig(cfg.BasePort, cfg.Ports, cfg.Token); err != nil {
 		return ProbeStatus{}, err
 	}
-	cfg.Target = strings.TrimSpace(cfg.Target)
+	cfg.Target = strings.TrimSpace(networkinput.Normalize(cfg.Target))
 	if cfg.Target == "" || len(cfg.Target) > 253 || strings.ContainsAny(cfg.Target, "/:@?#[]\\ \t\r\n") {
 		return ProbeStatus{}, errors.New("请输入一个接收端 IPv4 地址或主机名，端口请单独填写")
 	}

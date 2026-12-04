@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import { apipaTreeName, dhcpObservation } from "./apipaModel";
 import {actionNames,escapeKeyword,labels,needsTarget,numeric,paramKeys,readKeyword,rootActions,snmpActions} from "./playbookCards";
 import type {Params} from "./playbookCards";
@@ -72,6 +73,7 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
     return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && ip.split(".").every(o=>+o<=255)
       ? {ip,mac:"",serial:"",model:"",adapter:adapter?.name||""} : null;
   }
+  const [libraryNote,setLibraryNote] = useState("");
   const [port,setPort] = useState("443");
   const [community,setCommunity] = useState("");
   const [user,setUser]=useState(""),[password,setPassword]=useState(""),[vendor,setVendor]=useState("hikvision");
@@ -123,9 +125,9 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
       try{
         const result=await migratePlaybooks();
         saved=result.trees;
-        if(live&&result.issues.length)setNote(result.issues.join("\n"));
+        if(live)setLibraryNote(result.issues.join("\n"));
       }catch(error){
-        if(live)setNote(message(error));
+        if(live)setLibraryNote(message(error));
         try{saved=await loadLibrary();}catch{/* Built-in guides are still available. */}
       }
       if(!live)return;
@@ -325,7 +327,8 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
   return <section className="card tree-run">
     <div className="tree-run-heading">
       <h2>{tree?.name || "分支排障树"}</h2>
-      <details className="tree-manage"><summary>管理剧本</summary>
+      <details className="tree-manage"><summary>管理剧本{libraryNote && " · 有提示"}</summary>
+    {libraryNote && <Notice><span style={{whiteSpace:"pre-line"}}>{libraryNote}</span></Notice>}
     <Field label="剧本"><select value={selected} disabled={job.busy} onChange={e=>select(Number(e.target.value))}>
       {[...builtins,...custom].map((t,i)=><option key={i} value={i}>{t.name}</option>)}
     </select></Field>
@@ -351,10 +354,10 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
       {node.type==="probe"&&<>
         <p>{say(node.action||"")}</p>
         {(needsTarget(node.action||"") && !(on169 && node.id==="local")||node.action==="dns_race")&&<Field label="检查目标">
-          <input disabled={job.busy||!!node.params?.target} value={cardTarget(node)} onChange={e=>{setTarget(e.target.value);setScope("");}}
+          <input disabled={job.busy||!!node.params?.target} value={cardTarget(node)} onChange={e=>{setTarget(normalizeNetworkInput(e.target.value));setScope("");}}
             placeholder={node.action==="dns_race"?"www.baidu.com":"网址或设备地址"}/>
         </Field>}
-        {node.action==="port_check"&&!node.params?.port&&<Field label="TCP 端口"><input value={port} onChange={e=>setPort(e.target.value)}/></Field>}
+        {node.action==="port_check"&&!node.params?.port&&<Field label="TCP 端口"><input value={port} onChange={e=>setPort(normalizeNetworkInput(e.target.value))}/></Field>}
         {snmpActions.includes(node.action||"")&&<Field label="只读团体名（问网管要的 SNMP 只读密码，默认一般填 public）"><input type="password" value={community} onChange={e=>setCommunity(e.target.value)}/></Field>}
         {["nvr_check","cctv_check"].includes(node.action||"")&&<>
           {node.action==="nvr_check"&&<Field label="录像机厂商"><select value={vendor} onChange={e=>setVendor(e.target.value)}><option value="hikvision">海康</option><option value="dahua">大华</option></select></Field>}
@@ -549,8 +552,9 @@ function TreeEditor({initial,isNew,onSave,onCancel,measure}: {
               {actions.map(action=><option key={action} value={action}>{say(action)}</option>)}
             </select></Field>
             {paramKeys(draft.action||"").map(key=><Field key={key} label={labels[key]}>
-              <input type={numeric.includes(key)?"number":"text"} value={draft.params?.[key]??""} onChange={e=>{
-                const value = e.target.value;
+              <input type={numeric.includes(key)&&key!=="port"?"number":"text"} inputMode={key==="port"?"numeric":undefined} value={draft.params?.[key]??""} onChange={e=>{
+                const value = key==="port" || key==="target" ? normalizeNetworkInput(e.target.value) : e.target.value;
+                if (key==="port" && !/^\d*$/.test(value)) return;
                 change({...draft,params:{...draft.params,[key]:numeric.includes(key) ? (value==="" ? undefined : Number(value)) : value}});
               }}/>
             </Field>)}

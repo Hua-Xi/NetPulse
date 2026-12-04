@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"netpulse.mobile/internal/l3inventory"
+	"netpulse.mobile/internal/networkinput"
 	"netpulse.mobile/internal/site"
 	"sort"
 	"strings"
@@ -51,6 +52,9 @@ func (s *Server) handleL3(r *http.Request, op string) (any, error) {
 		if e := parse(r, &c); e != nil {
 			return nil, e
 		}
+		c.Scope = networkinput.Normalize(c.Scope)
+		c.Switch = networkinput.Normalize(c.Switch)
+		c.Source = networkinput.Normalize(c.Source)
 		project, gen := s.store.Snapshot()
 		links := s.net.Links()
 		key := topologyScope(links)

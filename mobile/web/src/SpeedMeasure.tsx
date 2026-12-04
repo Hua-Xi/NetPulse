@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import { useEffect, useState } from "react";
 import { request } from "./api";
 import type { Network } from "./types";
@@ -143,7 +144,7 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
     [doh, setDoh] = useState(""),
     [tls, setTls] = useState("");
   const [bind, setBind] = useState(""),
-    [port, setPort] = useState(0),
+    [port, setPort] = useState("0"),
     [peer, setPeer] = useState(""),
     [key, setKey] = useState(""),
     [direction, setDirection] = useState("both"),
@@ -281,25 +282,23 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
                 <Field label="本机局域网 IP">
                   <input
                     value={bind}
-                    onChange={(e) => setBind(e.target.value)}
+                    onChange={(e) => setBind(normalizeNetworkInput(e.target.value))}
                   />
                 </Field>
                 <Field label="监听端口（0 为自动分配）">
                   <input
-                    type="number"
-                    min={0}
-                    max={65535}
+                    inputMode="numeric"
                     value={port}
-                    onChange={(e) => setPort(Number(e.target.value))}
+                    onChange={(e) => setPort(normalizeNetworkInput(e.target.value))}
                   />
                 </Field>
                 {!status?.lan.running && (
                   <button
-                    disabled={!bind || job.busy}
+                    disabled={!bind || job.busy || !/^\d*$/.test(port) || Number(port)>65535}
                     onClick={() =>
                       launch("lan-start", {
                         ip: bind.trim(),
-                        port,
+                        port: Number(port),
                         rateMbps: rate,
                       })
                     }
@@ -321,7 +320,7 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
                   <input
                     value={peer}
                     placeholder="192.168.1.20:5201"
-                    onChange={(e) => setPeer(e.target.value)}
+                    onChange={(e) => setPeer(normalizeNetworkInput(e.target.value))}
                   />
                 </Field>
                 <Field label="对端一次性口令">
@@ -366,13 +365,13 @@ export default function SpeedMeasure({ masked }: { masked: boolean }) {
                 <Field label="待解析域名">
                   <input
                     value={host}
-                    onChange={(e) => setHost(e.target.value)}
+                    onChange={(e) => setHost(normalizeNetworkInput(e.target.value))}
                   />
                 </Field>
                 <Field label="DNS 服务器（IP 或 IP:端口）">
                   <input
                     value={server}
-                    onChange={(e) => setServer(e.target.value)}
+                    onChange={(e) => setServer(normalizeNetworkInput(e.target.value))}
                   />
                 </Field>
                 <Field label="DoH 地址（HTTPS）">

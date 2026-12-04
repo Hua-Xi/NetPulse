@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"netpulse.mobile/internal/networkinput"
 	"strconv"
 	"strings"
 	"syscall"
@@ -147,6 +148,8 @@ func (s *Server) readPowerStage(parent context.Context, q powerQuery, stage stri
 	if e != nil {
 		return powerReading{}, e
 	}
+	q.IP = networkinput.Normalize(q.IP)
+	q.Serial = networkinput.Normalize(q.Serial)
 	target, e := netip.ParseAddr(q.IP)
 	local, le := netip.ParseAddr(read.link.IP)
 	if e != nil || le != nil || !target.Is4() || !local.Is4() || target == local || !target.IsGlobalUnicast() && !target.IsLinkLocalUnicast() || target.IsLoopback() {

@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import qrCode from "qrcode-generator";
 import { message, native, request } from "./api";
@@ -181,7 +182,7 @@ function Share({ adapter, masked }: Props) {
             <input
               inputMode="numeric"
               value={port}
-              onChange={(e) => setPort(e.target.value)}
+              onChange={(e) => setPort(normalizeNetworkInput(e.target.value))}
             />
           </Field>
           <small>填 0 自动分配，手动可选 1024–65535。</small>
@@ -410,14 +411,14 @@ function Toolbox({ adapter, masked }: Props) {
               type={masked ? "password" : "text"}
               placeholder={masked ? "输入地址与前缀" : "192.168.1.20/24"}
               value={cidr}
-              onChange={(e) => setCidr(e.target.value)}
+              onChange={(e) => setCidr(normalizeNetworkInput(e.target.value))}
             />
           </Field>
           <Field label="细分前缀长度（选填）">
             <input
               inputMode="numeric"
               value={bits}
-              onChange={(e) => setBits(e.target.value)}
+              onChange={(e) => setBits(normalizeNetworkInput(e.target.value))}
             />
           </Field>
         </>
@@ -428,7 +429,7 @@ function Toolbox({ adapter, masked }: Props) {
             type={masked ? "password" : "text"}
             autoComplete="off"
             value={mac}
-            onChange={(e) => setMac(e.target.value)}
+            onChange={(e) => setMac(normalizeNetworkInput(e.target.value))}
           />
         </Field>
       )}
@@ -446,7 +447,7 @@ function Toolbox({ adapter, masked }: Props) {
           <input
             type={masked ? "password" : "text"}
             value={target}
-            onChange={(e) => setTarget(e.target.value)}
+            onChange={(e) => setTarget(normalizeNetworkInput(e.target.value))}
           />
         </Field>
       )}

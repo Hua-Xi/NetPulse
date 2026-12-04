@@ -21,6 +21,7 @@ import (
 	"netpulse.mobile/internal/l3inventory"
 	"netpulse.mobile/internal/lanbench"
 	"netpulse.mobile/internal/network"
+	"netpulse.mobile/internal/networkinput"
 	"netpulse.mobile/internal/p2pdrop"
 	"netpulse.mobile/internal/remote"
 	"netpulse.mobile/internal/rootprobe"
@@ -444,9 +445,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			return nil, e
 		}
 		if q.Get("selectedLink") == "1" {
-			return s.net.DiagnoseOnLink(ctx, v.URL, v.Gateway, v.DNS, v.DNSServers)
+			return s.net.DiagnoseOnLink(ctx, v.URL, networkinput.Normalize(v.Gateway), networkinput.Normalize(v.DNS), v.DNSServers)
 		}
-		return s.net.Diagnose(ctx, v.URL, v.Gateway, v.DNS)
+		return s.net.Diagnose(ctx, v.URL, networkinput.Normalize(v.Gateway), networkinput.Normalize(v.DNS))
 	case "survey/baseline", "survey/roster":
 		return s.surveyReview(r, path)
 	case "discover", "scan":
@@ -572,10 +573,11 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		if e := parse(r, &v); e != nil {
 			return nil, e
 		}
+		v.IP = networkinput.Normalize(v.IP)
 		return ok, s.store.Reserve(v)
 	case "ipam":
 		p, _ := s.store.Snapshot()
-		return p.IPAM(q.Get("cidr"))
+		return p.IPAM(networkinput.Normalize(q.Get("cidr")))
 	case "manual":
 		return knowledge.SearchManual(q.Get("vendor"), q.Get("q")), nil
 	case "translate":

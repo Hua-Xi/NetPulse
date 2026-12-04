@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { normalizeNetworkInput } from "./networkInput";
 import { useEffect, useState } from "react";
 import { request } from "./api";
 import { Field, Notice, useJob } from "./ui";
@@ -81,7 +82,7 @@ export function RootAliases({ adapter, masked }: { adapter?: Adapter; masked: bo
         {names.map(name => <option key={name}>{name}</option>)}
       </select></Field>
       <Field label="目标设备 IP 或辅助地址 CIDR"><input value={target} disabled={job.busy}
-        placeholder="192.168.50.199 或 192.168.50.240/24" onChange={e => setTarget(e.currentTarget.value)} /></Field>
+        placeholder="192.168.50.199 或 192.168.50.240/24" onChange={e => setTarget(normalizeNetworkInput(e.currentTarget.value))} /></Field>
       <small>自动挑选会避开目标和本机已有地址。挂载前请确认候选地址未被现场其他设备使用。</small>
       <div className="buttons">
         <button className="primary" disabled={!nic || !target.trim() || job.busy}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { normalizeNetworkInput } from "./networkInput";
 import { useEffect, useState } from "react";
 import "./lanbench.css";
 import { askDiagnosticAI } from "./diagnosticAI";
@@ -154,10 +155,10 @@ export function LanBenchPanel({ api, preferred = "" }: { api: BenchAPI; preferre
         <button type="button" aria-pressed={config.mode === "udp"} disabled={!ready} onClick={() => setField("mode", "udp")}>UDP 稳定性</button>
       </div>
       <div className="lanbench-fields">
-        <label>对端 IP:端口<input required type="text" placeholder="192.168.1.20:37931" disabled={!ready} value={config.target} onChange={e => setField("target", e.currentTarget.value)} /></label>
+        <label>对端 IP:端口<input required type="text" placeholder="192.168.1.20:37931" disabled={!ready} value={config.target} onChange={e => setField("target", normalizeNetworkInput(e.currentTarget.value))} /></label>
         <label>四位校验码<input required type="text" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" disabled={!ready} value={config.pin} onChange={e => setField("pin", e.currentTarget.value)} /></label>
         {!!picks.length && <label>附近 / 常用设备<select disabled={!ready} value={picks.some(choice => choice.target === config.target) ? config.target : ""} onChange={e => {
-          if (e.currentTarget.value) { setField("target", e.currentTarget.value); setField("pin", ""); }
+          if (e.currentTarget.value) { setField("target", normalizeNetworkInput(e.currentTarget.value)); setField("pin", ""); }
         }}><option value="">从局域网快传选择</option>{picks.map(choice => <option key={choice.target} value={choice.target}>{choice.label} · {choice.target}</option>)}</select></label>}
         {config.mode === "tcp" ? <>
           <label>方向<select disabled={!ready} value={config.direction} onChange={e => setField("direction", e.currentTarget.value)}>
@@ -179,7 +180,7 @@ export function LanBenchPanel({ api, preferred = "" }: { api: BenchAPI; preferre
       <details>
         <summary>业务保护 · 盯防电视墙或平台（选填）</summary>
         <div className="lanbench-fields">{watch.map((ip,i) => <label key={i}>盯防 IP {i+1}<input disabled={!ready} value={ip} onChange={e => {
-          const copy = watch.slice(); copy[i] = e.currentTarget.value; setWatch(copy);
+          const copy = watch.slice(); copy[i] = normalizeNetworkInput(e.currentTarget.value); setWatch(copy);
         }} /></label>)}</div>
         <small>使用所选监听地址对应的网卡发起测量。先核对 2 秒空载基线，再开始测速。</small>
       </details>

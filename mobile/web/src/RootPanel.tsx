@@ -1,3 +1,4 @@
+import { normalizeNetworkInput } from "./networkInput";
 import {DiagnosisCards,type CaptureDiagnosis,type LinkNeighbor} from "./CaptureDiagnosis";
 import { RootAliases, ROOT_ALIAS_CHANGE } from "./RootAliases";
 import { useEffect, useState } from "react";
@@ -134,7 +135,7 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
         <option value="tftp">交换机 TFTP · UDP 69</option>
       </select></Field>
       {(action === "mtr" || action === "tftp") && <Field label={action === "tftp" ? "指定交换机 IPv4" : "目的 IPv4"}>
-        <input value={target} onChange={event => setTarget(event.target.value)} />
+        <input value={target} onChange={event => setTarget(normalizeNetworkInput(event.target.value))} />
       </Field>}
       {!masked && (action === "radar" || action === "l2scan") && <label><input type="checkbox" checked={capture}
         onChange={event => setCapture(event.target.checked)}/> 同时保留本次 PCAPNG</label>}

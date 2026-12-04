@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"netpulse.mobile/internal/networkinput"
 
 	"encoding/json"
 	"errors"
@@ -112,6 +113,7 @@ func (s *Server) handleTrees(r *http.Request, path string) (any, error) {
 		if p.Target != "" {
 			q.Target = p.Target
 		}
+		q.Target = networkinput.Normalize(q.Target)
 		if p.Port != 0 {
 			q.Port = p.Port
 		}

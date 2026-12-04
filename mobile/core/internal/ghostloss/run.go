@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/netip"
 	"netpulse.mobile/internal/network"
+	"netpulse.mobile/internal/networkinput"
 	"strings"
 	"sync"
 	"time"
@@ -55,7 +56,7 @@ func Normalize(c Config) (Config, error) {
 	c.Targets = append([]string(nil), c.Targets...)
 	seen := map[string]bool{}
 	for i, s := range c.Targets {
-		s = strings.TrimSpace(s)
+		s = strings.TrimSpace(networkinput.Normalize(s))
 		c.Targets[i] = s
 		if s == "" {
 			continue

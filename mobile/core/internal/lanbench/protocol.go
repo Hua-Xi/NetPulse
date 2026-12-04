@@ -13,6 +13,7 @@ import (
 	"math"
 	"net"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	"regexp"
 	"strconv"
 	"strings"
@@ -153,7 +154,7 @@ func localAddress(ip netip.Addr) bool {
 }
 
 func endpoint(value string) (netip.AddrPort, error) {
-	value = strings.TrimSpace(value)
+	value = strings.TrimSpace(networkinput.Normalize(value))
 	if ip, err := netip.ParseAddr(value); err == nil {
 		value = netip.AddrPortFrom(ip, DefaultPort).String()
 	}

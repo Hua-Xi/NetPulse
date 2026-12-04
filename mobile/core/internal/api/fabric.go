@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	"sort"
 	"strconv"
 	"strings"
@@ -198,6 +199,9 @@ func (s *Server) handleFabric(r *http.Request, sub string) (any, error) {
 	if e := parse(r, &q); e != nil {
 		return nil, errors.New("交换机工作台参数无效")
 	}
+	q.Target = networkinput.Normalize(q.Target)
+	q.Scope = networkinput.Normalize(q.Scope)
+	q.Port = networkinput.Normalize(q.Port)
 	ctx := r.Context()
 	p, gen := s.store.Snapshot()
 	id := p.Project.ID

@@ -389,9 +389,9 @@ function App() {
         {page === 0 ? <>
           <APIPAHome adapter={adapter} masked={mask} origin={localOrigin} onTree={openAPIPATree} onEvidence={openInterfaceEvidence}/>
           <div className="task-shortcuts" aria-label="常用入口">
-            <button onClick={()=>openRecovery([])}><KeyRound size={18}/>忘记密码</button>
-            <button onClick={()=>openTask("playbooks")}><GitBranch size={18}/>分支排障树</button>
-            <button onClick={()=>openTask("watchdiag")}><NetworkIcon size={18}/>一键整网监控诊断</button>
+            <button onClick={()=>openRecovery([])}><KeyRound size={18}/><span>忘记密码</span></button>
+            <button onClick={()=>openTask("playbooks")}><GitBranch size={18}/><span>分支排障树</span></button>
+            <button onClick={()=>openTask("watchdiag")}><NetworkIcon size={18}/><span>一键整网监控诊断</span></button>
           </div>
           <div className="buttons symptom-quick" aria-label="按症状排查">
             <button onClick={openLayer}>网页打不开</button>

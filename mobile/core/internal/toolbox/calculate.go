@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"net"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	"netpulse.mobile/internal/oui"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ type Network struct {
 
 func CIDR(s string, bits int) (Network, error) {
 	var out Network
-	s = strings.TrimSpace(s)
+	s = strings.TrimSpace(networkinput.Normalize(s))
 	addr, mask, hasMask := strings.Cut(s, "/")
 	if hasMask && strings.Contains(mask, ".") {
 		ip := net.ParseIP(strings.TrimSpace(mask)).To4()
@@ -74,7 +75,7 @@ type Formats struct {
 }
 
 func MAC(s string) (Formats, error) {
-	s = strings.TrimSpace(s)
+	s = strings.TrimSpace(networkinput.Normalize(s))
 	if len(s) == 14 && s[4] == '-' && s[9] == '-' {
 		s = strings.ReplaceAll(s, "-", ".")
 	}

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"netpulse.mobile/internal/networkinput"
 	"strings"
 	"time"
 
@@ -97,7 +98,7 @@ func ambiguousProbeRoute(links network.Links, link network.Interface, target net
 }
 
 func (s *Server) probePinnedAddress(ctx context.Context, host string, port int, adapter, local, networkID string) (network.ProbeResult, error) {
-	ip, err := netip.ParseAddr(host)
+	ip, err := netip.ParseAddr(networkinput.Normalize(host))
 	if err != nil || !ip.Is4() || !ip.IsValid() || !(ip.IsGlobalUnicast() || ip.IsLinkLocalUnicast()) || port < 0 || port > 65535 || adapter == "" || local == "" {
 		return network.ProbeResult{}, errors.New("固定设备的网卡、地址或端口无效")
 	}
@@ -120,6 +121,7 @@ func (s *Server) checkOccupancy(ctx context.Context, r *http.Request) (occupancy
 	if err := parse(r, &v); err != nil {
 		return e, err
 	}
+	v.Target = networkinput.Normalize(v.Target)
 	ip, err := netip.ParseAddr(v.Target)
 	if err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsLoopback() || ip.IsMulticast() || ip.String() == "255.255.255.255" {
 		return e, errors.New("请输入单个有效的现场 IPv4 地址")

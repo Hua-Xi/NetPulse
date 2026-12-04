@@ -833,22 +833,39 @@ summary {
 .tree-board small{font-size:11px}
 .tree-board span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 
-.task-heading,
-.task-shortcuts {
+.task-heading {
   display: flex;
   align-items: center;
 }
 .task-heading { min-width: 0; }
 .task-heading h1 { margin: 0; font-size: 22px; }
 .task-back { margin-right: 12px; padding: 6px 8px; }
-.task-shortcuts { margin: 0 -3px 8px; }
+.task-shortcuts {
+  display: flex;
+  align-items: stretch;
+  margin: 0 -3px 8px;
+}
 .task-shortcuts button {
   flex: 1 1 0;
   min-width: 0;
   margin: 0 3px;
+  padding: 7px 5px;
+  line-height: 1.25;
   background: var(--panel);
   color: var(--teal);
 }
+.task-shortcuts svg { flex: 0 0 18px; }
+.task-shortcuts span { min-width: 0; }
+.l3-gateway-first {
+  display: flex;
+  align-items: flex-start;
+  margin: 8px 0;
+}
+.l3-gateway-first input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin: 4px 6px 0 0;
+}
+.l3-gateway-first span { min-width: 0; }
 .task-link { margin-bottom: 8px; }
 .task-page main { padding-bottom: 20px; }
 .task-page main > .workspace-tools > .card:first-child { margin-top: 0; }
