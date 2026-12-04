@@ -40,6 +40,7 @@ import (
 var knowledge embed.FS
 
 type App struct {
+	overnight         watchdiag.Sentinel
 	watchDiag         watchdiag.Manager
 	lanBench          lanbench.Manager
 	power             cameraPower
@@ -152,6 +153,7 @@ func (a *App) shutdown(context.Context) {
 	a.l3.Close()
 	a.bench.shutdown()
 	a.lanBench.Close()
+	a.overnight.Stop(true)
 	a.watchDiag.Close()
 	a.link.shutdown()
 	a.drop.Stop()

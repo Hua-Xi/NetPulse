@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import "./device-identity.css";
 export type Identity = {
   kind?: string; model?: string; mac?: string; vendor?: string; serial?: string;
 };

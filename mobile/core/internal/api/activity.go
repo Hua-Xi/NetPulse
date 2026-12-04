@@ -67,6 +67,9 @@ func (s *Server) activityDetails() []activityDetail {
 	if v := s.bench.manager.ProbeStatus(); v.Running {
 		add("bench", v.StartedAt, v.Target, fmt.Sprintf("%d/%d", v.Samples, v.Total))
 	}
+	if at, active := s.sentinel.Activity(); active {
+		add("overnight", at, "分段异常时间轴", "")
+	}
 	if v := s.watchDiag.Status(); v.Running {
 		kind := "watchdiag"
 		if v.Mode == "segment" {

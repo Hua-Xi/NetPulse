@@ -1,7 +1,7 @@
 import {L3Inventory,type L3API,type L3Device} from "./L3Inventory";
 import PowerTimerCard from "./PowerTimerCard";
 import { attachAlias, mayAttachAlias, ROOT_ALIAS_CHANGE, useRootAliases } from "./RootAliases";
-import { DeviceIdentity } from "./DeviceIdentity";
+import { DeviceIdentity } from "./DeviceIdentityView";
 import { ScanRoster } from "./ScanRoster";
 import {CameraFields} from "./CameraRecovery";
 import { useEffect, useRef, useState } from "react";

@@ -5,6 +5,7 @@ import { ClipboardSetText } from "../wailsjs/runtime/runtime";
 import { WatchDiagPanel, type WatchAPI } from "./WatchDiagPanel";
 
 const api: WatchAPI = {
+  field:{view:go.SentinelView, stop:go.SentinelStop, start:(i,s,c)=>go.SentinelStart(i,s,watchdiag.SentinelConfig.createFrom(c)), sheet:go.WatchPlatformImport,html:(s,m)=>go.WatchHTML(s,m)},
   adapters: async () => (await go.FieldOptions()).adapters.flatMap(nic =>
     nic.prefixes.map(prefix => ({ index:nic.index,name:nic.name,source:prefix.split("/")[0] }))),
   status: go.WatchDiagStatus,

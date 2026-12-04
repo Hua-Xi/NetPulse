@@ -123,7 +123,7 @@ func CrossSurvey(ctx context.Context, q Input, local netip.Prefix, gateway strin
 			}
 		}
 		identity := strings.ToUpper(strings.Join(append([]string{d.Kind, d.Model, d.Name}, d.Services...), " "))
-		recorder := strings.Contains(identity, "NVR") || strings.Contains(identity, "录像") || strings.Contains(identity, "DS-76") || strings.Contains(identity, "DS-77") || strings.Contains(identity, "DS-96")
+		recorder := strings.Contains(identity, "NVR") || strings.Contains(identity, "录像") || strings.Contains(identity, "DS-76") || strings.Contains(identity, "DS-77") || isRecorderSeries(identity)
 		if recorder && cameraVendor(row.Vendor) != "" {
 			row.Kind = "录像机"
 		} else if cameraVendor(row.Vendor) != "" && !cameraKind(row.Kind) &&
@@ -161,4 +161,8 @@ func candidateNetworks(local netip.Prefix, raw []string) []string {
 	}
 	sort.Strings(out)
 	return out[:min(24, len(out))]
+}
+
+func isRecorderSeries(identity string) bool {
+	return strings.Contains(identity, "DS-78") || strings.Contains(identity, "DS-86") || strings.Contains(identity, "DS-96")
 }

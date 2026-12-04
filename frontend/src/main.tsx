@@ -1,4 +1,5 @@
 import "./communityTree.css";
+import "./device-identity.css";
 import { createRoot } from "react-dom/client";
 import { AppShell } from "./AppShell";
 import { applyTheme, getTheme } from "./preferences";

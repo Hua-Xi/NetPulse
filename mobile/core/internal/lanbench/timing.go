@@ -5,11 +5,14 @@ import (
 	"context"
 	"math"
 	"net"
+	"sort"
 	"sync"
 	"time"
 )
 
 type Timing struct {
+	P95      float64 `json:"p95"`
+	recent   [120]float64
 	Replies  int     `json:"replies"`
 	Attempts int     `json:"attempts"`
 	Average  float64 `json:"average"`
@@ -27,7 +30,12 @@ func (r *Timing) add(rtt float64, ok bool) {
 			r.Jitter += (math.Abs(rtt-r.last) - r.Jitter) / 16
 		}
 		r.last = rtt
+		r.recent[r.Replies%len(r.recent)] = rtt
 		r.Replies++
+		sorted := r.recent
+		size := min(len(sorted), r.Replies)
+		sort.Float64s(sorted[:size])
+		r.P95 = sorted[int(math.Ceil(.95*float64(size)))-1]
 		r.total += rtt
 		r.Average = r.total / float64(r.Replies)
 		r.Peak = max(r.Peak, rtt)

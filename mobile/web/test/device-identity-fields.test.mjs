@@ -6,7 +6,7 @@ import { createServer } from "vite";
 
 const vite=await createServer({server:{middlewareMode:true,ws:false},optimizeDeps:{noDiscovery:true,include:[]},appType:"custom"});
 try {
-  const { DeviceIdentity, identitySummary }=await vite.ssrLoadModule("/src/DeviceIdentity.tsx");
+  const { DeviceIdentity, identitySummary }=await vite.ssrLoadModule("/src/DeviceIdentityView.tsx");
   const device={kind:"录像机",model:"DS-7608",mac:"02:03:04:05:06:07",vendor:"海康威视",serial:"ORIGINAL"};
   const markup=renderToStaticMarkup(createElement(DeviceIdentity,{device}));
   const copied=identitySummary("192.168.50.31",device);

@@ -1,10 +1,16 @@
 # NetPulse 网脉
 
+本版新增录像机平台、录像计划及时钟巡检，支持平台 CSV/XLSX 三表对账。分段丢包页面可开启 8、12、24 小时过夜哨兵，整网诊断页面可导出含异常时间轴的离线 HTML 报告。
+
+在「分段丢包诊断」按位置填入地址并勾选 1–12 个目标。默认每 5 秒采一轮，也可手动停止。每台设备以最近 60 个正常回包的中位数作基线；单次丢包或延迟同时超过 80 ms 和三倍基线即开始记录。未知样本单独计数。时间轴记录异常、恢复与同轮抖动组合；手动长期值守保留最近 1,441 条事件。导入平台清单前请先完成当前网口的整网体检，导出 HTML 时可隐藏备注并遮盖序列号末位。
+
+
+
 NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版和命令行。摄像头跳帧时，可以把网关延迟、交换机端口计数和 RTSP 实收帧率放在一起看。故障发生在夜间时，可以让黑匣子在托盘持续记录，次日按时间回查。
 
 本轮版本新增有界跨网段录像机发现、VRRP / HSRP / OSPF Hello 被动线索、RTSP 短时码流取样及摄像头台账对账。
 
-**当前源码版本为桌面 1.4.4 和 Android 1.6.5。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
+**当前源码版本为桌面 1.5.0 和 Android 1.7.0。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
 
 
 ## 内网测速和整网监控诊断
@@ -13,11 +19,11 @@ NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版�
 
 首页的「一键整网监控诊断」按当前网卡发现录像机，使用已知凭据进行只读检查，结合分段 Ping 生成诊断单。码流报告分别列出设备实时报送带宽、配置上限及未上报项。所有新结果均可手动提交脱敏摘要给 AI 分析。
 
-[Windows 1.4.4](https://github.com/Hua-Xi/NetPulse/releases/tag/v1.4.4) · [Android 1.6.5](https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.6.5)
+[GitHub 双端发行与下载](https://github.com/Hua-Xi/NetPulse/releases)
 
 ## Android 手机版
 
-手机和工程宝使用同一份已签名的 1.6.5 现场测试 APK，支持 Android 6.0（API 23）及以上的 ARM 32 位和 64 位设备。
+手机和工程宝使用同一份已签名的 1.7.0 现场测试 APK，支持 Android 6.0（API 23）及以上的 ARM 32 位和 64 位设备。
 
 在首页点「忘记密码」，选择网卡和设备后可获取二维码或直接保存海康 400 申请文件。扫描页支持清单对账、固定设备和上电计时。排障树支持续查卡和 169.254 自动地址排查。[手机版使用说明](mobile/docs/MOBILE_RELEASE.md) · [源码与构建](mobile/README.md) · [社区排障树](community-playbooks/README.md)
 

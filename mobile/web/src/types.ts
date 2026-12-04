@@ -148,6 +148,7 @@ export interface Native {
   pickDropFile?(): void;
   dropAction?(id: string, name: string, action: "install" | "save" | "recovery"): void;
   refreshBackgroundTasks?(): void;
+  pickPlatformSheet?(): void;
   pickShareFile?(): void;
   readManagedSecret?(kind: string, scope: string): string;
   writeManagedSecret?(kind: string, scope: string, value: string): boolean;

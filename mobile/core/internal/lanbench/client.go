@@ -28,6 +28,9 @@ func run(ctx context.Context, c Config, dest netip.AddrPort, phases []frame, pro
 		return result, fmt.Errorf("无法连接测速接收端，请核对地址、端口和防火墙: %w", err)
 	}
 	defer ctrl.Close()
+	if local, ok := ctrl.LocalAddr().(*net.TCPAddr); ok {
+		result.source = local.IP.String()
+	}
 	closeControl := context.AfterFunc(ctx, func() { _ = ctrl.Close() })
 	defer closeControl()
 	if err := ctrl.send(frame{Protocol: protocol, Kind: "open", PIN: c.PIN}); err != nil {

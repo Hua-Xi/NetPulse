@@ -47,6 +47,9 @@ func (a *App) UIActivity() []session.Activity {
 		}
 	}
 	a.bench.mu.Unlock()
+	if at, active := a.overnight.Activity(); active {
+		rows = append(rows, session.Activity{ID: "overnight", Kind: "overnight", Target: "分段异常时间轴", StartedAt: at})
+	}
 	if v := a.WatchDiagStatus(); v.Running {
 		kind := "watchdiag"
 		if v.Mode == "segment" {

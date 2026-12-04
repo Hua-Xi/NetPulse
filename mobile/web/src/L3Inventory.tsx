@@ -1,7 +1,7 @@
 import {useEffect,useState} from "react";
 import {captureRoutes} from "./captureRoutingHints";
 
-import { DeviceIdentity } from "./DeviceIdentity";
+import { DeviceIdentity } from "./DeviceIdentityView";
 export type L3Device = {model?:string;serial?:string;linkIPv6?:string;services?:string[];badges?:string[];vlan?:string;tls?:{cn?:string;organization?:string[];dnsNames?:string[];notBefore:string;notAfter:string;validity:string};smb?:{computer?:string;domain?:string;dnsHost?:string;version?:string};ip:string;mac:string;name:string;vendor:string;kind:string;segment:string;interface:string;port:string;open:number[]|null;evidence:string[];urls:string[]|null;rtt:number};
 type Config = {gatewayFirst:boolean;scope:string;switch:string;community:string;ports:boolean;confirmed:boolean;source:string};
 type Status = {skipped?:string[];running:boolean;started:string;done:number;total:number;devices:L3Device[];routes:string[];error:string;report:string};

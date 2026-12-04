@@ -39,8 +39,9 @@ createRoot(el).render(<App/>);
 const button=(name:string)=>Array.from(el.querySelectorAll("button")).find(b=>b.innerText===name&&!b.disabled);
 async function wait(check:()=>unknown){for(let i=0;i<180;i++){if(check())return;await new Promise(r=>setTimeout(r,15));}throw Error("等待 UI 超时："+el.innerText);}
 async function run(){
- await wait(()=>el.querySelector("select"));
- const select=el.querySelector("select")!;select.value="radar";select.dispatchEvent(new Event("change",{bubbles:true}));
+ const actionSelect=()=>Array.from(el.querySelectorAll("select")).find(s=>Array.from(s.options).some(o=>o.value==="radar"));
+ await wait(()=>actionSelect());
+ const select=actionSelect()!;select.value="radar";select.dispatchEvent(new Event("change",{bubbles:true}));
  await wait(()=>el.querySelector('input[type=checkbox]'));
  el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
  button("开始检测")!.click();

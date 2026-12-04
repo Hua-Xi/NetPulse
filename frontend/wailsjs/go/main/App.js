@@ -342,6 +342,14 @@ export function DropFile(arg1) {
   return window['go']['main']['App']['DropFile'](arg1);
 }
 
+export function DropFiles(arg1) {
+  return window['go']['main']['App']['DropFiles'](arg1);
+}
+
+export function DropForget(arg1) {
+  return window['go']['main']['App']['DropForget'](arg1);
+}
+
 export function DropNotices() {
   return window['go']['main']['App']['DropNotices']();
 }
@@ -584,6 +592,26 @@ export function L3InventoryStatus() {
 
 export function LANLinkStatus() {
   return window['go']['main']['App']['LANLinkStatus']();
+}
+
+export function LanBenchReceive(arg1) {
+  return window['go']['main']['App']['LanBenchReceive'](arg1);
+}
+
+export function LanBenchStart(arg1) {
+  return window['go']['main']['App']['LanBenchStart'](arg1);
+}
+
+export function LanBenchStatus() {
+  return window['go']['main']['App']['LanBenchStatus']();
+}
+
+export function LanBenchStop() {
+  return window['go']['main']['App']['LanBenchStop']();
+}
+
+export function LanBenchStopReceiver() {
+  return window['go']['main']['App']['LanBenchStopReceiver']();
 }
 
 export function LastCapture() {
@@ -934,6 +962,10 @@ export function SaveCapture() {
   return window['go']['main']['App']['SaveCapture']();
 }
 
+export function SaveCaptureNeighbor(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveCaptureNeighbor'](arg1, arg2, arg3);
+}
+
 export function SaveHealth(arg1) {
   return window['go']['main']['App']['SaveHealth'](arg1);
 }
@@ -1022,8 +1054,20 @@ export function SensitiveEvents() {
   return window['go']['main']['App']['SensitiveEvents']();
 }
 
+export function SentinelStart(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SentinelStart'](arg1, arg2, arg3);
+}
+
 export function SentinelStatus() {
   return window['go']['main']['App']['SentinelStatus']();
+}
+
+export function SentinelStop() {
+  return window['go']['main']['App']['SentinelStop']();
+}
+
+export function SentinelView(arg1) {
+  return window['go']['main']['App']['SentinelView'](arg1);
 }
 
 export function SessionBaseline(arg1) {
@@ -1310,34 +1354,6 @@ export function WakeDevice(arg1, arg2) {
   return window['go']['main']['App']['WakeDevice'](arg1, arg2);
 }
 
-export function WirelessScan() {
-  return window['go']['main']['App']['WirelessScan']();
-}
-
-export function WorkspaceNames() {
-  return window['go']['main']['App']['WorkspaceNames']();
-}
-
-export function LanBenchReceive(arg1) {
-  return window['go']['main']['App']['LanBenchReceive'](arg1);
-}
-
-export function LanBenchStart(arg1) {
-  return window['go']['main']['App']['LanBenchStart'](arg1);
-}
-
-export function LanBenchStatus() {
-  return window['go']['main']['App']['LanBenchStatus']();
-}
-
-export function LanBenchStop() {
-  return window['go']['main']['App']['LanBenchStop']();
-}
-
-export function LanBenchStopReceiver() {
-  return window['go']['main']['App']['LanBenchStopReceiver']();
-}
-
 export function WatchDiagDiscover(arg1) {
   return window['go']['main']['App']['WatchDiagDiscover'](arg1);
 }
@@ -1360,4 +1376,20 @@ export function WatchDiagStatus() {
 
 export function WatchDiagStop() {
   return window['go']['main']['App']['WatchDiagStop']();
+}
+
+export function WatchHTML(arg1, arg2) {
+  return window['go']['main']['App']['WatchHTML'](arg1, arg2);
+}
+
+export function WatchPlatformImport(arg1) {
+  return window['go']['main']['App']['WatchPlatformImport'](arg1);
+}
+
+export function WirelessScan() {
+  return window['go']['main']['App']['WirelessScan']();
+}
+
+export function WorkspaceNames() {
+  return window['go']['main']['App']['WorkspaceNames']();
 }

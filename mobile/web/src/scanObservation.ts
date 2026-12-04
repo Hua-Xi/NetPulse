@@ -1,5 +1,5 @@
 import { ambiguousIdentity, deviceKey, hasIPConflict, normalizedMAC } from "./deviceIdentity";
-import { identityFields } from "./DeviceIdentity";
+import { identityFields } from "./DeviceIdentityView";
 import type { Adapter, Device, Discovery } from "./types";
 
 export type ObservedDevice = Device & { managementCheck?: string };

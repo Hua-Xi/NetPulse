@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { DeviceIdentity, type Identity } from "./DeviceIdentity";
+import { WatchField,type FieldAPI } from "./WatchField";
+import { DeviceIdentity, type Identity } from "./DeviceIdentityView";
 import { useEffect, useState } from "react";
 import { askDiagnosticAI } from "./diagnosticAI";
 import { NVRStreams, type StreamSummary } from "./NVRStreams";
@@ -36,6 +37,7 @@ type Report = {
 };
 type Status = { running: boolean; mode: string; stage: string; report?: Report; error?: string };
 export type WatchAPI = {
+  field?:FieldAPI;
   adapters(): Promise<Interface[]>;
   status(): Promise<Status>;
   start(input: WatchInput): Promise<void | {notice?:string}>;
@@ -274,6 +276,8 @@ export function WatchDiagPanel({ api, segment=false, masked=false, current }: {
         </div>
       </fieldset>
     </form>}
+    {api.field && <WatchField key={scope} api={api.field} source={nic?.source||""} adapter={nic?.index||0} segment={segment} masked={masked} network={!!report&&!busy}
+      targets={groups.reduce<Target[]>((list,group,i)=>list.concat(watch[i].trim().split(/[\s,，]+/).filter(Boolean).map(ip=>({ip,group}))),[])}/>}
     {own && view.running && <div className="lanbench-actions"><span role="status">{view.stage}</span><button onClick={() => void api.stop().catch(e => setNote(String(e)))}>停止诊断</button></div>}
     {note && <p role="status">{masked ? "操作未完成" : note}</p>}
     {own && view.error && <p role="status">{masked ? "诊断未完整结束" : view.error}</p>}

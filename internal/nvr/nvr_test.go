@@ -36,6 +36,8 @@ func TestLocalRecorders(t *testing.T) {
 					w.Write([]byte("table.Encode[0].MainFormat[0].Video.BitRate=6000\ntable.Encode[0].MainFormat[0].Video.Compression=H.264"))
 				case "/cgi-bin/storageDevice.cgi":
 					w.Write([]byte("list[0].Detail[0].IsError=false\nlist[0].Detail[0].TotalBytes=1073741824\nlist[0].TotalBytes=1073741824"))
+				case "/ISAPI/System/Network/EHome", "/ISAPI/System/Network/ISUP", "/ISAPI/System/Network/GB28181Service", "/ISAPI/System/Network/EZVIZ", "/ISAPI/ContentMgmt/record/tracks", "/ISAPI/System/time", "/cgi-bin/global.cgi":
+					w.WriteHeader(http.StatusNotFound)
 				default:
 					t.Error(r.URL)
 					w.WriteHeader(404)

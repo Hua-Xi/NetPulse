@@ -25,6 +25,19 @@ export function WatchDiag({ masked, segment, adapter, siteId }: {
       return undefined;
     }
     return {
+      field:{
+        view:source=>request("watchfield/sentinel-view",{source}), start:(adapter,source,sentinel)=>request("watchfield/sentinel-start",{adapter,source,sentinel}),stop:()=>request("watchfield/sentinel-stop",{}),
+        sheet:async source=>{
+          const bridge=native();if(!bridge.pickPlatformSheet)throw Error("系统文件选择器不可用");
+          const file=await new Promise<string>((resolve,reject)=>{
+            const cleanup=()=>{window.removeEventListener("netpulse-platform-picker",finish);window.removeEventListener("netpulse-platform-data",data)};
+            const data=(e:Event)=>{cleanup();resolve(String((e as CustomEvent).detail))};
+            const finish=(e:Event)=>{cleanup();const raw=(e as CustomEvent).detail;let v;try{v=typeof raw==="string"?JSON.parse(raw):raw}catch{reject(Error(String(raw)));return}if(v.cancelled)resolve("");else reject(Error(v.error||"无法读取清单"))};
+            window.addEventListener("netpulse-platform-picker",finish);window.addEventListener("netpulse-platform-data",data);bridge.pickPlatformSheet!();
+          });if(!file)return;return request("watchfield/platform",{source,file});
+        },
+        html:async(source,masked,share)=>{const bridge=native();if(!bridge.saveFieldDocument)throw Error("系统另存不可用");const html=await request<string>("watchfield/html",{source,masked});bridge.saveFieldDocument("watchfield-html",btoa(unescape(encodeURIComponent(html))),share)},canShare:true,
+      },
       adapters:async () => [],
       status:() => request("watchdiag/status"),
       discover:async q => {

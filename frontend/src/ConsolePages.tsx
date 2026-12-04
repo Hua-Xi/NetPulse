@@ -113,7 +113,7 @@ export function CapturePage() {
   const storeNeighbor=async(n:LinkNeighbor)=>{
     try {
       const bridge=(window as unknown as {go:{main:{App:{SaveCaptureNeighbor(mac:string,port:string,protocol:string):Promise<void>}}}}).go.main.App;
-      await bridge.SaveCaptureNeighbor(n.mac,n.port,n.protocol);
+      await bridge.SaveCaptureNeighbor(n.mac,n.port||"",n.protocol);
       info("已写入当前现场台账。");
     } catch(e) {info(String(e))}
   };

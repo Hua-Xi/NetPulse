@@ -28,6 +28,7 @@ import {session} from '../models';
 import {monitor} from '../models';
 import {selfcheck} from '../models';
 import {l3inventory} from '../models';
+import {lanbench} from '../models';
 import {capture} from '../models';
 import {netcard} from '../models';
 import {mystery} from '../models';
@@ -45,6 +46,7 @@ import {perf} from '../models';
 import {l2radar} from '../models';
 import {snmpaudit} from '../models';
 import {auditlog} from '../models';
+import {watchdiag} from '../models';
 import {sessionbench} from '../models';
 import {ghostloss} from '../models';
 import {mtr} from '../models';
@@ -223,6 +225,10 @@ export function DropDecide(arg1:string,arg2:boolean):Promise<void>;
 
 export function DropFile(arg1:string):Promise<string>;
 
+export function DropFiles(arg1:string):Promise<void>;
+
+export function DropForget(arg1:string):Promise<void>;
+
 export function DropNotices():Promise<Array<p2pdrop.Notice>>;
 
 export function DropOpenInbox():Promise<void>;
@@ -344,6 +350,16 @@ export function L3InventoryCandidates():Promise<Array<string>>;
 export function L3InventoryStatus():Promise<l3inventory.Status>;
 
 export function LANLinkStatus():Promise<main.LinkView>;
+
+export function LanBenchReceive(arg1:string):Promise<void>;
+
+export function LanBenchStart(arg1:lanbench.Config):Promise<void>;
+
+export function LanBenchStatus():Promise<lanbench.Status>;
+
+export function LanBenchStop():Promise<void>;
+
+export function LanBenchStopReceiver():Promise<void>;
 
 export function LastCapture():Promise<capture.Report>;
 
@@ -519,6 +535,8 @@ export function SaveCameraTemplate(arg1:cctvprov.Device,arg2:cameradesk.Login):P
 
 export function SaveCapture():Promise<string>;
 
+export function SaveCaptureNeighbor(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function SaveHealth(arg1:Array<string>):Promise<baseline.Snapshot>;
 
 export function SaveHik400Requests(arg1:Array<cctvprov.Request400>,arg2:boolean):Promise<string>;
@@ -563,7 +581,13 @@ export function SelectDiscoveryNIC(arg1:number):Promise<void>;
 
 export function SensitiveEvents():Promise<Array<auditlog.Event>>;
 
+export function SentinelStart(arg1:number,arg2:string,arg3:watchdiag.SentinelConfig):Promise<void>;
+
 export function SentinelStatus():Promise<netcard.SentinelView>;
+
+export function SentinelStop():Promise<void>;
+
+export function SentinelView(arg1:string):Promise<watchdiag.SentinelView>;
 
 export function SessionBaseline(arg1:string):Promise<main.BenchBaseline>;
 
@@ -707,24 +731,6 @@ export function UIActivity():Promise<Array<session.Activity>>;
 
 export function WakeDevice(arg1:string,arg2:boolean):Promise<void>;
 
-export function WirelessScan():Promise<wifi.Report>;
-
-export function WorkspaceNames():Promise<Array<string>>;
-
-import {lanbench} from '../models';
-
-export function LanBenchReceive(arg1:string):Promise<void>;
-
-export function LanBenchStart(arg1:lanbench.Config):Promise<void>;
-
-export function LanBenchStatus():Promise<lanbench.Status>;
-
-export function LanBenchStop():Promise<void>;
-
-export function LanBenchStopReceiver():Promise<void>;
-
-import {watchdiag} from '../models';
-
 export function WatchDiagDiscover(arg1:watchdiag.Input):Promise<watchdiag.Survey>;
 
 export function WatchDiagExport(arg1:string):Promise<string>;
@@ -736,3 +742,11 @@ export function WatchDiagStart(arg1:watchdiag.Input):Promise<void>;
 export function WatchDiagStatus():Promise<watchdiag.Status>;
 
 export function WatchDiagStop():Promise<void>;
+
+export function WatchHTML(arg1:string,arg2:boolean):Promise<string>;
+
+export function WatchPlatformImport(arg1:string):Promise<watchdiag.PlatformAudit>;
+
+export function WirelessScan():Promise<wifi.Report>;
+
+export function WorkspaceNames():Promise<Array<string>>;

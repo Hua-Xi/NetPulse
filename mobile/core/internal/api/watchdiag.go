@@ -10,7 +10,6 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
-	"time"
 
 	"netpulse.mobile/internal/cctv"
 	"netpulse.mobile/internal/cctvguard"
@@ -51,7 +50,8 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 	}
 	prefix := netip.PrefixFrom(ip, nic.Prefix)
 	project, _ := s.store.Snapshot()
-	w := watchdiag.Work{Scope: prefix, Gateway: nic.Gateway, Site: project.Project.ID}
+	siteKey, _ := s.store.CaptureIdentity()
+	w := watchdiag.Work{Scope: prefix, Gateway: nic.Gateway, Site: siteKey}
 	w.Discover = func(ctx context.Context) ([]watchdiag.Device, error) {
 		iface, _ := net.InterfaceByName(nic.Name)
 		r, e := discovery.RunOnInterface(ctx, nic.IP, iface)
@@ -115,12 +115,7 @@ func (s *Server) watchDiagRequest(r *http.Request, action string) (any, error) {
 			return results, nil
 		}
 	}
-	w.Echo = func(ctx context.Context, target string) watchdiag.Point {
-		rtt, e := lanBenchEcho(ctx, nic.IP, target)
-		var timeout net.Error
-		missing := errors.Is(e, context.DeadlineExceeded) || (errors.As(e, &timeout) && timeout.Timeout())
-		return watchdiag.Point{OK: e == nil, Unknown: e != nil && !missing, RTT: float64(rtt) / float64(time.Millisecond)}
-	}
+	w.Echo = fieldEcho(nic.IP)
 	w.Inspect = func(ctx context.Context, d watchdiag.Device, u, p string) watchdiag.Recorder {
 		out := watchdiag.Recorder{IP: d.IP, Vendor: d.Vendor}
 		address := "http://" + d.IP

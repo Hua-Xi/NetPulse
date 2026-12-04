@@ -5,7 +5,9 @@ type Stream = {
   id: string; ip?: string; codec?: string; width?: number; height?: number; fps?: number;
   configKbps?: number; liveKbps?: number; fullRate?:boolean; sampleKbps?:number; sampleFPS?:number;
 };
+type Depth={platforms?:{protocol:string;state:string;host:string;port:string;id:string;registration:string}[];clock:string;clockTone:string;ntp:string;mode:string;recording:string};
 export type StreamSummary = {
+  depth?:Depth;
   streams?: Stream[]; high?: Stream[]; configMbps: number; liveMbps: number;
   liveCount: number; configCount: number; savingsMbps: number;
 };
@@ -19,6 +21,8 @@ export function NVRStreams({ summary, masked=false, onSample }: { summary?: Stre
   const sampleCount=streams.filter(row=>!!row.sampleKbps).length;
   const sampleText=sampleCount?"本轮 RTSP 短时实测 "+sampleCount+" 路。":"";
   return <section className="lanbench-card">
+    {summary.depth&&<><h3>平台、录像与时钟</h3><p>{summary.depth.platforms?.map(p=>[p.protocol,p.state,masked?"":p.host+(p.port?":"+p.port:""),masked?"":p.id,p.registration==="未上报"?"":p.registration].filter(Boolean).join(" ")).join(" · ")}</p>
+    <p>本地录像 · {summary.depth.recording}</p><p className={"watch-verdict watch-"+summary.depth.clockTone}>{summary.depth.clock} · 校时 {summary.depth.mode} {masked?"":summary.depth.ntp}</p></>}
     <h3>主码流与接入带宽</h3>
     <p>{rates}</p>
     {Math.max(summary.configMbps, summary.liveMbps) > 450 && <p className="lanbench-warning">已上报项合计高于 450 Mbps，请核对录像机接入口负载。</p>}

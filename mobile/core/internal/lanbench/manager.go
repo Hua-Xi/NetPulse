@@ -18,6 +18,7 @@ type ListenerStatus struct {
 }
 
 type ClientStatus struct {
+	Source    string   `json:"source,omitempty"`
 	Running   bool     `json:"running"`
 	Target    string   `json:"target"`
 	StartedAt int64    `json:"startedAt"`
@@ -149,7 +150,7 @@ func (m *Manager) StartGuarded(c Config, echo Echo) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	m.cancel, m.done = cancel, done
-	m.client = ClientStatus{Running: true, Target: target.String(), StartedAt: time.Now().UnixMilli(), Progress: Progress{Phase: phases[0].Phase, Total: phases[0].Seconds}}
+	m.client = ClientStatus{Source: c.Source, Running: true, Target: target.String(), StartedAt: time.Now().UnixMilli(), Progress: Progress{Phase: phases[0].Phase, Total: phases[0].Seconds}}
 	go func() {
 		defer cancel()
 		defer close(done)
@@ -179,6 +180,9 @@ func (m *Manager) StartGuarded(c Config, echo Echo) error {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.client.Running = false
+		if result.source != "" {
+			m.client.Source = result.source
+		}
 		switch {
 		case ctx.Err() != nil:
 			m.client.Error = "已停止测速"

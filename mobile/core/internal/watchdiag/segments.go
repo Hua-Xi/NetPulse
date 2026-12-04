@@ -138,22 +138,27 @@ func sample(ctx context.Context, targets []Target, echo Echo) []Frame {
 			return frames
 		case <-timer.C:
 		}
-		frame := make(Frame, len(targets))
-		var wg sync.WaitGroup
-		for i, t := range targets {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				probe, cancel := context.WithTimeout(ctx, 450*time.Millisecond)
-				defer cancel()
-				frame[i] = echo(probe, t.IP)
-			}()
-		}
-		wg.Wait()
+		frame := probeRound(ctx, targets, echo)
 		if ctx.Err() != nil {
 			return frames
 		}
 		frames = append(frames, frame)
 	}
 	return frames
+}
+
+func probeRound(ctx context.Context, targets []Target, echo Echo) Frame {
+	frame := make(Frame, len(targets))
+	var wg sync.WaitGroup
+	for i, t := range targets {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			probe, cancel := context.WithTimeout(ctx, 450*time.Millisecond)
+			defer cancel()
+			frame[i] = echo(probe, t.IP)
+		}()
+	}
+	wg.Wait()
+	return frame
 }

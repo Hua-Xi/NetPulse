@@ -33,6 +33,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         const val RECOVERY_XML = 60
         const val RESUME_IMPORT = 61
         const val RESUME_EXPORT = 62
+        const val PLATFORM = 63
         const val RESUME_LIMIT = 384 * 1024
         const val LIMIT = 16 * 1024 * 1024
     }
@@ -128,7 +129,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
     fun pick(kind: Int, json: String? = null) {
         if (closed) return
         if (pending != 0) {
-            if (kind == SHARE_FILE || kind == RECOVERY_XML) notifyFile(kind, false, "请先完成当前文件操作")
+            if (kind == SHARE_FILE || kind == RECOVERY_XML || kind == PLATFORM) notifyFile(kind, false, "请先完成当前文件操作")
             else if (kind == RESUME_IMPORT || kind == RESUME_EXPORT) error("请先完成当前文件操作")
             return
         }
@@ -143,7 +144,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         if (kind == PLAYBOOK_IMPORT) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         pending = kind
         try { activity.startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), kind) }
-        catch (_: android.content.ActivityNotFoundException) { pending = 0; exportBytes = null; if (kind == SHARE_FILE || kind == RECOVERY_XML) notifyFile(kind, false, "设备缺少系统文件选择器") else error("设备缺少系统文件选择器") }
+        catch (_: android.content.ActivityNotFoundException) { pending = 0; exportBytes = null; if (kind == SHARE_FILE || kind == RECOVERY_XML || kind == PLATFORM) notifyFile(kind, false, "设备缺少系统文件选择器") else error("设备缺少系统文件选择器") }
     }
 
     // Decode away from the UI thread; the user chooses a destination before anything is written.
@@ -182,13 +183,14 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
         val details = JSONObject().put("ok", ok).put("cancelled", cancelled)
         if (message.isNotEmpty()) details.put("error", message)
         if (name.isNotEmpty()) details.put("name", name)
-        if (!closed) event(when (code) { SHARE_FILE -> "netpulse-share-file"; RECOVERY_XML -> "netpulse-recovery-xml"; else -> "netpulse-document" }, details.toString())
+        if (!closed) event(when (code) { PLATFORM -> "netpulse-platform-picker"; SHARE_FILE -> "netpulse-share-file"; RECOVERY_XML -> "netpulse-recovery-xml"; else -> "netpulse-document" }, details.toString())
     }
 
     fun fieldReport(kind: String, encoded: String, share: Boolean, originalName: String? = null) {
         // JS bridge calls are serialized off the UI thread.
         val info = when (kind) {
             "l3-json" -> "application/json" to "三层设备盘点.json"
+            "watchfield-html" -> "text/html" to "现场网络与监控体检报告.html"
             "watchdiag-txt" -> "text/plain" to "监控诊断单.txt"
             "l3-csv" -> "text/csv" to "三层设备盘点.csv"
             "recovery-xml" -> "application/xml" to "设备找回申请.xml"
@@ -340,7 +342,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
     }
 
     fun result(code: Int, uri: Uri?, clip: ClipData? = null) {
-        if (pending != code || code !in IMPORT..RESUME_EXPORT) return
+        if (pending != code || code !in IMPORT..PLATFORM) return
         pending = 0
         val outgoing = exportBytes
         exportBytes = null
@@ -369,12 +371,12 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
                             when (code) { RESUME_EXPORT -> "已保存排障续查卡"; PNG -> "已保存巡检图片"; else -> "已保存现场交接包" }, android.widget.Toast.LENGTH_SHORT).show()
                     }
                 } else {
-                    val bytes = if (code == PLAYBOOK_IMPORT) readPlaybooks(uri, clip) else readBounded(requireNotNull(activity.contentResolver.openInputStream(uri)) { "无法读取文件" }, if (code == RESUME_IMPORT) RESUME_LIMIT else LIMIT)
+                    val bytes = if (code == PLAYBOOK_IMPORT) readPlaybooks(uri, clip) else readBounded(requireNotNull(activity.contentResolver.openInputStream(uri)) { "无法读取文件" }, if (code == PLATFORM) 8 * 1024 * 1024 else if (code == RESUME_IMPORT) RESUME_LIMIT else LIMIT)
                     val key = UUID.randomUUID().toString()
                     synchronized(this) { if (closed) return@execute; incoming = key to bytes }
                     // Transfer large documents through the WebView resource stream, keeping JS calls small.
-                    val sor = code == SOR || code == LINK_PICK
-                    val eventName = if (code == LINK_PICK) "netpulse-link-pick" else "netpulse-sor"
+                    val sor = code == PLATFORM || code == SOR || code == LINK_PICK
+                    val eventName = if (code == PLATFORM) "netpulse-platform-data" else if (code == LINK_PICK) "netpulse-link-pick" else "netpulse-sor"
                     val decode = if (sor) """x.responseType='blob';""" else ""
                     val dispatch = if (sor) """
                         var r=new FileReader(); r.onload=function(){send('$eventName',String(r.result).split(',')[1])};
@@ -382,7 +384,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
                     """ else if (code == RESUME_IMPORT) """send('netpulse-resume-file', x.responseText);""" else if (code == PLAYBOOK_IMPORT) """send('netpulse-playbook-files', x.responseText);""" else """send('netpulse-import', x.responseText);"""
                     evaluate("""(function(){
                         function send(n,d){window.dispatchEvent(new CustomEvent(n,{detail:d}))}
-                        function fail(){send('netpulse-error','读取文件失败，请重新选择')}
+                        function fail(){send('${if (code == PLATFORM) "netpulse-platform-picker" else "netpulse-error"}','读取文件失败，请重新选择')}
                         var x=new XMLHttpRequest(); x.open('GET','/_picked/$key'); $decode
                         x.onload=function(){if(x.status!==200){fail();return} $dispatch};
                         x.onerror=fail; x.send();
@@ -390,7 +392,7 @@ internal class DocumentTransfer(private val activity: Activity, private val conn
                 }
             } catch (ex: Exception) {
                 if (!closed && (code == PLAYBOOK_IMPORT || code == RESUME_IMPORT || code == RESUME_EXPORT)) error(ex.message ?: "读取剧本失败")
-                else if (!closed && code >= REPORT) notifyFile(code, false, when (code) { SHARE_FILE -> "文件选择失败，请确认文件可读且小于 32 MiB"; RECOVERY_XML -> "读取 XML 失败，请选择不超过 128 KiB 的原文件"; else -> "报告写入失败" })
+                else if (!closed && code >= REPORT) notifyFile(code, false, when (code) { PLATFORM -> "清单无法读取或超过 8 MiB"; SHARE_FILE -> "文件选择失败，请确认文件可读且小于 32 MiB"; RECOVERY_XML -> "读取 XML 失败，请选择不超过 128 KiB 的原文件"; else -> "报告写入失败" })
                 else if (!closed) error(ex.message ?: "文件操作失败")
             }
         }

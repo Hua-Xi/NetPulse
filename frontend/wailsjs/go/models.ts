@@ -858,6 +858,8 @@ export namespace cameradesk {
 export namespace capture {
 	
 	export class Config {
+	    listen?: boolean;
+	    continuous?: boolean;
 	    interface: number;
 	    seconds: number;
 	    filter: string;
@@ -870,6 +872,8 @@ export namespace capture {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.listen = source["listen"];
+	        this.continuous = source["continuous"];
 	        this.interface = source["interface"];
 	        this.seconds = source["seconds"];
 	        this.filter = source["filter"];
@@ -906,6 +910,7 @@ export namespace capture {
 	    }
 	}
 	export class Report {
+	    diagnosis?: packetdiag.Report;
 	    packets: Packet[];
 	    issues: Record<string, number>;
 	    reason: string;
@@ -916,6 +921,7 @@ export namespace capture {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.diagnosis = this.convertValues(source["diagnosis"], packetdiag.Report);
 	        this.packets = this.convertValues(source["packets"], Packet);
 	        this.issues = source["issues"];
 	        this.reason = source["reason"];
@@ -1448,9 +1454,10 @@ export namespace discovery {
 	    }
 	}
 	export class Device {
-	    kind?: string;
+	    linkIPv6?: string;
+	    kind: string;
 	    conflictingSerials?: string[];
-	    serial?: string;
+	    serial: string;
 	    firmware?: string;
 	    httpPort?: string;
 	    sdkPort?: string;
@@ -1478,6 +1485,7 @@ export namespace discovery {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.linkIPv6 = source["linkIPv6"];
 	        this.kind = source["kind"];
 	        this.conflictingSerials = source["conflictingSerials"];
 	        this.serial = source["serial"];
@@ -2627,9 +2635,9 @@ export namespace inventory {
 	    }
 	}
 	export class Row {
-	    kind?: string;
-	    vendor?: string;
-	    serial?: string;
+	    kind: string;
+	    vendor: string;
+	    serial: string;
 	    key: string;
 	    ip: string;
 	    mac: string;
@@ -3030,9 +3038,55 @@ export namespace l3inventory {
 	        this.source = source["source"];
 	    }
 	}
+	export class SMBIdentity {
+	    computer?: string;
+	    domain?: string;
+	    dnsHost?: string;
+	    version?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SMBIdentity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.computer = source["computer"];
+	        this.domain = source["domain"];
+	        this.dnsHost = source["dnsHost"];
+	        this.version = source["version"];
+	    }
+	}
+	export class TLSIdentity {
+	    cn?: string;
+	    organization?: string[];
+	    dnsNames?: string[];
+	    notBefore: string;
+	    notAfter: string;
+	    validity: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TLSIdentity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cn = source["cn"];
+	        this.organization = source["organization"];
+	        this.dnsNames = source["dnsNames"];
+	        this.notBefore = source["notBefore"];
+	        this.notAfter = source["notAfter"];
+	        this.validity = source["validity"];
+	    }
+	}
 	export class Device {
-	    model?: string;
-	    serial?: string;
+	    model: string;
+	    serial: string;
+	    linkIPv6?: string;
+	    tls?: TLSIdentity;
+	    smb?: SMBIdentity;
+	    badges?: string[];
+	    vlan?: string;
+	    activation?: string;
 	    services?: string[];
 	    ip: string;
 	    mac: string;
@@ -3055,6 +3109,12 @@ export namespace l3inventory {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.model = source["model"];
 	        this.serial = source["serial"];
+	        this.linkIPv6 = source["linkIPv6"];
+	        this.tls = this.convertValues(source["tls"], TLSIdentity);
+	        this.smb = this.convertValues(source["smb"], SMBIdentity);
+	        this.badges = source["badges"];
+	        this.vlan = source["vlan"];
+	        this.activation = source["activation"];
 	        this.services = source["services"];
 	        this.ip = source["ip"];
 	        this.mac = source["mac"];
@@ -3069,7 +3129,26 @@ export namespace l3inventory {
 	        this.evidence = source["evidence"];
 	        this.urls = source["urls"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
+	
 	export class Status {
 	    skipped: string[];
 	    running: boolean;
@@ -3116,6 +3195,336 @@ export namespace l3inventory {
 		    return a;
 		}
 	}
+
+}
+
+export namespace lanbench {
+	
+	export class UDPReading {
+	    average: number;
+	    peak: number;
+	    minimum: number;
+	    bytes: number;
+	    seconds: number;
+	    sent: number;
+	    received: number;
+	    loss: number;
+	    jitter: number;
+	    reordered: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new UDPReading(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.average = source["average"];
+	        this.peak = source["peak"];
+	        this.minimum = source["minimum"];
+	        this.bytes = source["bytes"];
+	        this.seconds = source["seconds"];
+	        this.sent = source["sent"];
+	        this.received = source["received"];
+	        this.loss = source["loss"];
+	        this.jitter = source["jitter"];
+	        this.reordered = source["reordered"];
+	    }
+	}
+	export class Reading {
+	    average: number;
+	    peak: number;
+	    minimum: number;
+	    bytes: number;
+	    seconds: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Reading(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.average = source["average"];
+	        this.peak = source["peak"];
+	        this.minimum = source["minimum"];
+	        this.bytes = source["bytes"];
+	        this.seconds = source["seconds"];
+	    }
+	}
+	export class EchoTiming {
+	    idle: Timing;
+	    load: Timing;
+	    congested: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new EchoTiming(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.idle = this.convertValues(source["idle"], Timing);
+	        this.load = this.convertValues(source["load"], Timing);
+	        this.congested = source["congested"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Result {
+	    timing?: EchoTiming;
+	    download?: Reading;
+	    upload?: Reading;
+	    udp?: UDPReading;
+	    weakMbps: number;
+	    cameras4: number;
+	    cameras8: number;
+	    protection?: string;
+	    limitMbps?: number;
+	    fastEthernet: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Result(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.timing = this.convertValues(source["timing"], EchoTiming);
+	        this.download = this.convertValues(source["download"], Reading);
+	        this.upload = this.convertValues(source["upload"], Reading);
+	        this.udp = this.convertValues(source["udp"], UDPReading);
+	        this.weakMbps = source["weakMbps"];
+	        this.cameras4 = source["cameras4"];
+	        this.cameras8 = source["cameras8"];
+	        this.protection = source["protection"];
+	        this.limitMbps = source["limitMbps"];
+	        this.fastEthernet = source["fastEthernet"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Timing {
+	    p95: number;
+	    replies: number;
+	    attempts: number;
+	    average: number;
+	    peak: number;
+	    jitter: number;
+	    loss: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Timing(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.p95 = source["p95"];
+	        this.replies = source["replies"];
+	        this.attempts = source["attempts"];
+	        this.average = source["average"];
+	        this.peak = source["peak"];
+	        this.jitter = source["jitter"];
+	        this.loss = source["loss"];
+	    }
+	}
+	export class Progress {
+	    ping?: Timing;
+	    phase: string;
+	    mbps: number;
+	    elapsed: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Progress(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ping = this.convertValues(source["ping"], Timing);
+	        this.phase = source["phase"];
+	        this.mbps = source["mbps"];
+	        this.elapsed = source["elapsed"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ClientStatus {
+	    source?: string;
+	    running: boolean;
+	    target: string;
+	    startedAt: number;
+	    progress: Progress;
+	    result?: Result;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ClientStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.running = source["running"];
+	        this.target = source["target"];
+	        this.startedAt = source["startedAt"];
+	        this.progress = this.convertValues(source["progress"], Progress);
+	        this.result = this.convertValues(source["result"], Result);
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Config {
+	    target: string;
+	    source: string;
+	    pin: string;
+	    mode: string;
+	    direction: string;
+	    seconds: number;
+	    flows: number;
+	    mbps: number;
+	    limitMbps: number;
+	    guards: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Config(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.target = source["target"];
+	        this.source = source["source"];
+	        this.pin = source["pin"];
+	        this.mode = source["mode"];
+	        this.direction = source["direction"];
+	        this.seconds = source["seconds"];
+	        this.flows = source["flows"];
+	        this.mbps = source["mbps"];
+	        this.limitMbps = source["limitMbps"];
+	        this.guards = source["guards"];
+	    }
+	}
+	
+	export class ListenerStatus {
+	    address: string;
+	    port: number;
+	    pin: string;
+	    startedAt: number;
+	    busy: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ListenerStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.port = source["port"];
+	        this.pin = source["pin"];
+	        this.startedAt = source["startedAt"];
+	        this.busy = source["busy"];
+	    }
+	}
+	
+	
+	
+	export class Status {
+	    addresses: string[];
+	    listener?: ListenerStatus;
+	    client: ClientStatus;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.addresses = source["addresses"];
+	        this.listener = this.convertValues(source["listener"], ListenerStatus);
+	        this.client = this.convertValues(source["client"], ClientStatus);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 
 }
 
@@ -4982,17 +5391,17 @@ export namespace netcard {
 }
 
 export namespace nvr {
-
+	
 	export class Channel {
 	    id: string;
 	    name: string;
 	    state: string;
 	    reason: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Channel(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -5006,11 +5415,11 @@ export namespace nvr {
 	    state: string;
 	    capacityMB?: number;
 	    coverageDays?: number;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Disk(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -5024,11 +5433,11 @@ export namespace nvr {
 	    channels: Channel[];
 	    disks: Disk[];
 	    notes: string[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Report(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.streamSummary = this.convertValues(source["streamSummary"], nvrmetrics.Summary);
@@ -5036,7 +5445,153 @@ export namespace nvr {
 	        this.disks = this.convertValues(source["disks"], Disk);
 	        this.notes = source["notes"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 
+}
+
+export namespace nvrmetrics {
+	
+	export class Platform {
+	    protocol: string;
+	    state: string;
+	    host: string;
+	    port: string;
+	    id: string;
+	    registration: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Platform(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.state = source["state"];
+	        this.host = source["host"];
+	        this.port = source["port"];
+	        this.id = source["id"];
+	        this.registration = source["registration"];
+	    }
+	}
+	export class Depth {
+	    platforms: Platform[];
+	    recording: string;
+	    disabled: string[];
+	    clock: string;
+	    clockTone: string;
+	    mode: string;
+	    ntp: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Depth(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.platforms = this.convertValues(source["platforms"], Platform);
+	        this.recording = source["recording"];
+	        this.disabled = source["disabled"];
+	        this.clock = source["clock"];
+	        this.clockTone = source["clockTone"];
+	        this.mode = source["mode"];
+	        this.ntp = source["ntp"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Stream {
+	    fullRate?: boolean;
+	    sampleKbps?: number;
+	    sampleFPS?: number;
+	    id: string;
+	    ip?: string;
+	    codec?: string;
+	    width?: number;
+	    height?: number;
+	    fps?: number;
+	    configKbps?: number;
+	    liveKbps?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Stream(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.fullRate = source["fullRate"];
+	        this.sampleKbps = source["sampleKbps"];
+	        this.sampleFPS = source["sampleFPS"];
+	        this.id = source["id"];
+	        this.ip = source["ip"];
+	        this.codec = source["codec"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.fps = source["fps"];
+	        this.configKbps = source["configKbps"];
+	        this.liveKbps = source["liveKbps"];
+	    }
+	}
+	export class Summary {
+	    depth?: Depth;
+	    streams: Stream[];
+	    high: Stream[];
+	    liveMbps: number;
+	    configMbps: number;
+	    liveCount: number;
+	    configCount: number;
+	    savingsMbps: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Summary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.depth = this.convertValues(source["depth"], Depth);
+	        this.streams = this.convertValues(source["streams"], Stream);
+	        this.high = this.convertValues(source["high"], Stream);
+	        this.liveMbps = source["liveMbps"];
+	        this.configMbps = source["configMbps"];
+	        this.liveCount = source["liveCount"];
+	        this.configCount = source["configCount"];
+	        this.savingsMbps = source["savingsMbps"];
+	    }
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -5140,7 +5695,45 @@ export namespace p2pdrop {
 	        this.address = source["address"];
 	    }
 	}
+	export class QueueProgress {
+	    active: boolean;
+	    current: number;
+	    total: number;
+	    name: string;
+	    problems?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new QueueProgress(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.current = source["current"];
+	        this.total = source["total"];
+	        this.name = source["name"];
+	        this.problems = source["problems"];
+	    }
+	}
+	export class RecentPeer {
+	    name: string;
+	    os: string;
+	    address: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RecentPeer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.os = source["os"];
+	        this.address = source["address"];
+	    }
+	}
 	export class View {
+	    recent?: RecentPeer[];
+	    queue: QueueProgress;
 	    startedAt?: number;
 	    active: boolean;
 	    addresses: string[];
@@ -5156,6 +5749,8 @@ export namespace p2pdrop {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.recent = this.convertValues(source["recent"], RecentPeer);
+	        this.queue = this.convertValues(source["queue"], QueueProgress);
 	        this.startedAt = source["startedAt"];
 	        this.active = source["active"];
 	        this.addresses = source["addresses"];
@@ -5164,6 +5759,161 @@ export namespace p2pdrop {
 	        this.items = this.convertValues(source["items"], Item);
 	        this.autoUntil = source["autoUntil"];
 	        this.discovery = source["discovery"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace packetdiag {
+	
+	export class Device {
+	    ip: string;
+	    mac: string;
+	    vendor?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Device(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.mac = source["mac"];
+	        this.vendor = source["vendor"];
+	    }
+	}
+	export class Finding {
+	    kind: string;
+	    title: string;
+	    target?: string;
+	    detail?: string;
+	    count?: number;
+	    devices?: Device[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Finding(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.title = source["title"];
+	        this.target = source["target"];
+	        this.detail = source["detail"];
+	        this.count = source["count"];
+	        this.devices = this.convertValues(source["devices"], Device);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Neighbor {
+	    protocol: string;
+	    mac: string;
+	    name?: string;
+	    model?: string;
+	    port?: string;
+	    portDescription?: string;
+	    management?: string;
+	    vlan?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Neighbor(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.mac = source["mac"];
+	        this.name = source["name"];
+	        this.model = source["model"];
+	        this.port = source["port"];
+	        this.portDescription = source["portDescription"];
+	        this.management = source["management"];
+	        this.vlan = source["vlan"];
+	    }
+	}
+	export class RoutingHint {
+	    protocol: string;
+	    source: string;
+	    group?: number;
+	    priority?: number;
+	    state?: string;
+	    virtualIP?: string;
+	    routerID?: string;
+	    network?: string;
+	    vlan?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RoutingHint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.source = source["source"];
+	        this.group = source["group"];
+	        this.priority = source["priority"];
+	        this.state = source["state"];
+	        this.virtualIP = source["virtualIP"];
+	        this.routerID = source["routerID"];
+	        this.network = source["network"];
+	        this.vlan = source["vlan"];
+	    }
+	}
+	export class Report {
+	    routing?: RoutingHint[];
+	    frames: number;
+	    neighbors: Neighbor[];
+	    findings: Finding[];
+	    brief: string;
+	    redacted: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Report(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.routing = this.convertValues(source["routing"], RoutingHint);
+	        this.frames = source["frames"];
+	        this.neighbors = this.convertValues(source["neighbors"], Neighbor);
+	        this.findings = this.convertValues(source["findings"], Finding);
+	        this.brief = source["brief"];
+	        this.redacted = source["redacted"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -6333,8 +7083,8 @@ export namespace scanner {
 	    }
 	}
 	export class Host {
-	    model?: string;
-	    serial?: string;
+	    model: string;
+	    serial: string;
 	    cameraIdentities?: discovery.Device[];
 	    cameraConflict?: boolean;
 	    camera?: discovery.Device;
@@ -6344,8 +7094,8 @@ export namespace scanner {
 	    discovery?: string;
 	    address: string;
 	    name?: string;
-	    mac?: string;
-	    vendor?: string;
+	    mac: string;
+	    vendor: string;
 	    os?: string;
 	    kind: string;
 	    state: string;
@@ -8029,6 +8779,728 @@ export namespace traffic {
 
 }
 
+export namespace watchdiag {
+	
+	export class Device {
+	    cross?: boolean;
+	    unverified?: boolean;
+	    ip: string;
+	    vendor: string;
+	    kind: string;
+	    model: string;
+	    serial: string;
+	    mac: string;
+	    saved: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Device(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cross = source["cross"];
+	        this.unverified = source["unverified"];
+	        this.ip = source["ip"];
+	        this.vendor = source["vendor"];
+	        this.kind = source["kind"];
+	        this.model = source["model"];
+	        this.serial = source["serial"];
+	        this.mac = source["mac"];
+	        this.saved = source["saved"];
+	    }
+	}
+	export class Discrepancy {
+	    IP: string;
+	    Name: string;
+	    Serial: string;
+	    Issue: string;
+	    Actual: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Discrepancy(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.IP = source["IP"];
+	        this.Name = source["Name"];
+	        this.Serial = source["Serial"];
+	        this.Issue = source["Issue"];
+	        this.Actual = source["Actual"];
+	    }
+	}
+	export class Group {
+	    name: string;
+	    attempts: number;
+	    loss: number;
+	    p95: number;
+	    replies: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Group(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.attempts = source["attempts"];
+	        this.loss = source["loss"];
+	        this.p95 = source["p95"];
+	        this.replies = source["replies"];
+	    }
+	}
+	export class GroupOverlap {
+	    Groups: string;
+	    First: number;
+	    Last: number;
+	    Rounds: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new GroupOverlap(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Groups = source["Groups"];
+	        this.First = source["First"];
+	        this.Last = source["Last"];
+	        this.Rounds = source["Rounds"];
+	    }
+	}
+	export class Incident {
+	    Overlaps: GroupOverlap[];
+	    Number: number;
+	    Start: number;
+	    Last: number;
+	    Recovered: number;
+	    Devices: string[];
+	    Groups: string[];
+	    Sync: string[];
+	    Peak: number;
+	    PeakLoss: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Incident(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Overlaps = this.convertValues(source["Overlaps"], GroupOverlap);
+	        this.Number = source["Number"];
+	        this.Start = source["Start"];
+	        this.Last = source["Last"];
+	        this.Recovered = source["Recovered"];
+	        this.Devices = source["Devices"];
+	        this.Groups = source["Groups"];
+	        this.Sync = source["Sync"];
+	        this.Peak = source["Peak"];
+	        this.PeakLoss = source["PeakLoss"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Selection {
+	    ip: string;
+	    vendor: string;
+	    user: string;
+	    password: string;
+	    discovered: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Selection(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.vendor = source["vendor"];
+	        this.user = source["user"];
+	        this.password = source["password"];
+	        this.discovered = source["discovered"];
+	    }
+	}
+	export class Target {
+	    ip: string;
+	    group: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Target(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.group = source["group"];
+	    }
+	}
+	export class Input {
+	    disableSample: boolean;
+	    sampleIP: string;
+	    sampleChannel: string;
+	    cross: boolean;
+	    extraScope: string;
+	    snmpCommunity: string;
+	    adapter: number;
+	    source: string;
+	    critical: string;
+	    remember: boolean;
+	    targets: Target[];
+	    recorders: Selection[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Input(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.disableSample = source["disableSample"];
+	        this.sampleIP = source["sampleIP"];
+	        this.sampleChannel = source["sampleChannel"];
+	        this.cross = source["cross"];
+	        this.extraScope = source["extraScope"];
+	        this.snmpCommunity = source["snmpCommunity"];
+	        this.adapter = source["adapter"];
+	        this.source = source["source"];
+	        this.critical = source["critical"];
+	        this.remember = source["remember"];
+	        this.targets = this.convertValues(source["targets"], Target);
+	        this.recorders = this.convertValues(source["recorders"], Selection);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Mount {
+	    nvr: string;
+	    channel: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Mount(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.nvr = source["nvr"];
+	        this.channel = source["channel"];
+	    }
+	}
+	export class ObservedDevice {
+	    ip: string;
+	    kind: string;
+	    model: string;
+	    mac: string;
+	    vendor: string;
+	    serial: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ObservedDevice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.kind = source["kind"];
+	        this.model = source["model"];
+	        this.mac = source["mac"];
+	        this.vendor = source["vendor"];
+	        this.serial = source["serial"];
+	    }
+	}
+	export class PlatformAudit {
+	    Count: number;
+	    Rows: Discrepancy[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PlatformAudit(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Count = source["Count"];
+	        this.Rows = this.convertValues(source["Rows"], Discrepancy);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Sight {
+	    device: ObservedDevice;
+	    at: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Sight(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.device = this.convertValues(source["device"], ObservedDevice);
+	        this.at = source["at"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Repeated {
+	    ip: string;
+	    mounts: Mount[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Repeated(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.mounts = this.convertValues(source["mounts"], Mount);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Reconciliation {
+	    repeated: Repeated[];
+	    unlisted: ObservedDevice[];
+	    missing: Sight[];
+	    covered: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Reconciliation(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repeated = this.convertValues(source["repeated"], Repeated);
+	        this.unlisted = this.convertValues(source["unlisted"], ObservedDevice);
+	        this.missing = this.convertValues(source["missing"], Sight);
+	        this.covered = source["covered"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Recorder {
+	    sampleNotice?: string;
+	    ip: string;
+	    vendor: string;
+	    online: number;
+	    offline: number;
+	    disksBad: number;
+	    streams: nvrmetrics.Summary;
+	    error?: string;
+	    notice?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Recorder(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sampleNotice = source["sampleNotice"];
+	        this.ip = source["ip"];
+	        this.vendor = source["vendor"];
+	        this.online = source["online"];
+	        this.offline = source["offline"];
+	        this.disksBad = source["disksBad"];
+	        this.streams = this.convertValues(source["streams"], nvrmetrics.Summary);
+	        this.error = source["error"];
+	        this.notice = source["notice"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Segment {
+	    groups: Group[];
+	    rounds: number;
+	    verdict: string;
+	    bad: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Segment(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.groups = this.convertValues(source["groups"], Group);
+	        this.rounds = source["rounds"];
+	        this.verdict = source["verdict"];
+	        this.bad = source["bad"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Result {
+	    reconciliation?: Reconciliation;
+	    observations?: ObservedDevice[];
+	    verdict: string;
+	    tone: string;
+	    devices: number;
+	    checked: number;
+	    online: number;
+	    offline: number;
+	    disksBad: number;
+	    liveMbps: number;
+	    configMbps: number;
+	    highStreams: number;
+	    recorders: Recorder[];
+	    segment: Segment;
+	    passive: string;
+	    findings: string[];
+	    actions: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Result(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.reconciliation = this.convertValues(source["reconciliation"], Reconciliation);
+	        this.observations = this.convertValues(source["observations"], ObservedDevice);
+	        this.verdict = source["verdict"];
+	        this.tone = source["tone"];
+	        this.devices = source["devices"];
+	        this.checked = source["checked"];
+	        this.online = source["online"];
+	        this.offline = source["offline"];
+	        this.disksBad = source["disksBad"];
+	        this.liveMbps = source["liveMbps"];
+	        this.configMbps = source["configMbps"];
+	        this.highStreams = source["highStreams"];
+	        this.recorders = this.convertValues(source["recorders"], Recorder);
+	        this.segment = this.convertValues(source["segment"], Segment);
+	        this.passive = source["passive"];
+	        this.findings = source["findings"];
+	        this.actions = source["actions"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	export class SentinelConfig {
+	    targets: Target[];
+	    hours: number;
+	    interval: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SentinelConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.targets = this.convertValues(source["targets"], Target);
+	        this.hours = source["hours"];
+	        this.interval = source["interval"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class TargetStats {
+	    ip: string;
+	    group: string;
+	    Attempts: number;
+	    Lost: number;
+	    Unknown: number;
+	    P95: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TargetStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.group = source["group"];
+	        this.Attempts = source["Attempts"];
+	        this.Lost = source["Lost"];
+	        this.Unknown = source["Unknown"];
+	        this.P95 = source["P95"];
+	    }
+	}
+	export class SentinelView {
+	    Site: string;
+	    Source: string;
+	    Config: SentinelConfig;
+	    Running: boolean;
+	    Started: number;
+	    Ended: number;
+	    Rounds: number;
+	    Total: number;
+	    Stats: TargetStats[];
+	    Note: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SentinelView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Site = source["Site"];
+	        this.Source = source["Source"];
+	        this.Config = this.convertValues(source["Config"], SentinelConfig);
+	        this.Running = source["Running"];
+	        this.Started = source["Started"];
+	        this.Ended = source["Ended"];
+	        this.Rounds = source["Rounds"];
+	        this.Total = source["Total"];
+	        this.Stats = this.convertValues(source["Stats"], TargetStats);
+	        this.Note = source["Note"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Status {
+	    running: boolean;
+	    startedAt: number;
+	    stage: string;
+	    mode: string;
+	    report?: Result;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.running = source["running"];
+	        this.startedAt = source["startedAt"];
+	        this.stage = source["stage"];
+	        this.mode = source["mode"];
+	        this.report = this.convertValues(source["report"], Result);
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Survey {
+	    candidates?: string[];
+	    notes?: string[];
+	    recorders: Device[];
+	    findings: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Survey(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.candidates = source["candidates"];
+	        this.notes = source["notes"];
+	        this.recorders = this.convertValues(source["recorders"], Device);
+	        this.findings = source["findings"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+
+}
+
 export namespace wifi {
 	
 	export class AP {
@@ -8140,744 +9612,3 @@ export namespace wifi {
 
 }
 
-
-export namespace lanbench {
-
-	export class UDPReading {
-	    average: number;
-	    peak: number;
-	    minimum: number;
-	    bytes: number;
-	    seconds: number;
-	    sent: number;
-	    received: number;
-	    loss: number;
-	    jitter: number;
-	    reordered: number;
-
-	    static createFrom(source: any = {}) {
-	        return new UDPReading(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.average = source["average"];
-	        this.peak = source["peak"];
-	        this.minimum = source["minimum"];
-	        this.bytes = source["bytes"];
-	        this.seconds = source["seconds"];
-	        this.sent = source["sent"];
-	        this.received = source["received"];
-	        this.loss = source["loss"];
-	        this.jitter = source["jitter"];
-	        this.reordered = source["reordered"];
-	    }
-	}
-	export class Reading {
-	    average: number;
-	    peak: number;
-	    minimum: number;
-	    bytes: number;
-	    seconds: number;
-
-	    static createFrom(source: any = {}) {
-	        return new Reading(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.average = source["average"];
-	        this.peak = source["peak"];
-	        this.minimum = source["minimum"];
-	        this.bytes = source["bytes"];
-	        this.seconds = source["seconds"];
-	    }
-	}
-	export class EchoTiming {
-	    idle: Timing;
-	    load: Timing;
-	    congested: boolean;
-
-	    static createFrom(source: any = {}) {
-	        return new EchoTiming(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.idle = this.convertValues(source["idle"], Timing);
-	        this.load = this.convertValues(source["load"], Timing);
-	        this.congested = source["congested"];
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class Result {
-	    timing?: EchoTiming;
-	    download?: Reading;
-	    upload?: Reading;
-	    udp?: UDPReading;
-	    weakMbps: number;
-	    cameras4: number;
-	    cameras8: number;
-	    protection?: string;
-	    limitMbps?: number;
-	    fastEthernet: boolean;
-
-	    static createFrom(source: any = {}) {
-	        return new Result(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.timing = this.convertValues(source["timing"], EchoTiming);
-	        this.download = this.convertValues(source["download"], Reading);
-	        this.upload = this.convertValues(source["upload"], Reading);
-	        this.udp = this.convertValues(source["udp"], UDPReading);
-	        this.weakMbps = source["weakMbps"];
-	        this.cameras4 = source["cameras4"];
-	        this.cameras8 = source["cameras8"];
-	        this.protection = source["protection"];
-	        this.limitMbps = source["limitMbps"];
-	        this.fastEthernet = source["fastEthernet"];
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class Timing {
-	    replies: number;
-	    attempts: number;
-	    average: number;
-	    peak: number;
-	    jitter: number;
-	    loss: number;
-
-	    static createFrom(source: any = {}) {
-	        return new Timing(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.replies = source["replies"];
-	        this.attempts = source["attempts"];
-	        this.average = source["average"];
-	        this.peak = source["peak"];
-	        this.jitter = source["jitter"];
-	        this.loss = source["loss"];
-	    }
-	}
-	export class Progress {
-	    ping?: Timing;
-	    phase: string;
-	    mbps: number;
-	    elapsed: number;
-	    total: number;
-
-	    static createFrom(source: any = {}) {
-	        return new Progress(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.ping = this.convertValues(source["ping"], Timing);
-	        this.phase = source["phase"];
-	        this.mbps = source["mbps"];
-	        this.elapsed = source["elapsed"];
-	        this.total = source["total"];
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class ClientStatus {
-	    running: boolean;
-	    target: string;
-	    startedAt: number;
-	    progress: Progress;
-	    result?: Result;
-	    error?: string;
-
-	    static createFrom(source: any = {}) {
-	        return new ClientStatus(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.running = source["running"];
-	        this.target = source["target"];
-	        this.startedAt = source["startedAt"];
-	        this.progress = this.convertValues(source["progress"], Progress);
-	        this.result = this.convertValues(source["result"], Result);
-	        this.error = source["error"];
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class Config {
-	    target: string;
-	    source: string;
-	    pin: string;
-	    mode: string;
-	    direction: string;
-	    seconds: number;
-	    flows: number;
-	    mbps: number;
-	    limitMbps: number;
-	    guards: string[];
-
-	    static createFrom(source: any = {}) {
-	        return new Config(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.target = source["target"];
-	        this.source = source["source"];
-	        this.pin = source["pin"];
-	        this.mode = source["mode"];
-	        this.direction = source["direction"];
-	        this.seconds = source["seconds"];
-	        this.flows = source["flows"];
-	        this.mbps = source["mbps"];
-	        this.limitMbps = source["limitMbps"];
-	        this.guards = source["guards"];
-	    }
-	}
-
-	export class ListenerStatus {
-	    address: string;
-	    port: number;
-	    pin: string;
-	    startedAt: number;
-	    busy: boolean;
-
-	    static createFrom(source: any = {}) {
-	        return new ListenerStatus(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.address = source["address"];
-	        this.port = source["port"];
-	        this.pin = source["pin"];
-	        this.startedAt = source["startedAt"];
-	        this.busy = source["busy"];
-	    }
-	}
-
-
-
-	export class Status {
-	    addresses: string[];
-	    listener?: ListenerStatus;
-	    client: ClientStatus;
-
-	    static createFrom(source: any = {}) {
-	        return new Status(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.addresses = source["addresses"];
-	        this.listener = this.convertValues(source["listener"], ListenerStatus);
-	        this.client = this.convertValues(source["client"], ClientStatus);
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-
-
-}
-
-
-export namespace nvrmetrics {
-
-	export class Stream {
-	    id: string;
-	    ip?: string;
-	    codec?: string;
-	    width?: number;
-	    height?: number;
-	    fps?: number;
-	    configKbps?: number;
-	    liveKbps?: number;
-
-	    static createFrom(source: any = {}) {
-	        return new Stream(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.ip = source["ip"];
-	        this.codec = source["codec"];
-	        this.width = source["width"];
-	        this.height = source["height"];
-	        this.fps = source["fps"];
-	        this.configKbps = source["configKbps"];
-	        this.liveKbps = source["liveKbps"];
-	    }
-	}
-	export class Summary {
-	    streams: Stream[];
-	    high: Stream[];
-	    liveMbps: number;
-	    configMbps: number;
-	    liveCount: number;
-	    configCount: number;
-	    savingsMbps: number;
-
-	    static createFrom(source: any = {}) {
-	        return new Summary(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.streams = this.convertValues(source["streams"], Stream);
-	        this.high = this.convertValues(source["high"], Stream);
-	        this.liveMbps = source["liveMbps"];
-	        this.configMbps = source["configMbps"];
-	        this.liveCount = source["liveCount"];
-	        this.configCount = source["configCount"];
-	        this.savingsMbps = source["savingsMbps"];
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-
-}
-
-
-export namespace watchdiag {
-
-	export class Group {
-	    name: string;
-	    attempts: number;
-	    loss: number;
-	    p95: number;
-	    replies: number;
-
-	    static createFrom(source: any = {}) {
-	        return new Group(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.attempts = source["attempts"];
-	        this.loss = source["loss"];
-	        this.p95 = source["p95"];
-	        this.replies = source["replies"];
-	    }
-	}
-	export class Target {
-	    ip: string;
-	    group: string;
-
-	    static createFrom(source: any = {}) {
-	        return new Target(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.ip = source["ip"];
-	        this.group = source["group"];
-	    }
-	}
-	export class Selection {
-	    ip: string;
-	    vendor: string;
-	    user: string;
-	    password: string;
-	    discovered: boolean;
-
-	    static createFrom(source: any = {}) {
-	        return new Selection(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.ip = source["ip"];
-	        this.vendor = source["vendor"];
-	        this.user = source["user"];
-	        this.password = source["password"];
-	        this.discovered = source["discovered"];
-	    }
-	}
-	export class Input {
-	    cross?: boolean;
-	    extraScope?: string;
-	    snmpCommunity?: string;
-	    disableSample?: boolean;
-	    sampleIP?: string;
-	    sampleChannel?: string;
-
-	    adapter: number;
-	    source: string;
-	    critical: string;
-	    remember: boolean;
-	    targets: Target[];
-	    recorders: Selection[];
-
-	    static createFrom(source: any = {}) {
-	        return new Input(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.adapter = source["adapter"];
-	        this.cross = source["cross"];
-	        this.extraScope = source["extraScope"];
-	        this.snmpCommunity = source["snmpCommunity"];
-	        this.disableSample = source["disableSample"];
-	        this.sampleIP = source["sampleIP"];
-	        this.sampleChannel = source["sampleChannel"];
-
-	        this.source = source["source"];
-	        this.critical = source["critical"];
-	        this.remember = source["remember"];
-	        this.targets = this.convertValues(source["targets"], Target);
-	        this.recorders = this.convertValues(source["recorders"], Selection);
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class Device {
-	    cross?: boolean;
-	    unverified?: boolean;
-	    ip: string;
-	    vendor: string;
-	    kind: string;
-	    model: string;
-	    serial: string;
-	    mac: string;
-	    saved: boolean;
-
-	    static createFrom(source: any = {}) {
-	        return new Device(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.cross = source["cross"];
-	        this.unverified = source["unverified"];
-	        this.ip = source["ip"];
-	        this.vendor = source["vendor"];
-	        this.kind = source["kind"];
-	        this.model = source["model"];
-	        this.serial = source["serial"];
-	        this.mac = source["mac"];
-	        this.saved = source["saved"];
-	    }
-	}
-	export class Survey {
-	    candidates?: string[];
-	    notes?: string[];
-	    recorders: Device[];
-	    findings: string[];
-
-	    static createFrom(source: any = {}) {
-	        return new Survey(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.candidates = source["candidates"];
-	        this.notes = source["notes"];
-	        this.recorders = source["recorders"];
-	        this.findings = source["findings"];
-	    }
-	}
-	export class Recorder {
-	    sampleNotice?: string;
-	    ip: string;
-	    vendor: string;
-	    online: number;
-	    offline: number;
-	    disksBad: number;
-	    streams: nvrmetrics.Summary;
-	    error?: string;
-	    notice?: string;
-
-	    static createFrom(source: any = {}) {
-	        return new Recorder(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.sampleNotice = source["sampleNotice"];
-	        this.ip = source["ip"];
-	        this.vendor = source["vendor"];
-	        this.online = source["online"];
-	        this.offline = source["offline"];
-	        this.disksBad = source["disksBad"];
-	        this.streams = this.convertValues(source["streams"], nvrmetrics.Summary);
-	        this.error = source["error"];
-	        this.notice = source["notice"];
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class Segment {
-	    groups: Group[];
-	    rounds: number;
-	    verdict: string;
-	    bad: boolean;
-
-	    static createFrom(source: any = {}) {
-	        return new Segment(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.groups = this.convertValues(source["groups"], Group);
-	        this.rounds = source["rounds"];
-	        this.verdict = source["verdict"];
-	        this.bad = source["bad"];
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class Result {
-	    verdict: string;
-	    tone: string;
-	    devices: number;
-	    checked: number;
-	    online: number;
-	    offline: number;
-	    disksBad: number;
-	    liveMbps: number;
-	    configMbps: number;
-	    highStreams: number;
-	    recorders: Recorder[];
-	    segment: Segment;
-	    passive: string;
-	    findings: string[];
-	    actions: string[];
-
-	    static createFrom(source: any = {}) {
-	        return new Result(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.verdict = source["verdict"];
-	        this.tone = source["tone"];
-	        this.devices = source["devices"];
-	        this.checked = source["checked"];
-	        this.online = source["online"];
-	        this.offline = source["offline"];
-	        this.disksBad = source["disksBad"];
-	        this.liveMbps = source["liveMbps"];
-	        this.configMbps = source["configMbps"];
-	        this.highStreams = source["highStreams"];
-	        this.recorders = this.convertValues(source["recorders"], Recorder);
-	        this.segment = this.convertValues(source["segment"], Segment);
-	        this.passive = source["passive"];
-	        this.findings = source["findings"];
-	        this.actions = source["actions"];
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-
-	export class Status {
-	    running: boolean;
-	    startedAt: number;
-	    stage: string;
-	    mode: string;
-	    report?: Result;
-	    error?: string;
-
-	    static createFrom(source: any = {}) {
-	        return new Status(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.running = source["running"];
-	        this.startedAt = source["startedAt"];
-	        this.stage = source["stage"];
-	        this.mode = source["mode"];
-	        this.report = this.convertValues(source["report"], Result);
-	        this.error = source["error"];
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-
-}

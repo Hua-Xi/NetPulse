@@ -335,7 +335,7 @@ function App() {
         </div>
       <RunningWork masked={mask} hideDrop={mask||(!task&&page===3&&tool===6&&toolSub===0)} onOpen={group => {
           if(group==="watchdiag"){openTask("watchdiag");return;}
-          if(group==="watchdiag-segment"){if(task)leaveTask();openLoss(1);return;}
+          if(group==="watchdiag-segment"||group==="overnight"){if(task)leaveTask();openLoss(1);return;}
           if(task)leaveTask();
           if(group==="lanbench" || group==="lanbench-rx"){setSpeedTab(0);setDiagnosticTab(1);nav(0);return;}
           if(group==="speed" || group==="lan-server"){setSpeedTab(1);setDiagnosticTab(1);nav(0);return;}

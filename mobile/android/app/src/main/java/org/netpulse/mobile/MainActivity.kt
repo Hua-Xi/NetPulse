@@ -303,6 +303,7 @@ class MainActivity : ComponentActivity() {
                 documents.hikvision400(challenge, serial, share)
             }
         }
+        @JavascriptInterface fun pickPlatformSheet() = runOnUiThread { if (!closed && localPage()) documents.pick(DocumentTransfer.PLATFORM) }
         @JavascriptInterface fun pickLinkDocument() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.LINK_PICK) }
         @JavascriptInterface fun importResume() = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.RESUME_IMPORT) }
         @JavascriptInterface fun exportResume(json: String) = runOnUiThread { if (!closed) documents.pick(DocumentTransfer.RESUME_EXPORT, json) }

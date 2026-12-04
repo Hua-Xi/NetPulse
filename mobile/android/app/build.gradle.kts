@@ -16,7 +16,7 @@ android {
         manifestPlaceholders["netpulseAppName"] = if (fieldTest) "NetPulse 现场测试 · $releaseVersion" else "NetPulse Mobile · $releaseVersion"
         minSdk = 23
         targetSdk = 34
-        versionCode = 28
+        versionCode = 29
         versionName = releaseVersion
         ndk { abiFilters += targetAbis }
     }

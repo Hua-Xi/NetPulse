@@ -31,6 +31,7 @@ type Stream struct {
 }
 
 type Summary struct {
+	Depth       *Depth   `json:"depth,omitempty"`
 	Streams     []Stream `json:"streams"`
 	High        []Stream `json:"high"`
 	LiveMbps    float64  `json:"liveMbps"`
@@ -276,5 +277,8 @@ func Inspect(ctx context.Context, vendor string, get func(context.Context, strin
 			notes = append(notes, fmt.Sprintf("部分通道参数未上报（%d 项）", len(notes)+1))
 		}
 	}
-	return summarize(rows), notes, nil
+	summary := summarize(rows)
+	depth, err := inspectDepth(ctx, vendor, get, authFailed)
+	summary.Depth = &depth
+	return summary, notes, err
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { observeCaptureRoute } from "./captureRoutingHints";
 
-export type LinkNeighbor = {protocol:string;mac:string;name?:string;model?:string;port:string;portDescription?:string;management?:string;vlan?:number};
+export type LinkNeighbor = {protocol:string;mac:string;name?:string;model?:string;port?:string;portDescription?:string;management?:string;vlan?:number};
 type Evidence = {ip:string;mac:string;vendor?:string};
 type Finding = {kind:string;title:string;target?:string;detail?:string;count?:number;devices?:Evidence[]};
 export type RoutingHint = {protocol:string;source:string;group?:number;priority?:number;state?:string;virtualIP?:string;routerID?:string;network?:string;vlan?:number};
@@ -25,7 +25,7 @@ export function DiagnosisCards({report,masked,onCopy,onLedger,onAI}:{
       <h4>{n.protocol} · 对端交换机 {i+1}</h4>
       {masked?<p>设备名、端口和管理地址已隐藏。</p>:<>
         <p>{[n.name,n.model,n.mac].filter(Boolean).join(" · ")}</p>
-        <p>接入端口 {n.port}{n.portDescription&&" · "+n.portDescription}
+        <p>接入端口 {n.port || "未上报"}{n.portDescription&&" · "+n.portDescription}
           {n.vlan?" · VLAN "+n.vlan:" · 未广播 VLAN"}
           {n.management&&" · 管理地址 "+n.management}</p>
         <button type="button" onClick={()=>onCopy([n.protocol,n.name,n.model,n.port,n.management,n.vlan?"VLAN "+n.vlan:""].filter(Boolean).join(" · "))}>复制端口信息</button>

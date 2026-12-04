@@ -34,6 +34,7 @@ import (
 )
 
 type Server struct {
+	sentinel       watchdiag.Sentinel
 	watchDiag      watchdiag.Manager
 	lanBench       lanbench.Manager
 	captureFile    captureArchive
@@ -78,6 +79,7 @@ func (s *Server) Close() {
 	s.power.stop(true)
 	s.bench.stop(true)
 	s.lanBench.Close()
+	s.sentinel.Stop(true)
 	s.watchDiag.Close()
 	s.peer.clear()
 	s.root.Close()
@@ -164,6 +166,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	limit := int64(128 << 10)
 	if path == "cctv/sadp-receipt-reset" || path == "cctv/sadp-experimental-receipt-reset" || path == "cctv/sadp-400-zip" {
 		limit = 192 << 10
+	}
+	if path == "watchfield/platform" {
+		limit = 12 << 20
 	}
 	if path == "trees/import-files" || path == "trees/library/merge" {
 		limit = 6 << 20
@@ -263,6 +268,9 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		}
 		return s.powerRead(r, sub)
 	}
+	if sub, found := strings.CutPrefix(path, "watchfield/"); found {
+		return s.watchField(r, sub)
+	}
 	if sub, found := strings.CutPrefix(path, "watchdiag/"); found {
 		return s.watchDiagRequest(r, sub)
 	}
@@ -338,6 +346,7 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		active["power"] = s.power.snapshot().Running
 		active["bench"] = s.bench.manager.ProbeStatus().Running
 		link := s.lanBench.Activity()
+		_, active["overnight"] = s.sentinel.Activity()
 		active["watchdiag"] = s.watchDiag.Status().Running
 		active["lanbench"] = link.Client.Running
 		active["lanbench-rx"] = link.Listener != nil
@@ -391,6 +400,8 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			s.bench.manager.StopProbe()
 		case "sink":
 			s.bench.manager.StopSink()
+		case "overnight":
+			s.sentinel.Stop(false)
 		case "watchdiag", "watchdiag-segment":
 			s.watchDiag.Stop()
 		case "lanbench":

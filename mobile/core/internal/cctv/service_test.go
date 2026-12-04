@@ -119,6 +119,8 @@ func TestVendorInventory(t *testing.T) {
 			fmt.Fprint(w, "states[0].channel=0\nstates[0].connectionState=Connected\n")
 		case "/cgi-bin/storageDevice.cgi":
 			fmt.Fprint(w, "list[0].Name=/dev/sda\nlist[0].State=Running\nlist[0].Detail[0].TotalBytes=10000\nlist[0].Detail[0].FreeBytes=120\n")
+		case "/ISAPI/System/Network/EHome", "/ISAPI/System/Network/ISUP", "/ISAPI/System/Network/GB28181Service", "/ISAPI/System/Network/EZVIZ", "/ISAPI/ContentMgmt/record/tracks", "/ISAPI/System/time", "/cgi-bin/global.cgi":
+			w.WriteHeader(http.StatusNotFound)
 		default:
 			t.Errorf("wrong path %s", r.URL.Path)
 		}
@@ -136,7 +138,7 @@ func TestVendorInventory(t *testing.T) {
 			t.Fatal(data)
 		}
 	}
-	if vendor.Load() != 9 {
+	if vendor.Load() != 19 {
 		t.Fatal(vendor.Load())
 	}
 }

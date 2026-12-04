@@ -423,12 +423,27 @@ func pipeline(ctx context.Context, q Input, w Work, survey surveySnapshot, devic
 
 func makeVerdict(r *Result) {
 	r.Verdict, r.Tone = "整体正常", "good"
-	failure, overload := false, false
+	failure, overload, depthWarning := false, false, false
 	for _, v := range r.Recorders {
 		if v.Error != "" {
 			failure = true
 			r.Actions = append(r.Actions, fmt.Sprintf("核对 %s 的体检权限和链路：%s", v.IP, v.Error))
 			continue
+		}
+		if depth := v.Streams.Depth; depth != nil {
+			if depth.ClockTone == "bad" {
+				failure = true
+				r.Actions = append(r.Actions, v.IP+" "+depth.Clock+"，影响回放取证与国标注册，请校时。")
+			} else if depth.ClockTone == "warn" {
+				depthWarning = true
+				r.Actions = append(r.Actions, v.IP+" "+depth.Clock+"，建议核对 NTP。")
+			}
+			for _, id := range depth.Disabled {
+				if slices.Contains(v.OnlineChannels, id) {
+					depthWarning = true
+					r.Actions = append(r.Actions, v.IP+" 在线通道 "+id+" 未启用本地录像，若采用中心存储 CVR 请以平台存储计划为准。")
+				}
+			}
 		}
 		r.Checked++
 		r.Online += v.Online
@@ -474,6 +489,8 @@ func makeVerdict(r *Result) {
 		r.Actions = append(append([]string{}, r.Findings...), r.Actions...)
 	case r.Segment.Bad:
 		r.Verdict, r.Tone = "跨层链路拥堵或丢包", "bad"
+	case depthWarning:
+		r.Verdict, r.Tone = "时钟或录像计划需核对", "warn"
 	case overload || r.HighStreams > 0:
 		r.Verdict, r.Tone = "码流偏高建议瘦身", "warn"
 	case r.Checked == 0 || r.Segment.Rounds < 30 || r.Segment.Groups[0].Replies == 0 || r.Segment.Groups[1].Replies == 0 || r.Segment.Groups[2].Replies == 0:
@@ -492,14 +509,16 @@ type Status struct {
 }
 
 type Manager struct {
-	mu        sync.Mutex
-	state     Status
-	cancel    context.CancelFunc
-	done      chan struct{}
-	closed    bool
-	survey    surveySnapshot
-	lastScope netip.Prefix
-	lastSite  string
+	network, segment reportRun
+	audit            PlatformAudit
+	mu               sync.Mutex
+	state            Status
+	cancel           context.CancelFunc
+	done             chan struct{}
+	closed           bool
+	survey           surveySnapshot
+	lastScope        netip.Prefix
+	lastSite         string
 }
 
 func (m *Manager) Start(q Input, w Work) error {
@@ -568,6 +587,15 @@ func (m *Manager) Start(q Input, w Work) error {
 		}
 		m.state.Report = &r
 		m.lastScope, m.lastSite = w.Scope, w.Site
+		run := reportRun{w.Site, w.Scope.Addr().String(), w.Scope.Masked().String(), m.state.StartedAt, &r}
+		if mode == "segment" {
+			m.segment = run
+		} else {
+			m.network = run
+			if index < 0 {
+				m.audit = PlatformAudit{}
+			}
+		}
 	}()
 	return nil
 }

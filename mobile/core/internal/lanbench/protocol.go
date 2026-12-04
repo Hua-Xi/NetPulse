@@ -61,6 +61,7 @@ type UDPReading struct {
 }
 
 type Result struct {
+	source       string
 	Timing       *EchoTiming `json:"timing,omitempty"`
 	Download     *Reading    `json:"download,omitempty"`
 	Upload       *Reading    `json:"upload,omitempty"`
