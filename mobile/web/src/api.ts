@@ -17,7 +17,7 @@ export function request<T>(path: string, body?: unknown, onStart?: (xhr: XMLHttp
     xhr.open(body === undefined ? "GET" : "POST", "/api/" + path);
     const cameraBatch = path === "cctv/preview" || path === "cctv/apply" || path === "cctv/reboot";
     const audit = path === "fabric/audit" || path === "fabric/trace";
-    xhr.timeout = cameraBatch || path === "root/run" ? 195000 : audit ? 105000 : path === "scan" ? 120000 : 45000;
+    xhr.timeout = cameraBatch || path === "root/run" ? 195000 : path === "root/toggle" ? 130000 : audit ? 105000 : path === "scan" ? 120000 : 45000;
     xhr.setRequestHeader("X-NetPulse-Token", con.token);
     let payload: string | ArrayBuffer | null = null;
     if (body instanceof ArrayBuffer) {

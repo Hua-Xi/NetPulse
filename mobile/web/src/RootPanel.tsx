@@ -1,4 +1,5 @@
 import {DiagnosisCards,type CaptureDiagnosis,type LinkNeighbor} from "./CaptureDiagnosis";
+import { RootAliases, ROOT_ALIAS_CHANGE } from "./RootAliases";
 import { useEffect, useState } from "react";
 import { native, request } from "./api";
 import type { Adapter } from "./types";
@@ -97,9 +98,12 @@ export default function RootPanel({adapter, masked}: {adapter?: Adapter; masked:
       onClick={() => void statusJob.run(async () => {
         const next = await request<Status>("root/toggle", {enabled: !state?.enabled});
         setState(next);
+        window.dispatchEvent(new Event(ROOT_ALIAS_CHANGE));
         if (!next.enabled) { setReport(undefined); setHops(undefined); }
       })}>{state?.enabled ? "关闭 Root 增强" : "开启 Root 增强"}</button>
+    {state?.enabled && <RootAliases adapter={adapter} masked={masked}/> }
     {state && !state.available && <Notice>当前设备没有可用的 su。普通诊断照常使用。</Notice>}
+    <Notice>{statusJob.error}</Notice>
     <div className="buttons">
       <button type="button" disabled={!state?.enabled||!adapter||capturing||probeJob.busy} onClick={()=>startListening(false)}>插线静听 · 15 秒</button>
       <button type="button" disabled={!state?.enabled||!adapter||capturing||probeJob.busy} onClick={()=>startListening(true)}>持续监听</button>

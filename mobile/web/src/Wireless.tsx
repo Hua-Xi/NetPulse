@@ -1,5 +1,6 @@
 import {L3Inventory,type L3API,type L3Device} from "./L3Inventory";
 import PowerTimerCard from "./PowerTimerCard";
+import { attachAlias, mayAttachAlias, ROOT_ALIAS_CHANGE, useRootAliases } from "./RootAliases";
 import { ScanRoster } from "./ScanRoster";
 import {CameraFields} from "./CameraRecovery";
 import { useEffect, useRef, useState } from "react";
@@ -169,6 +170,9 @@ type ScannerProps = {
 };
 
 export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBatch, onCameras, onRecovery}: ScannerProps) {
+  const root = useRootAliases(!masked);
+  const aliasJob = useJob();
+  const [attached, setAttached] = useState<{key:string; message:string}>();
   const actualSubnet = interfaceSubnet(adapter);
   const defaultTarget = adapter && adapter.prefix >= 22 ? actualSubnet : subnet(adapter?.ip);
   const link = linkKey(siteId, adapter);
@@ -348,6 +352,14 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
             {d.linkPort&&<small>对端接口 · {d.linkPort}</small>}
             {d.linkIPv6&&<small>{d.ip===d.linkIPv6?"IPv4 可能不在当前网段，已通过 IPv6 链路本地发现":"IPv6 链路本地 · "+d.linkIPv6}</small>}
             <CameraFields d={d}/>
+            {!historical && !collision && !ambiguousIdentity(d,result.devices) && adapter && mayAttachAlias(root,adapter,d.ip) &&
+              <button disabled={aliasJob.busy} onClick={() => void aliasJob.run(async () => {
+                setAttached({key,message:""});
+                await attachAlias(adapter.name,d.ip);
+                setAttached({key,message:"辅助地址已挂载，现在可检测连通性或进入监控施工台。"});
+                window.dispatchEvent(new Event(ROOT_ALIAS_CHANGE));
+              })}>挂同网段 IP</button>}
+            {attached?.key===key && <Notice>{aliasJob.error || attached.message}</Notice>}
             {onPin && <button disabled={historical || !online(d) || d.ip===d.linkIPv6} onClick={()=>onPin({...d,ipConflict:collision,identityAmbiguous:ambiguousIdentity(d,result.devices)})}>固定设备</button>}
             <details className="scan-evidence"><summary>检测证据</summary>
               {deviceChecks(result, d).map(([label, value]) => <small key={label}>{label} · {value}</small>)}

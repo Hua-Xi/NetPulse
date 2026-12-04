@@ -181,6 +181,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Allow a bounded sequence of device reads to finish before the WebView times out.
 	var budget time.Duration
 	switch path {
+	case "root/toggle":
+		budget = 125 * time.Second
 	case "scan":
 		// Give the 55-second scan time to return its results and update the site ledger.
 		budget = 60 * time.Second

@@ -31,11 +31,27 @@ func (s *Server) handleRoot(r *http.Request, path string) (any, error) {
 				return nil, err
 			}
 		} else {
+			if s.root.Status() && !s.capture.snapshot().Running {
+				if _, err := s.root.Call(r.Context(), rootprobe.Request{Action: "clear_aliases"}); err != nil && !errors.Is(err, rootprobe.ErrBusy) {
+					return nil, err
+				}
+			}
 			s.capture.clear()
 			s.captureFile.close()
 			s.root.Close()
 		}
 		return s.rootStatus(), nil
+	case "root/aliases":
+		var q struct{ Action, NIC, TargetIP, CIDR string }
+		if err := parse(r, &q); err != nil {
+			return nil, err
+		}
+		switch q.Action {
+		case "list_aliases", "add_alias", "del_alias", "clear_aliases":
+			return s.root.Call(r.Context(), rootprobe.Request{Action: q.Action, NIC: q.NIC, TargetIP: q.TargetIP, CIDR: q.CIDR})
+		default:
+			return nil, errors.New("未知临时辅助地址操作")
+		}
 	case "root/capture-status":
 		v := s.capture.snapshot()
 		rev, _ := strconv.ParseUint(r.URL.Query().Get("revision"), 10, 64)

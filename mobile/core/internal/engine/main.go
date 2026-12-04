@@ -70,6 +70,9 @@ func run() error {
 func Main() {
 	entry := run
 	if len(os.Args) == 2 && os.Args[1] == "-root-helper" {
+		// A closed parent pipe must let the helper return through alias cleanup,
+		// including when it closes during a captured response.
+		signal.Ignore(syscall.SIGPIPE)
 		entry = func() error { return rootprobe.Serve(os.Stdin, os.Stdout) }
 	}
 	if e := entry(); e != nil {
