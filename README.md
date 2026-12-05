@@ -10,7 +10,7 @@ NetPulse 是面向 Windows 的中文网络诊断工具，同时提供桌面版�
 
 本轮版本新增有界跨网段录像机发现、VRRP / HSRP / OSPF Hello 被动线索、RTSP 短时码流取样及摄像头台账对账。
 
-**当前源码版本为桌面 1.6.3 和 Android 1.8.4。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
+**当前源码版本为桌面 1.6.4 和 Android 1.8.5。项目采用 GPL-3.0-only 许可证。** 桌面界面、厂商词典和 CAD 读取组件随程序提供，现场使用时无需加载外网 CDN。[全部版本与源码下载](https://github.com/Hua-Xi/NetPulse/releases) · [逐版更新说明](CHANGELOG.md) · [许可证](LICENSE)
 
 
 ## 路由器混合负载测试
@@ -33,7 +33,7 @@ Windows 在「探测与监控 → 测速与质量 → 路由负载模拟」打�
 
 ## Android 手机版
 
-手机和工程宝使用同一份已签名的 1.8.4 现场测试 APK，支持 Android 6.0（API 23）及以上的 ARM 32 位和 64 位设备。
+手机和工程宝使用同一份已签名的 1.8.5 现场测试 APK，支持 Android 6.0（API 23）及以上的 ARM 32 位和 64 位设备。
 
 在首页点「忘记密码」，选择网卡和设备后可获取二维码或直接保存海康 400 申请文件。扫描页支持清单对账、固定设备和上电计时。排障树支持续查卡和 169.254 自动地址排查。[手机版使用说明](mobile/docs/MOBILE_RELEASE.md) · [源码与构建](mobile/README.md) · [社区排障树](community-playbooks/README.md)
 
