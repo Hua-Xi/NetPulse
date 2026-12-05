@@ -436,17 +436,23 @@ func paced(ctx context.Context, start time.Time, total, rate, concurrency int, c
 			if total > 0 {
 				due = min(due, total)
 			}
-			// Limit catch-up after a scheduler pause and drop work when the bounded
-			// queue fills. The final delivery check accounts for the discrepancy.
+			// Limit catch-up after a scheduler pause. Finite ramps keep unqueued
+			// work due on the next tick without growing the queue or worker pool.
 			capPerTick := 1 + int(2*clock.tick.Seconds()*float64(rate))
-			for i := 0; i < min(capPerTick, due-allocated); i++ {
+		dispatch:
+			for range min(capPerTick, due-allocated) {
 				select {
 				case jobs <- struct{}{}:
+					allocated++
 				default:
+					break dispatch
 				}
 			}
-			allocated = due
-			if total > 0 && allocated >= total {
+			if total == 0 {
+				// Continuous probes represent the current interval. Discard missed
+				// samples rather than replaying them as a later traffic spike.
+				allocated = due
+			} else if allocated == total {
 				return
 			}
 		}

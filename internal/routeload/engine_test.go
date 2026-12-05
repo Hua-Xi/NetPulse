@@ -267,6 +267,24 @@ func TestUnderDeliveredStageIsNotReportedStable(t *testing.T) {
 	}
 }
 
+func TestLongConnectionRampSurvivesQueueBackpressure(t *testing.T) {
+	// Adding 80 heavy-office devices needs 2,400 new connections. At 25 ms
+	// RTT the bounded worker pool cannot start them all in the first second.
+	const want = 80 * 30
+	wire := &fakeTransport{rtt: 25 * time.Millisecond}
+	run := run{wire: wire}
+	stats := stageSamples{stop: make(chan stageOutcome, 1)}
+	ctx, cancel := context.WithTimeout(context.Background(), standardTiming.stage)
+	defer cancel()
+	run.openHolds(ctx, &stats, time.Now(), want, standardTiming)
+	for _, hold := range stats.holds {
+		_ = hold.Close()
+	}
+	if got := wire.created.Load(); got != want || wire.active.Load() != 0 || stats.total.holdFailed != 0 {
+		t.Fatalf("opened %d/%d connections, %d still active, %d failed", got, want, wire.active.Load(), stats.total.holdFailed)
+	}
+}
+
 func TestFiveDeviceStageAtWiFiRTT(t *testing.T) {
 	const rtt = 25 * time.Millisecond
 	wire := &fakeTransport{rtt: rtt}
