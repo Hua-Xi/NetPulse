@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { OpenSourceMessage } from "./OpenSourceNotice";
 import { AskAIButton } from "./aiHandoff";
 import { useState, useEffect } from "react";
 import {LogHelper,type LogTranslations} from "./SwitchChecks";
@@ -542,8 +543,9 @@ export function About({version}: {version: string}) {
       </p>
       <p role="status">{msg}</p>
       <h3>关于 NetPulse 网脉 · V{version}</h3>
+      <OpenSourceMessage />
       <p>
-        NetPulse 是免费开源软件，按 GNU 通用公共许可证第 3
+        本软件按 GNU 通用公共许可证第 3
         版（GPL-3.0）发布。你可以依照许可证使用、研究、修改和再分发本软件。软件按现状提供。
       </p>
       <details>

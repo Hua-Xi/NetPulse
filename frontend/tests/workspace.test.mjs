@@ -726,6 +726,9 @@ try {
     }, releaseVersion);
     await page.goto(server.resolvedUrls.local[0]);
     assert.equal(await page.title(), "NetPulse · 网脉 · " + releaseVersion);
+    const openSourceNotice = page.getByRole("dialog", { name: "免费开源说明" });
+    await openSourceNotice.getByText(/在原交易平台申请退款/).waitFor();
+    await openSourceNotice.getByRole("button", { name: "知道了" }).click();
     const heading = (s) =>
       page.getByRole("heading", { name: s, exact: true }).first().waitFor();
     await heading("首页总览");
@@ -744,6 +747,8 @@ try {
       });
     await page.getByRole("button", { name: "切换至户外浅色" }).click();
     await page.reload();
+    await heading("首页总览");
+    assert.equal(await openSourceNotice.count(), 0);
     assert.equal(
       await page.locator("html").getAttribute("data-theme"),
       "light",

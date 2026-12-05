@@ -1,4 +1,5 @@
 import version from "../../VERSION?raw";
+import { OpenSourceMessage } from "./OpenSourceNotice";
 import { useEffect, useState } from "react";
 import {
   ClipboardList,
@@ -200,6 +201,7 @@ export function Handoff({
           <br />
           本地运行的网络与弱电现场工作台。
         </p>
+        <OpenSourceMessage />
         <p>
           本程序依据 GNU GPL 第 3
           版发布，可使用、研究、修改和再分发。程序按现状提供。

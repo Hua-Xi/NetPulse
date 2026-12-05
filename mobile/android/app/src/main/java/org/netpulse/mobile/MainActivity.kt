@@ -324,7 +324,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun stopSpeech() = runOnUiThread { speech?.stop() }
         @JavascriptInterface fun getPreference(key: String): String =
             if (key == "ai-service") runCatching { vault.load("settings/ai-service") }.getOrDefault("")
-            else if (key == "theme" || key == "mask" || diagnosticKey(key) || WallPreferences.isKey(key)) prefs.getString(key, "") ?: "" else ""
+            else if (key == "theme" || key == "mask" || key == "openSourceNotice" || diagnosticKey(key) || WallPreferences.isKey(key)) prefs.getString(key, "") ?: "" else ""
         private fun diagnosticKey(key: String) = key.startsWith("diag.") && key.length in 6..512
         @JavascriptInterface fun setPreference(key: String, value: String): Boolean {
             if (key == "ai-service") return runCatching {
@@ -335,6 +335,11 @@ class MainActivity : ComponentActivity() {
             }.isSuccess
             if (key == "theme" || key == "mask") {
                 prefs.edit().putString(key, value.take(16)).apply()
+                return true
+            }
+            if (key == "openSourceNotice") {
+                if (value != "seen") return false
+                prefs.edit().putString(key, value).apply()
                 return true
             }
             if (diagnosticKey(key)) {

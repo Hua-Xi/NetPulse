@@ -3,10 +3,13 @@ import type {Adapter,Device} from "../src/types";
 const wifi:Adapter={name:"wlan0",ip:"192.168.120.4",prefix:24,gateway:"192.168.120.1",networkId:"11",transport:"wifi"};
 let adapter=wifi;
 const camera:Device={ip:"192.168.120.64",name:"固定卡测试机",mac:"02:00:00:00:00:32",serial:"TESTCAM009",vendor:"hikvision",method:"SADP",state:"online",activated:"true"};
+let openSourceSeen = "";
 window.NetPulseNative={
  getNetwork:()=>JSON.stringify({interfaces:[adapter],dns:[]}),
  getWifi:()=>JSON.stringify({enabled:true,results:[],timestamp:0}),
  getConnection:()=>JSON.stringify({port:location.port,token:"test"}),
+ getPreference:(key:string)=>key==="openSourceNotice" ? openSourceSeen : "",
+ setPreference:(key:string,value:string)=>{if(key==="openSourceNotice")openSourceSeen=value;return true;},
 } as typeof window.NetPulseNative;
 const calls:string[]=[];
 class XHR {
@@ -29,6 +32,11 @@ const visibleButton=(name:string)=>Array.from(root.querySelectorAll<HTMLButtonEl
 async function click(name:string){await wait(()=>!!visibleButton(name) && !visibleButton(name)!.disabled,"未找到可用按钮 "+name);visibleButton(name)!.click();}
 async function run(){
  await import("../src/main");
+ const notice = '[role="dialog"][aria-label="免费开源说明"]';
+ await wait(()=>!!root.querySelector(notice)?.textContent?.includes("在原交易平台申请退款"),"未显示免费开源说明");
+ const back = new Event("netpulse-hardware-back", { cancelable: true });
+ if (window.dispatchEvent(back)) throw Error("安卓返回未由开源说明处理");
+ await wait(()=>openSourceSeen==="seen" && !root.querySelector(notice),"关闭说明后未保存设备偏好");
  await wait(()=>root.innerText.includes("测试现场"),"现场未加载");
  await click("无线与扫描");await click("设备扫描");await click("多协议发现");await click("固定设备");
  await wait(()=>root.querySelector(".pinned-device")?.textContent?.includes(camera.serial!)||false,"固定卡缺少序列号");

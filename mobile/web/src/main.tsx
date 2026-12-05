@@ -45,6 +45,7 @@ import Cctv from "./Cctv";
 import Switchboard from "./Switchboard";
 import { Budget, Fiber } from "./Calculators";
 import { Handoff } from "./Handoff";
+import { OpenSourceNotice, openSourcePreference } from "./OpenSourceNotice";
 import { message, request } from "./api";
 import { selectFieldAdapter } from "./field";
 import { Notice, Tabs, time } from "./ui";
@@ -111,6 +112,11 @@ function App() {
     [focusIP,setFocusIP] = useState(""),
     [light, setLight] = useState(pref("theme") === "light"),
     [mask, setMask] = useState(pref("mask") === "true");
+  const [showOpenSourceNotice, setShowOpenSourceNotice] = useState(() => pref(openSourcePreference) !== "seen");
+  const dismissOpenSourceNotice = useCallback(() => {
+    persist(openSourcePreference, "seen");
+    setShowOpenSourceNotice(false);
+  }, []);
   const [network, setNetwork] = useState<Network>({ interfaces: [], dns: [] }),
     [chosen, setChosen] = useState(""),
     [project, setProject] = useState<Project | null>(null),
@@ -243,6 +249,11 @@ function App() {
       });
     };
     const onHardwareBack = (e: Event) => {
+      if (showOpenSourceNotice) {
+        e.preventDefault();
+        dismissOpenSourceNotice();
+        return;
+      }
       if (!task) return;
       e.preventDefault();
       if (!editorHandlesBack()) leaveTask();
@@ -253,13 +264,13 @@ function App() {
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("netpulse-hardware-back", onHardwareBack);
     };
-  }, [task]);
+  }, [task, showOpenSourceNotice, dismissOpenSourceNotice]);
   useEffect(() => {
-    if (task) {
+    if (task && !showOpenSourceNotice) {
       taskTitle.current?.focus();
       window.scrollTo(0, 0);
     }
-  }, [task]);
+  }, [task, showOpenSourceNotice]);
   const siteId = project ? project.id || "legacy." + project.name : undefined;
   const layerKey = project ? "diag." + JSON.stringify([siteId, project.createdAt || ""]) : undefined;
   function openLayer() { setJumpTarget(""); setLayerEntry(v => v + 1); setDiagnosticTab(0); nav(0); }
@@ -462,6 +473,7 @@ function App() {
           })}
         </div>
       </nav>}
+      {showOpenSourceNotice && <OpenSourceNotice dismiss={dismissOpenSourceNotice} />}
     </div>
   );
 }

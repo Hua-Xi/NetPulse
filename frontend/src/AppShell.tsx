@@ -23,6 +23,7 @@ import { ShareActions } from "./ShareActions";
 import { presentedText, useSharePrivacy } from "./sharePrivacy";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { DecisionProvider } from "./Dialog";
+import { OpenSourceNotice } from "./OpenSourceNotice";
 import {
   Sidebar,
   GroupTabs,
@@ -75,6 +76,7 @@ export function AppShell() {
   return (
     <DecisionProvider>
       <Shell />
+      <OpenSourceNotice />
     </DecisionProvider>
   );
 }
