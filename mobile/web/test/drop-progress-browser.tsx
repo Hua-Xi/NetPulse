@@ -11,7 +11,14 @@ const items = [
 ];
 let stops=0,starts=0;
 let records=items;
-const api = {start:async()=>{starts++;},stop:async()=>{stops++;},status:async()=>({active:false,items:records})} as DropAPI;
+let active=false;
+const discovery:boolean[]=[];
+const api = {
+ start:async()=>{starts++;active=true;},
+ stop:async()=>{stops++;active=false;},
+ status:async()=>({active,items:records,addresses:[],self:{pinHint:"1234"}}),
+ discoveryActive:value=>discovery.push(value),
+} as DropAPI;
 const root = document.querySelector("#root")!;
 const first=createRoot(root);
 first.render(<DropPanel api={api}/>);
@@ -42,8 +49,13 @@ first.render(<DropPanel api={api}/>);
   if(starts!==0)throw Error("刷新收件箱意外开启监听");
   enable.click();
   if(Number(starts)!==1)throw Error("点击开启没有启动快传");
+  for(let n=0;n<200 && discovery.filter(Boolean).length<2;n++)await new Promise(resolve=>setTimeout(resolve,10));
+  if(discovery.filter(Boolean).length<2)throw Error("监听状态轮询没有续租组播锁");
+  Array.from(root.querySelectorAll("button")).find(button=>button.textContent==="关闭快传监听")!.click();
+  for(let n=0;n<200 && discovery[discovery.length-1]!==false;n++)await new Promise(resolve=>setTimeout(resolve,10));
+  if(Number(stops)!==1 || discovery[discovery.length-1]!==false)throw Error("关闭监听后没有释放快传组播租约");
   root.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
   second.unmount();
-  if(Number(stops)!==1)throw Error("关闭后台监听后离开未停服");
+  if(Number(stops)!==2)throw Error("关闭后台监听后离开未停服");
   document.body.dataset.result="DROP_PROGRESS_PASS";
 })().catch(e=>document.body.dataset.result=String(e));

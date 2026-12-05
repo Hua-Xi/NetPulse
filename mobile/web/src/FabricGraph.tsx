@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fitGraph, graphNodeHeight, graphNodeWidth, graphPage, moveView, nodeRole } from "./fabricView";
+import { fitGraph, graphCaption, graphNodeHeight, graphNodeWidth, graphPage, moveView, nodeRole } from "./fabricView";
 import type { Graph, Point, Pose } from "./fabricView";
 import { Field } from "./ui";
 
@@ -241,10 +241,10 @@ export default function FabricGraph({
                   rx="6"
                   className={node?.id === p.node.id ? "fabric-node fabric-node-selected" : "fabric-node"}
                 />
-                <svg x="8" y="0" width={graphNodeWidth - 16} height={graphNodeHeight} overflow="hidden">
-                  <text y={address ? "17" : "28"} fontSize="12">{caption}</text>
+                <svg x="8" y="0" width={graphNodeWidth - 20} height={graphNodeHeight} overflow="hidden">
+                  <text y={address ? "17" : "28"} fontSize="12">{graphCaption(caption)}</text>
+                  {address && <text y="36" fontSize="14">{address}</text>}
                 </svg>
-                {address && <text x="8" y="36" fontSize="14">{address}</text>}
               </g>
             );
           })}

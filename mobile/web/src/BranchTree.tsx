@@ -358,11 +358,11 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
           <input {...networkTextInput} disabled={job.busy||!!node.params?.target} value={cardTarget(node)} onChange={e=>{setTarget(normalizeNetworkInput(e.target.value));setScope("");}}
             placeholder={node.action==="dns_race"?"www.baidu.com":"网址或设备地址"}/>
         </Field>}
-        {node.action==="port_check"&&!node.params?.port&&<Field label="TCP 端口"><input value={port} onChange={e=>setPort(normalizeNetworkInput(e.target.value))}/></Field>}
-        {snmpActions.includes(node.action||"")&&<Field label="只读团体名（问网管要的 SNMP 只读密码，默认一般填 public）"><input type="password" value={community} onChange={e=>setCommunity(e.target.value)}/></Field>}
+        {node.action==="port_check"&&!node.params?.port&&<Field label="TCP 端口"><input {...networkTextInput} value={port} onChange={e=>setPort(normalizeNetworkInput(e.target.value))}/></Field>}
+        {snmpActions.includes(node.action||"")&&<Field label="只读团体名（问网管要的 SNMP 只读密码，默认一般填 public）"><input {...networkTextInput} type="password" value={community} onChange={e=>setCommunity(e.target.value)}/></Field>}
         {["nvr_check","cctv_check"].includes(node.action||"")&&<>
           {node.action==="nvr_check"&&<Field label="录像机厂商"><select value={vendor} onChange={e=>setVendor(e.target.value)}><option value="hikvision">海康</option><option value="dahua">大华</option></select></Field>}
-          <Field label="设备账号"><input value={user} onChange={e=>setUser(e.target.value)}/></Field>
+          <Field label="设备账号"><input {...networkTextInput} value={user} onChange={e=>setUser(e.target.value)}/></Field>
           <Field label="设备密码"><input type="password" value={password} onChange={e=>setPassword(e.target.value)}/></Field>
         </>}
         {node.action==="scan"&&cardTarget(node).includes("/")&&<label className="check">
@@ -554,7 +554,7 @@ function TreeEditor({initial,isNew,onSave,onCancel,measure}: {
               {actions.map(action=><option key={action} value={action}>{say(action)}</option>)}
             </select></Field>
             {paramKeys(draft.action||"").map(key=><Field key={key} label={labels[key]}>
-              <input {...(key==="target" ? networkTextInput : undefined)} type={numeric.includes(key)&&key!=="port"?"number":"text"} inputMode={key==="port"?"numeric":undefined} value={draft.params?.[key]??""} onChange={e=>{
+              <input {...networkTextInput} type={numeric.includes(key)&&key!=="port"?"number":"text"} inputMode={key==="port"?"numeric":undefined} value={draft.params?.[key]??""} onChange={e=>{
                 const value = key==="port" || key==="target" ? normalizeNetworkInput(e.target.value) : e.target.value;
                 if (key==="port" && !/^\d*$/.test(value)) return;
                 change({...draft,params:{...draft.params,[key]:numeric.includes(key) ? (value==="" ? undefined : Number(value)) : value}});
@@ -676,7 +676,7 @@ function Trial({node,measure}: {node: Node; measure: Measure}) {
     {(action==="cctv_check" || action==="nvr_check") && <>
       {action==="nvr_check" && <Field label="录像机厂商"><select value={inputs.vendor}
         onChange={e=>setInputs({...inputs,vendor:e.target.value})}><option value="hikvision">海康</option><option value="dahua">大华</option></select></Field>}
-      <Field label="试跑用设备账号"><input value={inputs.user}
+      <Field label="试跑用设备账号"><input {...networkTextInput} value={inputs.user}
         onChange={e=>setInputs({...inputs,user:e.target.value})}/></Field>
       <Field label="试跑用设备密码"><input type="password" value={inputs.password}
         onChange={e=>setInputs({...inputs,password:e.target.value})}/></Field>

@@ -277,6 +277,9 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun getNetwork() = network.links()
         @JavascriptInterface fun requestWifiPermission() = runOnUiThread { if (!closed) network.requestPermission() }
         @JavascriptInterface fun scanWifi() = runOnUiThread { if (!closed) network.scan() }
+        @JavascriptInterface fun setDropDiscovery(active: Boolean) = runOnUiThread {
+            if (localPage()) network.setDropDiscovery(active)
+        }
         @JavascriptInterface fun enableDiscovery() { if (!closed) network.enableDiscovery() }
         @JavascriptInterface fun openWifiSettings() = runOnUiThread {
             if (!closed) runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }

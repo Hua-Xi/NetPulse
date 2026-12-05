@@ -1,3 +1,4 @@
+import { normalizeCIDRInput, networkTextInput } from "./networkInput";
 import { AskAIButton } from "./aiHandoff";
 import { DeviceIdentity } from "./DeviceIdentity";
 import { readDrawing, useDrawingImage, FloorView } from "./CadFloor";
@@ -455,7 +456,7 @@ export function ToolboxPage({
         <>
           <label>
             网段
-            <input value={ip} onChange={(e) => sub(e.target.value)} />
+            <input {...networkTextInput} value={ip} onChange={(e) => sub(e.target.value)} />
           </label>
           <label>
             拆分前缀长度
@@ -467,7 +468,7 @@ export function ToolboxPage({
           </label>
           <button
             onClick={() =>
-              run(async () => res(await api.CalculateSubnet(ip, bits)))
+              run(async () => res(await api.CalculateSubnet(normalizeCIDRInput(ip), bits)))
             }
           >
             计算与拆分
@@ -512,7 +513,7 @@ export function ToolboxPage({
                   .filter(([key]) => key !== "vendor")
                   .map(([k, v], i) => (
                     <p key={k}>
-                      {["标准", "华为", "思科", "无分隔大写"][i]}　
+                      {["标准", "华为", "思科", "无分隔大写"][i]}：{" "}
                       <code>{v}</code>{" "}
                       <button
                         onClick={() =>

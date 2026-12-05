@@ -189,7 +189,7 @@ func runSingle(parent context.Context, cfg SingleConfig, limits singleLimits, de
 	_ = resp.Body.Close()
 	samples := <-watch
 	result.ElapsedMs = elapsed.Milliseconds()
-	result.DownloadMbps = float64(result.DownloadedBytes) * 8 / elapsed.Seconds() / 1e6
+	result.DownloadMbps = singleDownloadMbps(result.DownloadedBytes, elapsed)
 	result.GatewaySamples = samples.total
 	if samples.total > 0 {
 		result.GatewayLoss = float64(samples.total-len(samples.rtts)) / float64(samples.total)
@@ -208,6 +208,13 @@ func runSingle(parent context.Context, cfg SingleConfig, limits singleLimits, de
 	}
 	result.Conclusion = singleConclusion(result, samples.total-len(samples.rtts), int64(cfg.LimitMbps)*bytesPerMbps)
 	return result, nil
+}
+
+func singleDownloadMbps(bytes int64, elapsed time.Duration) float64 {
+	if elapsed <= 0 {
+		return 0
+	}
+	return float64(bytes) * 8 / elapsed.Seconds() / 1e6
 }
 
 func singleURL(raw string) (*url.URL, string, string, error) {

@@ -30,6 +30,8 @@ import java.net.NetworkInterface
 @Suppress("DEPRECATION")
 internal class FieldNetwork(private val activity: Activity, private val updated: () -> Unit,
                             private val networkChanged: (String) -> Unit) {
+    private companion object { const val DISCOVERY_LEASE_MS = 15_000L }
+
     private val wifi = activity.applicationContext.getSystemService(WifiManager::class.java)
     private val cm = activity.getSystemService(ConnectivityManager::class.java)
     private val location = activity.getSystemService(LocationManager::class.java)
@@ -38,12 +40,9 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
     private var asked = false
     @Volatile private var message = "可读取系统缓存，点扫描可刷新"
     private var multicast: WifiManager.MulticastLock? = null
-    private var multicastUntil = 0L
-    private val unlock = Runnable {
-        synchronized(this) {
-            if (SystemClock.uptimeMillis() >= multicastUntil) releaseMulticast()
-        }
-    }
+    private var discoveryUntil = 0L
+    private var dropUntil = 0L
+    private val unlock = Runnable { synchronized(this) { updateMulticast() } }
     private fun releaseMulticast() {
         multicast?.let { if (it.isHeld) it.release() }
         multicast = null
@@ -90,20 +89,39 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
         cm.unregisterNetworkCallback(callback)
         handler.removeCallbacks(publish)
         synchronized(this) {
-            handler.removeCallbacks(unlock)
-            releaseMulticast()
+            discoveryUntil = 0L
+            dropUntil = 0L
+            updateMulticast()
         }
     }
 
     @Synchronized fun enableDiscovery() {
-        if (!running || wifi == null || !wifi.isWifiEnabled) return
-        if (multicast == null) multicast = wifi.createMulticastLock("NetPulse-discovery").also {
-            it.setReferenceCounted(false)
-            it.acquire()
-        }
+        if (!running) return
+        discoveryUntil = SystemClock.uptimeMillis() + DISCOVERY_LEASE_MS
+        updateMulticast()
+    }
+
+    // The page renews this lease while the core reports active reception.
+    // The foreground service owns its own lock when the activity is paused.
+    @Synchronized fun setDropDiscovery(active: Boolean) {
+        dropUntil = if (active && running) SystemClock.uptimeMillis() + DISCOVERY_LEASE_MS else 0
+        updateMulticast()
+    }
+
+    private fun updateMulticast() {
         handler.removeCallbacks(unlock)
-        multicastUntil = SystemClock.uptimeMillis() + 15000
-        handler.postAtTime(unlock, multicastUntil)
+        val until = maxOf(discoveryUntil, dropUntil)
+        if (!running || until <= SystemClock.uptimeMillis() || wifi == null || !wifi.isWifiEnabled) {
+            releaseMulticast()
+            return
+        }
+        if (multicast?.isHeld != true) multicast = runCatching {
+            wifi.createMulticastLock("NetPulse-discovery").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+        handler.postAtTime(unlock, until)
     }
 
     fun links(): String {

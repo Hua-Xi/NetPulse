@@ -16,6 +16,19 @@ export const graphNodeWidth = 148;
 export const graphNodeHeight = 48;
 const graphPadding = 12;
 
+// Reserve room for an ellipsis and count wide glyphs twice. The SVG
+// viewport also clips the caption to preserve padding with fallback fonts.
+export function graphCaption(text: string): string {
+  let units = 0;
+  let caption = "";
+  for (const char of Array.from(text)) {
+    units += /^[\u0000-\u007f]$/.test(char) ? 1 : 2;
+    if (units > 18) return caption + "…";
+    caption += char;
+  }
+  return caption;
+}
+
 export function moveView(
   view: Pose,
   start: Point,

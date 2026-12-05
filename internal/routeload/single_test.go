@@ -192,3 +192,16 @@ func TestSingleCustomLimitAndZeroSafetyCeiling(t *testing.T) {
 		}
 	}
 }
+
+func TestSingleDownloadMbpsWithNonpositiveElapsed(t *testing.T) {
+	for _, elapsed := range []time.Duration{0, -time.Nanosecond} {
+		for _, bytes := range []int64{0, 1024} {
+			if got := singleDownloadMbps(bytes, elapsed); got != 0 {
+				t.Fatalf("%d bytes in %v: got %v, want 0", bytes, elapsed, got)
+			}
+		}
+	}
+	if got := singleDownloadMbps(1_000_000, time.Second); got != 8 {
+		t.Fatalf("got %v Mbps, want 8", got)
+	}
+}

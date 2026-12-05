@@ -37,6 +37,7 @@ export function scrubAIText(text: string, masked = false, privateValues: readonl
         try { new URL("http://[" + value.split("%")[0] + "]/"); return "[IP 已打码]"; }
         catch { return value; }
       })
+      .replace(/\b(?:[0-9a-f]{4}[-.]){2}[0-9a-f]{4}\b/gi, "[MAC 已打码]")
       .replace(/\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi, "[MAC 已打码]")
       .replace(/\b(?:[a-z0-9_-]+\.)+(?:local|lan|internal|home|intranet|[a-z]{2,20})\.?\b/gi, "[主机名已打码]");
   }
@@ -68,13 +69,13 @@ export function askHandoff(input: HandoffInput) {
   if (entry) window.dispatchEvent(new CustomEvent(AI_HANDOFF_EVENT, { detail: entry }));
 }
 
-export function AskAIButton({moduleName, summaryText, suggestedQuestion, privateValues}: HandoffInput) {
+export function AskAIButton({moduleName, summaryText, suggestedQuestion, privateValues, disabled = false}: HandoffInput & {disabled?: boolean}) {
   const privateKey = JSON.stringify(privateValues || []);
   useEffect(() => {
-    rememberHandoff({moduleName, summaryText, suggestedQuestion, privateValues: JSON.parse(privateKey)});
-  }, [moduleName, summaryText, suggestedQuestion, privateKey]);
-  if (!summaryText.trim()) return null;
-  return <button type="button" onClick={() => askHandoff({moduleName, summaryText, suggestedQuestion, privateValues})}>交给 AI 分析</button>;
+    if (!disabled) rememberHandoff({moduleName, summaryText, suggestedQuestion, privateValues: JSON.parse(privateKey)});
+  }, [moduleName, summaryText, suggestedQuestion, privateKey, disabled]);
+  if (!summaryText.trim() && !disabled) return null;
+  return <button type="button" disabled={disabled} onClick={() => askHandoff({moduleName, summaryText, suggestedQuestion, privateValues})}>交给 AI 分析</button>;
 }
 
 export function AIRecentButton({onPick}: {onPick: (entry: HandoffDraft) => void}) {
