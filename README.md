@@ -36,22 +36,49 @@
 
 ## 界面预览
 
-<a href="docs/screenshots/desktop-1.1.1/home.png"><img src="docs/screenshots/desktop-1.1.1/home.png" width="850" alt="Windows 首页，按网络、打印和摄像头等现场症状提供入口"></a>
+点截图可查看原图。Windows 截图来自较早版本，Android 新增截图取自 1.8.7 的界面回归。检测结果均为示例数据。
+
+### Windows · 单目标深度 Ping
+
+在同一张图上对照延迟曲线、峰值、抖动和丢包，方便追查间歇卡顿。
+
+[![Windows 单目标深度 Ping，显示延迟曲线、峰值、抖动和丢包统计](docs/screenshots/ping.png)](docs/screenshots/ping.png)
 
 <details>
-<summary>展开查看设备发现与 Android 现场诊断</summary>
+<summary>查看更多 Windows 功能截图 · IPAM 地址矩阵、NVR 体检、设备发现</summary>
 
-**Windows · 工程宝发现**
+**IPAM 地址矩阵** · 用色块查看地址占用、预留和冲突。
+
+[![IPAM 地址矩阵，不同色块对应在线、预留或冲突状态](docs/screenshots/ipam.png)](docs/screenshots/ipam.png)
+
+**NVR 体检** · 查看通道在线状态、异常原因和硬盘信息。
+
+[![NVR 体检显示四路录像机通道状态和硬盘容量](docs/screenshots/nvr.png)](docs/screenshots/nvr.png)
+
+**工程宝发现** · 对照设备身份，可将目标加入长 Ping。
 
 [![Windows 设备发现列表，可核对摄像头和电脑并加入长 Ping](docs/screenshots/desktop-1.1.1/discovery.png)](docs/screenshots/desktop-1.1.1/discovery.png)
 
-**Android · 现场诊断**
+</details>
+
+### Android · 过夜哨兵
+
+异常时间轴记录丢包或延迟升高的时段，标出受影响设备和同一轮出现异常的分组。值守结果可带入离线 HTML 报告。
+
+<a href="docs/screenshots/mobile-1.8.7/overnight-sentinel.png"><img src="docs/screenshots/mobile-1.8.7/overnight-sentinel.png" width="380" alt="Android 过夜哨兵记录一条跨组同步异常，显示发生与恢复时间、峰值延迟和丢包率"></a>
+
+<details>
+<summary>查看更多 Android 界面 · 单机测速与网关带载、现场诊断首页</summary>
+
+**单机测速 + 网关带载** · 下载时同步观察默认网关延迟。
+
+<a href="docs/screenshots/mobile-1.8.7/gateway-speed.png"><img src="docs/screenshots/mobile-1.8.7/gateway-speed.png" width="380" alt="Android 单机测速显示 24.8 Mbps 下载速率，网关 P90 延迟从 9 ms 变为 18 ms"></a>
+
+**现场诊断首页** · 核对本机 IP、网关和当前网卡。
 
 <a href="docs/screenshots/mobile-1.3.1/field-diagnostics.png"><img src="docs/screenshots/mobile-1.3.1/field-diagnostics.png" width="300" alt="Android 现场诊断首页，显示本机 IP、网关和常用故障入口"></a>
 
 </details>
-
-以上截图使用示例数据，来自较早版本。
 
 ## 更多现场能力
 
