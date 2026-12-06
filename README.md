@@ -1,102 +1,83 @@
 # NetPulse 网脉
 
-**面向网络运维、弱电施工和监控巡检的中文现场排障工作台。** NetPulse 主打局域网故障定位、摄像头与录像机巡检，以及手机和电脑之间的现场交接。用手机或工程宝在设备旁核对网卡和 IP，用 Windows 在机房做批量盘点和长时间取证。常用局域网工具、排障树和现场记录都可以离线使用。
+**给网管、弱电施工和监控维保用的中文现场排障工具。** 摄像头黑屏、网络半夜掉线、设备找不到时，用手机或工程宝在机柜旁查网卡和设备，再用 Windows 做批量巡检、留证和交接。常用局域网诊断、分支排障树和现场记录可离线使用。
+
+[下载](#下载) · [按故障找工具](#按故障找工具) · [第一次使用](#第一次使用) · [界面预览](#界面预览) · [手册与源码](#手册与源码)
 
 ## 下载
 
-| 平台 | 安装包 | 对应源码 |
+| 平台 | 最新现场测试版 | 安装方式 |
 | --- | --- | --- |
-| Windows 64 位 | [桌面版 1.5.1 ZIP][windows] · 解压后运行 `NetPulse.exe`，需要 WebView2 | [桌面源码 ZIP][desktop-src] |
-| Android 手机 / 工程宝 | [手机版 1.7.1 APK][android] · FieldTest 测试版，支持 Android 6.0 起的 ARM 32 位和 64 位设备 | [手机源码 ZIP][mobile-src] |
+| **Windows x64** | **[下载 1.6.6 便携 ZIP][windows]** · [发布说明][desktop-release] | 解压后运行 `NetPulse.exe`，需要 WebView2 Runtime。包内也提供 `netpulse-cli.exe`。 |
+| **Android 手机 / 工程宝** | **[下载 1.8.7 APK][android]** · [发布说明][mobile-release] | Android 6.0（API 23）及以上，支持 ARM 32 位和 64 位。同包名、同签名的 FieldTest 版可覆盖升级。 |
 
-[桌面版发布说明][desktop-release] · [手机版发布说明][mobile-release] · [桌面 SHA-256][checksums] · [手机 SHA-256][mobile-checksums]
+[历史版本][releases] · [SHA-256 校验清单][checksums] · [Windows 源码 ZIP][desktop-src] · [Android 源码 ZIP][mobile-src]
 
-## 本轮新增
+**官方版本免费下载和使用。** 桌面与手机共用这套 GitHub 发布入口。1.6.6 / 1.8.7 已修复单机测速失败空卡和重测提示，手机版还改进了快传监听、排障树输入和小屏拓扑。详细变更见各平台发布说明。
 
-- **Windows 1.5.1**统一默认网卡选择，修复 Wi-Fi 扫描等待、分锅诊断英文报错和现场工具的布局问题。
-- **整网监控诊断**补充录像计划和时钟核对，支持导入平台 CSV / XLSX 做三表对账，可导出带异常时间轴的离线 HTML。分段丢包可开启过夜哨兵。
-- **NVR 跨网段发现与摄像头对账**支持在指定范围内发现录像机、做 RTSP 短时取样，并核对重复挂载、疑似漏录及历史在线设备。抓包可显示 VRRP、HSRP 和 OSPF Hello 线索。
-- **设备扫描识别**固定展示设备类型、型号、MAC、厂商和序列号，复制结果时会带上这些字段。未识别的项目会明确标记。
-- **内网对打测速**可在电脑、Android 手机和工程宝之间测 TCP 上下行及 UDP 丢包和抖动。显示空载与满载延迟，也可限速并监测电视墙或平台，探活异常时自动停止测速。
-- **一键整网监控诊断**从首页打开。先在当前网卡免密扫描 NVR，再逐台填写或沿用已加密保存的凭据。跨网段录像机可手动添加。可查看 NVR 码流、分段丢包和优先整改项，复制诊断单或交给 AI 分析。
+## 按故障找工具
 
-## 现场遇到什么，先用哪个功能
+| 现场遇到的情况 | 从这里开始 |
+| --- | --- |
+| Wi-Fi 连上了，网页还是打不开 | 用 **网络分层诊断**依次看网关、DNS、TCP/TLS 和 HTTP，确认卡在哪一层。 |
+| 白天好好的，半夜摄像头一起掉线 | 用 **分段丢包**比较网关、上联和目标。需要长时间留证时开 **过夜哨兵**，第二天按异常时间轴查哪些组同时抖动。 |
+| 摄像头能 Ping 通，电视墙还是黑屏 | 先用 **抓图墙 / RTSP 体检**确认实际画面和码流，再到 **NVR 体检**查离线通道、硬盘、录像计划和时钟。 |
+| 新装设备找不到、IP 撞车或不知道网线接在哪 | 用 **工程宝发现 / IPAM**核对型号、MAC、序列号及地址占用，再用 **MAC 溯源**查支持的交换机端口。 |
+| 工程宝拿到 `169.254.x.x` | 打开 **169.254 自动地址排查**，沿链路、VLAN 和 DHCP 逐步核对。Windows 可用工程网卡档案切换现场配置或添加辅助 IPv4。 |
+| 换了路由器，想知道卡在局域网还是出口 | 用 **内网对打测速**测双向吞吐、UDP 丢包和抖动，再用 **单机测速 + 网关带载**同时看自有测速源的下行和网关延迟。 |
+| 忘了摄像头密码，现场只有手机 | 打开 **忘记密码**，在兼容的海康设备上生成官方申请二维码或 400 XML，拿到官方安全码或回执后提交。 |
+| 同事接班，不知道设备在哪、已经查到哪 | 在 **现场底图**标出点位，用 **分支排障树**保存续查进度，再通过 **跨端直传**交接现场包、剧本和 DXF 图纸。 |
 
-| 现场痛点 | 从哪里开始 | 能拿到什么证据 |
-| --- | --- | --- |
-| Wi-Fi 连上了，网页打不开或特别慢 | 双端「网络分层诊断」 | 逐项看网关、DNS、TCP / TLS 和 HTTP 首字节耗时，缩小故障范围。 |
-| 设备偶尔掉线，到了现场又正常 | 桌面「故障黑匣子」或手机「四点幽灵丢包」 | 对照同一时段网关、上联和目标的延迟与中断，判断几台设备是否同时异常。 |
-| 摄像头能 Ping 通，监控还黑屏或跳帧 | 「监控施工台」抓图、RTSP 体检和 NVR 体检 | 分开看网络可达、是否有画面、码流收到了多少，以及录像机通道和硬盘状态。 |
-| 新装摄像头找不到、IP 撞车，或者不知道接在哪个口 | 「工程宝发现」「IPAM 地址矩阵」「MAC 溯源」 | 按结果核对 IP、MAC、型号和序列号。比对预留地址与历史快照，在支持的交换机上用转发表和 LLDP 找端口。 |
-| 工程宝拿到 `169.254.x.x`，调试电脑也进不了设备网段 | 「169.254 自动地址排查」「工程网卡档案」 | 逐项核对链路、VLAN 和 DHCP。Windows 可以切换现场网卡档案或添加辅助 IPv4。 |
-| 摄像头忘了密码，现场只有手机 | 「忘记密码」 | 对支持的海康设备获取申请二维码或导出 400 XML，收到官方安全码或回执后提交重置。 |
-| 同事接班时不知道查到哪一步，设备位置也说不清 | 「分支排障树」「现场底图」「现场交接」 | 保存当前分支和现场记录，给设备标注图纸位置，并导出可继续使用的现场包。 |
+## 第一次使用
 
-## 核心功能
+1. **选对网卡。** 让电脑、手机或工程宝接到设备所在的网络。在首页核对本机地址、网关和当前网卡。Windows 按 **Ctrl+K** 可直接查工具名。
+2. **先查一台，再扩到整网。** 发现设备后核对 IP、MAC 和型号。要查监控，可从首页打开「一键整网监控诊断」。发现阶段可免密扫描，读取录像机通道、硬盘和计划时使用已知的设备凭据。
+3. **把证据留给下一班。** 导出现场包（`.netpulse.json`）可继续编辑和复查。整网监控诊断可导出含设备对账与异常时间轴的离线 HTML。需要发群或交给 AI 时，先预览脱敏摘要。
 
-### 网络与设备盘点
+## 界面预览
 
-- 在选定网卡和网段做**设备发现与资产盘点**。用 IPAM 记录地址占用、预留和备注，再用快照对比找新增设备、离线线索和地址变化。
-- 用**单台或批量长 Ping** 对照多个观测点的偶发丢包，用双端测速测量现场路径的上传和下载。桌面可查看流量 Top N 并按条件抓包，导出 PCAPNG。
-- 在**交换机终端**通过 SSH、Telnet 或支持的串口查配置和日志。SNMP 可读取接口计数和 PoE 状态，查线可结合 MAC 转发表、LLDP 和设备自带测距功能。
+<a href="docs/screenshots/desktop-1.1.1/home.png"><img src="docs/screenshots/desktop-1.1.1/home.png" width="850" alt="Windows 首页，按网络、打印和摄像头等现场症状提供入口"></a>
 
-### 监控巡检与弱电施工
+<details>
+<summary>展开查看设备发现与 Android 现场诊断</summary>
 
-- 用**多宫格抓图**查看多台摄像头的当前画面，用 RTSP 体检查实收码率、帧率和 RTP 序号缺口，再用 NVR 体检查支持机型的通道和硬盘。
-- 在**监控施工台**预览地址、点位名、OSD 和网络配置，确认后再修改。可保存监控模板、换机后复用点位，或对支持的摄像头执行软重启。
-- 在**海康官方找回流程**中获取申请二维码、导出 400 XML 或导入官方回执。兼容机型可在手机上完成申请、分享材料和提交重置。其他品牌可按向导查看对应的厂商恢复方式。
-- 用**光功率、链路损耗和 SOR 曲线**核对光路。把设备绑定到照片或 CAD 底图的点位，巡检后导出带状态的现场图。
+**Windows · 工程宝发现**
 
-### 排障经验与交接
+[![Windows 设备发现列表，可核对摄像头和电脑并加入长 Ping](docs/screenshots/desktop-1.1.1/discovery.png)](docs/screenshots/desktop-1.1.1/discovery.png)
 
-- 把常见故障写成**可导入的分支排障树**。程序自动执行可以测量的项目，现场人员按指引看灯、换线或核对配线。用续查卡交接当前进度。
-- 用**现场包**（`.netpulse.json`）让接班人继续编辑。手机和电脑可在局域网配对后传现场包、剧本和 DXF，也可用快传收发文字和文件。发群时可用脱敏简报或巡检图。
-- 需要辅助分析时，可在 **AI 会诊**选择自己的服务商，只带入勾选的检测结果，预览后再发送。
+**Android · 现场诊断**
 
-## 电脑和手机怎么选
+<a href="docs/screenshots/mobile-1.3.1/field-diagnostics.png"><img src="docs/screenshots/mobile-1.3.1/field-diagnostics.png" width="300" alt="Android 现场诊断首页，显示本机 IP、网关和常用故障入口"></a>
 
-| 使用场景 | Windows 桌面版 | Android 手机 / 工程宝 |
-| --- | --- | --- |
-| 最适合 | 机房值守、批量配置、夜间盯盘、台账和图纸整理 | 设备旁快速确认网络、走动测 Wi-Fi、插 Console 线、拍照标点 |
-| 常用入口 | 黑匣子、抓包、IPAM、工程网卡档案、RTSP 体检 | 轻体检、无线与扫描、监控施工台、分支排障树 |
-| 怎么配合 | 按现场集中存档，接收手机带回的现场包和材料 | 先在设备旁留证，直接传给电脑或导出给下一班 |
+</details>
 
-现场能取到哪些数据，取决于设备协议、账号权限和所选网卡。需要底层抓包的场景可按手册配置 Windows Npcap，或在支持条件下使用手机的 Root 增强及电脑委托探针。 [现场使用手册](docs/FIELD_GUIDE.md) · [手机版使用说明][mobile-guide]
+以上截图使用示例数据，来自较早版本。
 
-## 第一次到现场
+## 更多现场能力
 
-**先看自己连到了哪里。** 手机打开「现场诊断」，核对本机 IPv4、当前网卡和网关。如果手机还在用移动数据，先接入设备所在的 Wi-Fi 或插上网线。遇到「摄像头没画面」等问题，可以直接点首页的症状，也可以进「分支排障树」，跟着每一步的观察结果继续查。
+- **监控台账与施工** · 导入平台 CSV/XLSX，对照平台清单、NVR 挂载和现场发现结果，找重复挂载、疑似漏录与历史失联。监控施工台可预览地址、点位名和 OSD，在确认后写入支持的设备。
+- **交换机与光路** · 支持交换机终端、SNMP 接口与 PoE 状态、MAC 转发表、LLDP、光功率预算和 OTDR SOR 曲线。Windows 底层抓包使用 Npcap，Android 的部分底层探测需要 Root 或把任务交给电脑。
+- **网络质量与长时间取证** · 支持批量长 Ping、故障黑匣子、抓包和限速测速。整网监控诊断会区分设备实报码率、配置上限和 RTSP 短时取样。
+- **现场经验复用** · 两端都能导入分支排障树。仓库收录 36 套社区剧本，从常见 DNS、打印机故障到电梯启动丢包、云台一转就重启。AI 会诊可选自己的服务商，审核结果摘要后再发送。 [社区排障树与导入说明](community-playbooks/README.md)
 
-<a href="docs/screenshots/mobile-1.3.1/field-diagnostics.png"><img src="docs/screenshots/mobile-1.3.1/field-diagnostics.png" width="300" alt="Android 现场诊断首页，显示本机地址、网关、当前网卡以及摄像头没画面和分支排障树入口"></a>
+设备发现、读取与写入的覆盖范围取决于型号、固件、协议和账号权限。 [现场使用手册](docs/FIELD_GUIDE.md)
 
-**再找现场设备。** 在电脑打开「扫描与资产 → 工程宝发现」，选接在现场交换机上的网卡。图中找到了南门摄像头和一台办公电脑；如果想知道摄像头会不会间歇掉线，可以只勾选它，加入批量长 Ping。下次巡检时，再用同一范围的扫描结果对比设备变化。
+## 手册与源码
 
-[![桌面版工程宝发现，示例网段里列出南门摄像头与办公电脑，可选中设备加入长 Ping](docs/screenshots/desktop-1.1.1/discovery.png)](docs/screenshots/desktop-1.1.1/discovery.png)
+- **操作与排障** · [现场手册](docs/FIELD_GUIDE.md) · [Android 使用说明][mobile-guide] · [社区排障树](community-playbooks/README.md)
+- **开发与构建** · [Windows 1.6.6 源码][desktop-tag] · [Android 1.8.7 构建说明][mobile-build] · [架构说明](docs/ARCHITECTURE.md)
+- **反馈** · 提交问题时可附上版本号、设备型号、复现步骤和脱敏日志。 [GitHub Issues](https://github.com/Hua-Xi/NetPulse/issues)
 
-**离场前留下记录。** 在「当前现场」导出现场包（`.netpulse.json`），交给下一班继续查。电脑和手机在同一局域网时，也可以用「跨端直传」配对，传现场包、排障剧本或 DXF 底图。
+NetPulse 采用 **GPL-3.0-only**。感谢 GPT、Gemini 和反重力在项目开发中提供的支持。 [许可证](LICENSE) · [第三方组件与来源](docs/THIRD_PARTY.md)
 
-桌面首页也可以按症状开始检查。知道工具名时，按 **Ctrl+K** 搜索即可。页面截图来自桌面 1.1.1 和手机 1.3.1 的测试环境，使用示例现场数据。
-
-[![桌面暗色首页按症状列出常用排查入口](docs/screenshots/desktop-1.1.1/home.png)](docs/screenshots/desktop-1.1.1/home.png)
-
-## 手册与开发
-
-- 工具的使用条件、命令行参数和便携模式见[现场使用手册](docs/FIELD_GUIDE.md)及[手机版使用说明][mobile-guide]。
-- 想把班组经验做成大家都能用的剧本，可以从[社区排障树](community-playbooks/README.md)下载示例，也可以提交自己的剧本。
-- 想复现发布版本，请使用上表对应的源码包，或检出[桌面 1.5.1 源码][desktop-tag]及[手机 1.7.1 源码][mobile-tag]。Windows 在仓库根目录运行 `.\\scripts\\build.ps1`，Android 构建步骤见[手机版源码说明][mobile-build]。
-
-NetPulse 采用 **GPL-3.0-only** 许可证。感谢 GPT、Gemini 和反重力在项目开发中提供的支持。[许可证](LICENSE) · [第三方组件与来源](docs/THIRD_PARTY.md)
-
-[windows]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/b6de76006bbf197c9d99d6a529d03e863cc1cc88/NetPulse-1.5.1-Windows-x64.zip
-[android]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/37f33eb2b795508836ee4eab41099a48b8e3b73e/NetPulse-Mobile-1.7.1-FieldTest.apk
-[desktop-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/b6de76006bbf197c9d99d6a529d03e863cc1cc88/NetPulse-1.5.1-source.zip
-[mobile-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/37f33eb2b795508836ee4eab41099a48b8e3b73e/NetPulse-Mobile-1.7.1-source.zip
-[checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/b6de76006bbf197c9d99d6a529d03e863cc1cc88/SHA256SUMS.txt
-[desktop-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/v1.5.1
-[mobile-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.7.1
-[desktop-tag]: https://github.com/Hua-Xi/NetPulse/tree/v1.5.1
-[mobile-tag]: https://github.com/Hua-Xi/NetPulse/tree/mobile-v1.7.1/mobile
-[mobile-guide]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.7.1/mobile/docs/MOBILE_RELEASE.md
-[mobile-build]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.7.1/mobile/README.md
-
-[mobile-checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/37f33eb2b795508836ee4eab41099a48b8e3b73e/SHA256SUMS.txt
+[windows]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/NetPulse-1.6.6-Windows-x64.zip
+[android]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/NetPulse-Mobile-1.8.7-FieldTest.apk
+[checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/SHA256SUMS.txt
+[desktop-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/NetPulse-1.6.6-source.zip
+[mobile-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/NetPulse-Mobile-1.8.7-source.zip
+[desktop-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/v1.6.6
+[mobile-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.8.7
+[releases]: https://github.com/Hua-Xi/NetPulse/releases
+[desktop-tag]: https://github.com/Hua-Xi/NetPulse/tree/v1.6.6
+[mobile-guide]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.8.7/mobile/docs/MOBILE_RELEASE.md
+[mobile-build]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.8.7/mobile/README.md
