@@ -56,6 +56,9 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
   const [selected,choose] = useState(initial.selected);
   const library = [...builtins,...custom];
   const [treeReady,setTreeReady] = useState(false);
+  const [loadingLibrary,setLoadingLibrary] = useState(true);
+  const [libraryError,setLibraryError] = useState("");
+  const retryLibrary = useRef<() => void>(()=>{});
   const tree = treeReady ? library[selected] : undefined;
   const on169 = tree?.name === apipaTreeName;
   const entryChosen = useRef(false);
@@ -118,8 +121,15 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
   },[siteId,tree,selected,history,evidence,status,target,pendingAt,observation,recordedDevice]);
   useEffect(()=>{
     let live=true, first=true, queue=Promise.resolve();
+    let timer=0, retryDelay=2000;
+    let pendingRead: XMLHttpRequest | undefined;
     async function refresh(){
-      const list=await request<Tree[]>("trees");
+      if(!live)return;
+      window.clearTimeout(timer);
+      setLoadingLibrary(true);
+      const list=await request<Tree[]>("trees",undefined,xhr=>{pendingRead=xhr;});
+      pendingRead=undefined;
+      if(!live)return;
       let previous:Tree[]=[];
       try{previous=currentOriginTrees();}catch{/* Migration reports the damaged source. */}
       let saved:Tree[]=[];
@@ -138,12 +148,29 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
         const idx=name ? list.concat(saved).map(t=>t.name).indexOf(name) : initial.selected;
         if(idx<0||idx>=list.length+saved.length || (!name&&initial.selected>=3))select(0);else choose(idx);
       }
-      first=false;setCustom(saved);setBuiltins(list);setTreeReady(true);
+      first=false;retryDelay=2000;setLibraryError("");
+      setCustom(saved);setBuiltins(list);setTreeReady(true);
     }
-    const refreshLater=()=>{queue=queue.then(refresh).catch(error=>{if(live)setNote(message(error));});};
+    const refreshLater=()=>{
+      window.clearTimeout(timer);
+      queue=queue.then(refresh).catch(error=>{
+        if(!live)return;
+        setLibraryError(message(error));
+        if(first){
+          timer=window.setTimeout(refreshLater,retryDelay);
+          retryDelay=Math.min(30000,retryDelay*2);
+        }
+      }).finally(()=>{pendingRead=undefined;if(live)setLoadingLibrary(false);});
+    };
+    retryLibrary.current=refreshLater;
     window.addEventListener("netpulse-legacy-playbooks",refreshLater);
     refreshLater();
-    return ()=>{live=false;window.removeEventListener("netpulse-legacy-playbooks",refreshLater);};
+    return ()=>{
+      live=false;
+      window.clearTimeout(timer);
+      pendingRead?.abort();
+      window.removeEventListener("netpulse-legacy-playbooks",refreshLater);
+    };
   },[]);
   useEffect(()=>{
     const fn = (event: Event) => setRaw(String((event as CustomEvent).detail));
@@ -347,6 +374,11 @@ export default function BranchTree({selectedDevice,initialTreeName,apipaStale=fa
     </details>
       </details>
     </div>
+    {loadingLibrary && !treeReady && <p role="status">正在从本机核心读取排障剧本…</p>}
+    {libraryError && <Notice>
+      <span>未能读取本机排障剧本。{libraryError}</span>
+      <button disabled={loadingLibrary} onClick={()=>retryLibrary.current()}>重新读取剧本</button>
+    </Notice>}
     {on169 && <p>{apipaStale ? "入口网卡已变化，请返回重新选择。" :
       "排查接口 · "+(adapter?(maskInterface?"已打码":adapter.name+" · "+adapter.ip):"未获取")}</p>}
     <Notice>{(job.error||note) && <span style={{whiteSpace:"pre-line"}}>{job.error||note}</span>}</Notice>

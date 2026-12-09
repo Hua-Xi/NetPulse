@@ -1,5 +1,5 @@
 import { AskAIButton } from "./aiHandoff";
-import { normalizeNetworkInput, normalizeCIDRInput, networkTextInput } from "./networkInput";
+import { normalizeNetworkInput, normalizeCIDRInput, parseSplitPrefix, networkTextInput } from "./networkInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import qrCode from "qrcode-generator";
 import { message, native, request } from "./api";
@@ -283,6 +283,7 @@ function Toolbox({ adapter, masked }: Props) {
   const job = useJob(),
     { status, refresh } = useStatus();
   const live = useRef(true),
+    subnetRevision = useRef(0),
     xhr = useRef<XMLHttpRequest | null>(null);
   useEffect(() => {
     live.current = true;
@@ -301,7 +302,13 @@ function Toolbox({ adapter, masked }: Props) {
         : online
           ? !!target.trim()
           : !!cidr.trim());
+  function changeSubnetInput(setValue: (value: string) => void, value: string) {
+    subnetRevision.current++;
+    setResult(null);
+    setValue(normalizeNetworkInput(value));
+  }
   function run() {
+    const revision = subnetRevision.current;
     setResult(null);
     void job.run(async () => {
       const local = {
@@ -316,9 +323,7 @@ function Toolbox({ adapter, masked }: Props) {
       let rows: string[] = [],
         safe: string[] = [];
       if (mode === "subnet") {
-        if (bits !== "" && !/^\d+$/.test(bits))
-          throw Error("细分前缀长度请输入整数。");
-        const r = await send<Subnet>({ cidr: normalizeCIDRInput(cidr), bits: Number(bits) });
+        const r = await send<Subnet>({ cidr: normalizeCIDRInput(cidr), bits: parseSplitPrefix(bits) });
         safe = ["地址总数 · " + r.addresses, "子网数 · " + r.parts.length];
         rows = [
           "网络 · " + r.prefix,
@@ -382,7 +387,8 @@ function Toolbox({ adapter, masked }: Props) {
           }
         }
       }
-      if (live.current) setResult({ general: rows, safe });
+      if (live.current && revision === subnetRevision.current)
+        setResult({ general: rows, safe });
     });
   }
   return (
@@ -413,14 +419,14 @@ function Toolbox({ adapter, masked }: Props) {
               type={masked ? "password" : "text"}
               placeholder={masked ? "输入地址与前缀" : "192.168.1.20/24"}
               value={cidr}
-              onChange={(e) => setCidr(normalizeNetworkInput(e.target.value))}
+              onChange={(e) => changeSubnetInput(setCidr, e.target.value)}
             />
           </Field>
           <Field label="细分前缀长度（选填）">
             <input
               inputMode="numeric"
               value={bits}
-              onChange={(e) => setBits(normalizeNetworkInput(e.target.value))}
+              onChange={(e) => changeSubnetInput(setBits, e.target.value)}
             />
           </Field>
         </>

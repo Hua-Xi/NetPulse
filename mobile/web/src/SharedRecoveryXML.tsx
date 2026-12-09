@@ -32,13 +32,13 @@ export function useSharedRecoveryXML(): [SharedXML | undefined, () => void] {
   return [file, dismiss];
 }
 
-type PreviewProps = {file: SharedXML; devices: Device[]; onSelect: (device: Device) => void; onDismiss: () => void};
+type PreviewProps = {file: SharedXML; devices: Device[]; onSelect?: (device: Device) => void; localPreview?: boolean; onDismiss: () => void};
 
 export function SharedXMLPreview(props: PreviewProps) {
   return <Preview key={props.file.id} {...props}/>;
 }
 
-function Preview({file, devices, onSelect, onDismiss}: PreviewProps) {
+function Preview({file, devices, onSelect, onDismiss, localPreview}: PreviewProps) {
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof readRecoveryXML>>>();
   const [error, setError] = useState(file.error || ""), [note, setNote] = useState("");
   const [picked, setPicked] = useState("");
@@ -61,7 +61,7 @@ function Preview({file, devices, onSelect, onDismiss}: PreviewProps) {
   const matches = preview ? xmlCandidates(preview.fields, devices) : [];
   const selected = devices.find(d => deviceKey(d) === picked);
   const describe = (d: Device) => [d.name, d.ip, d.mac, d.serial].filter(Boolean).join(" · ");
-  return <Card title="收到分享的 XML">
+  return <Card title={localPreview ? "本地 XML 预览" : "收到分享的 XML"}>
     <strong>{file.name || "找回材料"}</strong>
     {preview && <>
       {preview.xml.format === "hikvision-400" ?
@@ -69,10 +69,10 @@ function Preview({file, devices, onSelect, onDismiss}: PreviewProps) {
         <><p>{preview.size} 字节 · {preview.xml.format === "hikvision-receipt" ? "海康官方回执（单行 Base64）" : "根元素 " + preview.xml.root}</p>
           {preview.fields.serial.length > 0 && <p>文件中的序列号：{preview.fields.serial.join("、")}</p>}</>}
       {preview.fields.mac.length > 0 && <p>文件中的 MAC：{preview.fields.mac.join("、")}</p>}
-      <p>{!devices.length ? "发现设备后，可在此核对材料对应的设备。" :
+      {!localPreview && <p>{!devices.length ? "发现设备后，可在此核对材料对应的设备。" :
         matches.length === 1 && !ambiguousIdentity(matches[0], devices) ? "一台设备与文件中的身份字段一致：" + describe(matches[0]) :
-        "材料未能唯一匹配。请核对机身标签，再从列表选择。"}</p>
-      {devices.length > 0 && <><Field label="核对对应设备"><select value={selected ? picked : ""} onChange={e => {setPicked(e.target.value); setNote("");}}>
+        "材料未能唯一匹配。请核对机身标签，再从列表选择。"}</p>}
+      {onSelect && devices.length > 0 && <><Field label="核对对应设备"><select value={selected ? picked : ""} onChange={e => {setPicked(e.target.value); setNote("");}}>
         <option value="">请选择</option>
         {devices.map(d => <option key={deviceKey(d)} value={deviceKey(d)} disabled={ambiguousIdentity(d, devices)}>{describe(d)}</option>)}
       </select></Field>

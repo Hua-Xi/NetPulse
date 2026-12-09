@@ -65,7 +65,11 @@ func (a *App) ExportAttendance(ids []string, format string) (string, error) {
 func (a *App) LocalPorts() ([]toolbox.Port, error)    { return toolbox.LocalPorts(a.ctx) }
 func (a *App) LocalHosts() ([]toolbox.Mapping, error) { return toolbox.LocalHosts() }
 func (a *App) CalculateSubnet(ip string, bits int) (toolbox.Network, error) {
-	return toolbox.CIDR(ip, bits)
+	// A blank optional field in the Wails form is sent as -1.
+	if bits == -1 {
+		return toolbox.CIDR(ip, nil)
+	}
+	return toolbox.CIDR(ip, &bits)
 }
 func (a *App) FormatMAC(s string) (toolbox.Formats, error) { return toolbox.MAC(s) }
 func (a *App) WakeDevice(mac string, confirmed bool) error {

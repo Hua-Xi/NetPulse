@@ -26,7 +26,10 @@ func TestReadOnlyReleaseCommands(t *testing.T) {
 	if _, e := os.Stat(path); !os.IsNotExist(e) {
 		t.Fatal("empty query wrote database")
 	}
-	for _, args := range [][]string{{"toolbox", "wol", "001122334455"}, {"toolbox", "mac", "x"}, {"toolbox", "cidr", "10.0.0.0/8", "-bits", "24"}, {"baseline", "-save"}} {
+	if s, e := call("toolbox", "cidr", "10.0.0.5/24"); e != nil || !json.Valid([]byte(s)) {
+		t.Fatal(s, e)
+	}
+	for _, args := range [][]string{{"toolbox", "cidr", "10.0.0.5/24", "-bits", "0"}, {"toolbox", "wol", "001122334455"}, {"toolbox", "mac", "x"}, {"toolbox", "cidr", "10.0.0.0/8", "-bits", "24"}, {"baseline", "-save"}} {
 		if _, e := call(args...); e == nil {
 			t.Fatal("accepted", args)
 		}

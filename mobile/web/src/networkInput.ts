@@ -13,6 +13,15 @@ export function normalizeCIDRInput(value: string): string {
   return normalizeNetworkInput(value).trim().replace(/\s*\/\s*/g, "/");
 }
 
+export function parseSplitPrefix(value: string): number | undefined {
+  const prefix = normalizeNetworkInput(value).trim();
+  if (!prefix) return undefined;
+  if (!/^\d+$/.test(prefix)) throw Error("细分前缀长度请输入整数。");
+  const bits = Number(prefix);
+  if (bits > 128) throw Error("细分前缀长度不能超过 128。");
+  return bits;
+}
+
 export const networkTextInput = {
   autoCapitalize: "off",
   autoCorrect: "off",

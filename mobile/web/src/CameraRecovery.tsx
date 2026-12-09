@@ -1,4 +1,5 @@
 import { AskAIButton } from "./aiHandoff";
+import {LocalRecoveryMaterials} from "./LocalRecoveryMaterials";
 import PeerRecoveryMaterials from "./PeerRecoveryMaterials";
 import {SADPRecoveryRequest,type SADPReply} from "./HikRecovery";
 import {SADPBatch} from "./SADPWrite";
@@ -90,7 +91,10 @@ function RecoverySession({adapter,incoming,sharedXML,dismissSharedXML}: Omit<Rec
         suggestedQuestion="请根据已知厂家、发现和冲突情况，整理官方恢复与现场核对顺序。"/>}
     </Card>
     {verified && vendor && <RecoveryActions key={JSON.stringify([selected,vendor])} adapter={adapter} target={target} vendor={vendor} sharedXML={sharedXML}/>}
-    <PeerRecoveryMaterials key={"peer-materials-"+JSON.stringify([selected,vendor])} adapter={adapter} brand={vendor} device={target}/>
+    <details className="entry"><summary>更多找回方式（XML / 电脑直传 / 手工原文）</summary>
+      <LocalRecoveryMaterials/>
+      <PeerRecoveryMaterials key={"peer-materials-"+JSON.stringify([selected,vendor])} adapter={adapter} brand={vendor} device={target}/>
+    </details>
     {adapter && verified && <SADPBatch key={JSON.stringify(hikvision.map(deviceKey))} adapter={adapter} devices={hikvision} qrImage={makeQR}
       onChanged={device=>setDevices(previous=>previous.map(d=>deviceKey(d)===deviceKey(device)?{...d,activated:"true"}:d))}/>}
   </>;

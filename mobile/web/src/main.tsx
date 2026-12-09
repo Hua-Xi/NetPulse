@@ -121,26 +121,51 @@ function App() {
     [chosen, setChosen] = useState(""),
     [project, setProject] = useState<Project | null>(null),
     [reports, setReports] = useState<Report[]>([]),
-    [error, setError] = useState("");
-  async function refresh() {
-    setError("");
+    [error, setError] = useState(""),
+    [projectError, setProjectError] = useState(""),
+    [networkError, setNetworkError] = useState(""),
+    [loadingCore, setLoadingCore] = useState(false);
+  const latestNetworkRead = useRef(0);
+  const coreReadPending = useRef(false);
+  const retryDelay = useRef(2000);
+  const refresh = useCallback(async () => {
+    const id = ++latestNetworkRead.current;
     try {
       const raw = window.NetPulseNative?.getNetwork?.();
       const links = raw ? (JSON.parse(raw) as Network | null) : null;
-      setNetwork(links && Array.isArray(links.interfaces) && Array.isArray(links.dns)
-        ? links : await request<Network>("interfaces"));
+      const result = links && Array.isArray(links.interfaces) && Array.isArray(links.dns)
+        ? links : await request<Network>("interfaces");
+      if (latestNetworkRead.current === id) {
+        setNetwork(result);
+        setNetworkError("");
+      }
     } catch (e) {
-      setError(message(e));
+      if (latestNetworkRead.current === id) setNetworkError(message(e));
     }
-  }
-  async function load() {
-    await refresh();
-    try {
-      setProject(await request<Project>("project"));
-    } catch (e) {
-      setError(message(e));
+  }, []);
+  const load = useCallback(async () => {
+    if (coreReadPending.current) return;
+    coreReadPending.current = true;
+    setLoadingCore(true);
+    const readProject = request<Project>("project").then(value => {
+      setProject(value);
+      setProjectError("");
+    }, e => setProjectError(message(e)));
+    try { await Promise.all([refresh(), readProject]); }
+    finally { coreReadPending.current = false; setLoadingCore(false); }
+  }, [refresh]);
+  useEffect(() => {
+    if (!projectError && !networkError) {
+      retryDelay.current = 2000;
+      return;
     }
-  }
+    if (loadingCore) return;
+    const timer = window.setTimeout(() => {
+      retryDelay.current = Math.min(30000, retryDelay.current * 2);
+      void load();
+    }, retryDelay.current);
+    return () => clearTimeout(timer);
+  }, [projectError, networkError, loadingCore, load]);
   useEffect(() => {
     void load();
     const fn = (e: Event) => setError(String((e as CustomEvent).detail));
@@ -391,10 +416,12 @@ function App() {
             {light ? "户外模式" : "机房模式"}
           </span>
         </div>}
-        {!task && error && (
+        {!task && (error || projectError || networkError) && (
           <Notice>
-            {mask ? "操作未完成，请重试。" : error}
-            <button onClick={() => void load()}>重试连接</button>
+            {mask ? "操作未完成，请重试。" : error || projectError || networkError}
+            <button disabled={loadingCore} onClick={() => { setError(""); void load(); }}>
+              {loadingCore ? "正在重新连接…" : "重试连接"}
+            </button>
           </Notice>
         )}
         

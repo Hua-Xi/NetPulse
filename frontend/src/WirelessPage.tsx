@@ -2,6 +2,7 @@ import { AskAIButton } from "./aiHandoff";
 import { useEffect, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { presentedText } from "./sharePrivacy";
+import { errorText } from "./format";
 
 export function WirelessPage({ masked }: { masked: boolean }) {
   const [report, setReport] =
@@ -10,6 +11,7 @@ export function WirelessPage({ masked }: { masked: boolean }) {
     [seconds, setSeconds] = useState(3),
     [busy, lock] = useState(false),
     [scanning, setScanning] = useState(false),
+    [roamingError, setRoamingError] = useState(""),
     [msg, say] = useState("");
   useEffect(() => {
     let live = true,
@@ -17,9 +19,9 @@ export function WirelessPage({ masked }: { masked: boolean }) {
     async function refresh() {
       try {
         const r = await api.RoamingView();
-        if (live) setView(r);
+        if (live) { setView(r); setRoamingError(""); }
       } catch (e) {
-        if (live) say(String(e));
+        if (live) setRoamingError(errorText(e));
       } finally {
         if (live) t = window.setTimeout(refresh, 1500);
       }
@@ -36,12 +38,13 @@ export function WirelessPage({ masked }: { masked: boolean }) {
     try {
       await task();
     } catch (e) {
-      say(String(e));
+      say(errorText(e));
     } finally {
       lock(false);
     }
   }
   async function scan() {
+    setReport(undefined);
     setScanning(true);
     try {
       await run(async () => setReport(await api.WirelessScan()));
@@ -71,7 +74,7 @@ export function WirelessPage({ masked }: { masked: boolean }) {
           打开 Windows 位置权限设置
         </button>
       )}
-      {report && (
+      {report && !report.locationDenied && !report.timedOut && !!(report.aps?.length || report.channels?.length) && (
         <>
           <AskAIButton moduleName="无线信道扫描" summaryText={[
             "附近接入点 "+(report.aps?.length||0)+" 个 · 弱信号 "+(report.aps||[]).filter(ap=>ap.rssi < -70).length+" 个",
@@ -176,7 +179,7 @@ export function WirelessPage({ masked }: { masked: boolean }) {
         </button>
       </div>
       <p>
-        {view?.note ||
+        {roamingError || view?.note ||
           "沿现场路线走动，记录接入点切换和弱信号；显示最近 300 条。"}
       </p>
       {!!view?.events?.length && (
@@ -216,6 +219,7 @@ export function WirelessPage({ masked }: { masked: boolean }) {
 export function FirewallPanel({ masked }: { masked: boolean }) {
   const [report, set] =
       useState<Awaited<ReturnType<typeof api.FirewallStatus>>>(),
+    [checked, setChecked] = useState<Awaited<ReturnType<typeof api.FirewallStatus>>>(),
     [proto, P] = useState("TCP"),
     [port, N] = useState(8080),
     [busy, B] = useState(false),
@@ -229,7 +233,7 @@ export function FirewallPanel({ masked }: { masked: boolean }) {
         if (live) set(v);
       })
       .catch((e) => {
-        if (live) M(String(e));
+        if (live) M(errorText(e));
       })
       .finally(() => {
         if (live) B(false);
@@ -241,10 +245,13 @@ export function FirewallPanel({ masked }: { masked: boolean }) {
   async function check() {
     B(true);
     M("");
+    setChecked(undefined);
     try {
-      set(await api.FirewallStatus(proto, port));
+      const response = await api.FirewallStatus(proto, port);
+      set(response);
+      setChecked(response);
     } catch (e) {
-      M(String(e));
+      M(errorText(e));
     } finally {
       B(false);
     }
@@ -281,7 +288,7 @@ export function FirewallPanel({ masked }: { masked: boolean }) {
       >
         <label>
           入站协议
-          <select value={proto} onChange={(e) => P(e.target.value)}>
+          <select value={proto} disabled={busy} onChange={(e) => { P(e.target.value); setChecked(undefined); M(""); }}>
             <option>TCP</option>
             <option>UDP</option>
           </select>
@@ -294,22 +301,23 @@ export function FirewallPanel({ masked }: { masked: boolean }) {
             min={1}
             max={65535}
             value={port}
-            onChange={(e) => N(+e.target.value)}
+            disabled={busy}
+            onChange={(e) => { N(+e.target.value); setChecked(undefined); M(""); }}
           />
         </label>
         <button className="primary" disabled={busy}>
           {busy ? "正在读取…" : "检查入站规则"}
         </button>
       </form>
-      <p role="status">{msg || report?.conclusion}</p>
-      {report && report.port > 0 && (
+      <p role="status">{msg || checked?.conclusion || (busy ? "" : "选择协议和端口后检查入站规则。")}</p>
+      {checked && checked.port > 0 && (
         <small>
-          {report.protocol} / {report.port} · {report.guidance}
+          {checked.protocol} / {checked.port} · {checked.guidance}
         </small>
       )}
-      {!!report?.rules?.length && (
+      {!!checked?.rules?.length && (
         <details>
-          <summary>匹配的候选规则 · {report.rules.length} 条</summary>
+          <summary>匹配的候选规则 · {checked.rules.length} 条</summary>
           <div className="final-scroll">
             <table>
               <thead>
@@ -321,7 +329,7 @@ export function FirewallPanel({ masked }: { masked: boolean }) {
                 </tr>
               </thead>
               <tbody>
-                {report.rules.map((r, i) => (
+                {checked.rules.map((r, i) => (
                   <tr key={i}>
                     <td>{presentedText(r.name)}</td>
                     <td>{r.profile}</td>

@@ -9,7 +9,7 @@ import {
   LockKeyhole,
   Scale,
 } from "lucide-react";
-import { native, request } from "./api";
+import { message, native, request } from "./api";
 import { brief, helpBrief, encodedSize, maxBytes } from "./field";
 import { HandoverPicture } from "./HandoverPicture";
 import type { Adapter, Project, Report } from "./types";
@@ -33,8 +33,13 @@ export function Handoff({
     [note, setNote] = useState(site?.siteNote || ""),
     [pending, setPending] = useState<Record<string, unknown> | null>(null),
     [status, setStatus] = useState(""),
+    [siteFeedback, setSiteFeedback] = useState(""),
     [edit, setEdit] = useState(false);
   const job = useJob();
+  const trimmedName = name.trim();
+  const nameError = !trimmedName || Array.from(trimmedName).length > 80
+    ? "现场名称须为 1–80 字。" : "";
+  const noteError = Array.from(note).length > 512 ? "现场备注最多 512 字。" : "";
   useEffect(() => {
     setName(site?.name || "");
     setNote(site?.siteNote || "");
@@ -64,7 +69,10 @@ export function Handoff({
       <Card title="当前现场" extra={<FolderCog />}>
         <div className="row">
           <b>{masked ? "现场已打码" : site?.name || "读取中"}</b>
-          <button disabled={!site} onClick={() => setEdit((v) => !v)}>
+          <button disabled={!site || job.busy} onClick={() => {
+            setSiteFeedback("");
+            setEdit((v) => !v);
+          }}>
             {edit ? "收起" : "编辑"}
           </button>
         </div>
@@ -72,14 +80,20 @@ export function Handoff({
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              if (nameError || noteError) return;
               void job.run(async () => {
-                const p = await request<Project>("project", {
-                  name: name.trim(),
-                  siteNote: note,
-                });
-                save(p, false);
-                setEdit(false);
-                setStatus("现场信息已保存。");
+                setSiteFeedback("");
+                try {
+                  const p = await request<Project>("project", {
+                    name: trimmedName,
+                    siteNote: note,
+                  });
+                  save(p, false);
+                  setEdit(false);
+                  setSiteFeedback("现场信息已保存。");
+                } catch (err) {
+                  setSiteFeedback(masked ? "现场保存失败，请检查输入和连接。" : message(err));
+                }
               });
             }}
           >
@@ -88,23 +102,28 @@ export function Handoff({
                 required
                 value={name}
                 type={masked ? "password" : "text"}
-                maxLength={128}
-                onChange={(e) => setName(e.target.value)}
+                disabled={job.busy}
+                aria-invalid={!!nameError}
+                onChange={(e) => { setSiteFeedback(""); setName(e.target.value); }}
               />
             </Field>
+            <Notice>{nameError}</Notice>
             <Field label="现场备注">
               <input
                 type={masked ? "password" : "text"}
-                maxLength={1024}
+                disabled={job.busy}
+                aria-invalid={!!noteError}
                 value={note}
-                onChange={(e) => setNote(e.target.value)}
+                onChange={(e) => { setSiteFeedback(""); setNote(e.target.value); }}
               />
             </Field>
-            <button className="primary" disabled={job.busy || !name.trim()}>
+            <Notice>{noteError}</Notice>
+            <button className="primary" disabled={job.busy || !!nameError || !!noteError}>
               保存现场
             </button>
           </form>
         )}
+        <Notice>{siteFeedback}</Notice>
       </Card>
       {site && <HandoverPicture key={site.id || site.name} site={site} adapter={adapter} masked={masked} reports={reports}/>}
       <Card title="微信群聊简报" extra={<ClipboardList />}>

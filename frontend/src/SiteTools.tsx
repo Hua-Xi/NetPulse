@@ -5,6 +5,7 @@ import * as api from "../wailsjs/go/main/App";
 import { Dialog, useDecision, usePageExit } from "./Dialog";
 import { presentedText } from "./sharePrivacy";
 import { Icon } from "./Icon";
+import { errorText } from "./format";
 import "./sites.css";
 type Site = Awaited<ReturnType<typeof api.Projects>>[number];
 export function SiteSelector({
@@ -17,26 +18,31 @@ export function SiteSelector({
     [edit, show] = useState(""),
     [name, n] = useState(""),
     [note, m] = useState(""),
+    [importError, setImportError] = useState(""),
     [busy, lock] = useState(false);
   const ask = useDecision();
   const exit = usePageExit();
+  const siteRead = useRef(0);
   async function load() {
+    const generation = ++siteRead.current;
     const [rows, id] = await Promise.all([
       api.Projects(),
       api.CurrentProject(),
     ]);
+    if (generation !== siteRead.current) return;
     if (Array.isArray(rows)) set(rows);
     if (typeof id === "string") select(id);
   }
   useEffect(() => {
     if (window.go?.main?.App) void load().catch((e) => notify(String(e)));
   }, [notify]);
-  async function run(f: () => Promise<void>) {
+  async function run(f: () => Promise<void>, onError: (message: string) => void = notify) {
     lock(true);
+    setImportError("");
     try {
       await f();
     } catch (e) {
-      notify(String(e));
+      onError(errorText(e));
     } finally {
       lock(false);
     }
@@ -46,8 +52,18 @@ export function SiteSelector({
     if (exit?.current && !(await exit.current())) return;
     await api.SwitchProject(id);
   }
+  async function finishChange(success: string) {
+    show("");
+    try {
+      await load();
+      notify(success, false);
+    } catch (e) {
+      notify(success + "，但重新读取现场列表失败。可再次打开现场管理刷新。" + String(e));
+    }
+  }
   function start(k: string) {
     const s = sites.find((v) => v.id === active);
+    setImportError("");
     show(k);
     n(k === "重命名" ? s?.name || "" : "");
     m(k === "重命名" ? s?.siteNote || "" : "");
@@ -73,7 +89,11 @@ export function SiteSelector({
       <button
         title="现场管理"
         aria-label="现场管理"
-        onClick={() => start("现场管理")}
+        disabled={busy}
+        onClick={() => {
+          start("现场管理");
+          void load().catch(e => notify("读取现场列表失败。" + String(e)));
+        }}
       >
         <Icon name="folder" size={14} />
       </button>
@@ -100,11 +120,9 @@ export function SiteSelector({
                   void run(async () => {
                     const id = await api.ImportProject();
                     if (id) {
-                      await load();
-                      show("");
-                      notify("已导入为新现场", false);
+                      await finishChange("已导入为新现场");
                     }
-                  })
+                  }, setImportError)
                 }
               >
                 导入为新现场
@@ -117,8 +135,7 @@ export function SiteSelector({
                 void run(async () => {
                   if (edit === "重命名") await api.RenameProject(name, note);
                   else await api.CreateProject(name, note);
-                  await load();
-                  show("");
+                  await finishChange(edit === "重命名" ? "现场已重命名" : "新现场已创建");
                 });
               }}
             >
@@ -141,6 +158,9 @@ export function SiteSelector({
               </label>
               <button disabled={busy}>保存</button>
             </form>
+          )}
+          {edit === "现场管理" && importError && (
+            <p role="alert">导入现场失败。{importError}</p>
           )}
         </Dialog>
       )}
@@ -331,14 +351,16 @@ export function BlamePage({
 }) {
   const [target, set] = useState(""),
     [r, got] = useState<Diagnosis>(),
+    [error, setError] = useState(""),
     [busy, lock] = useState(false);
   async function run() {
     lock(true);
     got(undefined);
+    setError("");
     try {
       got(await api.RunBlame(target));
     } catch (e) {
-      notify(String(e));
+      setError(errorText(e));
     } finally {
       lock(false);
     }
@@ -362,7 +384,7 @@ export function BlamePage({
             required
             value={target}
             disabled={busy}
-            onChange={(e) => set(e.target.value)}
+            onChange={(e) => { set(e.target.value); got(undefined); setError(""); }}
             placeholder="https://业务域名"
           />
         </label>
@@ -370,11 +392,12 @@ export function BlamePage({
           开始分层诊断
         </button>
         {busy && (
-          <button type="button" onClick={() => void api.StopBlame()}>
+          <button type="button" onClick={() => void api.StopBlame().catch((e) => setError(errorText(e)))}>
             停止
           </button>
         )}
       </form>
+      {error && <p role="alert">{error}</p>}
       {r && (
         <>
           <div className="overview-bar">{r.conclusion}</div>

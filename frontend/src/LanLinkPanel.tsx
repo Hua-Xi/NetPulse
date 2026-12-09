@@ -166,9 +166,8 @@ function SyncPanel({ masked = false, initialTree = "" }: { masked?: boolean; ini
                 url={session.origin + "/handset/#" + session.pin}
               />
               <p>
-                手机相机扫码可打开直连页。NetPulse Mobile 1.2.1
-                请在「跨端直传」填写 <strong>{session.origin}</strong>，配对码{" "}
-                <strong>{session.pin}</strong>。
+                手机相机扫码可打开直连页。在 NetPulse 手机版打开「跨端直传」→「现场包与图纸同步」，
+                填写电脑地址 <strong>{session.origin}</strong> 和配对码 <strong>{session.pin}</strong>，再点「连接电脑」。
               </p>
               <p>
                 {session.peer ? "已配对 " + session.peer : "等待手机配对"} ·{" "}

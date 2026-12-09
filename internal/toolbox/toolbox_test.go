@@ -32,13 +32,13 @@ func TestFormatsMagicAndSubnet(t *testing.T) {
 		n    int
 		last string
 	}{{"10.1.1.98/24", 26, 4, "10.1.1.255"}, {"::/0", 0, 1, "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"}, {"192.0.2.1/32", 32, 1, "192.0.2.1"}} {
-		v, e := CIDR(c.ip, c.b)
+		v, e := CIDR(c.ip, &c.b)
 		if e != nil || len(v.Parts) != c.n || v.Last != c.last {
 			t.Fatal(v, e)
 		}
 	}
 	for _, b := range []int{-1, 7, 24, 65} {
-		if _, e := CIDR("10.0.0.0/8", b); e == nil {
+		if _, e := CIDR("10.0.0.0/8", &b); e == nil {
 			t.Fatal(b)
 		}
 	}
@@ -76,5 +76,25 @@ func TestLocalListenerPID(t *testing.T) {
 	}
 	if !tcp || !udp {
 		t.Fatal(tcp, udp)
+	}
+}
+
+func TestOptionalSplitPrefix(t *testing.T) {
+	zero := 0
+	if _, err := CIDR("10.0.2.15/24", &zero); err == nil {
+		t.Fatal("explicit /0 cannot be a subnet of /24")
+	}
+	for _, tc := range []struct {
+		cidr  string
+		split *int
+		want  string
+	}{
+		{"10.0.2.15/24", nil, "10.0.2.0/24"},
+		{"0.0.0.0/0", &zero, "0.0.0.0/0"},
+	} {
+		result, err := CIDR(tc.cidr, tc.split)
+		if err != nil || len(result.Parts) != 1 || result.Parts[0] != tc.want {
+			t.Fatalf("%s: %+v, %v", tc.cidr, result, err)
+		}
 	}
 }

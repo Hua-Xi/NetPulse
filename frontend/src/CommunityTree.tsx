@@ -44,6 +44,9 @@ export function CommunityTree({
   const ask = useDecision();
   const [editing, edit] = useState<"new" | "copy" | null>(null);
   const [trees, setTrees] = useState<Tree[]>([]);
+  const listRead = useRef(0);
+  const requestedName = useRef(initialTree);
+  const [listStatus, setListStatus] = useState("正在从本机读取排障树…");
   const [selected, select] = useState("");
   const [history, setHistory] = useState<Visit[]>([]);
   const [current, setCurrent] = useState("");
@@ -54,24 +57,27 @@ export function CommunityTree({
   const session = useRef({target,index,scopes:new Set<string>()});
   const tree = trees.find((t) => t.name === selected);
   const node = tree?.nodes.find((n) => n.id === current);
+  async function readTrees(preferred: string) {
+    requestedName.current = preferred;
+    const generation = ++listRead.current;
+    setListStatus("正在从本机读取排障树…");
+    try {
+      const list = await api.BranchTrees() || [];
+      if (generation !== listRead.current) return;
+      setTrees(list);
+      setListStatus("");
+      const name = preferred || list[0]?.name || "";
+      const exists = list.some(t => t.name === name);
+      select(exists ? name : "");
+      if (preferred && !exists) setMessage("未找到指定剧本，请从列表中重新选择。");
+    } catch (e) {
+      if (generation === listRead.current) setListStatus("无法读取本机排障树，请重试。" + String(e));
+    }
+  }
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const list = await api.BranchTrees();
-        if (alive) {
-          setTrees(list || []);
-          const name = initialTree || list?.[0]?.name || "";
-          const exists = list?.some(t => t.name === name);
-          select(exists ? name : "");
-          if (initialTree && !exists) setMessage("未找到指定剧本，请从列表中重新选择。");
-        }
-      } catch (e) {
-        if (alive) setMessage(String(e));
-      }
-    })();
+    void readTrees(initialTree);
     return () => {
-      alive = false;
+      ++listRead.current;
       ++token.current;
       if (running.current)
         void api.StopFieldAudit("branch-playbook").catch(() => {});
@@ -179,7 +185,7 @@ export function CommunityTree({
       const result = await api.ImportBranchFiles();
       const names = result.names || [], issues = result.issues || [];
       if (!names.length && !issues.length) return;
-      if (names.length) { setTrees(await api.BranchTrees()); reset(names[0]); }
+      if (names.length) { reset(""); void readTrees(names[0]); }
       setMessage(["已导入 "+names.length+" 个剧本。", ...issues].join("\n"));
     } catch (e) {
       setMessage(String(e));
@@ -217,9 +223,10 @@ export function CommunityTree({
           index={index}
           onClose={() => edit(null)}
           onSaved={async (name) => {
-            setTrees(await api.BranchTrees());
-            reset(name);
+            reset("");
             edit(null);
+            setMessage("排障树已保存。");
+            await readTrees(name);
           }}
         />
       </section>
@@ -228,6 +235,10 @@ export function CommunityTree({
   return (
     <section className="community-tree" aria-label="分支排障树">
       <h3>选症状，自动往下查</h3>
+      {listStatus && <div>
+        <span role="status">{listStatus}</span>{" "}
+        <button onClick={() => void readTrees(requestedName.current)}>重新读取剧本</button>
+      </div>}
       <label>
         选择排障树
         <select

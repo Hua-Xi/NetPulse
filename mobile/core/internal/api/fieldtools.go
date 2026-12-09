@@ -30,7 +30,8 @@ func (s *Server) fieldToolsRequest(r *http.Request, action string) (any, error) 
 	}
 	var q struct {
 		CIDR, MAC, Before, After, Adapter, Source, Target, Code string
-		Bits, Port, Seconds, Minutes                            int
+		Bits                                                    *int
+		Port, Seconds, Minutes                                  int
 		SingleUse                                               bool
 		Authorized                                              bool
 	}

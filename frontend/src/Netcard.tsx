@@ -6,6 +6,7 @@ import { HealPanel } from "./HealPanel";
 import { RemoteGuard } from "./RemoteGuard";
 import { WiFiStatus } from "./QuickHealth";
 import { Icon } from "./Icon";
+import { errorText } from "./format";
 import { RestartAsAdmin } from "../wailsjs/go/main/App";
 import { Dialog } from "./Dialog";
 import { useEffect, useRef, useState } from "react";
@@ -63,6 +64,8 @@ export function NetcardPage({
 }: { openTree?:(index:number)=>void; preferredAdapterID?:string; onAdapterPicked?:(id:string)=>void; masked?:boolean; prefill?: import("./FieldPages").Prefill; consume?: () => void } = {}) {
   const api = advancedAPI;
   const [inv, setInv] = useState<Inventory>();
+  const [inventoryError, setInventoryError] = useState("");
+  const readNumber = useRef(0);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [backups, setBackups] = useState<Backup[]>([]);
   const [index, setIndex] = useState<number>();
@@ -107,7 +110,20 @@ export function NetcardPage({
   const writable = !!nic?.id && !!inv?.admin && !busy;
   async function refresh() {
     if (!api) return;
-    const inventory = await api.NetcardInventory();
+    const read = ++readNumber.current;
+    let inventory: Inventory;
+    try {
+      inventory = await api.NetcardInventory();
+    } catch (e) {
+      if (read !== readNumber.current) return;
+      setInventoryError(errorText(e));
+      setInv(undefined);
+      setIndex(undefined);
+      setConfirm(undefined);
+      throw e;
+    }
+    if (read !== readNumber.current) return;
+    setInventoryError("");
     setInv(inventory);
     const chosen = selectedID.current
       ? inventory.adapters?.find(a => a.id === selectedID.current)
@@ -118,8 +134,9 @@ export function NetcardPage({
       api.NetcardProfiles(),
       api.NetcardBackups(),
     ]);
-    if (results[0].status === "fulfilled") setProfiles(results[0].value || []);
-    if (results[1].status === "fulfilled") setBackups(results[1].value || []);
+    if (read !== readNumber.current) return;
+    setProfiles(results[0].status === "fulfilled" ? results[0].value || [] : []);
+    setBackups(results[1].status === "fulfilled" ? results[1].value || [] : []);
     if (results.some((v) => v.status === "rejected"))
       setError("本地方案或备份存储不可用。网卡信息仍可查看。");
   }
@@ -130,7 +147,7 @@ export function NetcardPage({
     try {
       await fn();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -187,6 +204,15 @@ export function NetcardPage({
         <p>连接 Windows 桌面后端后可用。</p>
       </Panel>
     );
+  if (!inv) return (
+    <div className="alpha-stack">
+      <RemoteGuard revision={revision} refresh={refresh} />
+      <Panel title="网口物理链路">
+        {inventoryError ? <p role="alert">读取网卡失败：{inventoryError}</p> : <p role="status">正在读取网卡和权限…</p>}
+        <button disabled={busy} onClick={() => void act(refresh)}>刷新网卡和路由</button>
+      </Panel>
+    </div>
+  );
   return (
     <div className="alpha-stack">
       <RemoteGuard revision={revision} refresh={refresh} />

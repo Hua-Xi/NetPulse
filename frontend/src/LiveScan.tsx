@@ -2,6 +2,7 @@ import {L3Inventory, type L3API} from "./L3Inventory";
 import {currentSubnet24} from "./localNetwork";
 import { cleanTargetList } from "./targets";
 import { estimateScan } from "./estimate";
+import { errorText } from "./format";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Help } from "./glossary";
 import ranked from "../../internal/scanner/tcp_rank.txt?raw";
@@ -135,6 +136,7 @@ export function LiveScan({
   const [c, set] = useState(initial),
     [status, setStatus] = useState<Status>(),
     [pending, setPending] = useState(false),
+    [pollError, setPollError] = useState(""),
     [msg, say] = useState("");
   const advancedPane = useRef<HTMLDetailsElement>(null);
   const inventoryPane = useRef<HTMLDetailsElement>(null);
@@ -161,10 +163,11 @@ export function LiveScan({
         const s = await api!.LiveScanStatus();
         if (!alive) return;
         setStatus(s);
+        setPollError("");
         if (running && !s.running && s.id) select(s.id);
         running = s.running;
       } catch (e) {
-        if (alive) say(String(e));
+        if (alive) setPollError(errorText(e));
       } finally {
         if (alive) timer = setTimeout(() => void poll(), 300);
       }
@@ -439,7 +442,8 @@ export function LiveScan({
           </details>
         </fieldset>}
       </details>
-      {pr?.stage && (
+      {pollError && <p role="alert">暂时无法读取扫描进度：{pollError}。正在重试。</p>}
+      {!pollError && pr?.stage && (
         <div className="scan-progress" role="status">
           <span>
             {status?.error

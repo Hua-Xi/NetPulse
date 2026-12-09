@@ -17,7 +17,8 @@ export function request<T>(path: string, body?: unknown, onStart?: (xhr: XMLHttp
     xhr.open(body === undefined ? "GET" : "POST", "/api/" + path);
     const cameraBatch = path === "cctv/preview" || path === "cctv/apply" || path === "cctv/reboot";
     const audit = path === "fabric/audit" || path === "fabric/trace";
-    xhr.timeout = cameraBatch || path === "root/run" ? 195000 : path === "root/toggle" ? 130000 : audit ? 105000 : path === "scan" ? 120000 : 45000;
+    const localRead = path === "trees" || path === "project" || path === "interfaces" || path === "trees/library";
+    xhr.timeout = localRead ? 5000 : cameraBatch || path === "root/run" ? 195000 : path === "root/toggle" ? 130000 : audit ? 105000 : path === "scan" ? 120000 : 45000;
     xhr.setRequestHeader("X-NetPulse-Token", con.token);
     let payload: string | ArrayBuffer | null = null;
     if (body instanceof ArrayBuffer) {
@@ -38,8 +39,8 @@ export function request<T>(path: string, body?: unknown, onStart?: (xhr: XMLHttp
         reject(err);
       }
     };
-    xhr.onerror = () => reject(Error("无法连接本机核心，请重新打开工作台。"));
-    xhr.ontimeout = () => reject(Error("等待超时，请核对目标和当前网络。"));
+    xhr.onerror = () => reject(Error(localRead ? "无法连接本机核心，请重试。" : "无法连接本机核心，请重新打开工作台。"));
+    xhr.ontimeout = () => reject(Error(localRead ? "本机核心读取超时。" : "等待超时，请核对目标和当前网络。"));
     xhr.onabort = () => reject(Error("请求已取消。"));
     onStart?.(xhr);
     xhr.send(payload);

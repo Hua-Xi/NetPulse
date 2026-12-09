@@ -85,7 +85,10 @@ func releaseCLI(cmd string, args []string, out, errout io.Writer) error {
 		if f.NArg() != 0 {
 			return errors.New("多余参数")
 		}
-		v, e = toolbox.CIDR(args[1], *bits)
+		if f.NFlag() == 0 {
+			bits = nil
+		}
+		v, e = toolbox.CIDR(args[1], bits)
 	default:
 		return errors.New("未知只读工具")
 	}

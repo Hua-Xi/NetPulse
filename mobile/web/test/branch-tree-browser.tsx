@@ -31,17 +31,28 @@ window.NetPulseNative = {
 } as typeof window.NetPulseNative;
 
 let submitted: Tree | undefined;
+let firstReadTimeout: (() => void) | undefined;
+let treeReads = 0;
 class TreeRequest {
   path = "";
   responseText = "";
   status = 200;
   onload = () => {};
+  ontimeout = () => {};
+  timeout = 0;
   open(_: string, path: string) { this.path = path; }
   setRequestHeader() {}
   send(body?: string) {
     let value: unknown;
     switch (this.path) {
-      case "/api/trees": value = []; break;
+      case "/api/trees":
+        if(++treeReads === 1){
+          assert(this.timeout === 5000, "本机读取剧本应在五秒内超时");
+          firstReadTimeout = () => this.ontimeout();
+          return;
+        }
+        value = [];
+        break;
       case "/api/trees/import-files":
         value = { trees: [original, {...original,name:"ZIP 中的剧本"}], issues: ["bad.json：无效"] };
         break;
@@ -121,6 +132,11 @@ function Workspace() {
 
 async function exercise() {
   createRoot(document.getElementById("root")!).render(<Workspace/>);
+  await until(() => firstReadTimeout && document.body.textContent!.includes("正在从本机核心读取"), "读取中提示");
+  firstReadTimeout!();
+  await until(() => button("重新读取剧本"), "读取超时后的原页重试");
+  assert(document.body.textContent!.includes("本机核心读取超时"), "超时提示应指向本机核心");
+  await clickButton("重新读取剧本");
   await until(() => button("开始查这一步") && !button("开始查这一步")!.disabled, "运行视图");
   const manage = document.querySelector<HTMLDetailsElement>("details.tree-manage")!;
   assert(!manage.open && manage.contains(button("编辑")!), "管理操作默认收起");

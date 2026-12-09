@@ -69,6 +69,48 @@ function pngFor(code: string) {
         ctx.fillRect((x + 4) * cell, (y + 4) * cell, cell, cell);
   return canvas.toDataURL("image/png");
 }
+function LocalRecoveryPreview() {
+  const [raw, setRaw] = useState("");
+  const [file, setFile] = useState<cctvprov.RecoveryPreview>();
+  const [image, setImage] = useState(""), [status, setStatus] = useState("");
+  const generation = useRef(0);
+  async function inspect(input: File) {
+    const revision = ++generation.current;
+    setFile(undefined); setRaw(""); setImage(""); setStatus("正在检查 XML…");
+    try {
+      if (!input.size || input.size > 128 * 1024) throw Error("请选择 不超过 128 KiB 的非空 XML 文件。");
+      const payload = base64Bytes(new Uint8Array(await input.arrayBuffer()));
+      const result = await api.CheckRecoveryXML(new main.CameraRecoveryFile({ip:"", serial:"", payload, source:"operator-selected"}));
+      if (revision !== generation.current) return;
+      setFile(result); setRaw(result.challenge || ""); setStatus("");
+    } catch (error) {
+      if (revision === generation.current) setStatus(String(error));
+    }
+  }
+  return <details className="local-recovery-materials"><summary>已有材料 · 导入 XML 或粘贴申请原文</summary>
+    <label>导入本地 XML<input type="file" accept=".xml" onChange={e => {
+      const input = e.target.files?.[0]; e.target.value = ""; if (input) void inspect(input);
+    }}/></label>
+    {file && <p>{file.format === "hikvision-400" ? "海康 400 申请文件 · "+file.serial :
+      file.format === "hikvision-receipt" ? "海康官方回执" : "XML 根元素 "+file.root} · {file.size} 字节</p>}
+    <label>粘贴申请原文<textarea autoComplete="off" spellCheck={false} value={raw} onChange={e => {
+      generation.current++; setRaw(e.target.value); setFile(undefined); setImage(""); setStatus("");
+    }}/></label>
+    <button disabled={!raw} onClick={() => {
+      try {setImage(pngFor(raw)); setStatus("");}
+      catch (error) {setImage(""); setStatus(String(error));}
+    }}>将原文绘制为二维码</button>
+    {image && <div className="recovery-qr"><img alt="本地材料二维码" width={320} src={image}/>
+      <button onClick={async () => {
+        const revision = generation.current;
+        try {
+          const path = await api.SaveCameraRecoveryPNG(image.split(",")[1], "manual");
+          if (revision === generation.current) setStatus(path ? "已保存 PNG。" : "已取消保存。");
+        } catch (error) {if (revision === generation.current) setStatus(String(error));}
+      }}>另存本地材料二维码</button></div>}
+    {status && <p role="status">{status}</p>}
+  </details>;
+}
 export type RecoveryOrigin = {
   device: cctvprov.Device;
   login: Pick<cameradesk.Login, "user" | "password">;
@@ -414,6 +456,7 @@ export function CameraRecovery({ origin }: { origin?: RecoveryOrigin }) {
                 <button onClick={()=>setBatch400(items=>items.filter(r=>r.serial!==item.serial))}>移除</button></div>)}
               <button disabled={!batch400.length} onClick={()=>void run(async()=>{if(await api.SaveHik400Requests(batch400,true)) setNote("已保存 400 申请 ZIP。");})}>导出 400 申请 ZIP</button>
             </details>
+          <LocalRecoveryPreview key={brand}/>
           {target && <p role="status">{busy ? "正在处理…" : note}</p>}
           {discoveredAt && <AskAIButton moduleName="监控设备发现与恢复指引"
             summaryText={"发现 "+candidates.length+" 台设备"+(target?(hasRecoveryIPConflict(target,candidates)?" · 所选设备存在地址冲突":" · 已选择设备"):"")}

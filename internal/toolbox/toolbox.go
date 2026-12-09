@@ -22,7 +22,7 @@ type Network struct {
 	Parts     []string `json:"parts"`
 }
 
-func CIDR(s string, bits int) (Network, error) {
+func CIDR(s string, split *int) (Network, error) {
 	var out Network
 	p, e := netip.ParsePrefix(strings.TrimSpace(s))
 	if e != nil {
@@ -30,8 +30,9 @@ func CIDR(s string, bits int) (Network, error) {
 	}
 	p = p.Masked()
 	n := p.Addr().BitLen()
-	if bits == 0 {
-		bits = p.Bits()
+	bits := p.Bits()
+	if split != nil {
+		bits = *split
 	}
 	if bits < p.Bits() || bits > n || bits-p.Bits() > 8 {
 		return out, errors.New("子前缀须在原网段内，一次最多拆分 256 段")

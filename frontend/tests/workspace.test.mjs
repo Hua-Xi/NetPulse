@@ -1,3 +1,5 @@
+import { checkNetworkFailures } from "./network-failures.mjs";
+import { checkDesktopFailureStates } from "./desktop-failure-states.mjs";
 import { checkRescueControls, checkRescueInputs } from "./netcard-rescue.mjs";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -515,6 +517,8 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if (key === window.networkReadFailure) throw Error("测试读取失败 " + key);
+                  if (key === "QuickHealthProgress" && window.networkHealthRunning) return { running: true, steps: [] };
                   if (key === "UIActivity" && window.gatewayTask) return [{id:"routeload",kind:"routeload",startedAt:Date.now()}];
                   if (key === "RouteLoadStatus") return {addresses:["192.168.1.10"],client:window.gatewayTask ? {running:true,result:{method:"single"}} : {running:false}};
                   if (key === "LanBenchStatus") return {addresses:["192.168.1.10"], listener:window.testLanListener, client:{running:false,progress:{}}};
@@ -778,6 +782,8 @@ try {
       await page.keyboard.press("Enter");
       await heading(name);
     }
+    await checkDesktopFailureStates(page, jump);
+    await checkNetworkFailures(page, jump);
     await page.evaluate(()=>{window.dropScenario={active:false,opens:0,stops:0};});
     await page.keyboard.press("Control+k");
     await page.getByRole("textbox",{name:"搜索功能或工具"}).fill("局域网快传");
@@ -848,6 +854,19 @@ try {
     assert.equal(await page.getByLabel("管理员账号",{exact:true}).count(),0);
     assert.equal(await page.getByLabel("原密码",{exact:true}).count(),0);
     assert.equal(await recovery.getByText("高级 / 手工模式",{exact:true}).count(),0);
+    await recovery.getByText("已有材料 · 导入 XML 或粘贴申请原文",{exact:true}).click();
+    const localFile = recovery.getByLabel("导入本地 XML");
+    await localFile.setInputFiles({name:"empty.xml",mimeType:"application/xml",buffer:Buffer.alloc(0)});
+    await recovery.getByText(/不超过 128 KiB 的非空 XML/).waitFor();
+    await localFile.setInputFiles({name:"request.xml",mimeType:"application/xml",buffer:Buffer.from("<Challenge>test</Challenge>")});
+    await recovery.getByText(/XML 根元素 Challenge/).waitFor();
+    await recovery.getByLabel("粘贴申请原文").fill("LOCAL-FIXTURE");
+    await recovery.getByRole("button",{name:"将原文绘制为二维码"}).click();
+    const localImage = recovery.getByAltText("本地材料二维码");
+    await localImage.waitFor();
+    await recovery.getByLabel("粘贴申请原文").fill("changed");
+    await localImage.waitFor({state:"detached"});
+    await recovery.getByText("已有材料 · 导入 XML 或粘贴申请原文",{exact:true}).click();
     await recovery.getByRole("button",{name:"扫局域网设备",exact:true}).click();
     const wireButton = recovery.getByRole("button",{name:"一键获取重置二维码",exact:true});
     await wireButton.click();

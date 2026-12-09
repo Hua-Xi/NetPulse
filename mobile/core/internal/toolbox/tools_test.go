@@ -35,20 +35,22 @@ func TestLocalSourcesAndSinglePeer(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+func prefixLength(bits int) *int { return &bits }
+
 func TestSubnetMACAndMagic(t *testing.T) {
 	for _, c := range []string{"10.0.0.7/24", "10.0.0.7/255.255.255.0", "　１０．０。０．７／２４　", "１０。０。０。７／２５５．２５５．２５５．０"} {
-		got, e := CIDR(c, 26)
+		got, e := CIDR(c, prefixLength(26))
 		if e != nil || got.Prefix != "10.0.0.0/24" || got.Mask != "255.255.255.0" || got.Addresses != "256" || len(got.Parts) != 4 || got.Parts[3] != "10.0.0.192/26" {
 			t.Fatal(got, e)
 		}
 	}
-	if _, e := CIDR("10.0.0.1/255.0.255.0", 24); e == nil {
+	if _, e := CIDR("10.0.0.1/255.0.255.0", prefixLength(24)); e == nil {
 		t.Fatal("noncontiguous mask")
 	}
-	if _, e := CIDR("::/0", 128); e == nil {
+	if _, e := CIDR("::/0", prefixLength(128)); e == nil {
 		t.Fatal("unbounded split")
 	}
-	v, e := CIDR("2001:db8::1/126", 127)
+	v, e := CIDR("2001:db8::1/126", prefixLength(127))
 	if e != nil || len(v.Parts) != 2 || v.Last != "2001:db8::3" {
 		t.Fatal(v, e)
 	}
@@ -69,12 +71,12 @@ func TestSubnetMACAndMagic(t *testing.T) {
 
 func TestSubnetTrimsPrefixSeparator(t *testing.T) {
 	for _, in := range []string{"192.168.10.5 / 26", "192.168.10.5／26", "　１９２．１６８。１０．５　／　２６　", "192.168.10.5 / 255.255.255.192"} {
-		net, err := CIDR(in, 0)
+		net, err := CIDR(in, nil)
 		if err != nil || net.Prefix != "192.168.10.0/26" || net.Mask != "255.255.255.192" {
 			t.Errorf("%q: got %+v, err %v", in, net, err)
 		}
 	}
-	if _, err := CIDR("192.168.10.5 / 2 6", 0); err == nil {
+	if _, err := CIDR("192.168.10.5 / 2 6", nil); err == nil {
 		t.Fatal("space inside the prefix length must remain invalid")
 	}
 }
@@ -156,5 +158,25 @@ func TestDefaultCommunityWeakPasswordAndLoopEvidence(t *testing.T) {
 	result, err = Diff(config, config+"stp enable\n")
 	if err != nil || len(result.Warnings) != 3 {
 		t.Fatal(result.Warnings, err)
+	}
+}
+
+func TestOptionalSplitPrefix(t *testing.T) {
+	zero := 0
+	if _, err := CIDR("10.0.2.15/24", &zero); err == nil {
+		t.Fatal("explicit /0 cannot be a subnet of /24")
+	}
+	for _, tc := range []struct {
+		cidr  string
+		split *int
+		want  string
+	}{
+		{"10.0.2.15/24", nil, "10.0.2.0/24"},
+		{"0.0.0.0/0", &zero, "0.0.0.0/0"},
+	} {
+		result, err := CIDR(tc.cidr, tc.split)
+		if err != nil || len(result.Parts) != 1 || result.Parts[0] != tc.want {
+			t.Fatalf("%s: %+v, %v", tc.cidr, result, err)
+		}
 	}
 }

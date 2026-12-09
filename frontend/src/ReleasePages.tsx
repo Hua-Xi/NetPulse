@@ -345,7 +345,7 @@ export function ToolboxPage({
     [assets, a] = useState<Async<typeof api.InventoryList>>([]),
     [q, query] = useState(""),
     [ip, sub] = useState("192.168.1.0/24"),
-    [bits, split] = useState(26),
+    [bits, split] = useState("26"),
     [mac, setMac] = useState(selectedMAC),
     [net, res] = useState<Async<typeof api.CalculateSubnet>>(),
     [fmt, format] = useState<Async<typeof api.FormatMAC>>();
@@ -455,19 +455,24 @@ export function ToolboxPage({
         <>
           <label>
             网段
-            <input value={ip} onChange={(e) => sub(e.target.value)} />
+            <input value={ip} onChange={(e) => { sub(e.target.value); res(undefined); }} />
           </label>
           <label>
-            拆分前缀长度
+            拆分前缀长度（选填）
             <input
-              type="number"
+              inputMode="numeric"
               value={bits}
-              onChange={(e) => split(+e.target.value)}
+              onChange={(e) => { split(e.target.value); res(undefined); }}
             />
           </label>
           <button
             onClick={() =>
-              run(async () => res(await api.CalculateSubnet(ip, bits)))
+              run(async () => {
+                const prefix = bits.trim().replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xff10));
+                if (prefix && !/^\d+$/.test(prefix)) throw new Error("拆分前缀长度请输入整数。");
+                if (Number(prefix) > 128) throw new Error("拆分前缀长度不能超过 128。");
+                res(await api.CalculateSubnet(ip, prefix ? Number(prefix) : -1));
+              })
             }
           >
             计算与拆分

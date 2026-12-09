@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as api from "../wailsjs/go/main/App";
 import { QR } from "./FieldKit";
@@ -79,40 +79,38 @@ export function HandoverPage({ masked }: { masked: boolean }) {
   const [cidr, C] = useState(""),
     [report, R] = useState<Report>(),
     [events, E] = useState<Awaited<ReturnType<typeof api.SensitiveEvents>>>([]),
+    [reading, setReading] = useState(true),
     [msg, M] = useState(""),
     [busy, B] = useState(false),
     [paper, P] = useState(false),
     [finger, F] = useState("");
   const decide = useDecision(),
     safe = (s: string) => (masked ? maskAddresses(s) : s);
-  async function load(net: string) {
-    const [v, log] = await Promise.all([
-      api.HandoverView(net),
-      api.SensitiveEvents(),
-    ]);
-    R(v);
-    E(log || []);
+  const readGeneration = useRef(0);
+  async function load(net: string, failurePrefix = "读取现场交付明细失败。") {
+    const current = ++readGeneration.current;
+    setReading(true);
+    R(undefined);
+    E([]);
+    M("");
+    try {
+      const [v, log] = await Promise.all([
+        api.HandoverView(net),
+        api.SensitiveEvents(),
+      ]);
+      if (current === readGeneration.current) {
+        R(v);
+        E(log || []);
+      }
+    } catch (e) {
+      if (current === readGeneration.current) M(failurePrefix + String(e));
+    } finally {
+      if (current === readGeneration.current) setReading(false);
+    }
   }
   useEffect(() => {
-    let live = true;
-    async function open() {
-      try {
-        const [v, log] = await Promise.all([
-          api.HandoverView(""),
-          api.SensitiveEvents(),
-        ]);
-        if (live) {
-          R(v);
-          E(log || []);
-        }
-      } catch (e) {
-        if (live) M(String(e));
-      }
-    }
-    void open();
-    return () => {
-      live = false;
-    };
+    void load("");
+    return () => { ++readGeneration.current; };
   }, []);
   async function act(fn: () => Promise<void>) {
     B(true);
@@ -157,7 +155,7 @@ export function HandoverPage({ masked }: { masked: boolean }) {
     )
       return;
     await api.HandoverStage(k);
-    await load(cidr);
+    await load(cidr, "基线已保存，重新读取交付明细失败。");
   }
   const printableProject = safe(report?.project || "当前现场");
   useEffect(() => {
@@ -201,7 +199,7 @@ export function HandoverPage({ masked }: { masked: boolean }) {
             placeholder="自动选取或填 /24"
           />
         </label>
-        <button disabled={busy} onClick={() => void act(() => load(cidr))}>
+        <button disabled={busy} onClick={() => void load(cidr)}>
           刷新交付明细
         </button>
         <button disabled={busy} onClick={() => void act(() => save("csv"))}>
@@ -211,13 +209,14 @@ export function HandoverPage({ masked }: { masked: boolean }) {
           A4 资产二维码打印单
         </button>
         {(!rows.length || busy) && <small id="asset-print-note" className="subtle">
-          {busy ? "正在处理交付明细，请稍候。" : "暂无资产点位，请先完成扫描并入库。"}
+          {busy || reading ? "正在处理交付明细，请稍候。" : report ? "暂无资产点位，请先完成扫描并入库。" : "请刷新交付明细后再打印。"}
         </small>}
       </div>
       <p role="status">
         {msg ||
-          (report?.project || "当前现场") + " · " + rows.length + " 个资产点位"}
+          (reading ? "正在读取现场交付明细…" : (report?.project || "当前现场") + " · " + rows.length + " 个资产点位")}
       </p>
+      {report && <>
       <details open>
         <summary>进场与离场对比</summary>
         <div className="final-actions">
@@ -288,7 +287,8 @@ export function HandoverPage({ masked }: { masked: boolean }) {
           <p>当前项目还没有操作记录。</p>
         )}
       </details>
-      {paper && (
+      </>}
+      {paper && report && (
         <>
           <Dialog title="A4 资产明细二维码打印单" close={() => P(false)}>
             <p>

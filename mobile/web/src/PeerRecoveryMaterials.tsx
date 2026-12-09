@@ -54,7 +54,7 @@ export default function PeerRecoveryMaterials({adapter,brand,device}: {adapter?:
     saving.current=true;
     bridge.saveRecoveryFile(file.item.kind==="xml"?"recovery-xml":file.item.mediaType==="image/jpeg"?"recovery-jpeg":"recovery-png",file.data,file.item.name);
   }
-  return <details className="entry"><summary>更多找回方式 · 从配对电脑取回材料</summary>
+  return <section aria-label="电脑直传材料"><h4>从配对电脑取回材料</h4>
     <p>先在「跨端直传」配对，再在电脑选择共享的 XML 或二维码。</p>
     <button disabled={!adapter||job.busy} onClick={()=>void job.run(refresh)}>读取材料目录</button>
     {documents.map(item=>{
@@ -75,5 +75,5 @@ export default function PeerRecoveryMaterials({adapter,brand,device}: {adapter?:
         <button onClick={()=>{setFile(undefined);setNote("");}}>清除本次材料</button></div>
     </section>}
     <Notice>{job.error||note}</Notice>
-  </details>;
+  </section>;
 }

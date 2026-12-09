@@ -23,8 +23,13 @@ class FakeRequest {
   status = 200; responseText = ""; onload = () => {}; path = "";
   open(_: string, path: string) { this.path = path; }
   setRequestHeader() {}
-  send(payload: string) {
-    const body=JSON.parse(payload);
+  send(payload: string | null) {
+    if(this.path.endsWith("/root/status")) {
+      this.responseText=JSON.stringify({enabled:false});
+      setTimeout(()=>this.onload(),0);
+      return;
+    }
+    const body=payload ? JSON.parse(payload) : {};
     if(this.path.endsWith("/survey/baseline")) {
       markedAt=new Date().toISOString(); afterMark=0;
       this.responseText=JSON.stringify({baselineAt:markedAt});setTimeout(()=>this.onload(),0);return;
@@ -34,13 +39,14 @@ class FakeRequest {
       setTimeout(()=>this.onload(),0);return;
     }
     if(this.path.endsWith("/power/status")){this.status=200;this.responseText="{}";setTimeout(()=>this.onload(),0);return;}
+    if (this.path !== "/api/discover" && this.path !== "/api/scan") throw Error("意外请求 "+this.path);
     const target = outcome;
     lastBody=body;
     const list = target === "single" ? [a] : target === "none" ? [] : [a,b];
     setTimeout(() => {
       this.status = target === "timeout" ? 504 : 200;
       this.responseText = JSON.stringify(target === "timeout" ? {error:"等待应答超时"} : {
-        adapter:lastBody.adapter, ip:lastBody.ip, scope:lastBody.cidr || lastBody.ip,
+        adapter:body.adapter, ip:body.ip, scope:body.cidr || body.ip,
         receipt:"scan-"+(++scans),baselineAt:markedAt,
         arrivalLabels:markedAt?{[b.ip+"|"+b.mac]:++afterMark===1?"刚接入":"持续可见"}:{},
         completed:true, devices:list, warnings:[]
