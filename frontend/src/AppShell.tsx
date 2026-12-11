@@ -21,7 +21,7 @@ import { CableLocator } from "./CableLocator";
 import { SiteSelector, IPAMPage, BlamePage } from "./SiteTools";
 import { ShareActions } from "./ShareActions";
 import { presentedText, useSharePrivacy } from "./sharePrivacy";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { DecisionProvider } from "./Dialog";
 import { OpenSourceNotice } from "./OpenSourceNotice";
 import {
@@ -524,8 +524,18 @@ function Shell() {
               {["mtu", "size", "sweep"].includes(mode) && (
                 <ProbeOperations model={m} />
               )}
-              {(mode==="monitor"&&!compact||mode==="blackbox")&&<GhostPanel key={mode==="monitor"?destination.seq:"blackbox"} expanded={mode==="monitor"&&destination.tab==="ghost"} masked={shareMask} gateway={m.environment?.preferredLink?.gateway||""}/>}
-              {mode==="monitor" && !compact && <WatchDiag key={destination.seq} segment visible={destination.tab==="segments"} masked={shareMask}/>}
+              {((mode === "monitor" && !compact) || mode === "blackbox") && (
+                <Fragment key={mode === "monitor" ? destination.seq : "blackbox"}>
+                  <GhostPanel
+                    expanded={mode === "monitor" && destination.tab === "ghost"}
+                    masked={shareMask}
+                    gateway={m.environment?.preferredLink?.gateway || ""}
+                  />
+                  {mode === "monitor" && (
+                    <WatchDiag segment visible={destination.tab === "segments"} masked={shareMask} />
+                  )}
+                </Fragment>
+              )}
               {mode === "monitor" && (
                 <MonitorPage
                   command={m.setOperationCommand}

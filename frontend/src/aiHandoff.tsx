@@ -37,6 +37,7 @@ export function scrubAIText(text: string, masked = false, privateValues: readonl
         try { new URL("http://[" + value.split("%")[0] + "]/"); return "[IP 已打码]"; }
         catch { return value; }
       })
+      .replace(/\b(?:[0-9a-f]{4}[-.]){2}[0-9a-f]{4}\b/gi, "[MAC 已打码]")
       .replace(/\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi, "[MAC 已打码]")
       .replace(/\b(?:[a-z0-9_-]+\.)+(?:local|lan|internal|home|intranet|[a-z]{2,20})\.?\b/gi, "[主机名已打码]");
   }

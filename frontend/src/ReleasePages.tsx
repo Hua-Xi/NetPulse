@@ -1,3 +1,4 @@
+import { normalizeCIDRInput, networkTextInput } from "./networkInput";
 import { AskAIButton } from "./aiHandoff";
 import { DeviceIdentity } from "./DeviceIdentity";
 import { readDrawing, useDrawingImage, FloorView } from "./CadFloor";
@@ -455,7 +456,7 @@ export function ToolboxPage({
         <>
           <label>
             网段
-            <input value={ip} onChange={(e) => { sub(e.target.value); res(undefined); }} />
+            <input {...networkTextInput} value={ip} onChange={(e) => { sub(e.target.value); res(undefined); }} />
           </label>
           <label>
             拆分前缀长度（选填）
@@ -471,7 +472,7 @@ export function ToolboxPage({
                 const prefix = bits.trim().replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xff10));
                 if (prefix && !/^\d+$/.test(prefix)) throw new Error("拆分前缀长度请输入整数。");
                 if (Number(prefix) > 128) throw new Error("拆分前缀长度不能超过 128。");
-                res(await api.CalculateSubnet(ip, prefix ? Number(prefix) : -1));
+                res(await api.CalculateSubnet(normalizeCIDRInput(ip), prefix ? Number(prefix) : -1));
               })
             }
           >
@@ -517,7 +518,7 @@ export function ToolboxPage({
                   .filter(([key]) => key !== "vendor")
                   .map(([k, v], i) => (
                     <p key={k}>
-                      {["标准", "华为", "思科", "无分隔大写"][i]}　
+                      {["标准", "华为", "思科", "无分隔大写"][i]}：{" "}
                       <code>{v}</code>{" "}
                       <button
                         onClick={() =>

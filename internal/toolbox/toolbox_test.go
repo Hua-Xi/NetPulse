@@ -98,3 +98,15 @@ func TestOptionalSplitPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestCIDRNormalizesFullwidthAndSlashSpacing(t *testing.T) {
+	for _, input := range []string{"192.168.10.5 / 26", "192.168.10.5／26", "　１９２。１６８．１０．５　／　２６　"} {
+		n, err := CIDR(input, nil)
+		if err != nil || n.Prefix != "192.168.10.0/26" || n.Last != "192.168.10.63" || n.Addresses != "64" {
+			t.Fatalf("%q: %v (%v)", input, n, err)
+		}
+	}
+	if _, err := CIDR("192.168.10.5 / 2 6", nil); err == nil || !strings.HasPrefix(err.Error(), "请输入有效的 IP/前缀长度") {
+		t.Fatalf("expected localized format error, got %v", err)
+	}
+}

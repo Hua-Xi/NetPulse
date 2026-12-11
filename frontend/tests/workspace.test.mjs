@@ -1431,6 +1431,24 @@ try {
     );
     await page.getByRole("button", { name: "收起诊断助手" }).click();
     await jump("多目标同屏监控");
+    const ghostPanel = page.locator("details").filter({has: page.getByText("4 点同轴幽灵丢包取证", {exact:true})});
+    const segmentPanel = page.locator("details").filter({has: page.getByText("按位置分组检查丢包", {exact:true})});
+    const monitorTab = page.getByRole("navigation", {name:"功能子导航"}).getByRole("button", {name:"多目标同屏监控"});
+    for (let repeat = 0; repeat < 8; repeat++) {
+      await monitorTab.click();
+      assert.equal(await ghostPanel.count(), 1, "重复打开监控页应只保留一个四点取证面板");
+      assert.equal(await segmentPanel.count(), 1, "重复打开监控页应只保留一个分段检查面板");
+    }
+    for (const [query, target] of [["四点", ghostPanel], ["分段丢包诊断", segmentPanel], ["四点", ghostPanel]]) {
+      await page.keyboard.press("Control+k");
+      await page.getByLabel("搜索功能或工具").fill(query);
+      await page.keyboard.press("Enter");
+      await target.locator("summary").waitFor();
+      await page.waitForFunction(label => Array.from(document.querySelectorAll("details[open] > summary"))
+        .some(summary => summary.textContent === label), await target.locator("summary").textContent());
+      assert.equal(await ghostPanel.count(), 1);
+      assert.equal(await segmentPanel.count(), 1);
+    }
     const csvExample = await page.locator("textarea[placeholder^='IP,名称']").getAttribute("placeholder");
     const csvRows = csvExample.split("\n").map(row => row.split(","));
     assert.deepEqual(csvRows[0], ["IP","名称","分组","协议","端口"]);
@@ -1439,10 +1457,15 @@ try {
       .getByRole("button", { name: "精简挂机视图", exact: false })
       .click();
     await heading("监控挂机视图");
+    assert.equal(await ghostPanel.count(), 0);
+    assert.equal(await segmentPanel.count(), 0);
     assert.equal(await page.locator(".sidebar").isVisible(), false);
     await page.keyboard.press("Escape");
     await heading("多目标同屏监控");
+    assert.equal(await ghostPanel.count(), 1);
+    assert.equal(await segmentPanel.count(), 1);
     await jump("单目标深度 Ping");
+    assert.equal(await ghostPanel.count(), 0);
     await page.getByRole("button", { name: "一键测默认网关" }).waitFor();
     await page.getByRole("button", { name: "一键测默认网关" }).click();
     const plot = page.locator(".scope-layer rect[tabindex]").first();

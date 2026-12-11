@@ -24,9 +24,24 @@ type Network struct {
 
 func CIDR(s string, split *int) (Network, error) {
 	var out Network
-	p, e := netip.ParsePrefix(strings.TrimSpace(s))
+	s = strings.TrimSpace(strings.Map(func(ch rune) rune {
+		switch {
+		case ch == '　':
+			return ' '
+		case ch == '。':
+			return '.'
+		case ch >= '！' && ch <= '～':
+			return ch - 0xFEE0
+		default:
+			return ch
+		}
+	}, s))
+	if address, prefix, ok := strings.Cut(s, "/"); ok {
+		s = strings.TrimSpace(address) + "/" + strings.TrimSpace(prefix)
+	}
+	p, e := netip.ParsePrefix(s)
 	if e != nil {
-		return out, e
+		return out, errors.New("请输入有效的 IP/前缀长度，例如 192.168.10.5/26 或 2001:db8::1/64")
 	}
 	p = p.Masked()
 	n := p.Addr().BitLen()

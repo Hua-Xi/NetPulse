@@ -60,3 +60,9 @@ test("找回与激活只向 AI 摘要提供结果计数",()=>{
   ]);
   assert.equal(summary,"设备已受理 1 台 · 设备明确拒绝 1 台 · 结果待核对 1 台 · 已取得官方材料 1 台");
 });
+
+test("外发打码隐藏华为和思科三段 MAC", () => {
+  const text = "华为 AAbb-CCdd-EEff，思科 aabb.ccdd.eeff";
+  assert.equal(ai.scrubAIText(text, true), "华为 [MAC 已打码]，思科 [MAC 已打码]");
+  assert.equal(ai.scrubAIText(text), text);
+});
