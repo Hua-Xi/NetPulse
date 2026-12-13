@@ -43,7 +43,7 @@ func main() {
 		},
 		BackgroundColour: &options.RGBA{R: 11, G: 17, B: 26, A: 255},
 		AssetServer:      &assetserver.Options{Assets: assets}, OnStartup: a.startup, OnShutdown: a.shutdown, Bind: []interface{}{a},
-		Windows: &windows.Options{Theme: windows.SystemDefault, WebviewUserDataPath: datadir.Current().WebViewDir()},
+		Windows: &windows.Options{Theme: windows.SystemDefault, WebviewUserDataPath: datadir.Current().WebViewDir(), Messages: webViewMessages()},
 	})
 	if err != nil {
 		log.Fatal(err)

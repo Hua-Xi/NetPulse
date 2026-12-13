@@ -4,6 +4,10 @@
 
 **桌面 1.6.9 · Android 1.8.9 · GPL-3.0-only**　[历次发行](https://github.com/Hua-Xi/NetPulse/releases) · [双端走查与修改清单](docs/field-audit-169.md) · [更新记录](CHANGELOG.md) · [许可证](LICENSE)
 
+## 第一次在 Windows 上打开
+
+将 Windows x64 压缩包解压到可写目录，再运行 `NetPulse.exe`。如果启动时提示缺少 WebView2，请从[微软官方页面](https://developer.microsoft.com/microsoft-edge/webview2/)获取 **WebView2 Runtime**。现场没有外网时，用联网电脑下载 **Evergreen 独立安装程序（x64）**，复制到现场电脑安装后重新打开网脉。同目录的命令行工具 `netpulse-cli.exe` 可独立运行。
+
 ## 到现场先做什么
 
 | 现场情况 | 从哪里进 | 带走什么 |

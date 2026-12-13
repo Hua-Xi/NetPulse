@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -31,4 +32,16 @@ func TestColdStartGateSerializesUntilReady(t *testing.T) {
 		t.Fatal(e)
 	}
 	next()
+}
+
+func TestWebViewMissingRuntimeHasOfflineSteps(t *testing.T) {
+	m := webViewMessages()
+	for _, word := range []string{"Microsoft Edge WebView2", "安装或更新", "重新打开网脉", "现场没网", "微软官网", "独立安装程序", "x64"} {
+		if !strings.Contains(m.ContactAdmin, word) {
+			t.Fatalf("missing %q in startup guidance", word)
+		}
+	}
+	if !strings.Contains(m.Error, "网脉") || strings.Contains(m.ContactAdmin, "点击确定") || !strings.Contains(m.WebView2ProcessCrash, "重新打开") {
+		t.Fatal("wrong action for error-only build")
+	}
 }
