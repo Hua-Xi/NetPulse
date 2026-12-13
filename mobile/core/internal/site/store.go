@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/netip"
+	"netpulse.mobile/internal/network"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -299,7 +300,8 @@ func (s *Store) ObserveScan(gen uint64, devices []Device, scan *Scan) error {
 
 type Cell struct {
 	Reservation
-	Occupied bool `json:"occupied"`
+	Occupied bool   `json:"occupied"`
+	Role     string `json:"role,omitempty"`
 }
 type Matrix struct {
 	Cells   []Cell `json:"cells"`
@@ -307,7 +309,7 @@ type Matrix struct {
 	Warning bool   `json:"warning"`
 }
 
-func (p Package) IPAM(cidr string) (Matrix, error) {
+func (p Package) IPAM(cidr string, links ...network.Interface) (Matrix, error) {
 	prefix, e := netip.ParsePrefix(cidr)
 	if e != nil || !prefix.Addr().Is4() || prefix.Bits() != 24 {
 		return Matrix{}, errors.New("请输入 IPv4 /24 网段")
@@ -318,7 +320,7 @@ func (p Package) IPAM(cidr string) (Matrix, error) {
 	}
 	for _, scan := range p.Scans {
 		for _, d := range scan.Devices {
-			if d.State == "up" || d.State == "online" || d.MAC != "" {
+			if d.State == "up" || d.State == "online" || d.State == "flapping" || d.MAC != "" {
 				taken[d.IP] = true
 			}
 		}
@@ -327,13 +329,22 @@ func (p Package) IPAM(cidr string) (Matrix, error) {
 	for _, v := range p.Reservations {
 		notes[v.IP] = v
 	}
+	roles := map[string]string{}
+	for _, link := range links {
+		if link.Gateway != "" {
+			roles[link.Gateway] = "gateway"
+		}
+	}
+	for _, link := range links {
+		roles[link.IP] = "local"
+	}
 	m := Matrix{Cells: make([]Cell, 0, 254)}
 	ip := prefix.Masked().Addr().Next()
 	for i := 0; i < 254; i++ {
 		key := ip.String()
 		r := notes[key]
 		r.IP = key
-		c := Cell{r, taken[key]}
+		c := Cell{Reservation: r, Occupied: taken[key] || roles[key] != "", Role: roles[key]}
 		m.Cells = append(m.Cells, c)
 		if c.Occupied || c.Reserved {
 			m.Used++

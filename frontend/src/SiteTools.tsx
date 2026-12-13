@@ -1,4 +1,5 @@
 import { AskAIButton } from "./aiHandoff";
+import { normalizeCIDRInput, normalizeNetworkInput, networkTextInput } from "./networkInput";
 import {currentSubnet24} from "./localNetwork";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
@@ -168,12 +169,14 @@ export function SiteSelector({
   );
 }
 const labels: Record<string, string> = {
+  local: "本机",
+  neighbor: "邻居缓存待核实",
   gateway: "网关",
   online: "在线已识别",
   historical: "历史占用",
   conflict: "IP 冲突",
   reserved: "手动预留",
-  free: "空闲候选",
+  free: "待查占用",
 };
 type Matrix = Awaited<ReturnType<typeof api.ReadIPAM>>;
 export function IPAMPage({
@@ -203,21 +206,35 @@ export function IPAMPage({
         set(local);
         const result=await api.ReadIPAM(local);
         if(token===generation.current)got(result);
-      }catch(e){if(token===generation.current)hint(String(e))}
+      }catch(e){if(token===generation.current)hint(errorText(e))}
       finally{if(token===generation.current)lock(false)}
     })();
     return ()=>{generation.current++};
   },[]);
   const cell = data?.cells.find((c) => c.ip === ip);
   async function load(save = false) {
+    if (busy) return;
     const token=++generation.current;hint("");lock(true);
+    let saved = false;
     try {
-      if (save && cell) await api.SaveIPAM({ ip: cell.ip, note, reserved });
-      const m = await api.ReadIPAM(save ? data!.cidr : cidr);
-      if(token!==generation.current)return;got(m);
+      if (save && cell) {
+        await api.SaveIPAM({ ip: cell.ip, note, reserved });
+        saved = true;
+      }
+      const m = await api.ReadIPAM(save ? data!.cidr : normalizeCIDRInput(cidr));
+      if(token!==generation.current)return;
+      set(m.cidr);got(m);
       choose("");
     } catch (e) {
-      if(token===generation.current)notify(String(e));
+      if(token===generation.current){
+        if (save && !saved) {
+          notify("地址记录未保存。" + errorText(e));
+        } else {
+          got(undefined);
+          choose("");
+          hint(saved ? "地址记录已保存，但刷新失败。请点「查看地址矩阵」重读记录。" : errorText(e));
+        }
+      }
     } finally {
       if(token===generation.current)lock(false);
     }
@@ -233,7 +250,10 @@ export function IPAMPage({
       >
         <label>
           IPv4 /24 网段
-          <input value={cidr} placeholder="输入 IPv4 /24 网段" onChange={(e) => {generation.current++;lock(false);hint("");set(e.target.value)}} />
+          <input {...networkTextInput} value={cidr} placeholder="输入 IPv4 /24 网段" onChange={(e) => {
+            generation.current++;lock(false);hint("");got(undefined);choose("");
+            set(normalizeNetworkInput(e.target.value));
+          }} />
         </label>
         <button className="primary" disabled={busy}>
           查看地址矩阵
@@ -243,10 +263,11 @@ export function IPAMPage({
       {data && (
         <>
           <div className={"overview-bar " + (data.warning ? "warn" : "info")}>
-            {data.cidr} · 已用 {data.used} · 空闲 {data.free} · 使用率{" "}
+            {data.cidr} · 有占用或预留记录 {data.used} · 待查占用 {data.free} · 记录占比{" "}
             {data.percent}% {data.warning && "网段地址池即将耗尽"}
           </div>
-          <AskAIButton moduleName="IPAM 地址矩阵" summaryText={"已占用 "+data.used+" 个 · 空闲 "+data.free+" 个 · 使用率 "+data.percent+"%"+(data.warning?" · 地址池接近耗尽":"")}/>
+          <p className="muted">矩阵汇总本机与现场记录。未记录的地址也可能在使用，分配前请查占用。</p>
+          <AskAIButton moduleName="IPAM 地址矩阵" summaryText={"有占用或预留记录 "+data.used+" 个 · 待查占用 "+data.free+" 个，不能直接判定空闲 · 记录占比 "+data.percent+"%"+(data.warning?" · 地址池接近耗尽":"")}/>
           <div className="ipam-legend">
             {Object.entries(labels).map(([k, v]) => (
               <span key={k} data-state={k}>
@@ -276,7 +297,7 @@ export function IPAMPage({
       {cell && (
         <Dialog
           title={cell.ip + " · " + labels[cell.status]}
-          close={() => choose("")}
+          close={() => { if (!busy) choose(""); }}
         >
           <p>
             {cell.name} {cell.mac}
@@ -290,6 +311,7 @@ export function IPAMPage({
             <input
               value={note}
               maxLength={128}
+              disabled={busy}
               onChange={(e) => edit(e.target.value)}
             />
           </label>
@@ -297,6 +319,7 @@ export function IPAMPage({
             <input
               type="checkbox"
               checked={reserved}
+              disabled={busy}
               onChange={(e) => hold(e.target.checked)}
             />
             手动预留
@@ -312,8 +335,8 @@ export function IPAMPage({
             >
               复制 IP
             </button>
-            <button onClick={() => ping(ip)}>测延迟</button>
-            <button onClick={() => wire(ip)}>声光寻线</button>
+            <button disabled={busy} onClick={() => ping(ip)}>测延迟</button>
+            <button disabled={busy} onClick={() => wire(ip)}>声光寻线</button>
             <button disabled={busy} onClick={() => void load(true)}>
               保存
             </button>

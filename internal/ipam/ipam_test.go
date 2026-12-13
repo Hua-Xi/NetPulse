@@ -36,3 +36,22 @@ func TestPreviouslySeenAddressRemainsOccupied(t *testing.T) {
 		t.Fatal(e, m.Cells[41])
 	}
 }
+
+func TestMatrixLocalAddressesAndCachedEvidence(t *testing.T) {
+	m, e := Build("192.0.2.77/24", "", nil, []scanner.Report{{Hosts: []scanner.Host{
+		{Address: "192.0.2.2", State: "flapping"},
+		{Address: "192.0.2.9", State: "up", MAC: "02:00:00:00:00:01"},
+	}}}, map[string]string{"192.0.2.5": "02:00:00:00:00:11", "192.0.2.9": "02:00:00:00:00:22"}, []Note{{IP: "192.0.2.7", Reserved: true}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	protectInterfaces(&m, []string{"192.0.2.7", "192.0.2.9", "192.0.2.11", "192.0.2.11", "198.51.100.200"}, map[string]bool{"192.0.2.1": true})
+	for i, want := range map[int]string{1: "gateway", 2: "historical", 3: "free", 5: "neighbor", 7: "local", 9: "conflict", 11: "local"} {
+		if got := m.Cells[i-1].Status; got != want {
+			t.Errorf("%d: got %s wanted %s", i, got, want)
+		}
+	}
+	if !m.Cells[6].Reserved || m.Used != 6 || m.Free != 248 {
+		t.Fatal(m.Used, m.Free, m.Cells[6])
+	}
+}

@@ -46,6 +46,7 @@
   color: var(--accent);
   background: var(--accent-soft);
 }
+[data-state="local"],
 [data-state="gateway"] {
   color: var(--info);
   background: var(--info-soft);
@@ -58,6 +59,7 @@
   color: var(--warning);
   background: var(--warning-soft);
 }
+[data-state="neighbor"],
 [data-state="historical"] {
   color: var(--violet);
   background: var(--raised);

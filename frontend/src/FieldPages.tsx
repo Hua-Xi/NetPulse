@@ -477,7 +477,7 @@ export function DiscoveryPage({
         {busy && (
           <button
             data-probe-stop
-            onClick={() => void fieldAPI?.StopDiscovery()}
+            onClick={() => void fieldAPI?.StopDiscovery().catch(() => say("未能确认停止发现，请查看底部任务状态并重试。"))}
           >
             停止发现
           </button>

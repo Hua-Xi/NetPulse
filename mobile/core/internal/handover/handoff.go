@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"netpulse.mobile/internal/network"
 	"netpulse.mobile/internal/privacy"
 	"netpulse.mobile/internal/rectify"
 	"netpulse.mobile/internal/site"
@@ -57,7 +58,7 @@ func Book(p site.Package, in Export) ([]byte, error) {
 }
 
 // The local-only sheet is populated by the store, never by an untrusted export request.
-func BookWithIssues(p site.Package, in Export, issues []rectify.Item) ([]byte, error) {
+func BookWithIssues(p site.Package, in Export, issues []rectify.Item, links ...network.Interface) ([]byte, error) {
 	if len(in.Cameras) > 9 || len(in.Measurements) > 64 {
 		return nil, errors.New("报告行数超出范围")
 	}
@@ -81,17 +82,23 @@ func BookWithIssues(p site.Package, in Export, issues []rectify.Item) ([]byte, e
 		a.rows = append(a.rows, row)
 	}
 	if in.CIDR != "" {
-		m, e := p.IPAM(in.CIDR)
+		m, e := p.IPAM(in.CIDR, links...)
 		if e != nil {
 			return nil, e
 		}
 		for i, v := range m.Cells {
-			state := "空闲候选"
+			state := "待查占用"
 			if v.Reserved {
 				state = "已预留"
 			}
 			if v.Occupied {
-				state = "已占用"
+				state = "有占用记录"
+			}
+			switch v.Role {
+			case "local":
+				state = "本机"
+			case "gateway":
+				state = "网关"
 			}
 			row := []string{"IPAM", "地址 " + strconv.Itoa(i+1), v.IP, "", "", state, v.Note}
 			if mask {

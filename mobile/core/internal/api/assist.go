@@ -100,7 +100,7 @@ func (s *Server) handleAssist(r *http.Request, sub string) (any, error) {
 		if e != nil {
 			return nil, e
 		}
-		b, e := handover.BookWithIssues(p, v, board.Items)
+		b, e := handover.BookWithIssues(p, v, board.Items, s.net.Links().Interfaces...)
 		if e != nil {
 			return nil, e
 		}

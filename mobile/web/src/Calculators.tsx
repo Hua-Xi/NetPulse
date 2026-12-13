@@ -1,11 +1,33 @@
 import { AskAIButton } from "./aiHandoff";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Calculator, Cable, FileUp } from "lucide-react";
-import { native, request } from "./api";
+import { native, request, message } from "./api";
 import { decodeSor } from "./field";
 import { Card, Field, Metric, Notice, useJob } from "./ui";
 import type { Log } from "./ui";
 import type { Estimate, Power, Spec, Trace } from "./types";
+
+// Ignore late calculations even if the user switches back to the original value.
+function useCalculation() {
+  const job = useJob();
+  const revision = useRef(0);
+  const [error, setError] = useState("");
+  const invalidate = () => { revision.current++; setError(""); };
+  useEffect(() => () => { revision.current++; }, []);
+  function evaluate<T>(read: () => Promise<T>, accept: (value:T) => void) {
+    const ticket = revision.current;
+    setError("");
+    return job.run(async () => {
+      try {
+        const value = await read();
+        if (ticket === revision.current) accept(value);
+      } catch (e) {
+        if (ticket === revision.current) setError(message(e));
+      }
+    });
+  }
+  return { ...job, error: error || job.error, invalidate, evaluate };
+}
 
 export function Budget({ log, masked }: { log: Log; masked: boolean }) {
   const [inputs, setInputs] = useState({
@@ -21,7 +43,7 @@ export function Budget({ log, masked }: { log: Log; masked: boolean }) {
   });
   const [raid, setRaid] = useState("raid5"),
     [r, setR] = useState<Estimate | null>(null);
-  const job = useJob();
+  const job = useCalculation();
   const labels: Record<keyof typeof inputs, string> = {
     cameras: "摄像机路数",
     mbps: "单路码率（Mbps）",
@@ -36,13 +58,14 @@ export function Budget({ log, masked }: { log: Log; masked: boolean }) {
   return (
     <Card title="安防三合一算账" extra={<Calculator />}>
       <form
+        onChange={job.invalidate}
         onSubmit={(e) => {
           e.preventDefault();
-          void job.run(async () => {
-            const values: Record<string, number | string> = { raid };
-            for (const k of Object.keys(labels) as (keyof typeof inputs)[])
-              values[k] = Number(inputs[k]);
-            const result = await request<Estimate>("estimate", values);
+          setR(null);
+          const values: Record<string, number | string> = { raid };
+          for (const k of Object.keys(labels) as (keyof typeof inputs)[])
+            values[k] = Number(inputs[k]);
+          void job.evaluate(() => request<Estimate>("estimate", values), result => {
             setR(result);
             const summary =
               result.videoMbps +
@@ -130,7 +153,7 @@ export function Fiber({ log, masked }: { log: Log; masked: boolean }) {
     });
   const [p, setP] = useState<Power | null>(null),
     [trace, setTrace] = useState<Trace | null>(null);
-  const job = useJob(),
+  const job = useCalculation(),
     sor = useJob();
   useEffect(() => {
     void job.run(async () => setSpecs(await request<Spec[]>("specs")));
@@ -162,14 +185,15 @@ export function Fiber({ log, masked }: { log: Log; masked: boolean }) {
     <>
       <Card title="光功率与光衰" extra={<Cable />}>
         <form
+          onChange={job.invalidate}
           onSubmit={(e) => {
             e.preventDefault();
-            void job.run(async () => {
-              const data: Record<string, string | number> = { specId: profile };
-              (Object.keys(args) as (keyof typeof args)[]).forEach((k) => {
-                if (args[k] !== "") data[k] = Number(args[k]);
-              });
-              const v = await request<Power>("power", data);
+            setP(null);
+            const data: Record<string, string | number> = { specId: profile };
+            (Object.keys(args) as (keyof typeof args)[]).forEach((k) => {
+              if (args[k] !== "") data[k] = Number(args[k]);
+            });
+            void job.evaluate(() => request<Power>("power", data), v => {
               setP(v);
               const summary = v.conclusion + " · 余量 " + v.marginDB + " dB" + (v.lossDB != null ? " · 实测损耗 " + v.lossDB + " dB" : "");
               log("光功率", summary, summary);

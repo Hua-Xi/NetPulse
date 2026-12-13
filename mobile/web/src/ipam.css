@@ -33,7 +33,9 @@
 .ipam-cells button:disabled {
   opacity: 1;
 }
+.ipam-legend { flex-wrap: wrap; }
 .ipam-legend span {
+  margin: 3px 6px 3px 0;
   display: inline-flex;
   align-items: center;
 }
@@ -62,3 +64,6 @@
   border-color: #b45309;
   color: #fff;
 }
+
+.ipam-cells .ipam-local, .ipam-legend .ipam-local { background:#1558a5; color:white; border-color:#1558a5; }
+.ipam-cells .ipam-gateway, .ipam-legend .ipam-gateway { background:#7042a6; color:white; border-color:#7042a6; }

@@ -1,6 +1,7 @@
-import { networkTextInput } from "./networkInput";
-import { useEffect,useState } from "react";
-import { native,request } from "./api";
+import { linkKey } from "./scanObservation";
+import { networkTextInput,normalizeNetworkInput } from "./networkInput";
+import { useEffect,useRef,useState } from "react";
+import { native,request,message } from "./api";
 import {mergeLibrary} from "./playbookLibrary";
 import type {Tree} from "./BranchTree";
 import type { Adapter,Project } from "./types";
@@ -14,7 +15,7 @@ import FieldTools from "./FieldTools";
 type Props={adapter?:Adapter;onSite:(site:Project)=>void;playbook?:string;openRecovery?:()=>void};
 export default function LanLink({section,onSection,...props}:Props&{section:number;onSection:(section:number)=>void}){
  return <><Tabs labels={["局域网快传（传文字/文件）","现场包与图纸同步"]} value={section} onChange={onSection}/>
- {section===1 ? <Sync {...props}/> : <><MobileDrop ip={props.adapter?.ip} openRecovery={()=>props.openRecovery?.()}/>
+ {section===1 ? <Sync key={linkKey("",props.adapter)} {...props}/> : <><MobileDrop ip={props.adapter?.ip} openRecovery={()=>props.openRecovery?.()}/>
    <div id="web-file-share" data-task-controls="share"><FieldTools mode="share" adapter={props.adapter} masked={false}/></div>
  </>}</>
 }
@@ -25,11 +26,24 @@ function Sync({adapter,onSite,playbook}:Props) {
   const job=useJob();
   const [peer,setPeer]=useState<Peer>({paired:false});
   const link={adapter:adapter?.name,source:adapter?.ip};
+  const canPair = !!(adapter?.name && adapter.ip && origin.trim() && /^\d{6}$/.test(pin));
+  const [statusError, setStatusError] = useState("");
+  const revision = useRef(0);
   useEffect(()=>{
-    let live=true;setPeer({paired:false});
-    if(adapter)void request<Peer>("link",{...link,direction:"status"}).then(v=>{if(live)setPeer(v)}).catch(()=>{});
-    return ()=>{live=false};
+    const read = ++revision.current;
+    if (adapter?.ip) void request<Peer>("link",{...link,direction:"status"}).then(v=>{
+      if (read === revision.current) setPeer(v);
+    }).catch(err=>{
+      if (read === revision.current) setStatusError("读取配对状态失败，检查当前网卡后可重新连接。" + message(err));
+    });
+    return ()=>{ revision.current++; };
   },[adapter?.name,adapter?.ip,adapter?.networkId]);
+  function beginAction() {
+    // A delayed status from when the page opened cannot replace a newer pairing.
+    revision.current++;
+    setStatusError("");
+    setNote("");
+  }
   useEffect(()=>{
     function readCode(e:Event){
       try{
@@ -44,7 +58,10 @@ function Sync({adapter,onSite,playbook}:Props) {
     return ()=>window.removeEventListener("netpulse-qr-image",readCode);
   },[]);
   async function connect(){
-    const v=await request<Peer>("link",{...link,direction:"pair",origin,pin});
+    if (!canPair) throw Error("请先选择网卡，填写电脑地址和六位数字配对码。");
+    beginAction();
+    const v=await request<Peer>("link",{...link,direction:"pair",origin:origin.trim(),pin});
+    if (!v.paired) throw Error("未能确认配对成功，请检查电脑端的配对状态。");
     setPeer(v);setPin("");setNote(v.probe?"已配对，可以返回排障树执行 DHCP 或雷达。":"已配对，当前电脑开放文档交换。");
   }
   async function runProbe(action:string){
@@ -59,46 +76,51 @@ function Sync({adapter,onSite,playbook}:Props) {
   },[playbook]);
   async function exchange(direction: "push"|"pull"){
     if(!adapter) throw Error("请先选择现场网卡");
-    const reply=await request<{data?:string}>("link",{origin:peer.paired?"":origin,pin:peer.paired?"":pin,kind,direction,adapter:adapter.name,source:adapter.ip,data:direction==="push"?data:""});
+    beginAction();
+    if (direction === "pull") setReceivedTree("");
+    const reply=await request<{data?:string}>("link",{origin:peer.paired?"":origin.trim(),pin:peer.paired?"":pin,kind,direction,adapter:adapter.name,source:adapter.ip,data:direction==="push"?data:""});
     if(direction==="push"){setNote("电脑端已经收到文档。");return;}
     if(!reply.data)throw Error("电脑返回了空文档");
     if(kind==="site"){setPending(reply.data);return;}
     if(kind==="playbook"){
-      setReceivedTree(reply.data);
       const parsed=await request<{trees:Tree[]|null;issues:string[]|null}>("trees/import-files",[{name:"电脑剧本.json",data:reply.data}]);
       if(!parsed.trees?.length || parsed.issues?.length)throw Error(parsed.issues?.join("\n")||"电脑端传回的剧本无法校验");
+      setReceivedTree(reply.data);
       const saved=await mergeLibrary(parsed.trees,await request<Tree[]>("trees"));
       if(saved.issues.length)throw Error(saved.issues.join("\n"));
       setNote(saved.names.length?"已加入本机剧本库："+saved.names.join("、"):"本机剧本库已有相同内容。");return;
     }
+    if (!native().saveFieldDocument) throw Error("当前系统不支持保存图纸，请在安卓客户端重试。");
     native().saveFieldDocument?.(kind,reply.data,false);
     setNote("已收到并校验文档，请选择保存位置。");
   }
   return <Card title="同步现场包与图纸">
+    <Notice>{!adapter?.ip ? "请先在现场诊断选择 Wi-Fi 或有线网卡。" : statusError}</Notice>
     {peer.paired ? <>
       <p>已连接 {peer.origin}</p>
       <div className="buttons">{peer.probe && (peer.actions||[]).filter(a=>a==="radar"||a==="dhcp_rogue").map(a=><button key={a} disabled={job.busy} onClick={()=>void job.run(()=>runProbe(a))}>{a==="radar"?"委托二层雷达":"委托双 DHCP 检查"}</button>)}
-      <button disabled={job.busy} onClick={()=>void job.run(async()=>{await request("link",{direction:"disconnect"});setPeer({paired:false});setNote("已断开电脑。")})}>断开电脑</button></div>
+      <button disabled={job.busy} onClick={()=>void job.run(async()=>{beginAction();await request("link",{direction:"disconnect"});setPeer({paired:false});setOrigin("");setPin("");setNote("已断开电脑。")})}>断开电脑</button></div>
     </> : <>
       <p>在电脑「跨端直传」的「同步现场包与图纸」中开启配对，识别配对码图片或输入地址和六位码。</p>
       <button disabled={job.busy} onClick={()=>{const bridge=native();if(bridge.scanPairQr)bridge.scanPairQr();else setNote("当前应用未提供相机入口，请从图片识别。")}}>拍摄配对二维码</button>
       <button disabled={job.busy} onClick={()=>{const bridge=native();if(bridge.pickQrImage)bridge.pickQrImage();else setNote("此系统没有提供选图入口。")}}>从图片识别配对二维码</button>
-      <Field label="电脑 HTTP 地址"><input {...networkTextInput} value={origin} onChange={e=>setOrigin(e.target.value)} placeholder="http://192.168.1.10:8080"/></Field>
-      <Field label="配对码"><input type="password" inputMode="numeric" maxLength={6} value={pin} onChange={e=>setPin(e.target.value)}/></Field>
-      <button disabled={job.busy||!adapter||!origin||pin.length!==6} onClick={()=>void job.run(connect)}>连接电脑</button>
+      <Field label="电脑 HTTP 地址"><input {...networkTextInput} value={origin} disabled={job.busy} onChange={e=>setOrigin(normalizeNetworkInput(e.target.value))} placeholder="http://192.168.1.10:8080"/></Field>
+      <Field label="配对码"><input type="password" inputMode="numeric" maxLength={6} value={pin} disabled={job.busy} onChange={e=>setPin(normalizeNetworkInput(e.target.value))}/></Field>
+      {pin && !/^\d{6}$/.test(pin) && <small>配对码应为 6 位数字。</small>}
+      <button disabled={job.busy||!canPair} onClick={()=>void job.run(connect)}>连接电脑</button>
     </>}
-    <Field label="文档"><select value={kind} onChange={e=>{setKind(e.target.value);setData("");setReceivedTree("");}}>
+    <Field label="文档"><select value={kind} disabled={job.busy} onChange={e=>{setKind(e.target.value);setData("");setReceivedTree("");setNote("");}}>
       <option value="site">当前现场</option><option value="playbook">排障树</option><option value="dxf">DXF 图纸</option>
     </select></Field>
-    {kind!=="site"&&<button onClick={()=>native().pickLinkDocument?.()}>选择本机文件</button>}
+    {kind!=="site"&&<button disabled={job.busy} onClick={()=>{const app=native();if(app.pickLinkDocument)app.pickLinkDocument();else setNote("当前系统没有提供选取文件入口。");}}>选择本机文件</button>}
     <div className="buttons">
-      <button disabled={job.busy||(!peer.paired&&(!origin||pin.length!==6))||(kind!=="site"&&!data)} onClick={()=>void job.run(()=>exchange("push"))}>推送到电脑</button>
-      <button disabled={job.busy||(!peer.paired&&(!origin||pin.length!==6))} onClick={()=>void job.run(()=>exchange("pull"))}>从电脑取回</button>
+      <button disabled={job.busy||(!peer.paired&&!canPair)||(kind!=="site"&&!data)} onClick={()=>void job.run(()=>exchange("push"))}>推送到电脑</button>
+      <button disabled={job.busy||(!peer.paired&&!canPair)} onClick={()=>void job.run(()=>exchange("pull"))}>从电脑取回</button>
     </div>
-    {kind==="playbook" && receivedTree && <button onClick={()=>native().saveFieldDocument?.("playbook",receivedTree,false)}>将收到的剧本另存为 JSON</button>}
+    {kind==="playbook" && receivedTree && <button disabled={job.busy} onClick={()=>{const app=native();if(app.saveFieldDocument)app.saveFieldDocument("playbook",receivedTree,false);else setNote("当前系统没有提供另存文件入口。");}}>将收到的剧本另存为 JSON</button>}
     {pending&&<Confirmation title="用收到的现场包替换当前现场？" cancel={()=>setPending("")} submit={()=>{
       const transfer=pending;setPending("");
-      void job.run(async()=>{onSite(await request<Project>("link",{direction:"restore",data:transfer}));setNote("已恢复收到的现场。");});
+      void job.run(async()=>{onSite(await request<Project>("link",{direction:"restore",data:transfer}));setPeer({paired:false});setOrigin("");setPin("");setNote("已恢复收到的现场，需要传输其他文件时请重新配对。");});
     }}><p>收到的资料将替换当前工作区。手机只保留一个旧现场，可在「交接与整改」中切回。</p></Confirmation>}
     <Notice>{job.error||note}</Notice>
   </Card>;

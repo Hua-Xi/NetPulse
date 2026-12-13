@@ -1,4 +1,6 @@
-import { normalizeCIDRInput, networkTextInput } from "./networkInput";
+import { errorText } from "./format";
+import { presentedText } from "./sharePrivacy";
+import { normalizeCIDRInput, normalizeNetworkInput, networkTextInput } from "./networkInput";
 import { AskAIButton } from "./aiHandoff";
 import { DeviceIdentity } from "./DeviceIdentity";
 import { readDrawing, useDrawingImage, FloorView } from "./CadFloor";
@@ -8,7 +10,7 @@ import { usePageEvidence } from "./evidence";
 import { Overview } from "./WorkspaceNav";
 import { Icon } from "./Icon";
 import { useDecision } from "./Dialog";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { topology } from "../wailsjs/go/models";
 import "./release.css";
@@ -23,7 +25,7 @@ function useAction() {
     try {
       await fn();
     } catch (e) {
-      say(String(e));
+      say(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -351,6 +353,31 @@ export function ToolboxPage({
     [net, res] = useState<Async<typeof api.CalculateSubnet>>(),
     [fmt, format] = useState<Async<typeof api.FormatMAC>>();
   const { busy, message, run, say } = useAction();
+  const revision = useRef(0);
+  const [readOK, setReadOK] = useState(false);
+  const invalidate = () => {
+    revision.current++;
+    say("");
+    format(undefined);
+    res(undefined);
+  };
+  function changeMac(value: string) {
+    invalidate();
+    setMac(normalizeNetworkInput(value));
+  }
+  // A delayed success or failure belongs to the input that started the calculation.
+  function calculate<T>(read: () => Promise<T>, apply: (value: T) => void) {
+    invalidate();
+    const ticket = revision.current;
+    return run(async () => {
+      try {
+        const value = await read();
+        if (revision.current === ticket) apply(value);
+      } catch (err) {
+        if (revision.current === ticket) throw err;
+      }
+    });
+  }
   usePageEvidence("cidr", net);
   const [vendor, setVendor] = useState("");
   useEffect(() => {
@@ -374,9 +401,12 @@ export function ToolboxPage({
   usePageEvidence("wol", { mac, status: message || "等待操作" });
   const load = () =>
     run(async () => {
+      setReadOK(false);
+      p([]);h([]);
       if (tab === "端口") p((await api.LocalPorts()) || []);
       if (tab === "Hosts") h((await api.LocalHosts()) || []);
       if (tab === "WOL") a((await api.InventoryList()) || []);
+      setReadOK(true);
     });
   useEffect(() => {
     void load();
@@ -386,14 +416,14 @@ export function ToolboxPage({
       <Overview
         title={
           tab === "端口"
-            ? ports.length + " 条本机端口记录"
+            ? (readOK ? ports.length + " 条本机端口记录" : "本机端口")
             : tab === "Hosts"
-              ? hosts.length + " 条生效映射"
+              ? (readOK ? hosts.length + " 条生效映射" : "本机 Hosts 映射")
               : tab === "WOL"
                 ? "唤醒前需确认目标"
                 : "本地计算"
         }
-        detail={busy ? "正在读取…" : message || tab}
+        detail={busy ? "正在处理…" : tab}
       />
       {!tool && (
         <div className="rel-tabs">
@@ -419,7 +449,7 @@ export function ToolboxPage({
               value={q}
               onChange={(e) => query(e.target.value)}
             />
-            <button onClick={load}>刷新</button>
+            <button disabled={busy} onClick={load}>刷新</button>
           </div>
           <div className="rel-scroll">
             <table>
@@ -456,24 +486,24 @@ export function ToolboxPage({
         <>
           <label>
             网段
-            <input {...networkTextInput} value={ip} onChange={(e) => { sub(e.target.value); res(undefined); }} />
+            <input {...networkTextInput} value={ip} onChange={(e) => { sub(normalizeNetworkInput(e.target.value)); invalidate(); }} />
           </label>
           <label>
             拆分前缀长度（选填）
             <input
               inputMode="numeric"
               value={bits}
-              onChange={(e) => { split(e.target.value); res(undefined); }}
+              onChange={(e) => { split(normalizeNetworkInput(e.target.value)); invalidate(); }}
             />
           </label>
-          <button
+          <button disabled={busy}
             onClick={() =>
-              run(async () => {
+              calculate(async () => {
                 const prefix = bits.trim().replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xff10));
                 if (prefix && !/^\d+$/.test(prefix)) throw new Error("拆分前缀长度请输入整数。");
                 if (Number(prefix) > 128) throw new Error("拆分前缀长度不能超过 128。");
-                res(await api.CalculateSubnet(normalizeCIDRInput(ip), prefix ? Number(prefix) : -1));
-              })
+                return api.CalculateSubnet(normalizeCIDRInput(ip), prefix ? Number(prefix) : -1);
+              }, res)
             }
           >
             计算与拆分
@@ -494,8 +524,10 @@ export function ToolboxPage({
           <label>
             设备 MAC
             <input
+              {...networkTextInput}
               value={mac}
-              onChange={(e) => setMac(e.target.value)}
+              disabled={tab === "WOL" && busy}
+              onChange={(e) => changeMac(e.target.value)}
               placeholder="00:11:22:33:44:55"
             />
             {tab === "MAC" && (
@@ -506,25 +538,21 @@ export function ToolboxPage({
           </label>
           {tab === "MAC" ? (
             <>
-              <button
-                onClick={() =>
-                  run(async () => format(await api.FormatMAC(mac)))
-                }
-              >
+              <button disabled={busy} onClick={() => calculate(() => api.FormatMAC(mac.trim()), format)}>
                 转换格式
               </button>
               {fmt &&
-                Object.entries(fmt)
-                  .filter(([key]) => key !== "vendor")
-                  .map(([k, v], i) => (
+                (["standard", "huawei", "cisco", "plain"] as const)
+                  .map((k, i) => (
                     <p key={k}>
                       {["标准", "华为", "思科", "无分隔大写"][i]}：{" "}
-                      <code>{v}</code>{" "}
+                      <code>{fmt[k]}</code>{" "}
                       <button
                         onClick={() =>
                           run(async () => {
-                            await navigator.clipboard.writeText(String(v));
-                            say("已复制");
+                            const ticket = revision.current;
+                            await navigator.clipboard.writeText(presentedText(fmt[k]));
+                            if (ticket === revision.current) say("已复制");
                           })
                         }
                       >
@@ -538,8 +566,9 @@ export function ToolboxPage({
               <label>
                 从资产台账选中
                 <select
+                  disabled={busy}
                   value={assets.some((v) => v.last.mac === mac) ? mac : ""}
-                  onChange={(e) => setMac(e.target.value)}
+                  onChange={(e) => changeMac(e.target.value)}
                 >
                   <option value="">选择设备</option>
                   {assets
@@ -569,8 +598,8 @@ export function ToolboxPage({
       )}
       {tab === "Hosts" && (
         <>
-          <button onClick={load}>刷新映射</button>
-          {!hosts.length && <p>本机 Hosts 没有生效的自定义条目。</p>}
+          <button disabled={busy} onClick={load}>刷新映射</button>
+          {readOK && !hosts.length && <p>本机 Hosts 没有生效的自定义条目。</p>}
           <table>
             <tbody>
               {hosts.map((v, i) => (

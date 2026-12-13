@@ -11,6 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { build } from "esbuild";
 
 const fixtures = [
+  ["Chromium 地址矩阵安全重读、慢计算和直传切网", "field-state-browser", "FIELD_STATE_PASS"],
   ["Chromium 现场交接：空白保护、整改复测、打码、视频证据隔离", "handover-review-browser", "HANDOVER_REVIEW_PASS"],
   ["Chromium 子网修改撤回旧结果与 AI 入口、现场名称校验与就近提示", "field-edit-browser", "FIELD_EDIT_PASS"],
   ["Chromium AI 交接：点结果带入草稿，最近结果可选，遮蔽现场网络信息","ai-handoff-browser","AI_HANDOFF_PASS",800,480],

@@ -472,13 +472,16 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		s.surveys.invalidate()
 		project, gen := s.store.Snapshot()
 		links := s.net.Links()
-		var v struct{ IP, Adapter, CIDR string }
+		var v struct{ IP, Adapter, CIDR, NetworkID string }
 		if err := parse(r, &v); err != nil {
 			return nil, err
 		}
 		link, err := surveyLink(links, path, v.Adapter, v.IP)
 		if err != nil {
 			return nil, err
+		}
+		if v.NetworkID != "" && link.NetworkID != v.NetworkID {
+			return nil, errors.New("所选网卡的网络已切换，请重新读取网卡")
 		}
 		networkKey := surveyNetworkKey(links, link)
 		var report network.Report
@@ -636,7 +639,7 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		return ok, s.store.Reserve(v)
 	case "ipam":
 		p, _ := s.store.Snapshot()
-		return p.IPAM(networkinput.Normalize(q.Get("cidr")))
+		return p.IPAM(networkinput.Normalize(q.Get("cidr")), s.net.Links().Interfaces...)
 	case "manual":
 		return knowledge.SearchManual(q.Get("vendor"), q.Get("q")), nil
 	case "translate":

@@ -56,6 +56,7 @@ export type Cell = {
   note: string;
   reserved: boolean;
   occupied: boolean;
+  role?: "local" | "gateway";
 };
 export type Matrix = { cells: Cell[]; used: number; warning: boolean };
 export type AP = {

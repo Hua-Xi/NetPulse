@@ -132,7 +132,7 @@ func Build(raw, gw string, assets []inventory.Asset, reports []scanner.Report, a
 			if h.State == "up" || h.State == "online" {
 				c.Status = "online"
 				c.Evidence = "最近扫描在线"
-			} else if c.Status != "free" || hw != "" {
+			} else if c.Status != "free" || hw != "" || h.State == "flapping" {
 				c.Status = "historical"
 				c.Evidence = "历史占用，最近扫描未确认在线"
 			}
@@ -151,8 +151,10 @@ func Build(raw, gw string, assets []inventory.Asset, reports []scanner.Report, a
 			c.Status = "conflict"
 			c.Evidence = "观测 MAC 与邻居缓存不一致，需复核"
 		} else {
-			c.Status = "online"
-			c.Evidence = "本机邻居缓存（存在缓存老化延迟）"
+			if c.Status != "online" {
+				c.Status = "neighbor"
+				c.Evidence = "本机邻居缓存可能过期，在线状态待核实"
+			}
 		}
 		c.MAC = hw
 	}
@@ -180,11 +182,41 @@ func Build(raw, gw string, assets []inventory.Asset, reports []scanner.Report, a
 			m.Used++
 		}
 	}
+	m.count()
+	return m, nil
+}
+func (m *Matrix) count() {
 	m.Free = 254 - m.Used
 	m.Percent = float64((m.Used*10000+127)/254) / 100
 	m.Warning = m.Used*100 >= 85*254
-	return m, nil
 }
+
+// Overlay current interface assignments without persisting them in a project.
+// The same IP may already be reserved, in the ledger or in ARP.
+func protectInterfaces(m *Matrix, local []string, gateways map[string]bool) {
+	own := make(map[string]bool, len(local))
+	for _, ip := range local {
+		own[ip] = true
+	}
+	for i := range m.Cells {
+		c := &m.Cells[i]
+		if c.Status == "conflict" || (!own[c.IP] && !gateways[c.IP]) {
+			continue
+		}
+		if c.Status == "free" {
+			m.Used++
+		}
+		if own[c.IP] {
+			c.Status = "local"
+			c.Evidence = "本机网卡正在使用，请勿分配给其他设备"
+		} else {
+			c.Status = "gateway"
+			c.Evidence = "本机网卡的网关，请勿分配给其他设备"
+		}
+	}
+	m.count()
+}
+
 func Read(ctx context.Context, s *storage.Store, raw string) (Matrix, error) {
 	p, e := prefix(raw)
 	if e != nil {
@@ -237,7 +269,10 @@ func Read(ctx context.Context, s *storage.Store, raw string) (Matrix, error) {
 		}
 		offset += len(rows)
 	}
-	link, _ := envcheck.ActiveLink()
 	arp, _ := envcheck.ARP(ctx)
-	return Build(raw, link.Gateway, assets, reports, arp, notes)
+	m, err := Build(raw, "", assets, reports, arp, notes)
+	if err == nil {
+		protectInterfaces(&m, envcheck.LocalIPv4(p.Contains), envcheck.Gateways(0))
+	}
+	return m, err
 }

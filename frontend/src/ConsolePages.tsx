@@ -302,7 +302,7 @@ const tasks = [
   ["arp", "ARP 表"],
   ["logs", "系统日志"],
 ];
-export function SwitchPage() {
+export function SwitchPage({ notify }: { notify: (s: string) => void }) {
   const [proto, protocol] = useState("ssh"),
     [addr, address] = useState(""),
     [user, name] = useState(""),
@@ -343,7 +343,7 @@ export function SwitchPage() {
     refresh();
     return () => {
       mounted.current = false;
-      void api.SwitchDisconnect();
+      void api.SwitchDisconnect().catch(() => notify("未能确认交换机会话已断开，请检查连接状态。"));
     };
   }, []);
   useEffect(() => {
@@ -395,6 +395,7 @@ export function SwitchPage() {
       fingerprint: "",
     });
     let r = await api.SwitchConnect(c, password);
+    if (!mounted.current) return;
     if (r.fingerprint) {
       if (
         !(await decide(
@@ -405,6 +406,7 @@ export function SwitchPage() {
         ))
       )
         return;
+      if (!mounted.current) return;
       c.fingerprint = r.fingerprint;
       r = await api.SwitchConnect(c, password);
     }

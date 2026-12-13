@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as api from "../wailsjs/go/main/App";
 import { fiber, main } from "../wailsjs/go/models";
 import { ScopeCursor } from "./ScopeCursor";
@@ -124,6 +124,14 @@ export function FiberPage({
     [joints, setJoints] = useState("0"),
     [splices, setSplices] = useState("0");
   const [eventPage,setEventPage]=useState(0);
+  const powerRevision = useRef(0);
+  function resetPower() {
+    powerRevision.current++;
+    setPower(undefined);
+    setMeasured(undefined);
+    sayPower("");
+  }
+  const [powerError, sayPower] = useState("");
   const [power, setPower] = useState<fiber.PowerResult>(),
     [measured, setMeasured] = useState<fiber.PowerInput>(),
     [trace, setTrace] = useState<fiber.Trace>(),
@@ -280,8 +288,11 @@ export function FiberPage({
         <h2>光功率计算器</h2>
         <form
           className="fiber-form"
+          onChange={resetPower}
           onSubmit={(e) => {
             e.preventDefault();
+            resetPower();
+            const ticket = powerRevision.current;
             void act(async () => {
               const input = new fiber.PowerInput({
                 specId: id,
@@ -291,10 +302,15 @@ export function FiberPage({
                 connectors: Number(joints),
                 splices: Number(splices),
               });
-              const p = await api.FiberCalculate(input);
-              setPower(p);
-              setMeasured(input);
-              stamp(new Date().toLocaleString());
+              try {
+                const p = await api.FiberCalculate(input);
+                if (ticket !== powerRevision.current) return;
+                setPower(p);
+                setMeasured(input);
+                stamp(new Date().toLocaleString());
+              } catch (e) {
+                if (ticket === powerRevision.current) sayPower(String(e));
+              }
             });
           }}
         >
@@ -333,6 +349,7 @@ export function FiberPage({
             计算光衰
           </button>
         </form>
+        {powerError && <p role="alert">{safe(powerError)}</p>}
         {power && (
           <div className="fiber-reading" data-grade={power.grade}>
             <strong>{power.conclusion}</strong>

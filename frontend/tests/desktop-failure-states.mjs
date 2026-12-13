@@ -7,6 +7,19 @@ export async function checkDesktopFailureStates(page, jump) {
     window.go.main.App = new Proxy(original, {
       get(target, key) {
         const faults = window.desktopFaults;
+        if (key === "SwitchDisconnect" && faults.disconnect) return async () => { throw Error("桥接中断"); };
+        if (key === "LocalHosts") return async () => { throw Error("无法读取 Hosts 文件"); };
+        if (key === "SaveIPAM") return async () => {
+          if (!faults.allowSave) throw Error("写入中断");
+          faults.writes = (faults.writes || 0) + 1;
+        };
+        if (key === "ReadIPAM" && faults.writes) return async () => { throw Error("保存后读取中断"); };
+        if (key === faults.calculator) return async () => new Promise(resolve => {
+          faults.resolve = () => {
+            faults.resolve = undefined;
+            resolve(faults.result);
+          };
+        });
         if (key === "BranchTrees" && faults.tree) return async () => { throw Error("测试：本机核心未就绪"); };
         if (key === "HandoverView") return async () => {
           if (faults.report) throw Error("测试：读取交付失败");
@@ -27,7 +40,60 @@ export async function checkDesktopFailureStates(page, jump) {
     window.restoreDesktopBridge = () => { window.go.main.App = original; };
   });
   try {
+    const action = name => page.getByRole("button", { name, exact: true });
+    await jump("Hosts 速查");
+    await page.getByText("无法读取 Hosts 文件", {exact:true}).waitFor();
+    assert.equal(await page.getByText("0 条生效映射", {exact:true}).count(), 0);
+    for (const [name, submit, method, before, after, output, result] of [
+      ["CIDR 计算", "计算与拆分", "CalculateSubnet", "192.0.2.55/24", "", "256 个地址",
+        {prefix:"192.0.2.0/24", last:"192.0.2.255", addresses:256, parts:["192.0.2.0/24"]}],
+      ["MAC 互转", "转换格式", "FormatMAC", "02-00-00-00-00-01", "02-00", "0200-0000-0001",
+        {standard:"02:00:00:00:00:01", huawei:"0200-0000-0001", cisco:"0200.0000.0001", plain:"020000000001"}],
+      ["光纤与线缆体检", "计算光衰", "FiberCalculate", "-12", "-80", "本轮收光正常",
+        {grade:"healthy",conclusion:"本轮收光正常",marginDB:8}]
+    ]) {
+      await page.evaluate(([calculator,result]) => { Object.assign(window.desktopFaults, {calculator,result}); },[method,result]);
+      await jump(name);
+      const input = page.locator("input:visible:not([type=checkbox])").first();
+      const calculate = action(submit);
+      const complete = () => page.evaluate(() => window.desktopFaults.resolve());
+      const pending = () => page.waitForFunction(() => typeof window.desktopFaults.resolve === "function");
+      await input.fill(before);
+      await calculate.click();
+      await pending();
+      await complete();
+      const old = page.getByText(output, {exact:false}).first();
+      await old.waitFor();
+      await calculate.click();
+      await pending();
+      await input.fill(after);
+      await complete();
+      await page.waitForFunction(label => [...document.querySelectorAll("button")].some(b => b.innerText === label && !b.disabled),submit);
+      assert.equal(await old.count(),0,name + " 修改后不能显示旧结果");
+    }
+    await page.evaluate(() => { window.desktopFaults.calculator = ""; });
+    await jump("IPAM 地址矩阵");
+    const cells=page.locator(".ipam-grid button");
+    await cells.first().waitFor();
+    const scope=page.getByLabel("IPv4 /24 网段");
+    await scope.fill("１９２。１６８。０。０／２４");
+    assert.equal(await scope.inputValue(),"192.168.0.0/24");
+    assert.equal(await cells.count(),0);
+    await action("查看地址矩阵").click();
+    await cells.last().click();
+    await page.getByLabel("备注",{exact:true}).fill("会议室");
+    await action("保存").click();
+    await page.getByText(/地址记录未保存.*写入中断/).waitFor();
+    assert.equal(await page.getByLabel("备注",{exact:true}).inputValue(),"会议室");
+    await page.evaluate(() => { window.desktopFaults.allowSave=true; });
+    await action("保存").click();
+    await page.getByText(/地址记录已保存.*刷新失败/).waitFor();
+    assert.equal(await cells.count(),0);
+    assert.equal(await page.evaluate(()=>window.desktopFaults.writes),1);
+    await jump("交换机终端");
+    await page.evaluate(() => { window.desktopFaults.disconnect=true; });
     await jump("分支排障树");
+    await page.getByText(/未能确认交换机会话已断开/).waitFor();
     await page.getByText(/无法读取本机排障树.*本机核心未就绪/).waitFor();
     await page.evaluate(() => { window.desktopFaults.tree = false; });
     await page.getByRole("button", { name: "重新读取剧本" }).click();

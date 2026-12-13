@@ -26,7 +26,7 @@ func sheets(r Report) []sheet {
 	for _, v := range r.Assets {
 		a.rows = append(a.rows, []string{v.ID, v.Name, v.IP, v.MAC, v.Area, v.Port, v.State, v.Serial, v.Model, v.Spot, fieldTime(v.SeenAt), v.ExitReading})
 	}
-	states := map[string]string{"online": "在线", "gateway": "网关", "historical": "历史占用", "conflict": "地址冲突", "reserved": "已预留", "free": "空闲候选"}
+	states := map[string]string{"local": "本机", "neighbor": "邻居缓存待核实", "online": "扫描时在线", "gateway": "网关", "historical": "历史占用", "conflict": "地址冲突", "reserved": "已预留", "free": "待查占用"}
 	for i := 1; i <= 254; i++ {
 		row := []string{strconv.Itoa(i), "", "未选择网段", "", "", ""}
 		if i <= len(r.IPAM) {

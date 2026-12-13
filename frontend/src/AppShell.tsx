@@ -632,7 +632,7 @@ function Shell() {
               {mode === "cable" && <CableLocator seed={wireIP} />}
               {mode === "blame" && <BlamePage notify={m.notify} />}
               {mode === "capture" && <CapturePage />}
-              {mode === "switchcli" && <SwitchPage />}
+              {mode === "switchcli" && <SwitchPage notify={m.notify} />}
               {mode === "lanlink" && <LanLinkPanel sync={linkSync} onSync={setLinkSync} initialTree={destination.tab} masked={shareMask}/>}
               {mode === "fieldserv" && <FieldServices />}
               {mode === "blackbox" && <Blackbox />}

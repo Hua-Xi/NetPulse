@@ -17,7 +17,6 @@ import type {
   Adapter,
   Cell,
   Device,
-  Discovery,
   Matrix,
   Wifi,
 } from "./types";
@@ -390,8 +389,8 @@ export function Scanner({masked, adapter, siteId = "", log, onPin, onProbe, onBa
     </Card>}
   </>;
 }
-const ipamLabels = { available: "可用", occupied: "占用", reserved: "预留" } as const;
-const cellStatus = (cell: Cell) => cell.reserved ? "reserved" : cell.occupied ? "occupied" : "available";
+const ipamLabels = { available: "待查占用", occupied: "占用记录", reserved: "预留", local: "本机", gateway: "网关" } as const;
+const cellStatus = (cell: Cell) => cell.role || (cell.reserved ? "reserved" : cell.occupied ? "occupied" : "available");
 
 function AddressEditor({
   adapter,siteId,cell,
@@ -404,7 +403,8 @@ function AddressEditor({
   close: () => void;
   save: (cell: Cell) => Promise<void>;
 }) {
-  const [note, setNote] = useState(cell.note);
+  const [note, setNote] = useState(cell.note || "");
+  const tooLong = new Blob([note]).size > 512;
   const [reserved, setReserved] = useState(cell.reserved);
   const dialog = useRef<HTMLFormElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -427,7 +427,7 @@ function AddressEditor({
         aria-label={title}
         onSubmit={(e) => {
           e.preventDefault();
-          void job.run(() => save({ ...cell, note, reserved }));
+          if (!tooLong) void job.run(() => save({ ...cell, note, reserved }));
         }}
         onKeyDown={(e) => {
           if (e.key === "Escape" && !job.busy) {
@@ -450,6 +450,7 @@ function AddressEditor({
         }}
       >
         <h3>{title}</h3>
+        {cell.role && <p>这是当前网络的{ipamLabels[cell.role]}地址，请勿分配给其他设备。</p>}
         <OccupancyCheck target={cell.ip} adapter={adapter} site={siteId} masked={masked}/>
         <Field label="地址备注">
           <input
@@ -470,13 +471,13 @@ function AddressEditor({
           预留地址
         </label>
         <Notice>
-          {job.error && masked ? "保存失败，请检查备注后重试。" : job.error}
+          {tooLong ? "备注超过 512 字节，请缩短后保存。" : job.error && masked ? "保存失败，请检查备注后重试。" : job.error}
         </Notice>
         <div className="buttons">
           <button ref={cancel} type="button" disabled={job.busy} onClick={close}>
             取消
           </button>
-          <button className="primary" type="submit" disabled={job.busy}>
+          <button className="primary" type="submit" disabled={job.busy || tooLong}>
             {job.busy ? "正在保存…" : "保存"}
           </button>
         </div>
@@ -491,23 +492,44 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
     [selected, setSelected] = useState<Cell | null>(null),
     [scanNotice, setScanNotice] = useState("");
   const job = useJob();
+  const scanRequest = useRef<XMLHttpRequest | null>(null);
+  const ready = !!(adapter?.name && interfaceSubnet(adapter) && adapter.ip !== "0.0.0.0"
+    && adapter.transport !== "vpn" && adapter.transport !== "cellular");
+  useEffect(() => () => scanRequest.current?.abort(), []);
   async function refresh(scope: string) {
-    setMatrix(await request<Matrix>("ipam?cidr=" + encodeURIComponent(scope)));
+    const data = await request<Matrix>("ipam?cidr=" + encodeURIComponent(scope));
+    // The Android snapshot can arrive before the core has refreshed its links.
+    for (const cell of data.cells) {
+      if (cell.ip === adapter?.ip) cell.role = "local";
+      else if (!cell.role && cell.ip === adapter?.gateway) cell.role = "gateway";
+      if (cell.role) cell.occupied = true;
+    }
+    data.used = data.cells.filter(c => c.occupied || c.reserved).length;
+    data.warning = data.used * 100 >= 254 * 85;
+    setMatrix(data);
+  }
+  function readRecords() {
+    void job.run(async () => {
+      setScanNotice("");
+      setMatrix(null);
+      await refresh(normalizeCIDRInput(cidr));
+      setScanNotice("已重读本机现场记录，未发起扫描。");
+    });
   }
   function scan() {
+    if (!ready || !adapter) return;
     void job.run(async () => {
       const scope = normalizeCIDRInput(cidr);
       setScanNotice("");
-      if (!scope.endsWith("/24")) throw Error("请输入 IPv4 /24 网段");
-      setScanNotice("正在读取现场快照…");
-      try {
-        await refresh(scope);
-      } catch {
-        // The scan validates the address and can still run if the cached read fails.
-      }
+      if (!/^\d{1,3}(?:\.\d{1,3}){3}\/24$/.test(scope) || !interfaceSubnet({...adapter, ip: scope.split("/")[0], prefix:24}))
+        throw Error("请输入 IPv4 /24 网段");
       setScanNotice("正在扫描当前网段，完成后会刷新矩阵…");
+      setMatrix(null);
+      expireObservation(siteId || "");
       try {
-        const result = await request<Discovery>("scan", { cidr: scope });
+        const result = await request<ScanReport>("scan", { cidr: canonicalScope(scope), adapter:adapter.name, ip:adapter.ip, networkId: adapter.networkId || "" }, xhr => scanRequest.current = xhr);
+        if (result.adapter && result.adapter !== adapter.name || result.ip && result.ip !== adapter.ip)
+          throw Error("扫描返回的接口已变化，请重新读取网卡。");
         const devices = result.devices || [];
         const summary = "本次扫描确认在线 " + devices.filter(online).length + " 台。";
         const warnings = masked
@@ -522,6 +544,8 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
       } catch (err) {
         setScanNotice("");
         throw err;
+      } finally {
+        scanRequest.current = null;
       }
     });
   }
@@ -545,22 +569,27 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
           }}
         />
       </Field>
-      <button className="primary" disabled={job.busy || !normalizeCIDRInput(cidr)} onClick={scan}>
-        {job.busy ? "处理中…" : "扫描并刷新 254 格"}
-      </button>
+      <small>{ready ? (masked ? "已选现场网卡" : "本次使用 " + adapter!.name + " · " + adapter!.ip) : "请先在现场诊断选择有 IPv4 地址的 Wi-Fi 或有线网卡。"}</small>
+      <div className="buttons">
+        <button disabled={job.busy || !normalizeCIDRInput(cidr)} onClick={readRecords}>只读现场记录</button>
+        <button className="primary" disabled={!ready || job.busy || !normalizeCIDRInput(cidr)} onClick={scan}>
+          扫描并刷新 254 格
+        </button>
+      </div>
       <Notice>{job.error ? (masked ? "操作失败，请检查输入和网络。" : job.error) : scanNotice || (job.busy && "正在读取现场快照…")}</Notice>
       {matrix && (
         <>
           <div className="row">
-            <b>{matrix.used} / 254 已占用或预留</b>
-            <AskAIButton moduleName="IPAM 地址矩阵" summaryText={"已用或预留 "+matrix.used+" / 254 · 剩余 "+(254-matrix.used)+" 个地址"}/>
+            <b>{matrix.used} / 254 有记录</b>
+            <AskAIButton moduleName="IPAM 地址矩阵" summaryText={"有占用或预留记录 "+matrix.used+" / 254 · 待查占用 "+(254-matrix.used)+" 个，不能直接判定空闲"}/>
             <code>{((matrix.used / 254) * 100).toFixed(1)}%</code>
           </div>
+          <p>矩阵包含现场历史记录。未记录不代表空闲，分配前请点地址查占用。</p>
           {matrix.warning && (
             <Notice>地址使用率已达 85%，请检查可用余量。</Notice>
           )}
           <div className="legend ipam-legend">
-            {(["available", "occupied", "reserved"] as const).map(status => <span key={status}>
+            {(["local", "gateway", "occupied", "reserved", "available"] as const).map(status => <span key={status}>
               <i className={"ipam-" + status} aria-hidden="true" />{ipamLabels[status]}
             </span>)}
           </div>
@@ -588,7 +617,13 @@ function IPAM({ masked, adapter, siteId }: { masked: boolean; adapter?: Adapter;
           close={() => setSelected(null)}
           save={async ({ ip, note, reserved }) => {
             await request("reservation", { ip, note, reserved });
-            await refresh(normalizeCIDRInput(cidr));
+            try {
+              await refresh(normalizeCIDRInput(cidr));
+              setScanNotice("地址记录已保存。");
+            } catch {
+              setMatrix(null);
+              setScanNotice("地址记录已保存，但刷新失败。请点「只读现场记录」重试。");
+            }
             setSelected(null);
           }}
         />
@@ -634,7 +669,7 @@ export default function Wireless(props: {
         }} source={props.adapter?.ip} actions={d=><div className="buttons">
         <button onClick={()=>props.onProbe(d.ip)}>检测连通性</button><button onClick={()=>props.onCameras([l3Device(d)])}>监控预览</button>
         <button onClick={()=>props.onRecovery([l3Device(d)])}>忘记密码</button></div>}/>) : (
-        <IPAM {...props} />
+        <IPAM key={linkKey(props.siteId || "", props.adapter)} {...props} />
       )}
     </>
   );
