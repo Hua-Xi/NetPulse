@@ -68,3 +68,13 @@ func TestMobileLinkIPv6Scope(t *testing.T) {
 		t.Fatalf("unexpected scoped address %v, %v", addrs, err)
 	}
 }
+
+func TestEmptyLinksAreSafeForWebView(t *testing.T) {
+	var n Network
+	if err := n.SetNative(Links{}); err != nil {
+		t.Fatal(err)
+	}
+	if v := n.Links(); v.Interfaces == nil || v.DNS == nil || len(v.Interfaces)+len(v.DNS) != 0 {
+		t.Fatal("offline snapshot must be empty arrays", v)
+	}
+}

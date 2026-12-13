@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   adapterKey,
   selectFieldAdapter,
+  readFieldNetwork,
   brief,
   helpBrief,
   channel,
@@ -92,4 +93,14 @@ test("摄像头 Wi-Fi 没有默认网关时仍优先选现场链路，手动选�
   assert.equal(selectFieldAdapter(links, adapterKey(mobile)), mobile);
   assert.equal(selectFieldAdapter([mobile], adapterKey(camera)), mobile);
   assert.equal(selectFieldAdapter([], ""), undefined);
+});
+
+test("网卡快照在渲染前验证，兼容离线状态和带接口区号的 IPv6", () => {
+  const link = {name:"wlan0",ip:"192.0.2.60",prefix:24,gateway:"192.0.2.1"};
+  for (const interfaces of [null,[null],[{...link,ip:""}],[{...link,ip:"192.0.2.556"}],[{...link,prefix:33}]]) {
+    assert.throws(()=>readFieldNetwork({interfaces,dns:[]}),/重新读取网卡/);
+  }
+  assert.deepEqual(readFieldNetwork({interfaces:[],dns:null}),{interfaces:[],dns:[]});
+  const links={interfaces:[{...link,ip:"fe80::1%wlan0",prefix:64,gateway:""}],dns:[]};
+  assert.deepEqual(readFieldNetwork(links),links);
 });

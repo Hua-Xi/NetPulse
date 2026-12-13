@@ -12,7 +12,7 @@ import QrImage from "./QrImage";
 import RootPanel from "./RootPanel";
 import LanLink from "./LanLink";
 import BranchTree from "./BranchTree";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -49,7 +49,7 @@ import { forgetDraft } from "./Rectifications";
 import { Handoff } from "./Handoff";
 import { OpenSourceNotice, openSourcePreference } from "./OpenSourceNotice";
 import { message, request } from "./api";
-import { selectFieldAdapter } from "./field";
+import { readFieldNetwork, selectFieldAdapter } from "./field";
 import { Notice, Tabs, time } from "./ui";
 import type { Device, Network, Project, Report } from "./types";
 import "./tokens.css";
@@ -143,15 +143,24 @@ function App() {
     const id = ++latestNetworkRead.current;
     try {
       const raw = window.NetPulseNative?.getNetwork?.();
-      const links = raw ? (JSON.parse(raw) as Network | null) : null;
-      const result = links && Array.isArray(links.interfaces) && Array.isArray(links.dns)
-        ? links : await request<Network>("interfaces");
+      let snapshot: unknown;
+      if (raw) {
+        try { snapshot = JSON.parse(raw); }
+        catch { throw Error("网卡资料格式不完整，请重新读取网卡。"); }
+      } else {
+        setNetwork({interfaces:[],dns:[]});
+        snapshot = await request<Network>("interfaces");
+      }
+      const result = readFieldNetwork(snapshot);
       if (latestNetworkRead.current === id) {
         setNetwork(result);
         setNetworkError("");
       }
     } catch (e) {
-      if (latestNetworkRead.current === id) setNetworkError(message(e));
+      if (latestNetworkRead.current === id) {
+        setNetwork({interfaces:[],dns:[]});
+        setNetworkError("当前网卡未能确认。" + message(e));
+      }
     }
   }, []);
   const load = useCallback(async () => {
@@ -223,11 +232,19 @@ function App() {
     setJumpTarget("");
   },[contextKey]);
   useEffect(()=>{setRecoveryCandidates(undefined); setCameraImport(undefined);},[contextKey]);
-  const linkKey = JSON.stringify([adapter?.name, adapter?.ip, adapter?.gateway, adapter?.dns ?? network.dns]);
+  const linkKey = JSON.stringify([contextKey, adapter?.dns ?? network.dns, siteGeneration]);
+  const recentLink = useRef(linkKey);
+  useLayoutEffect(() => {
+    if (recentLink.current === linkKey) return;
+    recentLink.current = linkKey;
+    clearRecentHandoffs();
+    setAIHandoff(undefined);
+  }, [linkKey]);
   // Keep recent checks on the site and interface that produced them. A stale
   // asynchronous completion must not enter a replacement site with the same ID.
   const reportKey = JSON.stringify([contextKey,project?.createdAt,siteGeneration]);
   const reports = reportLog.find(v => v.key === reportKey)?.rows || emptyReports;
+  const assistReports = useMemo(() => reports.slice(-12),[reports]);
   const log = useCallback((title: string, text: string, publicText: string) => {
     if (siteRevision.current !== siteGeneration) return;
     const row = {title:scrubAIText(title,true),text,publicText:scrubAIText(publicText,true),at:time()};
@@ -333,11 +350,11 @@ function App() {
     }
   }, [task, showOpenSourceNotice]);
   const siteId = project ? project.id || "legacy." + project.name : undefined;
-  const layerKey = project ? "diag." + JSON.stringify([siteId, project.createdAt || ""]) : undefined;
+  const layerKey = project && adapter ? "diag." + JSON.stringify([siteId, project.createdAt || ""]) : undefined;
   function openLayer() { setJumpTarget(""); setLayerEntry(v => v + 1); setDiagnosticTab(0); nav(0); }
   function openLoss(tab: number) { setLossTab(tab); setDiagnosticTab(2); nav(0); }
   const assist = (mode: "ai" | "playbook" | "recovery" | "handover") =>
-    <Assist key={siteId+"."+siteGeneration} mode={mode} masked={mask} reports={reports.slice(-12)} siteId={siteId} openTool={openTool} handoffDraft={aiHandoff} switchLink={switchLink}
+    <Assist key={siteId+"."+siteGeneration+(mode==="ai"?linkKey:"")} mode={mode} masked={mask} reports={assistReports} siteId={siteId} openTool={openTool} handoffDraft={aiHandoff} switchLink={switchLink}
       onSwitchProposal={proposal=>{setSwitchProposal(proposal);setSwitchGroup(0);setSwitchTab(0);nav(2);}} />;
   function openRecovery(devices: Device[]) {
     setRecoveryCandidates({context:contextKey,devices:devices.length?devices:currentPin?[currentPin]:[],pinned:!devices.length && !!currentPin});
@@ -474,6 +491,7 @@ function App() {
         {task && <div className="workspace-tools">
           {task === "handover" ? <>
             <Tabs labels={["现场交接","Excel 台账","现场图"]} value={deliveryTab} onChange={openDeliveryTab}/>
+            {networkError && <Notice>当前网卡未能确认。<button disabled={loadingCore} onClick={()=>void load()}>重新读取网卡</button></Notice>}
             {projectError && <Notice>现场数据读取失败。<button disabled={loadingCore} onClick={()=>void load()}>重新读取现场</button></Notice>}
             {deliveryTab === 0 ?
               <Handoff key={siteGeneration} adapter={adapter} site={project} masked={mask} reports={reports} save={save}
@@ -501,7 +519,7 @@ function App() {
           </div>
           <Tabs labels={["定位与寻线","测速与外网","幽灵丢包与黑匣子"]} value={diagnosticTab} onChange={setDiagnosticTab}/>
           {diagnosticTab === 0
-            ? <Diagnostics pinnedTarget={currentPin?.ip} pinConflict={currentPin?.ipConflict} apipaOrigin={localOrigin} onAPIPAOrigin={confirmOrigin} onAPIPATree={openAPIPATree} evidenceEntry={evidenceEntry} key={layerKey + linkKey + ":" + (jumpTarget || currentPin?.ip || "") + ":" + layerEntry} layerKey={layerKey} startLayer={layerEntry > 0} initialTarget={jumpTarget || (!mask && !layerEntry ? currentPin?.ip : "") || ""} network={network} nic={adapter} choose={setChosen}
+            ? <Diagnostics pinnedTarget={currentPin?.ip} pinConflict={currentPin?.ipConflict} apipaOrigin={localOrigin} onAPIPAOrigin={confirmOrigin} onAPIPATree={openAPIPATree} evidenceEntry={evidenceEntry} key={layerKey + linkKey + ":" + (jumpTarget || currentPin?.ip || "") + ":" + layerEntry} layerKey={layerKey} networkScope={linkKey} startLayer={layerEntry > 0} initialTarget={jumpTarget || (!mask && !layerEntry ? currentPin?.ip : "") || ""} network={network} nic={adapter} choose={setChosen}
                 refresh={refresh} masked={mask} log={log} openCamera={openCamera} />
             : diagnosticTab === 1 ? <SpeedTabs masked={mask} preferred={adapter?.ip} tab={speedTab} change={setSpeedTab}/> : <>
                 <Tabs labels={["4 点幽灵丢包", "批量长 Ping"]} value={lossTab} onChange={setLossTab}/>

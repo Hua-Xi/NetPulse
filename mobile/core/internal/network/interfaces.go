@@ -82,6 +82,13 @@ func (n *Network) SetNative(v Links) error {
 			return e
 		}
 	}
+	// An offline native snapshot is still a valid empty list for the UI.
+	if v.Interfaces == nil {
+		v.Interfaces = []Interface{}
+	}
+	if v.DNS == nil {
+		v.DNS = []string{}
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.native = &v

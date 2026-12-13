@@ -155,23 +155,28 @@ function Tracer({
   );
 }
 
-type LastLayer = { url: string; stages: Stage[]; stamp: string; scope: string };
-function restoreLayer(key?: string): LastLayer | undefined {
+type LastLayer = { url: string; stages: Stage[]; stamp: string; scope: string; networkScope?:string };
+function validStages(stages: Stage[] | undefined): stages is Stage[] {
+  return Array.isArray(stages) && stages.length === 4 &&
+    stages.every(s => s && typeof s.name === "string" && typeof s.detail === "string"
+      && typeof s.ok === "boolean" && typeof s.ms === "number");
+}
+function restoreLayer(key?: string, networkScope?:string): LastLayer | undefined {
   if (!key) return;
   try {
     const raw = window.NetPulseNative?.getPreference?.(key) || localStorage.getItem(key);
     if (!raw) return;
     const saved = JSON.parse(raw) as LastLayer;
-    if (typeof saved.url === "string" && typeof saved.stamp === "string" &&
-        typeof saved.scope === "string" && saved.stages?.length === 4 &&
-        saved.stages.every(s => s && typeof s.name === "string" && typeof s.detail === "string"))
+    if (networkScope && saved.networkScope === networkScope &&
+        typeof saved.url === "string" && typeof saved.stamp === "string" &&
+        typeof saved.scope === "string" && validStages(saved.stages))
       return saved;
   } catch { /* Ignore malformed local state. */ }
 }
 
-function rememberLayer(key: string | undefined, saved: LastLayer) {
+function rememberLayer(key: string | undefined, saved?: LastLayer) {
   if (!key) return;
-  const data = JSON.stringify(saved);
+  const data = saved ? JSON.stringify(saved) : "";
   try { window.NetPulseNative?.setPreference?.(key, data); } catch { /* Browser cache is still available. */ }
   try { localStorage.setItem(key, data); } catch { /* Native preferences are still available. */ }
 }
@@ -180,6 +185,7 @@ export default function Diagnostics({
   apipaOrigin="unknown", onAPIPAOrigin, onAPIPATree, evidenceEntry=0,
   initialTarget = "", pinnedTarget,pinConflict,
   layerKey,
+  networkScope,
   startLayer = false,
   network,
   nic,
@@ -196,6 +202,7 @@ export default function Diagnostics({
   refresh: () => void;
   initialTarget?: string; pinnedTarget?:string; pinConflict?:boolean;
   layerKey?: string;
+  networkScope?: string;
   startLayer?: boolean;
   openCamera?: () => void;
   masked: boolean;
@@ -206,7 +213,7 @@ export default function Diagnostics({
     const panel=document.getElementById("apipa-interface-evidence");
     if(panel){panel.setAttribute("open",""); panel.scrollIntoView();}
   },[evidenceEntry]);
-  const [lastLayer, setLastLayer] = useState(() => restoreLayer(layerKey));
+  const [lastLayer, setLastLayer] = useState(() => restoreLayer(layerKey,networkScope));
   const [mode, setMode] = useState(initialTarget ? "quick" : startLayer || lastLayer ? "layer" : ""),
     [host, setHost] = useState(initialTarget),
     [port, setPort] = useState(""),
@@ -240,25 +247,38 @@ export default function Diagnostics({
   const guidance = cellular
     ? "当前用的是移动数据。要查家里的路由器或摄像头，请先连接它所在的 Wi-Fi 或插上网线。"
     : linkHelp(!!nic);
+  const revision = useRef(0);
+  function invalidate(clearLayer=false) {
+    revision.current++;
+    pending.current?.abort();
+    pending.current = null;
+    setProbe(undefined);
+    setProbedGateway(false);
+    setFailure({ text:"", safe:"" });
+    setStamp("");
+    setScope("");
+    setStages([]);
+    if (clearLayer) {
+      setLastLayer(undefined);
+      rememberLayer(layerKey);
+    }
+  }
   const select = (next: string) => {
-    setFailure({ text: "", safe: "" });
+    invalidate();
     setScope(next === "layer" ? lastLayer?.scope || "" : "");
     setMode(next);
-    setProbe(undefined);
     setStages(next === "layer" ? lastLayer?.stages || [] : []);
     setStamp(next === "layer" ? lastLayer?.stamp || "" : "");
     setTimeout(() => panel.current?.scrollIntoView({ block: "start" }), 50);
   };
   const run = (selectedMode = mode) =>
     job.run(async () => {
-      setFailure({ text: "", safe: "" });
-      setProbe(undefined);
-      setStages([]);
-      setStamp("");
-      setScope("");
+      invalidate(selectedMode === "layer");
+      const ticket = revision.current;
+      const current = () => mounted.current && ticket === revision.current;
       const title = selectedMode === "layer" ? "分层诊断" : selectedMode === "trace" ? "声光寻线" : "轻体检";
       const fail = (safe: string, detail = safe) => {
-        if (!mounted.current) return;
+        if (!current()) return;
         setFailure({ text: detail, safe });
         log(title, detail, safe);
       };
@@ -279,9 +299,10 @@ export default function Diagnostics({
             dnsServers: Array.isArray(nic?.dns) ? nic.dns : undefined,
             dns: !Array.isArray(nic?.dns) ? network.dns?.[0] : undefined,
           }, track);
-          if (!mounted.current) return;
+          if (!current()) return;
+          if (!validStages(response?.stages)) return fail("分层诊断结果不完整，请重新检测。");
           const date = new Date().toLocaleString();
-          const saved = { url: address, stages: response.stages, stamp: date, scope: scopeText };
+          const saved = { url: address, stages: response.stages, stamp: date, scope: scopeText, networkScope };
           setUrl(address);
           setStages(response.stages);
           setScope(scopeText);
@@ -314,7 +335,9 @@ export default function Diagnostics({
       try {
         const bound = target===pinnedTarget ? nic : undefined;
         const r = await request<Probe>("probe", { host: target, port: n, adapter:bound?.name,ip:bound?.ip,networkID:bound?.networkId }, track);
-        if (!mounted.current) return;
+        if (!current()) return;
+        if (!r || typeof r.online !== "boolean" || typeof r.method !== "string" || typeof r.ms !== "number")
+          return fail("轻体检结果不完整，请重新检测。");
         const isGateway = target === gateway;
         const scopeText = pinConflict && target===pinnedTarget ? "该 IP 有冲突，本次应答仅归属地址，具体设备待核对。" : isGateway ? scopeForGateway : "结果仅适用于本次填写的地址。";
         setProbe(r);
@@ -449,7 +472,7 @@ export default function Diagnostics({
             extra={
               <button
                 className="bare"
-                onClick={() => setMode("")}
+                onClick={() => { invalidate(); setMode(""); }}
                 aria-label="收起"
               >
                 <ChevronDown />
@@ -469,7 +492,7 @@ export default function Diagnostics({
                         : "https://现场域名"
                   }
                   value={url}
-                  onChange={(e) => setUrl(e.target.value)}
+                  onChange={(e) => { invalidate(true); setUrl(e.target.value); }}
                 />
               </Field>
             ) : (
@@ -482,7 +505,7 @@ export default function Diagnostics({
                     placeholder={
                       masked ? "输入目标或使用网关" : gateway || "输入目标地址"
                     }
-                    onChange={(e) => setHost(normalizeNetworkInput(e.target.value))}
+                    onChange={(e) => { invalidate(); setHost(normalizeNetworkInput(e.target.value)); }}
                   />
                 </Field>
                 <Field label="TCP 端口（选填）">
@@ -490,7 +513,7 @@ export default function Diagnostics({
                     inputMode="numeric"
                     placeholder="自动"
                     value={port}
-                    onChange={(e) => setPort(normalizeNetworkInput(e.target.value))}
+                    onChange={(e) => { invalidate(); setPort(normalizeNetworkInput(e.target.value)); }}
                   />
                 </Field>
               </div>

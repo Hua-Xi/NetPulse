@@ -1,4 +1,4 @@
-import type { Adapter, AP, Report } from "./types";
+import type { Adapter, AP, Network, Report } from "./types";
 export const maxBytes = 16 * 1024 * 1024;
 export const flappingLabel = "疑似休眠/抖动";
 export const vendors: Record<string, string> = {
@@ -9,6 +9,30 @@ export const vendors: Record<string, string> = {
   cisco: "思科",
   tplink: "TP-Link",
 };
+// Both the Android bridge and the loopback fallback may be reconnecting.
+// Never promote incomplete records to a connected field interface.
+export function readFieldNetwork(value: unknown): Network {
+  const data = value as Network | null;
+  const validDNS = (items: unknown) => items == null ||
+    (Array.isArray(items) && items.every(item => typeof item === "string" && !!item.trim()));
+  function validAddress(ip: string) {
+    if (!ip || typeof ip !== "string" || ip === "0.0.0.0" || ip === "::") return false;
+    if (!ip.includes(":")) return !!subnet(ip);
+    const host = ip.split("%")[0];
+    if (!/^[a-f\d:.]+$/i.test(host)) return false;
+    try { return new URL("http://[" + host + "]/").hostname !== "[::]"; }
+    catch { return false; }
+  }
+  if (!data || !Array.isArray(data.interfaces) || !validDNS(data.dns) ||
+      !data.interfaces.every(item => item && typeof item.name === "string" && !!item.name.trim()
+        && validAddress(item.ip) && Number.isInteger(item.prefix)
+        && item.prefix >= 0 && item.prefix <= (item.ip.includes(":") ? 128 : 32)
+        && (item.gateway == null || typeof item.gateway === "string") && validDNS(item.dns))) {
+    throw Error("网卡资料不完整，请重新读取网卡。");
+  }
+  return {interfaces:data.interfaces, dns:data.dns || []};
+}
+
 export function adapterKey(adapter: Adapter) {
   return adapter.name + "/" + adapter.ip;
 }

@@ -97,3 +97,15 @@ func TestSurveyArrivalSerialOnlyAndARPClue(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestScanAfterWiFiChangeRefusedBeforeAnyProbe(t *testing.T) {
+	s, _ := makeFabric(t)
+	defer s.Close()
+	if err := s.net.SetNative(network.Links{Interfaces: []network.Interface{{Name: "wlan0", IP: "192.0.2.100", Prefix: 24, Transport: "wifi", NetworkID: "second"}}}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/api/scan", strings.NewReader(`{"adapter":"wlan0","ip":"192.0.2.100","networkId":"first","cidr":"invalid"}`))
+	if _, err := s.handle(req, "scan"); err == nil || !strings.Contains(err.Error(), "网络已切换") {
+		t.Fatal("same address on a new network", err)
+	}
+}
