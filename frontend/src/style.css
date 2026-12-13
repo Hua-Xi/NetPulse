@@ -1,4 +1,18 @@
 @charset "UTF-8";
+.np-startup {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  font-family: var(--ui-font);
+  background: var(--canvas);
+  color: var(--ink);
+}
+.np-startup section { max-width: 410px; }
+.np-startup strong { color: var(--accent); }
+.np-startup h1 { font-size: 24px; margin: 12px 0; }
+.np-startup p { color: var(--secondary); line-height: 1.7; margin: 0 0 18px; }
 .diagnostic-advice{padding:16px 19px;margin-bottom:17px}.diagnostic-advice p{font-size:var(--font-note);color:var(--muted);line-height:1.8;margin:11px 0 0}.diagnostic-advice p>span{color:var(--secondary);margin-right:12px;font-size:var(--font-micro)}
 textarea {
   font: inherit;

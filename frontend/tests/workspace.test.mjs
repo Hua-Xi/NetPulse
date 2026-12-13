@@ -517,6 +517,10 @@ try {
               get:
                 (_, key) =>
                 async (...args) => {
+                  if (key === "CurrentProject" && !sessionStorage.getItem("boot-retried")) {
+                    sessionStorage.setItem("boot-retried","yes");
+                    throw Error("现场连接未就绪");
+                  }
                   if (key === window.networkReadFailure) throw Error("测试读取失败 " + key);
                   if (key === "QuickHealthProgress" && window.networkHealthRunning) return { running: true, steps: [] };
                   if (key === "UIActivity" && window.gatewayTask) return [{id:"routeload",kind:"routeload",startedAt:Date.now()}];
@@ -730,6 +734,9 @@ try {
     }, releaseVersion);
     await page.goto(server.resolvedUrls.local[0]);
     assert.equal(await page.title(), "NetPulse · 网脉 · " + releaseVersion);
+    await page.getByText("暂时无法读取当前现场").waitFor();
+    assert.equal(await page.getByText("首页总览",{exact:true}).count(),0);
+    await page.getByRole("button",{name:"重新读取现场"}).click();
     const openSourceNotice = page.getByRole("dialog", { name: "免费开源说明" });
     await openSourceNotice.getByText(/在原交易平台申请退款/).waitFor();
     await openSourceNotice.getByRole("button", { name: "知道了" }).click();
