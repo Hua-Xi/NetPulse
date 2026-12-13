@@ -2,7 +2,13 @@
 
 给 Android 手机和工程宝的便携式现场排障与验收工具。支持 Android 6.0 及以上、32 位和 64 位 ARM。界面随 APK 提供，登记、查询、导入导出整改单均可离线操作。
 
-**1.8.8 · versionCode 39 · minSdk 23 · targetSdk 34 · GPL-3.0-only**　[现场使用说明](docs/MOBILE_RELEASE.md)
+**1.8.9 · versionCode 40 · minSdk 23 · targetSdk 34 · GPL-3.0-only**　[现场使用说明](docs/MOBILE_RELEASE.md)
+
+## 先确认现场和网卡
+
+在首页核对网卡名称、网关和本机地址。切网后，分层诊断只恢复当前现场和网络的记录。显示「等待网络接口」时，请检查 Wi-Fi 或网线，点「重新读取网卡」。
+
+「无线与扫描 → Wi-Fi 与扫描 → IPAM」中，点「只读现场记录」可以离线查看登记信息。申请新地址前应另做占用检查。网关、本机和疑似休眠设备都需要保留。
 
 ## 到点位后，打开「交接与整改」
 
@@ -14,6 +20,12 @@
 <img src="docs/field-handoff/phone-done.png" alt="手机交接主界面，示例现场" width="300">　<img src="docs/field-handoff/review-conflict.png" alt="逐条核对本机与文件版本" width="300">
 
 当前现场以外只保留一个可直接恢复的现场。换项目或卸载前，请分别导出现场包和整改单。测试包 `org.netpulse.mobile.fieldtest` 和正式包存储独立。覆盖安装需包名与签名一致。
+
+## 交给同事或客户之前
+
+手机信号暂停时，首页会清掉失效的移动地址。还能用网线或 Wi-Fi 连到局域网时，请核对现场网卡再继续。发送汇总图前开启打码，检查预览和相册里的成图。整改单包含现场详情，只给接手的同事。
+
+<img src="docs/field-paused-189.png" alt="移动网络暂停，旧网关已撤下" width="235">　<img src="docs/field-masked-189.png" alt="保存到相册的脱敏验收图示例，保留复测数量" width="368">
 
 ## 1.8.6 免费开源说明
 
@@ -86,7 +98,7 @@
 
 在「工具与交接」可预览并保存脱敏交差图。在分支排障树运行页导出续查卡，下一班组导入后可从停驻节点继续。同包名、同签名覆盖安装 1.2.5 后，打开排障树可迁入旧版已保存在此应用内的自建剧本。
 
-## 1.8.8 工程宝测试包
+## 1.8.9 工程宝测试包
 
 测试包使用应用 ID `org.netpulse.mobile.fieldtest`，应用名称为「NetPulse 现场测试」，包含 `arm64-v8a` 和 `armeabi-v7a` 两个核心。正式版的应用 ID 为 `org.netpulse.mobile`。
 

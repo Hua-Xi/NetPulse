@@ -2,7 +2,7 @@
 
 给弱电施工、安防监控和网络运维人员的便携式现场排障与验收工具箱。电脑可以做现场盘点、进离场对比和成套交付。手机或工程宝可以在点位旁检查、登记问题、复测和交班。
 
-**桌面 1.6.8 · Android 1.8.8 · GPL-3.0-only**　[历次发行](https://github.com/Hua-Xi/NetPulse/releases) · [现场走查与本轮改动](docs/field-review-168/README.md) · [更新记录](CHANGELOG.md) · [许可证](LICENSE)
+**桌面 1.6.9 · Android 1.8.9 · GPL-3.0-only**　[历次发行](https://github.com/Hua-Xi/NetPulse/releases) · [双端走查与修改清单](docs/field-audit-169.md) · [更新记录](CHANGELOG.md) · [许可证](LICENSE)
 
 ## 到现场先做什么
 
@@ -51,7 +51,7 @@ Windows 在「探测与监控 → 测速与质量 → 路由负载模拟」打�
 
 ## Android 手机版
 
-手机和工程宝使用同一份已签名的 1.8.8 现场测试 APK，支持 Android 6.0（API 23）及以上的 ARM 32 位和 64 位设备。
+手机和工程宝使用同一份已签名的 1.8.9 现场测试 APK，支持 Android 6.0（API 23）及以上的 ARM 32 位和 64 位设备。
 
 在首页点「忘记密码」，选择网卡和设备后可获取二维码或直接保存海康 400 申请文件。扫描页支持清单对账、固定设备和上电计时。排障树支持续查卡和 169.254 自动地址排查。[手机版使用说明](mobile/docs/MOBILE_RELEASE.md) · [源码与构建](mobile/README.md) · [社区排障树](community-playbooks/README.md)
 
