@@ -14,12 +14,12 @@
 
 | 平台 | 最新现场测试版 | 安装方式 |
 | --- | --- | --- |
-| **Windows x64** | **[下载 1.6.6 便携 ZIP][windows]** · [发布说明][desktop-release] | 解压后运行 `NetPulse.exe`，需要 WebView2 Runtime。包内也提供 `netpulse-cli.exe`。 |
-| **Android 手机 / 工程宝** | **[下载 1.8.7 APK][android]** · [发布说明][mobile-release] | Android 6.0（API 23）及以上，支持 ARM 32 位和 64 位。同包名、同签名的 FieldTest 版可覆盖升级。 |
+| **Windows x64** | **[下载 1.6.8 便携 ZIP][windows]** · [发布说明][desktop-release] | 解压后运行 `NetPulse.exe`，需要 WebView2 Runtime。包内也提供 `netpulse-cli.exe`。 |
+| **Android 手机 / 工程宝** | **[下载 1.8.8 APK][android]** · [发布说明][mobile-release] | Android 6.0（API 23）及以上，支持 ARM 32 位和 64 位。同包名、同签名的 FieldTest 版可覆盖升级。 |
 
 [历史版本][releases] · [SHA-256 校验清单][checksums] · [Windows 源码 ZIP][desktop-src] · [Android 源码 ZIP][mobile-src]
 
-> 1.6.6 / 1.8.7 已修复单机测速失败空卡和重测提示，手机版还改进了快传监听、排障树输入和小屏拓扑。详细变更见各平台发布说明。
+> **1.6.8 / 1.8.8 新增整改与复测。** 电脑点「现场交付与整改」，手机点「交接与整改」。手机登记问题，电脑补充复测结果，传回时可逐条核对差异。换设备时请分别导出现场包和整改单。
 
 ## 按故障找工具
 
@@ -178,19 +178,19 @@
 ## 手册与源码
 
 - **操作与排障** · [现场手册](docs/FIELD_GUIDE.md) · [Android 使用说明][mobile-guide] · [社区排障树](community-playbooks/README.md)
-- **开发与构建** · [Windows 1.6.6 源码][desktop-tag] · [Android 1.8.7 构建说明][mobile-build] · [架构说明](docs/ARCHITECTURE.md)
+- **开发与构建** · [Windows 1.6.8 源码][desktop-tag] · [Android 1.8.8 构建说明][mobile-build] · [架构说明](docs/ARCHITECTURE.md)
 - **反馈** · 提交问题时可附上版本号、设备型号、复现步骤和脱敏日志。[GitHub Issues](https://github.com/Hua-Xi/NetPulse/issues)
 
 NetPulse 采用 **GPL-3.0-only**。感谢 GPT、Gemini 和反重力在项目开发中提供的支持。[许可证](LICENSE) · [第三方组件与来源](docs/THIRD_PARTY.md)
 
-[windows]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/NetPulse-1.6.6-Windows-x64.zip
-[android]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/NetPulse-Mobile-1.8.7-FieldTest.apk
-[checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/SHA256SUMS.txt
-[desktop-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/NetPulse-1.6.6-source.zip
-[mobile-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/51789361378bbbdd8b8891337ecf14f38c2014e3/NetPulse-Mobile-1.8.7-source.zip
-[desktop-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/v1.6.6
-[mobile-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.8.7
+[windows]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/02157708c0ba6bc56e609c20c33472d37e09329f/NetPulse-1.6.8-Windows-x64.zip
+[android]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/02157708c0ba6bc56e609c20c33472d37e09329f/NetPulse-Mobile-1.8.8-FieldTest.apk
+[checksums]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/02157708c0ba6bc56e609c20c33472d37e09329f/SHA256SUMS.txt
+[desktop-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/02157708c0ba6bc56e609c20c33472d37e09329f/NetPulse-1.6.8-source.zip
+[mobile-src]: https://raw.githubusercontent.com/Hua-Xi/NetPulse/02157708c0ba6bc56e609c20c33472d37e09329f/NetPulse-Mobile-1.8.8-source.zip
+[desktop-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/v1.6.8
+[mobile-release]: https://github.com/Hua-Xi/NetPulse/releases/tag/mobile-v1.8.8
 [releases]: https://github.com/Hua-Xi/NetPulse/releases
-[desktop-tag]: https://github.com/Hua-Xi/NetPulse/tree/v1.6.6
-[mobile-guide]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.8.7/mobile/docs/MOBILE_RELEASE.md
-[mobile-build]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.8.7/mobile/README.md
+[desktop-tag]: https://github.com/Hua-Xi/NetPulse/tree/v1.6.8
+[mobile-guide]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.8.8/mobile/docs/MOBILE_RELEASE.md
+[mobile-build]: https://github.com/Hua-Xi/NetPulse/blob/mobile-v1.8.8/mobile/README.md
