@@ -1,5 +1,5 @@
 import { checkNetworkFailures } from "./network-failures.mjs";
-import { checkDesktopFailureStates, checkHistoryFailures } from "./desktop-failure-states.mjs";
+import { checkDesktopFailureStates, checkHistoryFailures, checkInventoryFailures } from "./desktop-failure-states.mjs";
 import { checkRescueControls, checkRescueInputs } from "./netcard-rescue.mjs";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -521,6 +521,25 @@ try {
                     sessionStorage.setItem("boot-retried","yes");
                     throw Error("现场连接未就绪");
                   }
+                  if (window.inventoryFixture) {
+                    const data = window.inventoryFixture;
+                    if (key === "InventoryList") {
+                      if (data.assetFailure) throw Error("SQLite 不可用");
+                      return [data.row];
+                    }
+                    if (key === "InspectionLogs" && data.logFailure) throw Error("本次巡检日志读取中断");
+                    if (key === "RecentScans") return data.scans;
+                    if (key === "InventoryEdit") {
+                      ++data.writes;
+                      data.row.name = args[0].name;
+                      data.assetFailure = true;
+                      return;
+                    }
+                    if (key === "InventoryDiff") {
+                      if (data.diffFailure) throw Error("对照记录读取中断");
+                      return {before:"a", after:"b", at:data.row.seen, changes:[{ip:"192.0.2.31",kind:"变化",detail:"早前的差异"}]};
+                    }
+                  }
                   if (key === "ListHistory" && window.historyFixture) {
                     const data = window.historyFixture;
                     data.reads++;
@@ -801,6 +820,7 @@ try {
       await heading(name);
     }
     await checkHistoryFailures(page, jump);
+    await checkInventoryFailures(page, jump);
     await checkDesktopFailureStates(page, jump);
     await checkNetworkFailures(page, jump);
     await page.evaluate(()=>{window.dropScenario={active:false,opens:0,stops:0};});

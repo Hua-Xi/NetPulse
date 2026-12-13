@@ -4,7 +4,8 @@ import {DeviceIdentity, identitySummary} from "./DeviceIdentity";
 import { ClipboardSetText } from "../wailsjs/runtime/runtime";
 import {CameraTable,useCameraFilter,type CameraDetails} from "./CameraFields";
 import { RoleBadge } from "./CanvasTools";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { errorText, readLocal } from "./format";
 import { useDevicePicker } from "./DeviceSelection";
 import {
   DiscoveryPage,
@@ -157,21 +158,30 @@ export function AssetPage({
     [format, setFormat] = useState("xml"),
     [page, setPage] = useState(0);
   const activeReport = data?.id === id ? data : undefined;
+  const scanRead = useRef(0);
+  const [historyError, setHistoryError] = useState("");
+  const refreshScans = useCallback(async () => {
+    if (!backend) return false;
+    const read = ++scanRead.current;
+    try {
+      const rows = await readLocal(backend.RecentScans());
+      if (read !== scanRead.current) return false;
+      if (!Array.isArray(rows)) throw Error("扫描记录格式不完整");
+      setHistory(rows);
+      setHistoryError("");
+      return true;
+    } catch (e) {
+      if (read === scanRead.current) {
+        setHistory([]);
+        setHistoryError("扫描记录未能读取。" + errorText(e));
+      }
+      return false;
+    }
+  }, []);
   useEffect(() => {
-    let live = true;
-    if (backend)
-      void backend
-        .RecentScans()
-        .then((rows) => {
-          if (live) setHistory(rows);
-        })
-        .catch((e) => {
-          if (live) setNote(String(e));
-        });
-    return () => {
-      live = false;
-    };
-  }, [id]);
+    if (tab !== "inventory") void refreshScans();
+    return () => { scanRead.current++; };
+  }, [id, tab, refreshScans]);
   useEffect(() => {
     let live = true;
     setPage(0);
@@ -246,7 +256,6 @@ export function AssetPage({
     setData(r);
     setID(r.id);
     setPage(0);
-    setHistory(await backend!.RecentScans());
     setNote("结果已保存到本机历史");
   }
   const input = (k: keyof Filter, title: string, help: string) => (
@@ -281,7 +290,7 @@ export function AssetPage({
         {tab === "field" ? (
           <DiscoveryPage openCamera={openCamera} jump={jump} command={command} />
         ) : tab === "inventory" ? (
-          <InventoryPage history={history} current={id} command={command} />
+          <InventoryPage history={history} current={id} command={command} refreshScans={refreshScans} />
         ) : (
           <LiveScan select={setID} command={command} primary={tab === "live" && engine === "go"}
             onCollapse={() => { setTab("live"); setEngine("go"); }}
@@ -510,6 +519,7 @@ export function AssetPage({
           </LiveScan>
         )}
         {busy && <p role="status">正在处理…</p>}
+        {historyError && <p role="alert" className="asset-note">{historyError}</p>}
         {note && (
           <p role="status" className="asset-note">
             {note}

@@ -1,6 +1,7 @@
 import { DeviceIdentity } from "./DeviceIdentity";
 import {useDecision} from "./Dialog";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { errorText, readLocal } from "./format";
 import { fieldAPI } from "./FieldPages";
 type Asset = Awaited<
   ReturnType<NonNullable<typeof fieldAPI>["InventoryList"]>
@@ -62,11 +63,13 @@ export function DiffView({ v }: { v?: Diff }) {
 }
 export function InventoryPage({
   history,
+  refreshScans,
   current,
   command,
 }: {
   history: { id: string; time: string; source: string }[];
   current: string;
+  refreshScans: () => Promise<boolean>;
   command: (s: string) => void;
 }) {
  const ask=useDecision();
@@ -82,45 +85,66 @@ export function InventoryPage({
     [diff, setDiff] = useState<Diff>(),
     [page, setPage] = useState(0),
     [busy, working] = useState(false);
+  const [reading, setReading] = useState(true);
+  const [readErrors, setReadErrors] = useState({assets:"", plans:"", logs:""});
+  const [diffError, setDiffError] = useState("");
+  const revision = useRef(0);
   const refresh = useCallback(async () => {
-    if (!fieldAPI) return;
-    const [a, p, l] = await Promise.all([
-      fieldAPI.InventoryList(),
-      fieldAPI.InspectionPlans(),
-      fieldAPI.InspectionLogs(),
+    if (!fieldAPI) { setReading(false); return false; }
+    const token = ++revision.current;
+    setReading(true);
+    setDiff(undefined);
+    setDiffError("");
+    const [a, p, l, scans] = await Promise.allSettled([
+      readLocal(fieldAPI.InventoryList()),
+      readLocal(fieldAPI.InspectionPlans()),
+      readLocal(fieldAPI.InspectionLogs()),
+      refreshScans(),
     ]);
-    list(a || []);
-    plansSet(p || []);
-    logSet(l || []);
-  }, []);
+    if (token !== revision.current) return false;
+    // A missing inspection log must not erase a successful asset read.
+    function apply<T>(r: PromiseSettledResult<T[]>, set: (v:T[]) => void) {
+      if (r.status === "fulfilled" && Array.isArray(r.value)) {
+        set(r.value);
+        return "";
+      }
+      set([]);
+      return r.status === "rejected" ? errorText(r.reason) : "本机记录格式不完整";
+    }
+    const errors = { assets:apply(a, list), plans:apply(p, plansSet), logs:apply(l, logSet) };
+    setReadErrors(errors);
+    setReading(false);
+    setPage(0);
+    return !errors.assets && !errors.plans && !errors.logs && scans.status === "fulfilled" && scans.value;
+  }, [refreshScans]);
   useEffect(() => {
-    void refresh().catch((e) => say(String(e)));
+    void refresh();
     command("netpulse-cli inventory -view assets");
+    return () => { revision.current++; };
   }, [refresh, command]);
   useEffect(() => {
     let live = true;
-    fieldAPI
-      ?.InventoryDiff(before, after)
+    setDiff(undefined);
+    setDiffError("");
+    if (!fieldAPI || reading) return;
+    void readLocal(fieldAPI.InventoryDiff(before, after))
       .then((v) => {
         if (live) setDiff(v);
       })
       .catch((e) => {
-        if (live) say(String(e));
+        if (live) setDiffError("扫描差异暂时无法读取。" + errorText(e));
       });
-    return () => {
-      live = false;
-    };
-  }, [before, after, logs]);
+    return () => { live = false; };
+  }, [before, after, reading, logs]);
   async function act(f: () => Promise<unknown>) {
-    if (!fieldAPI || busy) return;
+    if (!fieldAPI || busy || reading) return;
     working(true);
     say("");
     try {
       await f();
-      await refresh();
-      say("已更新");
+      say(await refresh() ? "已更新" : "更改已保存，但部分记录未能重新读取。请刷新台账与日志，无需重复保存。");
     } catch (e) {
-      say(String(e));
+      say("更改未能确认，请刷新后核对。" + errorText(e));
     } finally {
       working(false);
     }
@@ -159,10 +183,12 @@ export function InventoryPage({
             }}
           />
         </label>
-        <button onClick={() => void refresh().catch((e) => say(String(e)))}>
-          刷新台账与日志
+        <button disabled={busy || reading || !fieldAPI} onClick={() => {say(""); void refresh();}}>
+          {reading ? "正在读取…" : "刷新台账与日志"}
         </button>
       </div>
+      {msg && <p role="status" className="asset-note">{msg}</p>}
+      {!reading && readErrors.assets && <p role="alert">资产台账未能读取。{readErrors.assets}</p>}
       <div className="table-scroll">
         <table>
           <thead>
@@ -174,7 +200,7 @@ export function InventoryPage({
             </tr>
           </thead>
           <tbody>
-            {rows.slice(page * 50, page * 50 + 50).map((a) => (
+            {!reading && rows.slice(page * 50, page * 50 + 50).map((a) => (
               <tr key={a.key}>
                 <td>
                   {a.last.address}
@@ -197,12 +223,12 @@ export function InventoryPage({
           </tbody>
         </table>
       </div>
-      {!rows.length && (
+      {!reading && !readErrors.assets && !rows.length && (
         <p className="subtle">
-          从扫描结果或工程宝发现结果归档后，设备会出现在这里。
+          {q ? "未找到符合筛选条件的资产。请修改或清空筛选。" : "从扫描结果或工程宝发现结果归档后，设备会出现在这里。"}
         </p>
       )}
-      {rows.length > 50 && (
+      {!reading && rows.length > 50 && (
         <div>
           <button disabled={!page} onClick={() => setPage(page - 1)}>
             上一页
@@ -217,7 +243,7 @@ export function InventoryPage({
         </div>
       )}
       {draft && (
-        <fieldset>
+        <fieldset disabled={reading || !!readErrors.assets || busy}>
           <legend>编辑 {draft.last.address || draft.last.mac}</legend>
           <div className="alpha-controls">
             {(["name", "area", "tags"] as const).map((k, i) => (
@@ -303,12 +329,13 @@ export function InventoryPage({
           </select>
         </label>
       </div>
-      <DiffView v={diff} />
+      {diffError ? <p role="alert">{diffError}</p> : <DiffView v={diff} />}
       <h3>定时巡检</h3>
       <p className="subtle">
         桌面软件运行期间执行。每个计划检查预先选定的内网目标，同一时间只运行一项巡检。
       </p>
-      {plans.map((p) => (
+      {!reading && readErrors.plans && <p role="alert">巡检计划未能读取。{readErrors.plans}</p>}
+      {!reading && plans.map((p) => (
         <div className="alpha-controls" key={p.name}>
           <strong>{p.name}</strong>
           <span>
@@ -389,7 +416,7 @@ export function InventoryPage({
         </label>
       )}
       <button
-        disabled={busy || !plan.name || !plan.targets}
+        disabled={busy || reading || !!readErrors.plans || !plan.name || !plan.targets}
         onClick={() =>
           void act(async () => {
             await fieldAPI!.SaveInspection(plan);
@@ -400,7 +427,9 @@ export function InventoryPage({
         保存巡检计划
       </button>
       <h3>巡检日志</h3>
-      {logs.length ? (
+      {reading ? <p role="status">正在读取巡检日志…</p> : readErrors.logs ? (
+        <p role="alert">巡检日志未能读取。{readErrors.logs}</p>
+      ) : logs.length ? (
         logs.map((l, i) => (
           <div key={i}>
             {new Date(l.at).toLocaleString()} · {l.plan} · {l.message}{" "}
@@ -419,7 +448,7 @@ export function InventoryPage({
       ) : (
         <p className="subtle">尚无巡检记录。</p>
       )}
-      <p role="status">{msg}</p>
+
     </div>
   );
 }

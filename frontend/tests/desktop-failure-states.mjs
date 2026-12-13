@@ -190,3 +190,45 @@ export async function checkHistoryFailures(page, jump) {
     await page.evaluate(() => { delete window.historyFixture; });
   }
 }
+
+export async function checkInventoryFailures(page, jump) {
+  await page.evaluate(() => {
+    const seen = "2026-12-01T10:10:00Z";
+    const row = {key:"gate", name:"测试入口", area:"南门", tags:"", trusted:false, seen, last:{address:"192.0.2.31", mac:"", vendor:"",name:"", kind:""}};
+    window.inventoryFixture = {row, logFailure:true, writes:0, scans:[{id:"b", source:"首次核对", time:seen, hosts:1}]};
+  });
+  const action = name => page.getByRole("button",{name,exact:true});
+  try {
+    await jump("资产台账");
+    await page.getByText(/巡检日志未能读取.*本次巡检日志读取中断/).waitFor();
+    assert.equal(await page.getByText("尚无巡检记录。").count(),0);
+    await page.getByText("测试入口 南门").waitFor();
+    await page.getByText("早前的差异").first().waitFor();
+    await page.getByPlaceholder("地址、备注、分组或标签").fill("其他地点");
+    await page.getByText(/未找到符合筛选条件/).waitFor();
+    await page.getByPlaceholder("地址、备注、分组或标签").fill("");
+    await page.evaluate(() => {
+      window.inventoryFixture.logFailure = false;
+      window.inventoryFixture.diffFailure = true;
+      window.inventoryFixture.scans[0].source = "第二轮核对";
+    });
+    await action("刷新台账与日志").click();
+    await page.getByText(/扫描差异暂时无法读取.*对照记录读取中断/).waitFor();
+    await page.getByText("尚无巡检记录。").waitFor();
+    assert.equal(await page.getByText("早前的差异").count(),0);
+    assert.ok(await page.locator("option",{hasText:"第二轮核对"}).count()>0);
+    await page.getByRole("row").filter({hasText:"测试入口"}).getByRole("button",{name:"编辑",exact:true}).click();
+    await page.getByLabel("备注名",{exact:true}).fill("入口重命名");
+    await action("保存资产").click();
+    await page.getByText(/更改已保存，但部分记录未能重新读取/).waitFor();
+    await page.getByText(/资产台账未能读取.*本机数据库暂时不可用/).waitFor();
+    assert.equal(await page.getByText(/从扫描结果或工程宝发现结果归档后/).count(),0);
+    assert.equal(await page.getByText("测试入口 南门").count(),0);
+    await page.evaluate(() => { window.inventoryFixture.assetFailure = false; window.inventoryFixture.diffFailure = false; });
+    await action("刷新台账与日志").click();
+    await page.getByText("入口重命名 南门").waitFor();
+    assert.equal(await page.evaluate(() => window.inventoryFixture.writes), 1);
+  } finally {
+    await page.evaluate(() => { delete window.inventoryFixture; });
+  }
+}

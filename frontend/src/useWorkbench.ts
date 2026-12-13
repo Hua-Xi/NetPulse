@@ -9,25 +9,9 @@ import type {
   Session,
   ProbeConfig,
 } from "./types";
-import { api, initial, emptyStats, errorText } from "./format";
+import { api, initial, emptyStats, errorText, readLocal } from "./format";
 import { assistant } from "./Assistant";
 import { restoreProbe, rememberProbe } from "./preferences";
-// SQLite already has a 10 second query deadline. A disconnected desktop
-// bridge must also let the operator retry, even if no response arrives.
-async function readHistory<T>(query: Promise<T>) {
-  let timer = 0;
-  try {
-    return await Promise.race([
-      query,
-      new Promise<never>((_, reject) => {
-        timer = window.setTimeout(() => reject(Error("读取本地记录超时")), 12000);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export function useWorkbench() {
   const [mode, updateMode] = useState<Mode>("home");
   const activePage = useRef(mode);
@@ -144,7 +128,7 @@ export function useWorkbench() {
     setHistoryError("");
     setHistory([]);
     try {
-      const rows = await readHistory(api.ListHistory());
+      const rows = await readLocal(api.ListHistory());
       if (revision !== historyRevision.current) return;
       if (!Array.isArray(rows) || rows.some(h => !h || !h.id || typeof h.kind !== "string" ||
           typeof h.target !== "string" || typeof h.startedAt !== "string")) {
@@ -295,7 +279,7 @@ export function useWorkbench() {
     const current = () => revision === historyRevision.current && page === pageRevision.current;
     setHistoryBusy(true);
     try {
-      const s = await readHistory(api.GetHistory(id));
+      const s = await readLocal(api.GetHistory(id));
       if (!current()) return;
       if (s?.id !== id) throw Error("这条记录无法核对，请刷新探测历史。");
       await setMode(

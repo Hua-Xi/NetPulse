@@ -56,7 +56,25 @@ export const date = (s?: string) =>
   s && !Number.isNaN(Date.parse(s))
     ? new Date(s).toLocaleString("zh-CN", { hour12: false })
     : "—";
-export const errorText = (e: unknown) =>
-  e instanceof Error ? e.message : String(e || "操作未完成，请稍后重试。");
+// SQLite already has a 10 second query deadline. A disconnected desktop
+// bridge must also let the operator retry, even if no response arrives.
+export async function readLocal<T>(query: Promise<T>) {
+  let timer = 0;
+  try {
+    return await Promise.race([
+      query,
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(Error("读取本地记录超时")), 12000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const errorText = (e: unknown) => {
+  const text = e instanceof Error ? e.message : String(e || "操作未完成，请稍后重试。");
+  return text === "SQLite 不可用" ? "本机数据库暂时不可用，请检查数据目录和磁盘空间。" : text;
+};
 export const successful = (s: Sample) =>
   s.status === "success" || s.status === "ok";

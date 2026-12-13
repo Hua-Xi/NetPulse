@@ -6,7 +6,7 @@ import * as api from "../wailsjs/go/main/App";
 import { Dialog, useDecision, usePageExit } from "./Dialog";
 import { presentedText } from "./sharePrivacy";
 import { Icon } from "./Icon";
-import { errorText } from "./format";
+import { errorText, readLocal } from "./format";
 import "./sites.css";
 type Site = Awaited<ReturnType<typeof api.Projects>>[number];
 export function SiteSelector({
@@ -15,7 +15,8 @@ export function SiteSelector({
   notify: (s: string, b?: boolean) => void;
 }) {
   const [sites, set] = useState<Site[]>([]),
-    [active, select] = useState("default"),
+    [active, select] = useState(() => document.documentElement.dataset.siteID || "default"),
+    [catalogError, setCatalogError] = useState(""),
     [edit, show] = useState(""),
     [name, n] = useState(""),
     [note, m] = useState(""),
@@ -26,16 +27,26 @@ export function SiteSelector({
   const siteRead = useRef(0);
   async function load() {
     const generation = ++siteRead.current;
-    const [rows, id] = await Promise.all([
-      api.Projects(),
-      api.CurrentProject(),
-    ]);
-    if (generation !== siteRead.current) return;
-    if (Array.isArray(rows)) set(rows);
-    if (typeof id === "string") select(id);
+    try {
+      const [rows, id] = await readLocal(Promise.all([api.Projects(), api.CurrentProject()]));
+      if (generation !== siteRead.current) return;
+      if (!Array.isArray(rows) || !id || typeof id !== "string" ||
+          !rows.every(row => row && typeof row.id === "string" && typeof row.name === "string")) {
+        throw Error("现场列表不完整");
+      }
+      set(rows);
+      select(id);
+      if (!rows.some(row => row.id === id)) throw Error("列表中找不到当前现场，请检查现场数据目录。");
+      setCatalogError("");
+    } catch (e) {
+      if (generation !== siteRead.current) return;
+      setCatalogError(errorText(e));
+      throw e;
+    }
   }
   useEffect(() => {
-    if (window.go?.main?.App) void load().catch((e) => notify(String(e)));
+    if (window.go?.main?.App) void load().catch(() => { /* Visible in the selector and management dialog. */ });
+    return () => { siteRead.current++; };
   }, [notify]);
   async function run(f: () => Promise<void>, onError: (message: string) => void = notify) {
     lock(true);
@@ -73,19 +84,17 @@ export function SiteSelector({
     <div className="site-switch">
       <select
         aria-label="当前现场"
-        disabled={busy}
+        title={catalogError || undefined}
+        disabled={busy || !sites.length}
         value={active}
         onChange={(e) => void run(() => switchTo(e.target.value))}
       >
-        {sites.length ? (
-          sites.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.name}
-            </option>
-          ))
-        ) : (
-          <option value="default">默认现场</option>
+        {!sites.some(site => site.id === active) && (
+          <option value={active}>{catalogError ? "现场名称待核实" : "正在读取现场…"}</option>
         )}
+        {sites.map(v => (
+          <option key={v.id} value={v.id}>{v.name}{catalogError && v.id === active ? "（待核实）" : ""}</option>
+        ))}
       </select>
       <button
         title="现场管理"
@@ -102,8 +111,9 @@ export function SiteSelector({
         <Dialog title={edit} close={() => show("")}>
           {edit === "现场管理" ? (
             <div className="site-actions">
+              {catalogError && <p role="alert">现场列表未能确认。{catalogError}</p>}
               <button onClick={() => start("新建现场")}>新建</button>
-              <button onClick={() => start("重命名")}>重命名</button>
+              <button disabled={!!catalogError || !sites.some(s => s.id === active)} onClick={() => start("重命名")}>重命名</button>
               <button
                 disabled={busy}
                 onClick={() =>
