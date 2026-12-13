@@ -1,29 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { useEffect, useRef, useState } from "react";
 import { native } from "./api";
-import { drawHandover, handoverSections } from "./handoverImage";
-import { currentObservation, lastObservation, linkKey } from "./scanObservation";
-import type { Adapter, Project, Report } from "./types";
+import { canPreview, drawHandover, handoverSections } from "./handoverImage";
+import type { Observation } from "./scanObservation";
+import type { FieldIssue } from "./followUp";
+import type { Project, Report } from "./types";
 import { Card, Field, Notice } from "./ui";
 import Confirmation from "./Confirmation";
 
-export function HandoverPicture({site, adapter, masked, reports}: {
-  site: Project; adapter?: Adapter; masked: boolean; reports: Report[];
+export function HandoverPicture({site, observation, items, masked, reports, locked}: {
+  site: Project; observation?: Observation; items: FieldIssue[]; masked: boolean; reports: Report[]; locked?:boolean;
 }) {
   const [note, setNote] = useState(""), [privateView, setPrivateView] = useState(true);
   const [image, setImage] = useState<{url:string; masked:boolean; note:string; site:string;
-    reports:Report[]; observation:ReturnType<typeof lastObservation>}>();
+    reports:Report[]; observation?:Observation; items:FieldIssue[]}>();
   const [status, say] = useState("");
   const [confirmShare, confirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef("");
   const hide = masked || privateView;
-  const id = site.id || "legacy." + site.name;
-  const prior = lastObservation(id);
-  const observation = prior?.completed && currentObservation(prior) && prior.link === linkKey(id, adapter) ? prior : undefined;
-  const preview = image && image.masked === hide && image.note === note && image.site === site.name &&
+  const ready=canPreview(reports,observation,items,note,hide);
+  const preview = !locked && image && image.items === items && image.masked === hide && image.note === note && image.site === site.name &&
     image.reports === reports && image.observation === observation ? image.url : "";
-  useEffect(() => {setImage(undefined); say(""); confirm(false);}, [hide, reports, note, observation, site.name]);
+  useEffect(() => {setImage(undefined); say(""); confirm(false);}, [hide, reports, note, observation, site.name, items, locked]);
   useEffect(() => {
     function gallery(e: Event) {
       if (pending.current !== "save") return;
@@ -46,9 +45,10 @@ export function HandoverPicture({site, adapter, masked, reports}: {
     };
   }, []);
   function create() {
+    if (!ready || locked) return;
     try {
-      const url = drawHandover(site.name, handoverSections(reports, observation, note, hide), hide);
-      setImage({url, masked:hide, note, site:site.name, reports, observation});
+      const url = drawHandover(site.name, handoverSections(reports, observation, note, hide, items), hide);
+      setImage({url, masked:hide, note, site:site.name, reports, observation, items});
       say(hide ? "已隐藏设备标识、现场名称和手写原文。" : "原文预览已生成，请核对后分享。");
     } catch (e) { setImage(undefined); say(String(e)); }
   }
@@ -67,8 +67,9 @@ export function HandoverPicture({site, adapter, masked, reports}: {
     <Field label="工程师现场说明"><textarea maxLength={240} rows={2} value={note}
       disabled={busy} onChange={e => setNote(e.target.value)} /></Field>
     <label className="handover-privacy"><input type="checkbox" checked={hide} disabled={masked || busy}
-      onChange={e => setPrivateView(e.target.checked)} /><span>隐藏现场、设备标识及手写说明</span></label>
-    <div className="buttons"><button className="primary" disabled={busy} onClick={create}>生成 PNG 预览</button></div>
+      onChange={e => setPrivateView(e.target.checked)} /><span>隐藏现场、设备标识、整改原文及手写说明</span></label>
+    <div className="buttons"><button className="primary" disabled={busy || !ready || locked} onClick={create}>生成 PNG 预览</button></div>
+    {!ready && <small>{hide && note.trim() ? "当前设置会隐藏手写说明，请增加检查记录或整改项。" : "先做一次检查或登记问题，再生成汇总图。"}</small>}
     {preview && <><img alt="本次现场验收汇总图预览" style={{maxWidth:"100%", height:"auto"}} src={preview}/>
       <div className="buttons"><button disabled={busy} onClick={() => send(false)}>保存到相册</button>
       <button disabled={busy} onClick={() => hide ? send(true) : confirm(true)}>分享现场验收汇总图</button></div></>}

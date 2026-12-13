@@ -54,6 +54,11 @@ export function prepareHandoff(input: HandoffInput): HandoffDraft {
   return { moduleName: input.moduleName, plain: make(false), masked: make(true), privateValues: input.privateValues || [] };
 }
 
+export function clearRecentHandoffs() {
+  recent = [];
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(RECENT_EVENT));
+}
+
 export function rememberHandoff(input: HandoffInput) {
   if (!input.summaryText.trim()) return;
   const entry = prepareHandoff(input);

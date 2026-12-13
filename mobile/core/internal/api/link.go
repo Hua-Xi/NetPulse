@@ -84,7 +84,11 @@ func (s *Server) link(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return p.Project, s.store.Import(p)
+		if err = s.store.Import(p); err != nil {
+			return nil, err
+		}
+		s.resetFieldSessions()
+		return p.Project, nil
 	}
 	return nil, errors.New("未知联动操作")
 }

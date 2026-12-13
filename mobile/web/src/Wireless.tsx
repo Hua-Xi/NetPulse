@@ -601,6 +601,7 @@ const l3API:L3API={
 };
 function l3Device(row:L3Device):Device{return {ip:row.ip,name:row.name,mac:row.mac,vendor:row.vendor,kind:row.kind,state:row.rtt>0?"online":"neighbor",method:row.evidence.join(" / ")}}
 export default function Wireless(props: {
+  startScanner?: boolean;
   onPin?: (d:Device) => void;
   masked: boolean;
   siteId?: string;
@@ -611,7 +612,7 @@ export default function Wireless(props: {
   onCameras: (devices: Device[]) => void;
   onRecovery: (devices: Device[]) => void;
 }) {
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(props.startScanner ? 1 : 0);
   useEffect(()=>{const open=()=>setTab(3);window.addEventListener("netpulse-open-l3",open);return ()=>window.removeEventListener("netpulse-open-l3",open)},[]);
   return (
     <>

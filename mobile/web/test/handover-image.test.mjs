@@ -26,3 +26,26 @@ test("100 条待处理项的最后一行仍在 PNG 画布内，打码排除现�
   assert.match(JSON.stringify(plain),/SERIAL-SECRET/); assert.match(JSON.stringify(plain),/主管已核对/);
   assert.doesNotMatch(JSON.stringify(handoverSections(records,{...snapshot}, "",false)),/施工点位 100/);
 });
+
+test("交接图不接受空白材料，打码不带出负责人、点位和复测原文",async()=>{
+  const api=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].contents).toString("base64"));
+  const item={place:"东门",issue:"摄像机信号断续",owner:"张工",stage:"retest",proof:"已换水晶头"};
+  assert(!api.canPreview([],undefined,[],"",false));
+  assert(!api.canPreview([],undefined,[],"原文",true));
+  assert(api.canPreview([],undefined,[],"原文",false));
+  assert(api.canPreview([],undefined,[item],"",true));
+  const summary=JSON.stringify(api.handoverSections([],undefined,"",true,[item]));
+  assert.match(summary,/待复测 1 条/);
+  assert.doesNotMatch(summary,/东门|张工|水晶头|摄像机信号/);
+  assert.match(JSON.stringify(api.handoverSections([],undefined,"",false,[item])),/张工/);
+});
+
+test("待核对项只统计实际疑点，重复地址合并且排除空闲网格",async()=>{
+  const api=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].contents).toString("base64"));
+  const obs={completed:true,devices:[{ip:"192.0.2.3",mac:"02:00:00:00:00:03",state:"up"},
+    {ip:"192.0.2.3",mac:"02:00:00:00:00:13",state:"up"},
+    {ip:"192.0.2.4",state:"flapping"},{ip:"192.0.2.5",state:"down"}]};
+  const found=api.scanFindings(obs);
+  assert.deepEqual(found.map(i=>i.issue),["地址冲突","疑似休眠或抖动"]);
+  assert.deepEqual(api.scanFindings({...obs,completed:false}),[]);
+});

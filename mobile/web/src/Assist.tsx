@@ -551,7 +551,7 @@ function Handover({ masked, reports, siteId }: Props) {
     <Card title="Excel 现场报告">
       <p>
         包含设备与
-        IPAM、监控点位、光纤损耗、拓扑摘要四张工作表。光纤数据取自本次现场检查记录。
+        IPAM、监控点位、光纤损耗、拓扑摘要。有整改记录时增加「整改与复测」表，分享只保留编号和状态。光纤数据取自当前网卡本次检查。
       </p>
       <Field label="IPAM 网段（选填，IPv4 /24）">
         <input

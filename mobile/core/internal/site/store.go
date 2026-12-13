@@ -146,10 +146,10 @@ func Open(dir string) (*Store, error) {
 	return s, nil
 }
 func (s *Store) persist(p Package) error {
-	return s.persistWithScope(p, s.scope)
+	return s.persistWithScope(p, s.scope, false)
 }
 
-func (s *Store) persistWithScope(p Package, scope string) error {
+func (s *Store) persistWithScope(p Package, scope string, replacing bool) error {
 	if e := p.validate(); e != nil {
 		return e
 	}
@@ -163,28 +163,20 @@ func (s *Store) persistWithScope(p Package, scope string) error {
 	if secretText.Match(b) {
 		return errors.New("现场记录含疑似凭据，请移除后重试")
 	}
-	f, e := os.CreateTemp(filepath.Dir(s.path), ".site-")
-	if e != nil {
-		return e
-	}
-	defer os.Remove(f.Name())
 	if scope == "" {
 		scope = captureScope(p.Project, b)
 	}
-	if _, e = io.WriteString(f, localScopeHeader+scope+scopeSeparator); e == nil {
-		_, e = f.Write(b[1:]) // The private header already starts the JSON object.
-	}
-	if e == nil {
-		e = f.Sync()
-	}
-	ce := f.Close()
+	tmp, e := stageSite(s.Directory(), scope, b)
 	if e != nil {
 		return e
 	}
-	if ce != nil {
-		return ce
+	defer os.Remove(tmp)
+	if replacing {
+		e = s.installReplacement(tmp)
+	} else {
+		e = os.Rename(tmp, s.path)
 	}
-	if e = os.Rename(f.Name(), s.path); e != nil {
+	if e != nil {
 		return e
 	}
 	s.scope = scope
@@ -208,12 +200,7 @@ func (s *Store) Export() json.RawMessage {
 func (s *Store) Import(p Package) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e := s.persistWithScope(p, ""); e != nil {
-		return e
-	}
-	s.generation++
-	s.maps.live = nil
-	return nil
+	return s.replaceLocked(p, "")
 }
 func (s *Store) Update(fn func(*Package) error) (Project, error) {
 	s.mu.Lock()

@@ -34,16 +34,23 @@ export async function checkDesktopFailureStates(page, jump) {
     await page.getByLabel("选择排障树").getByRole("option", { name: "链路检查" }).waitFor({ state: "attached" });
 
     await jump("现场交付");
+    const zip = page.getByRole("button",{name:"导出甲方交付包 ZIP"});
+    const csv = page.getByRole("button",{name:"导出标签机 CSV"});
     await page.waitForFunction(() => typeof window.desktopFaults.finishOld === "function");
+    assert.ok(await zip.isDisabled() && await csv.isDisabled(), "pending report may not be exported");
     await page.getByRole("button", { name: "刷新交付明细" }).click();
     await page.getByText("刷新后的现场 · 1 个资产点位", { exact: true }).waitFor();
     await page.evaluate(() => window.desktopFaults.finishOld());
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     assert.equal(await page.getByText("过时的明细", { exact: false }).count(), 0);
+    assert.ok(await zip.isEnabled() && await csv.isEnabled());
+    await page.getByLabel("IPAM 网段").fill("１９２。０。２。０／２４");
+    assert.ok(await zip.isDisabled() && await csv.isDisabled(), "a changed scope requires a refresh");
     await page.evaluate(() => { window.desktopFaults.report = true; });
     await page.getByRole("button", { name: "刷新交付明细" }).click();
     await page.getByText(/读取现场交付明细失败.*读取交付失败/).waitFor();
     assert.equal(await page.getByRole("button", { name: "A4 资产二维码打印单" }).isDisabled(), true);
+    assert.ok(await zip.isDisabled() && await csv.isDisabled(), "failed report may not be exported");
 
     await page.getByRole("button", { name: "现场管理" }).click();
     const siteDialog = page.getByRole("dialog", { name: "现场管理" });

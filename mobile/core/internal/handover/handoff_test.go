@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"io"
+	"netpulse.mobile/internal/rectify"
 	"netpulse.mobile/internal/site"
 	"strings"
 	"testing"
@@ -64,5 +65,40 @@ func TestFourRealSheets(t *testing.T) {
 	v.SiteID = "other"
 	if _, e := Book(p, v); e == nil {
 		t.Fatal("stale site")
+	}
+}
+
+func TestLocalFollowUpSheetProtectsFreeText(t *testing.T) {
+	items := []rectify.Item{{Stage: "done", Place: "东门机房", Owner: "现场甲", Proof: "实测三分钟", Issue: "图像不清晰"}}
+	for _, v := range []Export{{}, {Share: true}, {Masked: true}} {
+		b, e := BookWithIssues(site.Package{}, v, items)
+		if e != nil {
+			t.Fatal(e)
+		}
+		z, e := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+		if e != nil {
+			t.Fatal(e)
+		}
+		var text string
+		for _, f := range z.File {
+			rc, e := f.Open()
+			if e != nil {
+				t.Fatal(e)
+			}
+			raw, e := io.ReadAll(rc)
+			rc.Close()
+			if e != nil {
+				t.Fatal(e)
+			}
+			text += string(raw)
+		}
+		if !strings.Contains(text, "整改与复测") || !strings.Contains(text, "已复测通过") {
+			t.Fatal("missing evidence")
+		}
+		for _, field := range []string{"东门机房", "现场甲", "实测三分钟", "图像不清晰"} {
+			if strings.Contains(text, field) == (v.Share || v.Masked) {
+				t.Fatal("unexpected disclosure or data loss", field)
+			}
+		}
 	}
 }

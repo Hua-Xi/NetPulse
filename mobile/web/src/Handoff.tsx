@@ -12,18 +12,28 @@ import {
 import { message, native, request } from "./api";
 import { brief, helpBrief, encodedSize, maxBytes } from "./field";
 import { HandoverPicture } from "./HandoverPicture";
+import { ProjectSwitch } from "./ProjectSwitch";
+import { Rectifications } from "./Rectifications";
+import { issueBrief, type FieldIssue, type IssueBoard, type IssueEdit } from "./followUp";
+import { currentObservation, lastObservation, linkKey } from "./scanObservation";
+import { scanFindings } from "./handoverImage";
+import Confirmation from "./Confirmation";
+import "./handoff.css";
 import type { Adapter, Project, Report } from "./types";
 import { Card, Field, Notice, useJob } from "./ui";
 import license from "../LICENSE.txt?raw";
 import notices from "../THIRD-PARTY.txt?raw";
 
+const emptyIssues: FieldIssue[] = [];
 export function Handoff({
-  site, adapter,
+  site, adapter, scan, check,
   masked,
   reports,
   save,
 }: {
   site: Project | null;
+  scan?: ()=>void;
+  check?: ()=>void;
   adapter?: Adapter;
   masked: boolean;
   reports: Report[];
@@ -36,6 +46,47 @@ export function Handoff({
     [siteFeedback, setSiteFeedback] = useState(""),
     [edit, setEdit] = useState(false);
   const job = useJob();
+  const [board,setBoard] = useState<IssueBoard>();
+  const [boardError,reportError] = useState("");
+  const [refresh,reload] = useState(0);
+  const [switching,lock] = useState(false);
+  const [editing,setEditing] = useState(false);
+  const [copyMessage,say] = useState("");
+  const [confirmFile,confirmExport] = useState(false);
+  const id=site?.id || "legacy." + site?.name;
+  const prior=lastObservation(id);
+  const observation=prior?.completed && currentObservation(prior) && prior.link===linkKey(id,adapter) ? prior : undefined;
+  const findings=scanFindings(observation);
+  const items=board?.items || emptyIssues;
+  const hasChecks=!!(reports.length || observation);
+  const blocked=job.busy || switching || editing;
+  const canCopy=!blocked && !!(hasChecks || items.length);
+  useEffect(()=>{
+    if (!site) return;
+    let active=true;
+    setBoard(undefined);
+    reportError("");
+    request<IssueBoard>("rectifications").then(b=>{
+      if(!b.revision || !Array.isArray(b.items)) throw Error("当前版本无法读取整改清单。");
+      if(active) setBoard(b);
+    }).catch(e=>{if(active) reportError(message(e));});
+    return ()=>{active=false;};
+  },[id,refresh,site?.createdAt]);
+  useEffect(()=>say(""),[board,reports,observation]);
+  async function saveIssue(change:IssueEdit) {
+    const b=await request<IssueBoard>("rectifications",change);
+    if (!b?.revision || !Array.isArray(b.items)) throw Error("未确认保存结果，请重新打开清单核对。");
+    setBoard(b);
+  }
+  function exportPackage() {
+    confirmExport(false);
+    void job.run(async ()=>{
+      setStatus("");
+      const bridge=native();
+      if (bridge.exportCurrentSite) bridge.exportCurrentSite();
+      else bridge.exportSite(JSON.stringify(await request("export")));
+    });
+  }
   const trimmedName = name.trim();
   const nameError = !trimmedName || Array.from(trimmedName).length > 80
     ? "现场名称须为 1–80 字。" : "";
@@ -63,13 +114,23 @@ export function Handoff({
     window.addEventListener("netpulse-import", stage);
     return () => window.removeEventListener("netpulse-import", stage);
   }, []);
-  const summary = brief("", true, reports.slice(-12));
+  const summary = [brief("",true,reports.slice(-12)),
+    observation ? "当前网卡已完成扫描，待核对 "+findings.length+" 项。" : "当前网卡暂无完整扫描。",
+    board ? issueBrief(items) : "本机整改清单尚未核实。",
+    "以上为留存记录，验收结论需现场确认。"].join("\n");
+  function copy(help:boolean) {
+    if(!canCopy) return;
+    try {
+      native().copyText(help ? helpBrief(reports) : summary);
+      say(help ? "脱敏求助摘要已复制。" : "简报已复制，可粘贴到微信。");
+    } catch { say("复制失败，请检查系统剪贴板权限。"); }
+  }
   return (
     <>
       <Card title="当前现场" extra={<FolderCog />}>
         <div className="row">
           <b>{masked ? "现场已打码" : site?.name || "读取中"}</b>
-          <button disabled={!site || job.busy} onClick={() => {
+          <button disabled={!site || blocked} onClick={() => {
             setSiteFeedback("");
             setEdit((v) => !v);
           }}>
@@ -124,25 +185,38 @@ export function Handoff({
           </form>
         )}
         <Notice>{siteFeedback}</Notice>
+        {site && !masked && <ProjectSwitch site={site} save={save} lock={lock} disabled={edit || blocked || !!pending}/>}
       </Card>
-      {site && <HandoverPicture key={site.id || site.name} site={site} adapter={adapter} masked={masked} reports={reports}/>}
+      <Card title="交接前核对">
+        <div className="np-mobile-checks">
+          <div><b>{reports.length}</b>检查记录</div>
+          <div><b>{observation ? findings.length : "—"}</b>待核对项</div>
+          <div><b>{board ? items.length : "—"}</b>整改记录</div>
+        </div>
+        <small>{observation ? "最近完整扫描　"+new Date(observation.at).toLocaleString() :
+          "当前网卡暂无完整扫描，暂不判断设备是否在线。"} 检查记录按本次打开期间的网卡分开显示。</small>
+        <div className="buttons">
+          {scan && <button disabled={blocked} onClick={scan}>去扫描设备</button>}
+          {check && <button disabled={blocked} onClick={check}>去检查网络</button>}
+        </div>
+        {site && !board && !boardError && <small>正在读取本机整改清单…</small>}
+        {boardError && <Notice>{masked ? "本机整改清单读取失败。" : boardError}
+          <button onClick={()=>reload(v=>v+1)}>重新读取清单</button></Notice>}
+        {board && <Rectifications board={board} findings={findings} masked={masked} save={saveIssue}
+          locked={job.busy || switching || edit} setEditing={setEditing}>
+          <small>随本机现场保存。完整清单可在「Excel 台账」另存，跨端现场包不含整改记录。</small>
+        </Rectifications>}
+      </Card>
+      {site && <HandoverPicture key={id} site={site} observation={observation} masked={masked} reports={reports}
+        items={items} locked={blocked || !board}/>}
       <Card title="微信群聊简报" extra={<ClipboardList />}>
-        <pre className="brief">{summary}</pre>
-        <button
-          className="primary"
-          onClick={() =>
-            job.run(async () => {
-              native().copyText(summary);
-              setStatus("简报已复制，可粘贴到微信。");
-            })
-          }
-        >
-          复制脱敏微信简报
-        </button>{" "}
-        <button onClick={() => job.run(async () => {
-          native().copyText(helpBrief(reports));
-          setStatus("脱敏求助摘要已复制。");
-        })}>复制脱敏求助摘要</button>
+        {reports.length>12 && <small>简报只列最近 12 条检查。</small>}
+        {hasChecks || items.length ? <pre className="brief">{summary}</pre> : <small>还没有可交接的检查或整改记录。</small>}
+        <div className="buttons">
+          <button className="primary" disabled={!canCopy} onClick={()=>copy(false)}>复制脱敏微信简报</button>
+          <button disabled={!canCopy || !reports.length} onClick={()=>copy(true)}>复制脱敏求助摘要</button>
+        </div>
+        <Notice>{copyMessage}</Notice>
       </Card>
       <Card title="现场交接包" extra={<LockKeyhole />}>
         <p>
@@ -151,7 +225,7 @@ export function Handoff({
         </p>
         <div className="buttons">
           <button
-            disabled={job.busy}
+            disabled={blocked || edit}
             onClick={() =>
               job.run(async () => {
                 setPending(null);
@@ -162,21 +236,15 @@ export function Handoff({
             <FileUp size={17} />
             导入
           </button>
-          <button
-            disabled={job.busy}
-            onClick={() =>
-              job.run(async () => {
-                const bridge = native();
-                if (bridge.exportCurrentSite) bridge.exportCurrentSite();
-                else bridge.exportSite(JSON.stringify(await request("export")));
-              })
-            }
-          >
+          <button disabled={blocked || edit || !site} onClick={()=>masked?confirmExport(true):exportPackage()}>
             <FileDown size={17} />
             导出
           </button>
         </div>
         <small>.netpulse.json · 16 MiB 以内</small>
+        {confirmFile && <Confirmation title="导出完整现场包？" cancel={()=>confirmExport(false)} submit={exportPackage} submitLabel="确认导出">
+          <p>现场包包含真实设备地址和现场备注，外发打码不会修改文件内容。请核实接收人。</p>
+        </Confirmation>}
         {pending && (
           <div className="result">
             <h3>导入并替换当前现场？</h3>
@@ -187,11 +255,11 @@ export function Handoff({
               {Array.isArray(pending.reservations)
                 ? pending.reservations.length
                 : 0}{" "}
-              条地址备注。
+              条地址备注。手机只会保留上一个现场，请先另存更早的材料。
             </p>
             <div className="buttons">
               <button
-                disabled={job.busy}
+                disabled={blocked || edit}
                 className="primary"
                 onClick={() =>
                   job.run(async () => {

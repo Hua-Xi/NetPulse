@@ -1,4 +1,4 @@
-import { AI_HANDOFF_EVENT, type HandoffDraft } from "./aiHandoff";
+import { AI_HANDOFF_EVENT, clearRecentHandoffs, scrubAIText, type HandoffDraft } from "./aiHandoff";
 import version from "../../VERSION?raw";
 import { keepFocusedInputVisible } from "./focusInput";
 import { APIPAHome } from "./APIPA";
@@ -44,6 +44,8 @@ import Remote from "./Remote";
 import Cctv from "./Cctv";
 import Switchboard from "./Switchboard";
 import { Budget, Fiber } from "./Calculators";
+import { resetFieldObservations } from "./scanObservation";
+import { forgetDraft } from "./Rectifications";
 import { Handoff } from "./Handoff";
 import { OpenSourceNotice, openSourcePreference } from "./OpenSourceNotice";
 import { message, request } from "./api";
@@ -68,14 +70,15 @@ function persist(k: string, v: string) {
     /* Theme and masking stay active in memory. */
   }
 }
+const emptyReports: Report[] = [];
 const labels = ["现场诊断", "无线与扫描", "交换机 / 监控", "工具与交接"];
 const icons = [Activity, ChartNoAxesColumnIncreasing, NetworkIcon, Wrench];
-const taskNames = { "forgot-password": "忘记密码", playbooks: "分支排障树", watchdiag:"一键整网监控诊断" };
+const taskNames = { "forgot-password": "忘记密码", playbooks: "分支排障树", watchdiag:"一键整网监控诊断", handover:"交接与整改" };
 type Task = keyof typeof taskNames;
 type DeviceSelection = {context:string;devices:Device[];pinned?:boolean};
 function taskFromURL(): Task | null {
   const hash = window.location.hash;
-  return hash === "#forgot-password" ? "forgot-password" : hash === "#playbooks" ? "playbooks" : hash === "#watchdiag" ? "watchdiag" : null;
+  return hash === "#handover" ? "handover" : hash === "#forgot-password" ? "forgot-password" : hash === "#playbooks" ? "playbooks" : hash === "#watchdiag" ? "watchdiag" : null;
 }
 
 function App() {
@@ -92,6 +95,7 @@ function App() {
   const [page, setPage] = useState(0),
     [switchTab, setSwitchTab] = useState(0),
     [tool, setTool] = useState(0),
+    [deliveryTab, openDeliveryTab] = useState(0),
     [diagnosticTab, setDiagnosticTab] = useState(0),
     [speedTab, setSpeedTab] = useState(0),
     [lossTab, setLossTab] = useState(0),
@@ -120,12 +124,15 @@ function App() {
   const [network, setNetwork] = useState<Network>({ interfaces: [], dns: [] }),
     [chosen, setChosen] = useState(""),
     [project, setProject] = useState<Project | null>(null),
-    [reports, setReports] = useState<Report[]>([]),
+    [reportLog, setReportLog] = useState<{key:string; rows:Report[]}[]>([]),
+    [siteGeneration, setSiteGeneration] = useState(0),
+    [scanEntry, setScanEntry] = useState(false),
     [error, setError] = useState(""),
     [projectError, setProjectError] = useState(""),
     [networkError, setNetworkError] = useState(""),
     [loadingCore, setLoadingCore] = useState(false);
   const latestNetworkRead = useRef(0);
+  const siteRevision = useRef(0);
   const coreReadPending = useRef(false);
   const retryDelay = useRef(2000);
   const refresh = useCallback(async () => {
@@ -147,10 +154,12 @@ function App() {
     if (coreReadPending.current) return;
     coreReadPending.current = true;
     setLoadingCore(true);
+    const startRevision = siteRevision.current;
     const readProject = request<Project>("project").then(value => {
+      if (startRevision !== siteRevision.current) return;
       setProject(value);
       setProjectError("");
-    }, e => setProjectError(message(e)));
+    }, e => { if(startRevision===siteRevision.current) setProjectError(message(e)); });
     try { await Promise.all([refresh(), readProject]); }
     finally { coreReadPending.current = false; setLoadingCore(false); }
   }, [refresh]);
@@ -211,19 +220,42 @@ function App() {
   },[contextKey]);
   useEffect(()=>{setRecoveryCandidates(undefined); setCameraImport(undefined);},[contextKey]);
   const linkKey = JSON.stringify([adapter?.name, adapter?.ip, adapter?.gateway, adapter?.dns ?? network.dns]);
-  const log = useCallback(
-    (title: string, text: string, publicText: string) =>
-      setReports((r) => [
-        ...r,
-        { title, text, publicText, at: time() },
-      ]),
-    [],
-  );
+  // Keep recent checks on the site and interface that produced them. A stale
+  // asynchronous completion must not enter a replacement site with the same ID.
+  const reportKey = JSON.stringify([contextKey,project?.createdAt,siteGeneration]);
+  const reports = reportLog.find(v => v.key === reportKey)?.rows || emptyReports;
+  const log = useCallback((title: string, text: string, publicText: string) => {
+    if (siteRevision.current !== siteGeneration) return;
+    const row = {title:scrubAIText(title,true),text,publicText:scrubAIText(publicText,true),at:time()};
+    setReportLog(old => {
+      if (siteRevision.current !== siteGeneration) return old;
+      const prior = old.find(v=>v.key===reportKey)?.rows || [];
+      return [{key:reportKey,rows:[...prior,row].slice(-100)},...old.filter(v=>v.key!==reportKey)].slice(0,8);
+    });
+  }, [reportKey, siteGeneration]);
   const save = (p: Project, imported: boolean) => {
     setProject(p);
-    if (imported) { setPin(old=>old?{...old,stale:true}:old); setJumpTarget(""); setReports([]); setBatchInput(""); setCameraImport(undefined); setRecoveryCandidates(undefined); }
+    setProjectError("");
+    if (!imported) return;
+    setSiteGeneration(++siteRevision.current);
+    resetFieldObservations();
+    forgetDraft();
+    clearRecentHandoffs();
+    setAIHandoff(undefined);
+    setSwitchLink(undefined);
+    setSwitchProposal(undefined);
+    setPin(undefined);
+    setJumpTarget("");
+    setReportLog([]);
+    setBatchInput("");
+    setCameraImport(undefined);
+    setRecoveryCandidates(undefined);
+    setFocusIP("");
+    setTransferPlaybook("");
+    setVerifiedScope("");
   };
-  function nav(i: number) {
+  function nav(i: number, scanner=false) {
+    setScanEntry(scanner);
     setPage(i);
     window.scrollTo(0, 0);
   }
@@ -301,7 +333,7 @@ function App() {
   function openLayer() { setJumpTarget(""); setLayerEntry(v => v + 1); setDiagnosticTab(0); nav(0); }
   function openLoss(tab: number) { setLossTab(tab); setDiagnosticTab(2); nav(0); }
   const assist = (mode: "ai" | "playbook" | "recovery" | "handover") =>
-    <Assist key={siteId} mode={mode} masked={mask} reports={reports.slice(-12)} siteId={siteId} openTool={openTool} handoffDraft={aiHandoff} switchLink={switchLink}
+    <Assist key={siteId+"."+siteGeneration} mode={mode} masked={mask} reports={reports.slice(-12)} siteId={siteId} openTool={openTool} handoffDraft={aiHandoff} switchLink={switchLink}
       onSwitchProposal={proposal=>{setSwitchProposal(proposal);setSwitchGroup(0);setSwitchTab(0);nav(2);}} />;
   function openRecovery(devices: Device[]) {
     setRecoveryCandidates({context:contextKey,devices:devices.length?devices:currentPin?[currentPin]:[],pinned:!devices.length && !!currentPin});
@@ -319,7 +351,16 @@ function App() {
     if (kind === "console") { setSwitchGroup(0); setSwitchTab(0); nav(2); }
     else { setLayerEntry(0); setDiagnosticTab(0); nav(0); }
   }
-  function goTool(index: number) { setTool(index); setToolSub(0); }
+  function goTool(index: number) {
+    if(index===4){openDeliveryTab(0);openTask("handover");return;}
+    setTool(index); setToolSub(0);
+  }
+  function leaveDelivery(index:number,scanner=false) {
+    originScroll.current=0;
+    originButton.current=null;
+    nav(index,scanner);
+    leaveTask();
+  }
   function openTreeTool(index: number) {
     originScroll.current = 0;
     originButton.current = null;
@@ -411,6 +452,7 @@ function App() {
             </div>
             <h1>{labels[page]}</h1>
           </div>
+          {page===0 && <button type="button" className="np-to-handoff" onClick={()=>goTool(4)}>交接与整改</button>}
           <span className="mode-tag">
             <i />
             {light ? "户外模式" : "机房模式"}
@@ -426,7 +468,15 @@ function App() {
         )}
         
         {task && <div className="workspace-tools">
-          {task === "watchdiag" ? <WatchDiag masked={mask} adapter={adapter} siteId={siteId}/> : task === "forgot-password" ?
+          {task === "handover" ? <>
+            <Tabs labels={["现场交接","Excel 台账","现场图"]} value={deliveryTab} onChange={openDeliveryTab}/>
+            {projectError && <Notice>现场数据读取失败。<button disabled={loadingCore} onClick={()=>void load()}>重新读取现场</button></Notice>}
+            {deliveryTab === 0 ?
+              <Handoff key={siteGeneration} adapter={adapter} site={project} masked={mask} reports={reports} save={save}
+                scan={()=>{setWirelessTab(0);leaveDelivery(1,true);}} check={()=>{setDiagnosticTab(0);setJumpTarget("");leaveDelivery(0);}}/> :
+              deliveryTab === 1 ? assist("handover") :
+              <SiteMap masked={mask} siteId={siteId} onTopology={ip=>{setFocusIP(ip);setWirelessTab(1);leaveDelivery(1);}}/>}
+          </> : task === "watchdiag" ? <WatchDiag masked={mask} adapter={adapter} siteId={siteId}/> : task === "forgot-password" ?
             <CameraRecovery key={contextKey} sharedXML={sharedXML} dismissSharedXML={dismissSharedXML} adapter={adapter} incoming={recoveryCandidates?.context===contextKey && (!recoveryCandidates.pinned || !!currentPin) ? recoveryCandidates.devices : []} masked={mask}/> :
             <BranchTree initialTreeName={apipaEntry ? apipaTreeName : undefined} apipaStale={!!apipaEntry && apipaEntry!==apipaKey} maskInterface={mask} selectedDevice={currentPin} onEditingChange={setEditingPlaybook} onRoot={()=>openTreeTool(7)}
               key={siteId} siteId={siteId||"current"} adapter={adapter}
@@ -455,7 +505,7 @@ function App() {
               </>}
         </> : page === 1 ? <>
           <Tabs labels={["Wi-Fi 与扫描","网络拓扑图","变动时光机"]} value={wirelessTab} onChange={setWirelessTab}/>
-          {wirelessTab === 0 ? <Wireless onPin={d=>{if(siteId && adapter)setPin({context:contextKey,adapter:adapter.name,networkId:adapter.networkId,device:d,stale:false});}} siteId={siteId} key={siteId} masked={mask} adapter={adapter} log={log} onProbe={(ip) => jump("probe", ip)}
+          {wirelessTab === 0 ? <Wireless startScanner={scanEntry} onPin={d=>{if(siteId && adapter)setPin({context:contextKey,adapter:adapter.name,networkId:adapter.networkId,device:d,stale:false});}} siteId={siteId} key={siteId} masked={mask} adapter={adapter} log={log} onProbe={(ip) => jump("probe", ip)}
               onBatch={(devices) => { setBatchInput(devices.map(d => d.ip).join("\n")); openLoss(1); }}
               onRecovery={openRecovery} onCameras={(devices) => { setCameraImport({context:contextKey,devices}); openCamera(); }}/> : fabric(wirelessTab === 1 ? "topology" : "baseline")}
         </> : page === 2 ? <>
@@ -472,12 +522,10 @@ function App() {
            tool === 2 ? <><Tabs labels={["安防算账","光纤工具"]} value={toolSub} onChange={setToolSub}/>
             {toolSub === 0 ? <Budget masked={mask} log={log}/> : <Fiber masked={mask} log={log}/>}</> :
            tool === 3 ? assist("playbook") :
-           tool === 4 ? <><Tabs labels={["现场交接","Excel 台账","现场图"]} value={toolSub} onChange={setToolSub}/>
-            {toolSub === 0 ? <Handoff adapter={adapter} site={project} masked={mask} reports={reports} save={save}/> :
-             toolSub === 1 ? assist("handover") : <SiteMap masked={mask} siteId={siteId} onTopology={ip=>{setFocusIP(ip);setWirelessTab(1);nav(1);}}/>}</>  : tool === 5 ? <Remote masked={mask}/> : tool === 7 ? <RootPanel adapter={adapter} masked={mask}/> : mask ? <Notice>关闭外发打码后可交换现场文档。</Notice> : <LanLink section={toolSub} onSection={setToolSub} openRecovery={()=>openTask("forgot-password")} adapter={adapter} onSite={site=>save(site,true)} playbook={transferPlaybook}/>}
+           tool === 5 ? <Remote masked={mask}/> : tool === 7 ? <RootPanel adapter={adapter} masked={mask}/> : mask ? <Notice>关闭外发打码后可交换现场文档。</Notice> : <LanLink section={toolSub} onSection={setToolSub} openRecovery={()=>openTask("forgot-password")} adapter={adapter} onSite={site=>save(site,true)} playbook={transferPlaybook}/>}
         </>}
         <div hidden={page!==2||switchGroup!==0}>
-          <Switchboard key={siteId} initialTarget={jumpTarget} tab={switchTab} setTab={setSwitchTab}
+          <Switchboard key={siteId+"."+siteGeneration} initialTarget={jumpTarget} tab={switchTab} setTab={setSwitchTab}
             siteId={siteId} masked={mask} adapter={adapter} log={log}
             proposal={switchProposal} takeProposal={()=>setSwitchProposal(undefined)} onLink={setSwitchLink}/>
         </div>

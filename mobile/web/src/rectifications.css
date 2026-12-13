@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.np-rework { min-width:0; overflow-wrap:break-word; word-break:break-word; }
+.np-rework small { display:block; margin:4px 0; line-height:1.6; font-size:13px; }
+.np-rework h3 { margin:0; font-size:16px; }
+.np-issue-head,.np-issue-row,.np-issue-tools { display:flex; align-items:center; justify-content:space-between; margin:8px 0; }
+.np-issue-head>div,.np-issue-row>div { flex:1 1 auto; min-width:0; }
+.np-issue-row { padding:10px 0 2px; border-top:1px solid rgba(125,152,171,.35); }
+.np-issue-head>button,.np-issue-row>button { flex:none; margin-left:8px; white-space:nowrap; }
+.np-doubts { margin-bottom:16px; padding:10px 12px; border-left:3px solid #ca9129; background:rgba(184,134,42,.075); border-radius:7px; }
+.np-issue-editor { display:flex; flex-wrap:wrap; padding:10px; border:1px solid rgba(80,151,153,.65); border-radius:10px; margin:10px 0; background:rgba(52,154,152,.045); }
+.np-issue-editor label { display:block; font-size:14px; line-height:1.5; padding:4px; flex:1 1 46%; min-width:0; }
+.np-issue-editor input,.np-issue-editor select,.np-issue-editor textarea { display:block; width:100%; max-width:100%; min-width:0; box-sizing:border-box; margin:4px 0; }
+.np-issue-editor .np-issue-full { flex:1 1 100%; padding:4px; min-width:0; }
+.np-issue-full button { margin:5px 7px 0 0; }
+.np-issue-tools input { flex:1 1 auto; min-width:0; }
+.np-issue-tools select { flex:0 0 auto; width:110px; margin-left:8px; }
+@media(max-width:600px){
+  .np-issue-editor label { flex:1 1 100%; }
+  .np-issue-editor { padding:6px; }
+  .np-issue-row>button,.np-issue-head>button { padding-left:9px;padding-right:9px;font-size:13px; }
+  .np-issue-tools input { font-size:14px; }
+  .np-issue-tools select { width:98px; }
+}

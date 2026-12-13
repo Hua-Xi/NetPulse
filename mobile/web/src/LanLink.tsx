@@ -99,7 +99,7 @@ function Sync({adapter,onSite,playbook}:Props) {
     {pending&&<Confirmation title="用收到的现场包替换当前现场？" cancel={()=>setPending("")} submit={()=>{
       const transfer=pending;setPending("");
       void job.run(async()=>{onSite(await request<Project>("link",{direction:"restore",data:transfer}));setNote("已恢复收到的现场。");});
-    }}><p>收到的现场资料将成为当前工作区。</p></Confirmation>}
+    }}><p>收到的资料将替换当前工作区。手机只保留一个旧现场，可在「交接与整改」中切回。</p></Confirmation>}
     <Notice>{job.error||note}</Notice>
   </Card>;
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import type { Observation } from "./scanObservation";
 import type { Report } from "./types";
-import { hasIPConflict } from "./deviceIdentity";
+import { deviceKey } from "./deviceIdentity";
+import { issueBrief, stageLabel, type FieldIssue, type Finding } from "./followUp";
 
 type Issue = { label: string; reason: string };
 const knownReasons = ["未发现", "身份冲突", "额外发现", "媒体未确认"];
@@ -14,18 +15,47 @@ export function rememberRosterIssues(observation: Observation, issues: Issue[] |
   }
 }
 
+export function canPreview(reports: Report[], scan: Observation | undefined, issues: FieldIssue[], note: string, masked: boolean) {
+  return reports.length > 0 || !!scan?.completed || issues.length > 0 || (!masked && !!note.trim());
+}
+
+// O(n) over the scan. A non-responsive address is not necessarily a device.
+export function scanFindings(scan?: Observation): Finding[] {
+  if (!scan?.completed) return [];
+  const first = new Map<string,string>(), conflicts = new Set<string>();
+  for (const d of scan.devices) {
+    const key=deviceKey(d);
+    if (d.ipConflict || (first.has(d.ip) && first.get(d.ip)!==key)) conflicts.add(d.ip);
+    first.set(d.ip,key);
+  }
+  const out:Finding[]=[];
+  const seen = new Set<string>();
+  const add=(ip:string,issue:string,action:string)=>{
+    const key=JSON.stringify([ip,issue]);
+    if (!seen.has(key)) {out.push({ip,issue,action});seen.add(key);}
+  };
+  for (const d of scan.devices) {
+    if (conflicts.has(d.ip)) add(d.ip,"地址冲突","核对机身标签和 MAC，先分清设备再改地址");
+    if (d.identityAmbiguous) add(d.ip,"身份待核对","核实序列号和接线，排除换机或重复上报");
+    if (d.state==="flapping") add(d.ip,"疑似休眠或抖动","检查供电和接头，用相同网卡与范围复扫");
+  }
+  for (const i of rosterIssues.get(scan) || []) add(i.label,i.reason,"核对施工清单与实际点位，复测后更新对账");
+  return out;
+}
 export type HandoverSection = { title: string; lines: string[] };
 export function handoverSections(reports: Report[], scan: Observation | undefined,
-  note: string, masked: boolean): HandoverSection[] {
-  const checks = reports.map(r => r.at + "  " + r.title + " · " + r.publicText);
+  note: string, masked: boolean, items: FieldIssue[]=[]): HandoverSection[] {
+  const checks = reports.slice(-12).map(r => r.at + "  " + r.title + " · " + r.publicText);
+  if (reports.length>12) checks.unshift("当前网卡共留存 "+reports.length+" 条检查，本图列最近 12 条。");
   const anomalies: string[] = [];
   const follow: string[] = [];
   if (scan?.completed) {
     checks.push(new Date(scan.at).toLocaleString() + "  " + (scan.multicast ? "协议发现" : "网段扫描") +
       " · " + scan.devices.length + " 条观测");
+    const conflictIPs = new Set(scanFindings(scan).filter(f=>f.issue==="地址冲突").map(f=>f.ip));
     scan.devices.forEach((d, i) => {
       const reasons = [];
-      if (hasIPConflict(d, scan.devices)) reasons.push("地址冲突");
+      if (conflictIPs.has(d.ip)) reasons.push("地址冲突");
       if (d.identityAmbiguous) reasons.push("身份待核对");
       if (d.state === "flapping") reasons.push("疑似休眠或抖动");
       if (!reasons.length) return;
@@ -42,12 +72,22 @@ export function handoverSections(reports: Report[], scan: Observation | undefine
     anomalies.push("当前现场和网卡没有可用于交接的完整扫描。");
     follow.push("待完成现场扫描，再按清单核对设备。");
   }
-  return [
+  const sections = [
     { title: "检查记录", lines: checks.length ? checks : ["本次尚无检查记录。"] },
     { title: "异常设备", lines: anomalies },
     { title: "待跟进事项", lines: follow },
     { title: "现场说明", lines: [note.trim() ? (masked ? "工程师手写说明已隐藏。" : note.trim()) : "未填写。"] },
   ];
+  if (items.length) {
+    const lines=[issueBrief(items)];
+    if (!masked) {
+      for (const i of items.slice(0,12)) lines.push([i.place,i.issue,stageLabel(i.stage),i.owner,i.proof].filter(Boolean).join(" · ").slice(0,180));
+      if (items.length>12 || items.some(i=>i.place.length+i.issue.length+i.owner.length+i.proof.length>150))
+        lines.push("图片摘要最多列 12 条，每条最多 180 字。完整清单请见本机 Excel 台账。");
+    } else lines.push("整改点位、人员和说明已隐藏。");
+    sections.push({title:"整改与复测（人工记录）",lines});
+  }
+  return sections;
 }
 
 type Line = { text: string; style: "section" | "body" };

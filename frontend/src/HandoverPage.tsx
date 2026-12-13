@@ -5,7 +5,8 @@ import { QR } from "./FieldKit";
 import { Dialog, useDecision, usePageExit } from "./Dialog";
 import { maskAddresses } from "./sharePrivacy";
 
-import { Rectifications, issueBrief, type IssueEdit } from "./Rectifications";
+import { Rectifications } from "./Rectifications";
+import { issueBrief, type IssueEdit } from "./followUp";
 import { normalizeCIDRInput, networkTextInput } from "./networkInput";
 import { rectify, handover } from "../wailsjs/go/models";
 import type { Mode } from "./types";

@@ -96,8 +96,11 @@ func (s *Server) handleAssist(r *http.Request, sub string) (any, error) {
 		if e := parse(r, &v); e != nil {
 			return nil, errors.New("报表参数无效")
 		}
-		p, _ := s.store.Snapshot()
-		b, e := handover.Book(p, v)
+		p, board, e := s.store.HandoverSnapshot()
+		if e != nil {
+			return nil, e
+		}
+		b, e := handover.BookWithIssues(p, v, board.Items)
 		if e != nil {
 			return nil, e
 		}

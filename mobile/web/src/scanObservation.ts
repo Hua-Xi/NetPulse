@@ -51,6 +51,11 @@ export function currentObservation(v:Observation) {
   return currentEvidence.has(v) && history.get(v.site)===v;
 }
 const media = new Map<string, {at: number; text: string; snapshot:Observation; frames:number}>();
+export function resetFieldObservations() {
+  history.clear();
+  currentEvidence.clear();
+  media.clear();
+}
 export function lastObservation(site: string) { return history.get(site); }
 
 export function rememberObservation(observation: Observation) {
@@ -129,7 +134,7 @@ export function deviceChecks(snapshot: Observation, d: ObservedDevice) {
   const discovery = snapshot.multicast ? (online(d) ? "收到 " + (d.method || "设备") + " 应答" : "未收到应答") : "未测";
   const checked = media.get(JSON.stringify([snapshot.link, deviceKey(d), d.serial || ""]));
   const attributable = !ambiguousIdentity(d, snapshot.devices) && !hasIPConflict(d, snapshot.devices);
-  const rtsp = attributable && checked
+  const rtsp = attributable && checked && checked.snapshot === snapshot && currentObservation(snapshot)
     ? checked.text + "（取样于 " + new Date(checked.at).toLocaleString() + "）" : "未测";
   return [
     ["发现应答", discovery], ["管理端口", d.managementCheck || "未测"], ["RTSP 媒体帧", rtsp]

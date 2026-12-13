@@ -492,7 +492,6 @@ function Shell() {
               {mode!=="netcard" && <RemoteGuard revision={0} refresh={async()=>{}}/>}
               {mode!=="home" && <SentinelNotice open={()=>go("home")}/>}
               {mode==="home" && <WatchDiag key={destination.seq} visible={destination.tab==="watchdiag"} masked={shareMask}/>}
-              {mode==="fiber" && <FiberPage analyze={analyze} masked={shareMask} notify={m.notify}/>}
               {mode === "home" && (
                 <Home
                   heal={<HealPanel/>}
@@ -512,6 +511,7 @@ function Shell() {
               )}
 
               <Suspense fallback={<p role="status">正在打开本机工具…</p>}>
+              {mode==="fiber" && <FiberPage analyze={analyze} masked={shareMask} notify={m.notify}/>}
               {mode==="printer" && <PrinterPage masked={shareMask}/>}
               {mode==="office" && <OfficePage/>}
               {(mode==="inventory" || mode==="matrix") && <TimelinePanel/>}

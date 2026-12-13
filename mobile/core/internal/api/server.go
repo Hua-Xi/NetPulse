@@ -23,6 +23,7 @@ import (
 	"netpulse.mobile/internal/network"
 	"netpulse.mobile/internal/networkinput"
 	"netpulse.mobile/internal/p2pdrop"
+	"netpulse.mobile/internal/rectify"
 	"netpulse.mobile/internal/remote"
 	"netpulse.mobile/internal/rootprobe"
 	"netpulse.mobile/internal/routeload"
@@ -149,7 +150,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch path {
 	case "watchdiag/status", "lanbench/status", "routeload/status", "cctv/live/status", "batch-ping/status", "activities", "root/capture-status", "root/capture-result", "assist/catalog", "trees", "trees/library", "root/status", "measure/status", "measure/records", "fieldtools/status", "interfaces", "specs", "manual", "ipam", "export", "map/status", "cctv/rtsp-tips":
 		method = "GET"
-	case "project", "map":
+	case "project", "map", "rectifications", "project/previous":
 		if r.Method == "GET" {
 			method = "GET"
 		}
@@ -551,6 +552,29 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			}
 		}
 		return report, nil
+	case "rectifications":
+		if r.Method == "GET" {
+			return s.store.Rectifications()
+		}
+		var edit rectify.Edit
+		if e := parse(r, &edit); e != nil {
+			return nil, e
+		}
+		return s.store.ChangeRectification(edit)
+	case "project/previous":
+		if r.Method == "GET" {
+			return s.store.Previous()
+		}
+		var op struct{ Revision, Action, Name string }
+		if e := parse(r, &op); e != nil {
+			return nil, e
+		}
+		project, e := s.store.SwitchProject(op.Revision, op.Action, op.Name)
+		if e != nil {
+			return nil, e
+		}
+		s.resetFieldSessions()
+		return project, nil
 	case "project":
 		if r.Method == "GET" {
 			p, _ := s.store.Snapshot()
@@ -575,10 +599,7 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		if e = s.store.Import(p); e != nil {
 			return nil, e
 		}
-		s.batchPing.Stop()
-		s.capture.clear()
-		s.captureFile.close()
-		s.power.clear()
+		s.resetFieldSessions()
 		return p.Project, nil
 	case "ipam/occupancy":
 		return s.checkOccupancy(ctx, r)
@@ -641,4 +662,11 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 		return estimate.Size(v)
 	}
 	return nil, nil
+}
+
+func (s *Server) resetFieldSessions() {
+	s.batchPing.Stop()
+	s.capture.clear()
+	s.captureFile.close()
+	s.power.clear()
 }

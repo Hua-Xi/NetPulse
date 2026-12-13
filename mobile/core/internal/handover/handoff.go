@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"netpulse.mobile/internal/privacy"
+	"netpulse.mobile/internal/rectify"
 	"netpulse.mobile/internal/site"
 	"sort"
 	"strconv"
@@ -52,6 +53,11 @@ func chosen(v, fallback string) string {
 	return fallback
 }
 func Book(p site.Package, in Export) ([]byte, error) {
+	return BookWithIssues(p, in, nil)
+}
+
+// The local-only sheet is populated by the store, never by an untrusted export request.
+func BookWithIssues(p site.Package, in Export, issues []rectify.Item) ([]byte, error) {
 	if len(in.Cameras) > 9 || len(in.Measurements) > 64 {
 		return nil, errors.New("报告行数超出范围")
 	}
@@ -153,6 +159,17 @@ func Book(p site.Package, in Export) ([]byte, error) {
 		d.rows = append(d.rows, row)
 	}
 	ss := []sheet{a, b, c, d}
+	if len(issues) > 0 {
+		follow := sheet{"整改与复测", [][]string{{"点位", "现场问题", "负责人", "处理状态", "处理与复测说明", "最近更新"}}, []int{28, 44, 18, 20, 56, 32}}
+		for i, item := range issues {
+			row := []string{item.Place, item.Issue, item.Owner, item.Label(), item.Proof, item.UpdatedAt}
+			if mask {
+				row = []string{"记录 " + strconv.Itoa(i+1), "已隐藏", "", item.Label(), "", ""}
+			}
+			follow.rows = append(follow.rows, row)
+		}
+		ss = append(ss, follow)
+	}
 	for k := range ss {
 		if len(ss[k].rows) == 1 {
 			row := make([]string, len(ss[k].widths))
