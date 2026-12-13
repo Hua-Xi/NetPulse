@@ -155,6 +155,20 @@ async function verify() {
     "单机测试显示了台数结果");
   await click("交给 AI 分析");
   check(handoff?.moduleName === "单机测速 + 网关带载" && handoff?.masked.includes("4.0 Mbps"), "单机结果未进入 AI 交接");
+  status.client = {running:false, error:"测速地址无法建立连接", result:{method:"single", downloadedBytes:0, ended:new Date().toISOString()}};
+  await until(() => host.textContent?.includes("测速地址无法建立连接"));
+  check(!host.querySelector('[aria-label="单机测速结果"]'), "单机测失败后显示了空结果卡");
+  fill(input(/^自有测速文件网址/)!, "https://authorized.example/speed.bin");
+  const confirm=input(/^我确认该测速地址/)!;
+  if(!confirm.checked) confirm.click();
+  await click("开始测试");
+  await until(() => host.textContent?.includes("建议等 15 秒"));
+  check(!host.textContent?.includes("测速地址无法建立连接"), "旧错误遮住了冷却提示");
+  check(runs.length===2,"首次冷却提示时意外发起了测试");
+  await click("开始测试");
+  await until(() => host.textContent?.includes("正在限量下载"));
+  await click("立即停止");
+
   await click("路由负载");
   await until(() => !!input(/^接收端 IP/));
   check(!host.textContent?.includes("4.0 Mbps") && !input(/^自有测速文件网址/), "路由负载显示了单机结果");

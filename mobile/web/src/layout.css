@@ -277,6 +277,12 @@ main {
 .network-card .field > span {
   color: #c0cec2;
 }
+.network-card .hero-content > button:disabled {
+  color: #343e39;
+  border: 1px solid #68766e;
+  background: #e4e6da;
+  opacity: 1;
+}
 .network-card select {
   color: var(--ink);
 }

@@ -232,6 +232,9 @@ export function RouteLoadPanel({ api, method, preferred = "", masked = false, si
   const baseline = view?.baseline || localBaseline;
   const running = !!client?.running && !!result;
   const otherRun = !!client?.running && !result;
+  const resultError = result ? client?.error : "";
+  const showResult = !!result && (running || paired || !!result.downloadedBytes || result.limited || !(resultError || error));
+  const statusMessage = notice === retestHint ? notice : error || resultError || statusError || notice;
   const ready = !action && !client?.running;
   const taskControls = [running ? "routeload" : "", paired && listener ? "routeload-rx" : ""].filter(Boolean).join(" ");
   const requiresConfirmation = !paired || mode === "extreme";
@@ -244,6 +247,7 @@ export function RouteLoadPanel({ api, method, preferred = "", masked = false, si
 
   function start() {
     if (!canStart) return;
+    setError("");
     if (latest?.ended && Date.now() - Date.parse(latest.ended) < 15000 && notice !== retestHint) {
       setNotice(retestHint);
       return;
@@ -336,10 +340,9 @@ export function RouteLoadPanel({ api, method, preferred = "", masked = false, si
       </div>
     </form>
 
-    {(error || statusError || (result && client?.error) || notice) &&
-      <p role="status">{error || statusError || (result && client?.error) || notice}</p>}
+    {statusMessage && <p role="status">{statusMessage}</p>}
 
-    {(running || result) && <section className="routeload-card routeload-results" aria-label={paired ? "路由负载测试结果" : "单机测速结果"}>
+    {showResult && <section className="routeload-card routeload-results" aria-label={paired ? "路由负载测试结果" : "单机测速结果"}>
       {!!result?.warnings?.length && <p className="routeload-warning">测前提醒 · {result.warnings.join("；")}</p>}
       {running && <p role="status">{result?.confirming ? "当前档指标触线，正在追加观察…" :
         result?.current ? "正在测试 " + result.current + " 台" :

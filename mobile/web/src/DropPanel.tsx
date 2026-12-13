@@ -7,7 +7,7 @@ type Item={id:string;direction:string;peer:string;name:string;kind:string;size:n
 type RecentPeer={name:string;address:string;os:string};
 export type Snapshot={recent?:RecentPeer[];queue?:{active:boolean;current:number;total:number;name:string;problems?:string[]};active:boolean;addresses:string[];self:Peer;peers:Peer[];items:Item[];autoUntil:number;discovery?:string};
 export type DropAPI={
-  status():Promise<Snapshot>;start():Promise<unknown>;stop():Promise<unknown>;connect(a:string):Promise<Peer>;
+  status():Promise<Snapshot>;discoveryActive?(active:boolean):void;start():Promise<unknown>;stop():Promise<unknown>;connect(a:string):Promise<Peer>;
   text(a:string,t:string):Promise<unknown>;file(a:string):Promise<unknown>;forget(a:string):Promise<unknown>;decide(id:string,yes:boolean):Promise<unknown>;
   cancel(id:string):Promise<unknown>;auto(enabled:boolean):Promise<unknown>;
   save(id:string,name:string):Promise<unknown>;copy(t:string):Promise<unknown>;link(url:string):void;
@@ -20,8 +20,13 @@ let background=true;
 export default function DropPanel({api}:{api:DropAPI}){
  const [view,setView]=useState<Snapshot>(),[addr,setAddr]=useState(""),[note,setNote]=useState(""),[msg,setMsg]=useState(""),[bg,setBG]=useState(background),[qr,setQR]=useState("");
  const refs=useRef(api);refs.current=api;
- const live=useRef(true), scan=useRef(false);
- async function refresh(){const next=await refs.current.status();if(live.current){setView(next);for(const t of next.items||[]){if(t.direction==="in"&&t.kind==="text"&&t.status==="done")markTextSeen(t.id)}}}
+ const live=useRef(true), scan=useRef(false), statusRequest=useRef(0);
+ async function refresh(){
+  const id=++statusRequest.current;
+  const next=await refs.current.status();
+  if(live.current && id===statusRequest.current){
+   refs.current.discoveryActive?.(next.active);
+   setView(next);for(const t of next.items||[]){if(t.direction==="in"&&t.kind==="text"&&t.status==="done")markTextSeen(t.id)}}}
  useEffect(()=>{
    live.current=true;let timer:ReturnType<typeof setTimeout>;let disposed=false;
    async function poll(){try{await refresh()}catch(e){if(!disposed)setNote(String(e))}finally{if(!disposed)timer=setTimeout(poll,700)}}

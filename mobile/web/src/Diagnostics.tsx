@@ -371,12 +371,12 @@ export default function Diagnostics({
               />
             </div>
             {(!gateway || cellular) && <p>{guidance}</p>}
-            {nic && <AskAIButton moduleName="首页网卡体检" summaryText={[
+            <AskAIButton moduleName="首页网卡体检" disabled={!nic} summaryText={nic ? [
               "当前网络类型 "+(nic.transport==="wifi"?"Wi-Fi":cellular?"移动网络":"有线或其他接口"),
               "本机记录 "+network.interfaces.length+" 个接口 · "+(gateway?"已读取默认网关":"未读取默认网关"),
               nic.ip.indexOf("169.254.")===0?"本机使用 169.254 链路本地地址，需核对 DHCP": "",
               network.interfaces.some(a=>/^198\.(?:18|19)\./.test(a.ip)||/^(?:Meta|Wintun|tun)/i.test(a.name))?"检测到可能的代理虚拟网卡":"",
-            ].filter(Boolean).join("\n")}/>}
+            ].filter(Boolean).join("\n") : ""}/>
             {(!nic || cellular) && typeof window.NetPulseNative?.openWifiSettings === "function" && (
               <div className="row">
                 <button className="bare" onClick={() => window.NetPulseNative?.openWifiSettings?.()}>
