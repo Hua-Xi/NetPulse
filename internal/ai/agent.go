@@ -45,6 +45,7 @@ type View struct {
 	Error     string     `json:"error"`
 	Cards     []Card     `json:"cards"`
 	Previous  []Exchange `json:"previous"`
+	Handoff   bool       `json:"handoff,omitempty"`
 }
 type Engine struct {
 	mu        sync.Mutex
@@ -80,6 +81,11 @@ func (e *Engine) Start(p Preset, key string, t Turn, gateways []string) error {
 	if err := p.validate(); err != nil {
 		return err
 	}
+	// A result handoff is a one-off question. Neither prior messages nor
+	// ambient site data should follow it into a different service request.
+	if t.Handoff {
+		t.Evidence, t.Scope, t.AllRead, t.Automatic, t.Mode = "", nil, false, false, "teach"
+	}
 	if len(t.Prompt) > 8192 || strings.TrimSpace(t.Prompt) == "" || len(t.Evidence) > 64000 || len(t.Scope) > 64 || (t.Mode != "teach" && t.Mode != "agent") {
 		return errors.New("问题、页面数据或模式无效")
 	}
@@ -104,8 +110,11 @@ func (e *Engine) Start(p Preset, key string, t Turn, gateways []string) error {
 	e.pending = 0
 	e.decision = ""
 	e.clues = nil
-	e.view = View{StartedAt: time.Now().UnixMilli(), Question: redact(t.Prompt, key, false), TurnID: e.view.TurnID + 1, State: "thinking", Previous: append([]Exchange{}, e.history...)}
-	history := append([]Exchange(nil), e.history...)
+	var history []Exchange
+	if !t.Handoff {
+		history = append(history, e.history...)
+	}
+	e.view = View{StartedAt: time.Now().UnixMilli(), Question: redact(t.Prompt, key, false), TurnID: e.view.TurnID + 1, State: "thinking", Previous: history, Handoff: t.Handoff}
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
@@ -128,7 +137,7 @@ func (e *Engine) Start(p Preset, key string, t Turn, gateways []string) error {
 				evidence += "\n" + c.Name + " " + short(c.Summary, 640)
 			}
 		}
-		if evidence != "" {
+		if evidence != "" && !t.Handoff {
 			e.history = append(e.history, Exchange{redact(t.Prompt, key, false), short(evidence, 4096)})
 			if len(e.history) > 8 {
 				e.history = e.history[len(e.history)-8:]
@@ -310,12 +319,19 @@ func (e *Engine) loop(ctx context.Context, p Preset, key string, t Turn, gateway
 	for _, h := range history {
 		msgs = append(msgs, message{Role: "user", Text: mask(h.Prompt)}, message{Role: "assistant", Text: mask(h.Answer)})
 	}
-	t.Scope = append(append([]string{}, t.Scope...), explicitTargets(t.Prompt)...)
-	scope, _ := json.Marshal(t.Scope)
-	msgs = append(msgs, message{Role: "user", Text: mask(t.Prompt + "\n用户选定目标：" + string(scope) + "\n页面实测资料：\n" + t.Evidence)})
+	if t.Handoff {
+		msgs = append(msgs, message{Role: "user", Text: mask(t.Prompt)})
+	} else {
+		t.Scope = append(append([]string{}, t.Scope...), explicitTargets(t.Prompt)...)
+		scope, _ := json.Marshal(t.Scope)
+		msgs = append(msgs, message{Role: "user", Text: mask(t.Prompt + "\n用户选定目标：" + string(scope) + "\n页面实测资料：\n" + t.Evidence)})
+	}
 	system := instructions + "\n" + voicePrompt(p.Voice) + "\n用户写作偏好：" + mask(p.SystemPrompt)
 	limit := p.MaxSteps
-	if t.Mode == "teach" {
+	if t.Handoff {
+		limit = 0
+		system = "请仅依据用户本次提交的摘要解答，区分实测值、推断和需要复核的事项。不要调用工具。" + voicePrompt(p.Voice)
+	} else if t.Mode == "teach" {
 		limit = 1
 		system += " 教学模式：聚焦一个步骤，解释做什么、为什么、怎么看结果。每次只提一个测量。"
 	} else {
@@ -336,7 +352,9 @@ func (e *Engine) loop(ctx context.Context, p Preset, key string, t Turn, gateway
 		prompt := system
 		if steps >= limit {
 			offered = nil
-			prompt += " 本轮工具额度已用尽。只总结已有证据，给最终结论。"
+			if !t.Handoff {
+				prompt += " 本轮工具额度已用尽。只总结已有证据，给最终结论。"
+			}
 		}
 		if jsonMode {
 			catalog, _ := json.Marshal(offered)
@@ -396,6 +414,9 @@ func (e *Engine) loop(ctx context.Context, p Preset, key string, t Turn, gateway
 			return nil
 		}
 		if steps >= limit {
+			if t.Handoff {
+				return errors.New("本次只分析提交的摘要，未执行模型请求的额外操作。")
+			}
 			return errors.New("已达到本轮工具步数上限，模型仍请求调用")
 		}
 		if textCalls {

@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import Assist from "../src/Assist";
 import { AI_HANDOFF_EVENT, AskAIButton, type HandoffDraft } from "../src/aiHandoff";
 
-let reviewed: {question:string; inventory:boolean; ghost:boolean; topology:boolean; reports:unknown[]} | undefined;
+let reviewed: {question:string; inventory:boolean; ghost:boolean; topology:boolean; watchdiag:boolean; reports:unknown[]} | undefined;
 (window as any).NetPulseNative = {
   getConnection: () => JSON.stringify({port: Number(location.port), token: "fixture-ui"}),
   getPreference: () => "",
@@ -32,6 +32,7 @@ const host=document.querySelector("#root")!;
 const root=createRoot(host);
 function Fixture() {
   const [open,setOpen]=useState(false);
+  const [masked,setMasked]=useState(true);
   const [entry,setEntry]=useState<HandoffDraft>();
   useLayoutEffect(()=>{
     function pick(ev:Event) {
@@ -41,7 +42,7 @@ function Fixture() {
     window.addEventListener(AI_HANDOFF_EVENT,pick);
     return ()=>window.removeEventListener(AI_HANDOFF_EVENT,pick);
   },[]);
-  return <>{open ? <Assist mode="ai" reports={[]} masked handoffDraft={entry}/> :
+  return <><button onClick={()=>setMasked(false)}>结束外发打码</button>{open ? <Assist mode="ai" reports={[]} masked={masked} handoffDraft={entry}/> :
     <><AskAIButton moduleName="三层透视" summaryText="网段 192.168.20.0/24 · 7 台设备 · 12 ms"/>
       <button onClick={()=>setOpen(true)}>直接打开 AI</button></>}</>;
 }
@@ -67,6 +68,18 @@ async function run() {
   if(!preview.question.includes(fixtureSummary) || preview.question.includes("192.168.20") ||
     preview.inventory || preview.ghost || preview.topology || preview.reports.length)
     throw Error("预览发送内容越过了脱敏边界");
+  (await until(()=>button("确认并发送"),"首个预览")).blur();
+  button("结束外发打码")!.click();
+  (await until(()=>button("清空并退出摘要"),"退出摘要")).click();
+  const ask=await until(()=>host.querySelector("textarea"),"普通提问");
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(ask,"请整理链路波动。");
+  ask.dispatchEvent(new Event("input",{bubbles:true}));
+  const toggle=await until(()=>Array.from(host.querySelectorAll("label")).find(n=>n.textContent?.includes("分段丢包"))?.querySelector("input"),"诊断摘要选项");
+  toggle.click();
+  (await until(()=>button("预览发送内容"),"更新预览")).click();
+  await until(()=>reviewed?.watchdiag&&button("确认并发送"),"带诊断的预览");
+  toggle.click();
+  await until(()=>!button("确认并发送"),"取消勾选后撤回旧预览");
 }
 run().then(()=>{document.body.dataset.result="AI_HANDOFF_PASS";},
   error=>{document.body.dataset.result=String(error);});

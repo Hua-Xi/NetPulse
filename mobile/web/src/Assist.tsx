@@ -3,7 +3,7 @@ import { normalizeNetworkInput, normalizeCIDRInput, networkTextInput } from "./n
 import {configPrompt,extractSwitchConfig,switchVendors} from "./aiSwitch";
 import type {SwitchLink,SwitchProposal} from "./aiSwitch";
 import "./assist.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { native, request } from "./api";
 import { Card, Field, Notice, useJob } from "./ui";
 import { loadWall } from "./cctvWall";
@@ -83,6 +83,7 @@ function Assistant({ masked, reports, initialQuestion, handoffDraft, switchLink,
     [answer, setAnswer] = useState(""),
     [note, setNote] = useState(""),
     [loadError, setLoadError] = useState("");
+  const reviewRevision = useRef(0);
   const job = useJob(),
     xhr = useRef<XMLHttpRequest | null>(null);
   useEffect(() => {
@@ -125,9 +126,12 @@ function Assistant({ masked, reports, initialQuestion, handoffDraft, switchLink,
       xhr.current?.abort();
     };
   }, []);
-  useEffect(() => {
+  // Invalidate the preview in the same commit as the changed opt-in.
+  useLayoutEffect(() => {
+    reviewRevision.current++;
     setPreview("");
     setAnswer("");
+    return () => { reviewRevision.current++; };
   }, [
     base,
     model,
@@ -138,6 +142,8 @@ function Assistant({ masked, reports, initialQuestion, handoffDraft, switchLink,
     diagnostics,
     switchLogs,
     ghost,
+    watchdiag,
+    !!handoff,
     reports,
     masked,
     configure,
@@ -160,6 +166,7 @@ function Assistant({ masked, reports, initialQuestion, handoffDraft, switchLink,
       const entered = key ? question.split(key).join("[密钥]") : question;
       const safeQuestion = masked || handoff ? scrubAIText(entered, masked, handoff?.privateValues) : entered;
       const includeAttachments = !masked && !handoff;
+      const review = reviewRevision.current;
       const r = await request<{ reviewed: string }>("assist/preview", {
         question: includeAttachments&&configure&&switchLink ? configPrompt(switchLink.vendor)+"\n现场需求："+safeQuestion : safeQuestion,
         inventory: includeAttachments && inventory,
@@ -171,6 +178,7 @@ function Assistant({ masked, reports, initialQuestion, handoffDraft, switchLink,
           .slice(-8)
           .map((r) => ({ title: r.title, summary: r.publicText, at: r.at })),
       });
+      if (review !== reviewRevision.current) return;
       setPreview(r.reviewed);
       setAnswer("");
       setNote("");
@@ -184,6 +192,7 @@ function Assistant({ masked, reports, initialQuestion, handoffDraft, switchLink,
         (scope.includes(credential) || model.includes(credential))
       )
         throw Error("请只在 API Key 栏输入密钥。");
+      const review = reviewRevision.current;
       const r = await request<{ answer: string }>(
         "assist/ask",
         {
@@ -197,6 +206,7 @@ function Assistant({ masked, reports, initialQuestion, handoffDraft, switchLink,
           xhr.current = x;
         },
       );
+      if (review !== reviewRevision.current) return;
       setAnswer(r.answer);
       setPreview("");
       if(!masked&&!handoff&&configure&&switchLink&&onSwitchProposal){
@@ -297,7 +307,8 @@ function Assistant({ masked, reports, initialQuestion, handoffDraft, switchLink,
           </button>
         </div>
         <div className="cctv-wrap"><AIRecentButton onPick={useHandoff}/></div>
-        {handoff && <p>本次仅带入结果摘要。未配置 AI Key 时，请先填写上方设置。</p>}
+        {handoff && <><p>本次仅带入结果摘要。未配置 AI Key 时，请先填写上方设置。</p>
+          <button type="button" onClick={()=>{setHandoff(undefined);setQuestion("");setNote("");}}>清空并退出摘要</button></>}
         <Field label="想问什么">
           <textarea
             value={question}

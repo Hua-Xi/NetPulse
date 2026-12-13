@@ -33,6 +33,17 @@ test("AI 交接保留实测统计，始终删除凭证，打码时隐藏可识�
   assert.doesNotMatch(r.masked,/192\.168|fe80|WarehouseRadio|PLC-West|FT-0023|office-r1/);
 });
 
+test("打码兼容无分隔符 MAC 和带前缀的地址，保留时间和测量值", () => {
+  assert.equal(ai.scrubAIText("MAC:02:00:de:ad:be:ef IPv6:fe80::1%eth0",true),
+    "MAC:[MAC 已打码] IPv6:[IP 已打码]");
+  const raw="12:54:06 IP_192.0.2.193 MAC_02009CEEFF04 0200.9cee.ff04 02-00-9c-ee-ff-04 02:00:9c:ee:ff:04 34.8 ms";
+  const draft=ai.prepareHandoff({moduleName:"接口",summaryText:raw});
+  assert.ok(draft.plain.includes(raw));
+  assert.match(draft.masked,/12:54:06.*34\.8 ms/);
+  assert.doesNotMatch(draft.masked,/192\.0\.2|9cee|9c[:-]ee/i);
+  assert.equal(draft.masked.match(/MAC 已打码/g)?.length,4);
+});
+
 test("最近结果交接事件使用最新摘要，点击直接携带整理过的草稿", ()=>{
   globalThis.window=new EventTarget();
   try {

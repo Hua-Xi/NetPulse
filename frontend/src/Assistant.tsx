@@ -38,6 +38,7 @@ type Card = {
 };
 type View = {
   turnId: number;
+  handoff?: boolean;
   state: string;
   paused: boolean;
   text: string;
@@ -402,6 +403,9 @@ export function Assistant({
     [sending, setSending] = useState(false),
     [auto, setAuto] = useState(false);
   const [handoff, setHandoff] = useState<HandoffDraft>();
+  const isolated = !!handoff || masked;
+  const maskNow = useRef(masked);
+  maskNow.current = masked;
   function useHandoff(entry: HandoffDraft) {
     setHandoff(entry);
     setPrompt(masked ? entry.masked : entry.plain);
@@ -418,7 +422,13 @@ export function Assistant({
     else if (draft) { setHandoff(undefined); setPrompt(draft.text); }
   }, [draft]);
   useEffect(() => {
-    if (masked && handoff) setPrompt(current => scrubAIText(current, true, handoff.privateValues));
+    if (masked) {
+      setAuto(false);
+      setAll(false);
+      setScope("");
+      setCross(false);
+      if (handoff) setPrompt(current => scrubAIText(current, true, handoff.privateValues));
+    }
   }, [masked, handoff]);
   const [quickHint,setQuickHint]=useState(false);
   const promptBox = useRef<HTMLTextAreaElement>(null);
@@ -485,7 +495,7 @@ export function Assistant({
         setNote("请先启用一个 API 预设，也可复制本页诊断包离线分析。");
         return;
       }
-      const evidence = attach && !handoff
+      const evidence = attach && !isolated
         ? await pagePacket(
             automatic ? "monitor" : page,
             automatic ? "" : id,
@@ -493,15 +503,18 @@ export function Assistant({
             assistant,
           )
         : "";
-      const targets = handoff ? [] : scope.split(/[\s,，]+/).filter(Boolean);
-      if (!handoff && attach && target && !automatic) targets.push(target);
+      const protect = masked || maskNow.current;
+      const summaryOnly = !!handoff || protect;
+      const targets = summaryOnly ? [] : scope.split(/[\s,，]+/).filter(Boolean);
+      if (!summaryOnly && attach && target && !automatic) targets.push(target);
+      if (summaryOnly && automatic) return;
       await assistant.AIStart({
-        prompt: handoff ? scrubAIText(question, masked, handoff.privateValues) : question.trim(),
-        evidence,
+        prompt: summaryOnly ? scrubAIText(question, protect, handoff?.privateValues) : question.trim(),
+        evidence: summaryOnly ? "" : evidence,
         scope: automatic ? [] : targets,
-        mode: handoff ? "teach" : mode,
-        allRead: !handoff && !automatic && mode === "agent" && all,
-        handoff: !!handoff,
+        mode: summaryOnly ? "teach" : mode,
+        allRead: !summaryOnly && !automatic && mode === "agent" && all,
+        handoff: summaryOnly,
         automatic,
       });
       setView(await assistant.AIView());
@@ -533,9 +546,15 @@ export function Assistant({
         guideMessage("");guide(true);return;
       }
       guide(false);
-      const evidence=await assistant.AIPacket("environment","",0);
+      const evidence = masked || maskNow.current ? "" : await assistant.AIPacket("environment","",0);
       if(pending.current?.seq!==request.seq)return;
-      await assistant.AIStart({prompt:request.text,evidence,mode:"agent",scope:[],automatic:false,allRead:all});
+      const protect = masked || maskNow.current;
+      await assistant.AIStart({
+        prompt: protect ? scrubAIText(request.text,true) : request.text,
+        evidence: protect ? "" : evidence,
+        mode: protect ? "teach" : "agent", scope:[], automatic:false,
+        allRead: !protect && all, handoff:protect
+      });
       pending.current=undefined;setView(await assistant.AIView());setPrompt("");setNote("");
     } catch(e){setNote(String(e));} finally {lock.current=false;setSending(false)}
   }
@@ -556,18 +575,22 @@ export function Assistant({
     void start("分析本页实测结果，引用测量值，并给出下一步排查方法。", true);
   }, [trigger]);
   useEffect(() => {
-    if (!auto) return;
+    if (!auto || isolated) return;
     const onEvent = () => {
       if (!active && !lock.current && settings.active)
         void start("分析最新监控告警，给出证据和下一步。", true, true);
     };
     window.addEventListener("netpulse-monitor-alert", onEvent);
     return () => window.removeEventListener("netpulse-monitor-alert", onEvent);
-  }, [auto, active, settings.active, mode]);
+  }, [auto, active, settings.active, mode, isolated]);
   async function control(action: string) {
     if (!view || !assistant) return;
     try {
-      await assistant.AIControl(view.turnId, action, handoff ? scrubAIText(prompt, masked, handoff.privateValues) : prompt);
+      if (action === "steer" && isolated) {
+        setNote("请先结束当前任务，再单独发送本次摘要。");
+        return;
+      }
+      await assistant.AIControl(view.turnId, action, action === "steer" ? prompt : "");
       if (action === "steer") setPrompt("");
       setView(await assistant.AIView());
     } catch (e) {
@@ -650,6 +673,12 @@ export function Assistant({
             report={setNote}
           />
         )}
+        {isolated ? <div className="ai-note">
+          <span>{masked ? "外发打码中，只发送脱敏问题。" : "仅分析本次摘要。"}不附带历史对话和现场资料，不执行工具。</span>
+          {handoff && <button type="button" disabled={active || sending} onClick={()=>{
+            setHandoff(undefined);setPrompt("");setNote("");setQuickHint(false);
+          }}>清空并退出摘要</button>}
+        </div> : <>
         <div className="ai-tabs">
           {[
             ["teach", "教学带路"],
@@ -699,7 +728,8 @@ export function Assistant({
             监控页出现新告警时自动分析
           </label>
         </details>
-        {view?.previous?.map((h, i) => (
+        </>}
+        {!isolated && view?.previous?.map((h, i) => (
           <details key={i}>
             <summary>{h.prompt}</summary>
             <Markdown text={h.answer} />
@@ -712,7 +742,7 @@ export function Assistant({
             />
           </details>
         ))}
-        {view?.turnId ? (
+        {view?.turnId && (active || !!view.handoff === isolated) ? (
           <section className="ai-response">
             <small>{view.paused ? "已暂停" : stateLabel[view.state]}</small>
             <h3>{view.question}</h3>
@@ -827,15 +857,15 @@ export function Assistant({
         ) : null}
       </div>
       <footer>
+        {isolated ? <p className="ai-muted">{masked ? "仅发送脱敏文字" : "仅发送本次摘要"}，不附带现场记录。</p> :
         <label className="ai-check">
           <input
             type="checkbox"
             checked={cross}
-            disabled={!!handoff}
             onChange={(e) => setCross(e.target.checked)}
           />
           随问题附上本页实测数据
-        </label>
+        </label>}
         <div className="prompt-chips">
           <AIRecentButton onPick={useHandoff}/>
           {[
@@ -867,12 +897,12 @@ export function Assistant({
         <div className="ai-actions">
           <button
             className="ai-primary"
-            disabled={!prompt.trim() || sending || !assistant}
+            disabled={!prompt.trim() || sending || !assistant || (active && isolated)}
             onClick={() =>
               active ? void control("steer") : void start(prompt, cross)
             }
           >
-            {active ? "补充或转向" : "发送问题"}
+            {active ? (isolated ? "等待当前任务结束" : "补充或转向") : "发送问题"}
           </button>
         </div>
       </footer>

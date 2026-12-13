@@ -36,6 +36,8 @@ try {
   const { maskAddresses } = await server.ssrLoadModule("/src/sharePrivacy.ts");
   assert.equal(maskAddresses("\\\\PRINT-SERVER\\Finance"),"共享主机/共享目录");
   assert.equal(maskAddresses("IP_192.168.56.77"),"IP_192.168.*.*");
+  assert.equal(maskAddresses("MAC:02:00:de:ad:be:ef MAC:0200deadbeef IP:fe80::1%eth0"),
+    "MAC:02:00:de:**:**:** MAC:02:00:de:**:**:** IP:fe80:0:*:*");
   const { probeReport, monitorReport, scanReport, brief, protectReport } =
     await server.ssrLoadModule("/src/shareReport.ts");
   const raw =
@@ -162,6 +164,19 @@ try {
       await page.locator("#value").getAttribute("title"),
       "192.168.*.*",
     );
+    const values = await page.locator("#form").evaluate(el => {
+      const transfer = (type,start,end) => {
+        el.focus();
+        el.setSelectionRange(start,end);
+        const data = new DataTransfer();
+        const event = new ClipboardEvent(type,{clipboardData:data,bubbles:true,cancelable:true});
+        el.dispatchEvent(event);
+        return [event.defaultPrevented,data.getData("text/plain")];
+      };
+      return [transfer("copy",0,el.value.length),transfer("copy",8,el.value.length),
+        transfer("cut",0,el.value.length),el.value];
+    });
+    assert.deepEqual(values, [[true,"192.168.*.*"],[true,"[地址已打码]"],[true,"192.168.*.*"],""]);
     await page.locator("#form").fill("10.8.9.55");
     await page.waitForFunction(
       () => document.querySelector("#value").textContent === "10.8.*.*",

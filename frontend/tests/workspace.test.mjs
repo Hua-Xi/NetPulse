@@ -1735,6 +1735,18 @@ try {
     await jump("首页总览");
     await promptBox.fill("偶尔掉线");await page.getByRole("button",{name:"交给 AI 查"}).click();
     await page.waitForFunction(()=>window.sentHome?.length===2);assert.equal(await setup.count(),0);
+    await jump("AI 指挥台");
+    await eye.click();
+    await page.getByText("仅发送脱敏文字，不附带现场记录。",{exact:true}).waitFor();
+    await page.getByLabel("现场问题或补充线索",{exact:true}).fill("MAC:02009CEEFF04 IP_192.0.2.66 延迟 38.5 ms");
+    await page.getByRole("button",{name:"发送问题",exact:true}).click();
+    await page.waitForFunction(()=>window.sentHome?.length===3);
+    const summaryOnly=await page.evaluate(()=>window.sentHome[2]);
+    assert.ok(summaryOnly.handoff && summaryOnly.mode==="teach" && !summaryOnly.evidence && !summaryOnly.allRead);
+    assert.deepEqual(summaryOnly.scope,[]);
+    assert.doesNotMatch(summaryOnly.prompt,/02009C|192\.0\.2/);
+    assert.match(summaryOnly.prompt,/38\.5 ms/);
+    await eye.click();
     await jump("首页总览");await page.locator(".symptom-grid").getByRole("button",{name:/上不了网/}).click();
     await page.waitForFunction(()=>window.homeChecks===1);
     const help=page.getByRole("button",{name:/还是不会修/});

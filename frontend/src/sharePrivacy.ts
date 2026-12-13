@@ -7,6 +7,11 @@ const ipv4Pattern = /(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)/g;
 const ipv6Pattern =
   /(?<![a-z\d:.])(?:[a-f\d]{0,4}:){2,}(?:[a-f\d:.]*[a-f\d]|:)?(?:%[\w.-]+)?(?![a-z\d:])/gi;
 export function maskAddresses(value: string): string {
+  // A label colon is not the first octet of a MAC or an IPv6 group.
+  return value.split(/((?:MAC|BSSID|IP(?:v[46])?|gateway|网关|物理地址|地址)\s*:)(?=[\da-f:])/gi)
+    .map((part,i) => i % 2 ? part : maskSegment(part)).join("");
+}
+function maskSegment(value: string): string {
   return value
     .replace(/\\\\[^\\\s]+\\[^\\\s]+/g,"共享主机/共享目录")
     .replace(
@@ -101,6 +106,33 @@ function paintField(field: Field) {
     "--masked-value",
     'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")',
   );
+}
+// Only the presentation is masked. Native copy/cut would otherwise expose
+// the actual React value, including a selection of just the last few digits.
+function copyVisibleField(event: ClipboardEvent) {
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)
+      || !field.matches(formSelector)) return;
+  const { value, selectionStart: start, selectionEnd: end } = field;
+  if (start === null || end === null || start === end) return;
+  const display = maskAddresses(value);
+  if (display === value) return;
+  event.preventDefault();
+  if (!event.clipboardData) return;
+  const selected = maskAddresses(value.slice(start,end));
+  // Masking each part independently only works if neither boundary cuts an address.
+  const complete = maskAddresses(value.slice(0,start)) + selected + maskAddresses(value.slice(end)) === display;
+  event.clipboardData.setData("text/plain", complete ? selected : "[地址已打码]");
+  if (event.type === "cut" && !field.readOnly && !field.disabled) {
+    field.setRangeText("", start, end, "end");
+    field.dispatchEvent(new Event("input", { bubbles:true }));
+  }
+}
+
+function preventRawDrag(event: DragEvent) {
+  const field = event.target;
+  if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)
+    && field.matches(formSelector) && maskAddresses(field.value) !== field.value) event.preventDefault();
 }
 export function useSharePrivacy(on: boolean) {
   useLayoutEffect(() => {
@@ -211,6 +243,9 @@ export function useSharePrivacy(on: boolean) {
       if (e.target instanceof Element) processElement(e.target);
     };
     document.addEventListener("input", sync, true);
+    document.addEventListener("copy", copyVisibleField, true);
+    document.addEventListener("cut", copyVisibleField, true);
+    document.addEventListener("dragstart", preventRawDrag, true);
     // React and WebView2 can set a control's value property without a DOM mutation.
     function refreshFields() {
       for (const f of fields) {
@@ -231,6 +266,9 @@ export function useSharePrivacy(on: boolean) {
       clearInterval(timer);
       fields.clear();
       document.removeEventListener("input", sync, true);
+      document.removeEventListener("copy", copyVisibleField, true);
+      document.removeEventListener("cut", copyVisibleField, true);
+      document.removeEventListener("dragstart", preventRawDrag, true);
       delete root.dataset.shareMask;
       const walker = document.createTreeWalker(
         document.body,

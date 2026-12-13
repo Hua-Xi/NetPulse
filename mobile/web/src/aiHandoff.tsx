@@ -32,13 +32,15 @@ export function scrubAIText(text: string, masked = false, privateValues: readonl
       .forEach(value => { result = result.split(value).join("[已打码]"); });
     result = result
       .replace(/(?:SSID|Wi-?Fi\s*名称|无线网络名|序列号|设备序列号|Serial(?:\s*(?:No\.?|Number))?|\bSN\b|主机名|hostname|host\s*name|computer\s*name)\s*[:：=]\s*[^\r\n|，；]*/gi, "[设备标识已打码]")
-      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[IP 已打码]")
+      .split(/((?:MAC|BSSID|IP(?:v[46])?|gateway|网关|物理地址|地址)\s*:)(?=[\da-f:])/gi)
+      .map((part,i) => i % 2 ? part : part
+      .replace(/(?:\d{1,3}\.){3}\d{1,3}/g, "[IP 已打码]")
+      // Include compact MACs and labels such as MAC_001122334455 on legacy WebViews.
+      .replace(/(^|[^a-z\d])(?:[a-f\d]{12}|(?:[a-f\d]{4}[-.]){2}[a-f\d]{4}|(?:[a-f\d]{2}[:-]){5}[a-f\d]{2})(?![a-f\d])/gi, "$1[MAC 已打码]")
       .replace(/(?:[a-f\d]{0,4}:){2,}[a-f\d:.]*(?:%[\w.-]+)?/gi, value => {
         try { new URL("http://[" + value.split("%")[0] + "]/"); return "[IP 已打码]"; }
         catch { return value; }
-      })
-      .replace(/\b(?:[0-9a-f]{4}[-.]){2}[0-9a-f]{4}\b/gi, "[MAC 已打码]")
-      .replace(/\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi, "[MAC 已打码]")
+      })).join("")
       .replace(/\b(?:[a-z0-9_-]+\.)+(?:local|lan|internal|home|intranet|[a-z]{2,20})\.?\b/gi, "[主机名已打码]");
   }
   return result.trim();
