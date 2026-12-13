@@ -5,6 +5,7 @@ import { QR } from "./FieldKit";
 import { Dialog, useDecision, usePageExit } from "./Dialog";
 import { maskAddresses } from "./sharePrivacy";
 
+import { IssueTransfer } from "./IssueTransfer";
 import { Rectifications } from "./Rectifications";
 import { issueBrief, type IssueEdit } from "./followUp";
 import { normalizeCIDRInput, networkTextInput } from "./networkInput";
@@ -287,6 +288,7 @@ export function HandoverPage({ masked, go }: { masked: boolean; go: (page: Mode)
       {report.board && <Rectifications board={report.board} findings={review?.findings || []} masked={masked}
         save={updateIssue} locked={busy} setEditing={setEditing}>
         <small>记录保存在本机当前现场，随交付 ZIP 导出。跨端现场包不含整改清单。</small>
+        <IssueTransfer board={report.board} save={updateIssue} site={printableProject} locked={frozen}/>
       </Rectifications>}
       <details open>
         <summary>进场与离场对比</summary>

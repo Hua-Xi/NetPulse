@@ -136,6 +136,7 @@ export interface Native {
   saveQrImage?(png: string): void;
   openCameraHelp?(vendor: string): void;
   pickLinkDocument?(): void;
+  pickRectifications?(): void;
   getLegacyPlaybooks?(): string;
   ackLegacyPlaybooks?(): boolean;
   getLegacyPlaybookStatus?(): string;

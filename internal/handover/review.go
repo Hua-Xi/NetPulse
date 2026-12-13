@@ -101,7 +101,15 @@ func review(ctx context.Context, db *storage.Store, r *Report) error {
 }
 func ChangeRectifications(ctx context.Context, db *storage.Store, edit rectify.Edit, extra ...*storage.Store) (rectify.Board, error) {
 	if !edit.Remove {
-		b, e := json.Marshal(edit.Item)
+		var payload any = edit.Item
+		if edit.Transfer != "" {
+			f, err := rectify.ParseFile(edit.Transfer)
+			if err != nil {
+				return rectify.Board{}, err
+			}
+			payload = f
+		}
+		b, e := json.Marshal(payload)
 		if e != nil {
 			return rectify.Board{}, e
 		}

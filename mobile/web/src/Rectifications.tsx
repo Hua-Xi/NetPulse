@@ -92,7 +92,7 @@ export function Rectifications({board, findings, masked, save, locked, setEditin
     </div>
     {masked ? <small>外发打码中，已隐藏整改明细。关闭打码后可登记和编辑。</small> :
       <>
-      {children}
+      {!draft && children}
       {draft && <div ref={editor} className="np-issue-editor">
         <label>点位或设备<input aria-label="点位或设备" placeholder="如 东门 1 号摄像头" maxLength={80} disabled={readOnly} value={draft.place} onChange={e=>change("place",e.target.value)}/></label>
         <label>现场问题<input aria-label="现场问题" placeholder="如 夜间画面闪烁" maxLength={240} disabled={readOnly} value={draft.issue} onChange={e=>change("issue",e.target.value)}/></label>

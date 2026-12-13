@@ -271,6 +271,8 @@ export function ExportMonitorPNG(arg1:number):Promise<string>;
 
 export function ExportProject():Promise<string>;
 
+export function ExportRectificationFile(arg1:string):Promise<string>;
+
 export function ExportScan(arg1:string,arg2:string):Promise<string>;
 
 export function ExportServiceLog(arg1:string,arg2:string,arg3:string):Promise<string>;
@@ -451,6 +453,8 @@ export function PhotoMap():Promise<topology.Map>;
 
 export function PhysicalProbeAddress(arg1:boolean):Promise<fieldtarget.Selection>;
 
+export function PickRectificationFile():Promise<string>;
+
 export function PickShareRoot():Promise<string>;
 
 export function PinStatus():Promise<Array<baseline.Reading>>;
@@ -462,6 +466,8 @@ export function PreviewCameraBatch(arg1:Array<cctvprov.Device>,arg2:cctvprov.Cha
 export function PreviewCameraReplacement(arg1:string,arg2:cctvprov.Device,arg3:cameradesk.Login,arg4:boolean):Promise<cameradesk.Preview>;
 
 export function PreviewCameraWithLink(arg1:cctvprov.Device,arg2:cctvprov.Change,arg3:cameradesk.Login,arg4:main.CameraLink):Promise<cameradesk.Preview>;
+
+export function PreviewRectifications(arg1:string,arg2:string):Promise<rectify.Preview>;
 
 export function PrinterAudit(arg1:printer.Request):Promise<printer.Report>;
 

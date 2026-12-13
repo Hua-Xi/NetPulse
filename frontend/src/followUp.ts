@@ -4,7 +4,7 @@ export type FieldIssue = {
   stage: string; proof: string; createdAt: string; updatedAt: string;
 };
 export type IssueBoard = { revision: string; items: FieldIssue[] };
-export type IssueEdit = { revision: string; item: FieldIssue; remove: boolean };
+export type IssueEdit = { revision: string; item?: FieldIssue; remove: boolean; transfer?:string; replace?:string[] };
 export type Finding = { ip: string; issue: string; action: string };
 const labels: Record<string, string> = {open:"待处理",retest:"待复测",done:"已复测通过"};
 export const stageLabel = (value: string) => labels[value] || "待处理";

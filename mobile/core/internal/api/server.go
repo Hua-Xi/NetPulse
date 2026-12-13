@@ -176,6 +176,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if path == "watchfield/platform" {
 		limit = 12 << 20
 	}
+	if path == "rectifications" || path == "rectifications/preview" {
+		limit = 8 << 20
+	}
 	if path == "trees/import-files" || path == "trees/library/merge" {
 		limit = 6 << 20
 	}
@@ -552,6 +555,27 @@ func (s *Server) handle(r *http.Request, path string) (any, error) {
 			}
 		}
 		return report, nil
+	case "rectifications/preview", "rectifications/export":
+		var file struct{ Revision, Data string }
+		if e := parse(r, &file); e != nil {
+			return nil, e
+		}
+		if path == "rectifications/preview" {
+			board, e := s.store.Rectifications()
+			if e != nil {
+				return nil, e
+			}
+			return board.Preview(file.Revision, file.Data)
+		}
+		p, board, e := s.store.HandoverSnapshot()
+		if e != nil {
+			return nil, e
+		}
+		raw, e := board.Export(p.Project.Name, file.Revision)
+		if e != nil {
+			return nil, e
+		}
+		return map[string][]byte{"base64": []byte(raw)}, nil
 	case "rectifications":
 		if r.Method == "GET" {
 			return s.store.Rectifications()

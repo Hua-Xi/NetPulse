@@ -13,6 +13,7 @@ import { message, native, request } from "./api";
 import { brief, helpBrief, encodedSize, maxBytes } from "./field";
 import { HandoverPicture } from "./HandoverPicture";
 import { ProjectSwitch } from "./ProjectSwitch";
+import { IssueTransfer } from "./IssueTransfer";
 import { Rectifications } from "./Rectifications";
 import { issueBrief, type FieldIssue, type IssueBoard, type IssueEdit } from "./followUp";
 import { currentObservation, lastObservation, linkKey } from "./scanObservation";
@@ -205,6 +206,7 @@ export function Handoff({
         {board && <Rectifications board={board} findings={findings} masked={masked} save={saveIssue}
           locked={job.busy || switching || edit} setEditing={setEditing}>
           <small>随本机现场保存。完整清单可在「Excel 台账」另存，跨端现场包不含整改记录。</small>
+          <IssueTransfer board={board} save={saveIssue} site={site?.name||"当前现场"} locked={blocked||edit}/>
         </Rectifications>}
       </Card>
       {site && <HandoverPicture key={id} site={site} observation={observation} masked={masked} reports={reports}

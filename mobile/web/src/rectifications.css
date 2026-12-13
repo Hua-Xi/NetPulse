@@ -21,3 +21,10 @@
   .np-issue-tools input { font-size:14px; }
   .np-issue-tools select { width:98px; }
 }
+
+.np-rework .np-issue-transfer { padding:9px 0; margin:6px 0 10px; border:0; border-radius:0; border-bottom:1px solid rgba(125,152,171,.35); }
+.np-issue-transfer summary { font-size:14px; font-weight:600; cursor:pointer; line-height:1.6; }
+.np-import-preview { border-left:3px solid #d49a32; padding:8px 10px; background:rgba(184,134,42,.075); margin:10px 0; }
+.np-import-change { border-top:1px solid rgba(125,152,171,.4); padding:8px 0; }
+.np-import-change label { display:flex; align-items:center; font-size:14px; }
+.np-import-change input[type=checkbox] { flex:none; width:18px; height:18px; margin-right:7px; }

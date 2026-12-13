@@ -35,9 +35,11 @@ type Board struct {
 	Items    []Item `json:"items"`
 }
 type Edit struct {
-	Revision string `json:"revision"`
-	Item     Item   `json:"item"`
-	Remove   bool   `json:"remove"`
+	Transfer string   `json:"transfer,omitempty"`
+	Replace  []string `json:"replace,omitempty"`
+	Revision string   `json:"revision"`
+	Item     Item     `json:"item"`
+	Remove   bool     `json:"remove"`
 }
 
 func (i Item) Label() string {
@@ -99,6 +101,12 @@ func New(scope string, items []Item) Board {
 func (b Board) Apply(edit Edit) ([]Item, error) {
 	if edit.Revision == "" || edit.Revision != b.Revision {
 		return nil, errors.New("现场或整改记录已变化，请刷新后核对再保存")
+	}
+	if edit.Transfer != "" {
+		return b.merge(edit)
+	}
+	if len(edit.Replace) > 0 {
+		return nil, errors.New("请选择原整改单后再确认替换")
 	}
 	i := edit.Item
 	pos := -1

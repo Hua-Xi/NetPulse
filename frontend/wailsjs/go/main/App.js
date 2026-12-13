@@ -430,6 +430,10 @@ export function ExportProject() {
   return window['go']['main']['App']['ExportProject']();
 }
 
+export function ExportRectificationFile(arg1) {
+  return window['go']['main']['App']['ExportRectificationFile'](arg1);
+}
+
 export function ExportScan(arg1, arg2) {
   return window['go']['main']['App']['ExportScan'](arg1, arg2);
 }
@@ -790,6 +794,10 @@ export function PhysicalProbeAddress(arg1) {
   return window['go']['main']['App']['PhysicalProbeAddress'](arg1);
 }
 
+export function PickRectificationFile() {
+  return window['go']['main']['App']['PickRectificationFile']();
+}
+
 export function PickShareRoot() {
   return window['go']['main']['App']['PickShareRoot']();
 }
@@ -812,6 +820,10 @@ export function PreviewCameraReplacement(arg1, arg2, arg3, arg4) {
 
 export function PreviewCameraWithLink(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['PreviewCameraWithLink'](arg1, arg2, arg3, arg4);
+}
+
+export function PreviewRectifications(arg1, arg2) {
+  return window['go']['main']['App']['PreviewRectifications'](arg1, arg2);
 }
 
 export function PrinterAudit(arg1) {

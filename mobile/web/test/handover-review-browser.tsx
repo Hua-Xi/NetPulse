@@ -17,7 +17,7 @@ class Local {
       if(raw){
         const req:IssueEdit=JSON.parse(raw);
         if(req.revision!==board.revision) throw Error("stale revision");
-        board={revision:"two",items:[{...req.item,id:"x",updatedAt:"2026-01-01T00:00:00Z"}]};
+        board={revision:"two",items:[{...req.item!,id:"x",updatedAt:"2026-01-01T00:00:00Z"}]};
       }
       this.responseText=JSON.stringify(board);
     }else this.responseText=JSON.stringify({available:false,revision:"fixture"});

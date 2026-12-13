@@ -52,11 +52,36 @@ func TestFieldHandoverRoutes(t *testing.T) {
 		t.Fatal(board)
 	}
 	call("rectifications", req, true, 400, nil)
+	var result struct{ Base64 []byte }
+	var preview rectify.Preview
+	export := map[string]string{"revision": board.Revision}
+	call("rectifications/export", export, false, 403, nil)
+	call("rectifications/export", map[string]string{"revision": req.Revision}, true, 400, nil)
+	call("rectifications/export", export, true, 200, &result)
+	check := map[string]string{"revision": board.Revision, "data": string(result.Base64)}
+	call("rectifications/preview", check, false, 403, nil)
+	call("rectifications/preview", check, true, 200, &preview)
+	if preview.Repeated != 1 || len(preview.Added) != 0 || len(preview.Conflicts) != 0 {
+		t.Fatalf("reimport: %+v", preview)
+	}
+	check["data"] = "unrelated"
+	call("rectifications/preview", check, true, 400, nil)
+	check["data"] = string(result.Base64)
 	call("project/previous", nil, true, 200, &prev)
 	call("project/previous", map[string]string{"action": "new", "name": "新现场", "revision": prev.Revision}, true, 200, nil)
 	call("rectifications", nil, true, 200, &board)
 	if len(board.Items) != 0 {
 		t.Fatal("previous notes in new site")
+	}
+	call("rectifications/preview", check, true, 400, nil)
+	check["revision"] = board.Revision
+	call("rectifications/preview", check, true, 200, &preview)
+	if len(preview.Added) != 1 || preview.Repeated != 0 || len(preview.Conflicts) != 0 {
+		t.Fatalf("fresh site: %+v", preview)
+	}
+	call("rectifications", rectify.Edit{Revision: board.Revision, Transfer: string(result.Base64)}, true, 200, &board)
+	if len(board.Items) != 1 || board.Items[0].Place != "1 号" {
+		t.Fatal("failed to merge")
 	}
 	call("project/previous", nil, true, 200, &prev)
 	call("project/previous", map[string]string{"action": "restore", "revision": prev.Revision}, true, 200, nil)
