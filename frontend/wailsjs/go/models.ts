@@ -142,6 +142,7 @@ export namespace ai {
 	    error: string;
 	    cards: Card[];
 	    previous: Exchange[];
+	    handoff?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new View(source);
@@ -158,6 +159,7 @@ export namespace ai {
 	        this.error = source["error"];
 	        this.cards = this.convertValues(source["cards"], Card);
 	        this.previous = this.convertValues(source["previous"], Exchange);
+	        this.handoff = source["handoff"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
