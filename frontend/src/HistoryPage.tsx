@@ -3,7 +3,8 @@ import type { Workbench } from "./useWorkbench";
 import { date, stateNames } from "./format";
 import { Empty } from "./ProbeWidgets";
 export function HistoryPage({ model }: { model: Workbench }) {
-  const { history, historyBusy, loadHistory, mode } = model;
+  const { history, historyBusy, historyError, loadHistory, mode } = model;
+  const loading = historyBusy && !history.length;
   return (
     <>
       {mode === "history" && (
@@ -11,9 +12,9 @@ export function HistoryPage({ model }: { model: Workbench }) {
           <div className="panel-topline">
             <div className="panel-title">
               <Icon name="history" size={18} /> 本地会话{" "}
-              <span className="count-chip">{history.length}</span>
+              <span className="count-chip">{historyError || loading ? "—" : history.length}</span>
             </div>
-            <span className="subtle">点击记录查看详细结果</span>
+            {history.length > 0 && <span className="subtle">{historyBusy ? "正在打开记录…" : "点 IP 复制地址，点「查看」回看详情"}</span>}
           </div>
           <div className="table-scroll">
             <table>
@@ -32,7 +33,7 @@ export function HistoryPage({ model }: { model: Workbench }) {
                   <tr
                     key={h.id}
                     className="clickable"
-                    onClick={() => void loadHistory(h.id)}
+                    onClick={() => !historyBusy && void loadHistory(h.id)}
                   >
                     <td className="mono">{h.target}</td>
                     <td>
@@ -56,11 +57,19 @@ export function HistoryPage({ model }: { model: Workbench }) {
                 ))}
               </tbody>
             </table>
-            {!history.length && (
+            {historyError ? (
+              <div role="alert">
+                <Empty
+                  icon="info"
+                  title="读取探测历史失败"
+                  text={historyError + "。请点击上方「刷新」重试，离场前请另存本次报告。"}
+                />
+              </div>
+            ) : !history.length && (
               <Empty
                 icon="folder"
-                title={historyBusy ? "正在读取历史…" : "暂无探测历史"}
-                text="完成或停止探测后，会话将自动保存在本机。"
+                title={loading ? "正在读取历史…" : "暂无探测历史"}
+                text={loading ? "正在核对本机记录。" : "完成或停止探测后，会话将自动保存在本机。"}
               />
             )}
           </div>

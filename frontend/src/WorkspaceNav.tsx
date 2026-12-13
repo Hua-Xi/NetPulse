@@ -228,6 +228,8 @@ export function Home({
   masked,
   onProbe,
   history,
+  historyBusy,
+  historyError,
   load,
   active,
 }: {
@@ -240,6 +242,8 @@ export function Home({
   masked: boolean;
   onProbe: (s: string) => void;
   history: HistoryRecord[];
+  historyBusy: boolean;
+  historyError: string;
   load: (id: string) => void;
   active: number;
 }) {
@@ -342,10 +346,13 @@ export function Home({
           <h2>最近探测</h2>
           <button onClick={() => go("history")}>查看历史 →</button>
         </header>
-        {history.length ? (
+        {historyError ? (
+          <p>暂时读不到探测记录，请点「查看历史」重试。</p>
+        ) : history.length ? (
           history.slice(0, 4).map((h) => (
             <button
               className="recent-row"
+              disabled={historyBusy}
               key={h.id}
               onClick={() => load(h.id)}
             >
@@ -356,7 +363,7 @@ export function Home({
             </button>
           ))
         ) : (
-          <p>完成探测后，可在这里回看结果。</p>
+          <p>{historyBusy ? "正在读取历史…" : "完成探测后，可在这里回看结果。"}</p>
         )}
       </div>
     </>

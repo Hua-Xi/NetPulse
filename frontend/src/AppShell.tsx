@@ -509,6 +509,8 @@ function Shell() {
                     void m.start(s);
                   }}
                   history={m.history}
+                  historyBusy={m.historyBusy}
+                  historyError={m.historyError}
                   load={m.loadHistory}
                   active={activity.length}
                 />

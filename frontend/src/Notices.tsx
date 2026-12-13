@@ -15,6 +15,13 @@ export function Notices({ model }: { model: Workbench }) {
           </span>
         </div>
       )}
+      {model.historyError && ["home","ping","mtr","sweep","mtu","size"].includes(model.mode) && (
+        <div className="banner warning" role="status">
+          <Icon name="info" size={17} />
+          <span>探测历史暂时读不到，请另存重要报告。{model.historyError}</span>
+          <button className="text-button" onClick={() => void model.refreshHistory()}>重读历史</button>
+        </div>
+      )}
       {notice && (
         <div
           className={`banner ${notice.error ? "warning" : "success"}`}

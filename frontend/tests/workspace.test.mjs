@@ -1,5 +1,5 @@
 import { checkNetworkFailures } from "./network-failures.mjs";
-import { checkDesktopFailureStates } from "./desktop-failure-states.mjs";
+import { checkDesktopFailureStates, checkHistoryFailures } from "./desktop-failure-states.mjs";
 import { checkRescueControls, checkRescueInputs } from "./netcard-rescue.mjs";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -521,6 +521,17 @@ try {
                     sessionStorage.setItem("boot-retried","yes");
                     throw Error("现场连接未就绪");
                   }
+                  if (key === "ListHistory" && window.historyFixture) {
+                    const data = window.historyFixture;
+                    data.reads++;
+                    if (data.block) return new Promise(resolve => { data.finish = () => resolve([data.row]); });
+                    if (data.failure) throw Error("本地历史数据库不可用");
+                    return data.rows;
+                  }
+                  if (key === "GetHistory" && window.historyFixture) {
+                    const data = window.historyFixture;
+                    return new Promise(resolve => { data.finishDetails = () => resolve(data.row); });
+                  }
                   if (key === window.networkReadFailure) throw Error("测试读取失败 " + key);
                   if (key === "QuickHealthProgress" && window.networkHealthRunning) return { running: true, steps: [] };
                   if (key === "UIActivity" && window.gatewayTask) return [{id:"routeload",kind:"routeload",startedAt:Date.now()}];
@@ -789,6 +800,7 @@ try {
       await page.keyboard.press("Enter");
       await heading(name);
     }
+    await checkHistoryFailures(page, jump);
     await checkDesktopFailureStates(page, jump);
     await checkNetworkFailures(page, jump);
     await page.evaluate(()=>{window.dropScenario={active:false,opens:0,stops:0};});

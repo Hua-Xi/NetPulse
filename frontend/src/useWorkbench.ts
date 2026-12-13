@@ -12,12 +12,31 @@ import type {
 import { api, initial, emptyStats, errorText } from "./format";
 import { assistant } from "./Assistant";
 import { restoreProbe, rememberProbe } from "./preferences";
+// SQLite already has a 10 second query deadline. A disconnected desktop
+// bridge must also let the operator retry, even if no response arrives.
+async function readHistory<T>(query: Promise<T>) {
+  let timer = 0;
+  try {
+    return await Promise.race([
+      query,
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(Error("读取本地记录超时")), 12000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function useWorkbench() {
   const [mode, updateMode] = useState<Mode>("home");
   const activePage = useRef(mode);
+  const pageRevision = useRef(0);
+  const historyRevision = useRef(0);
   const exit = usePageExit();
   const setMode = useCallback(async (next: Mode, onEnter?: () => void) => {
     if (next !== activePage.current && exit?.current && !(await exit.current())) return;
+    if (activePage.current !== next) pageRevision.current++;
     activePage.current = next;
     updateMode(next);
     onEnter?.();
@@ -51,6 +70,7 @@ export function useWorkbench() {
   const [busy, setBusy] = useState(false);
   const [envBusy, setEnvBusy] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const [exportFormat, setExportFormat] = useState<"csv" | "json" | "html">(
     "csv",
@@ -119,15 +139,25 @@ export function useWorkbench() {
   }, [notify]);
   const refreshHistory = useCallback(async () => {
     if (!api) return;
+    const revision = ++historyRevision.current;
     setHistoryBusy(true);
+    setHistoryError("");
+    setHistory([]);
     try {
-      setHistory((await api.ListHistory()) || []);
+      const rows = await readHistory(api.ListHistory());
+      if (revision !== historyRevision.current) return;
+      if (!Array.isArray(rows) || rows.some(h => !h || !h.id || typeof h.kind !== "string" ||
+          typeof h.target !== "string" || typeof h.startedAt !== "string")) {
+        throw Error("本地记录格式不完整");
+      }
+      setHistory(rows);
     } catch (e) {
-      notify(errorText(e));
+      if (revision === historyRevision.current)
+        setHistoryError(errorText(e) || "无法读取本地记录");
     } finally {
-      setHistoryBusy(false);
+      if (revision === historyRevision.current) setHistoryBusy(false);
     }
-  }, [notify]);
+  }, []);
   useEffect(() => {
     if (api) {
       api
@@ -259,10 +289,15 @@ export function useWorkbench() {
     }
   }
   async function loadHistory(id: string) {
-    if (!api) return;
+    if (!api || historyBusy) return;
+    const revision = ++historyRevision.current;
+    const page = pageRevision.current;
+    const current = () => revision === historyRevision.current && page === pageRevision.current;
     setHistoryBusy(true);
     try {
-      const s = await api.GetHistory(id);
+      const s = await readHistory(api.GetHistory(id));
+      if (!current()) return;
+      if (s?.id !== id) throw Error("这条记录无法核对，请刷新探测历史。");
       await setMode(
         (["ping", "mtr", "mtu", "size", "sweep"].includes(s.kind)
           ? s.kind
@@ -270,9 +305,9 @@ export function useWorkbench() {
         () => setSelected(s),
       );
     } catch (e) {
-      notify(errorText(e));
+      if (current()) notify(errorText(e));
     } finally {
-      setHistoryBusy(false);
+      if (revision === historyRevision.current) setHistoryBusy(false);
     }
   }
   const command = useMemo(() => {
@@ -318,6 +353,7 @@ export function useWorkbench() {
     glossary,
     history,
     historyBusy,
+    historyError,
     loadHistory,
     matching,
     maxHops,

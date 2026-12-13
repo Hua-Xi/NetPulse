@@ -144,3 +144,49 @@ export async function checkDesktopFailureStates(page, jump) {
     await page.evaluate(() => window.restoreDesktopBridge());
   }
 }
+
+export async function checkHistoryFailures(page, jump) {
+  await page.evaluate(() => {
+    const row = {id:"history-1", kind:"ping", target:"192.0.2.71", state:"completed", startedAt:"2026-12-01T10:10:00Z"};
+    window.historyFixture = {reads:0, row, rows:[row]};
+  });
+  const panel = page.locator(".history-panel");
+  const refresh = () => page.getByRole("button",{name:"刷新",exact:true}).click();
+  const flush = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  try {
+    await jump("探测历史");
+    await panel.getByText("192.0.2.71").waitFor();
+    await page.evaluate(() => { window.historyFixture.failure = true; });
+    await refresh();
+    await panel.getByRole("alert").filter({hasText:/读取探测历史失败.*本地历史数据库不可用/}).waitFor();
+    assert.doesNotMatch(await panel.innerText(), /暂无探测历史|192\.0\.2\.71|自动保存在本机/);
+    assert.equal(await panel.locator(".count-chip").innerText(), "—");
+    await page.evaluate(() => Object.assign(window.historyFixture, {failure:false,rows:[]}));
+    await refresh();
+    await panel.getByText("暂无探测历史").waitFor();
+    assert.equal(await panel.locator(".count-chip").innerText(), "0");
+
+    await page.evaluate(() => { window.historyFixture.block = true; });
+    await refresh();
+    await page.waitForFunction(() => typeof window.historyFixture.finish === "function");
+    await panel.getByText("正在读取历史…").waitFor();
+    await jump("CIDR 计算");
+    await page.evaluate(() => { window.historyFixture.block = false; });
+    await jump("探测历史");
+    await panel.getByText("暂无探测历史").waitFor();
+    await page.evaluate(() => window.historyFixture.finish());
+    await flush();
+    assert.equal(await panel.getByText("192.0.2.71").count(),0, "旧列表不能覆盖新读取的空列表");
+
+    await page.evaluate(() => { window.historyFixture.rows = [window.historyFixture.row]; });
+    await refresh();
+    await panel.getByRole("button", {name:"查看 →",exact:true}).click();
+    await page.waitForFunction(() => typeof window.historyFixture.finishDetails === "function");
+    await jump("CIDR 计算");
+    await page.evaluate(() => window.historyFixture.finishDetails());
+    await flush();
+    assert.ok(await page.getByRole("heading",{name:"CIDR 计算",exact:true}).first().isVisible(), "迟到的详情不能改变当前工具");
+  } finally {
+    await page.evaluate(() => { delete window.historyFixture; });
+  }
+}
