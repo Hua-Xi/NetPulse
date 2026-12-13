@@ -31,8 +31,9 @@ type Interface struct {
 	DNS        []string `json:"dns"`
 }
 type Links struct {
-	Interfaces []Interface `json:"interfaces"`
-	DNS        []string    `json:"dns"`
+	MobilePaused bool        `json:"mobilePaused,omitempty"`
+	Interfaces   []Interface `json:"interfaces"`
+	DNS          []string    `json:"dns"`
 }
 type Network struct {
 	mu           sync.RWMutex
@@ -81,6 +82,9 @@ func (n *Network) SetNative(v Links) error {
 		if _, e := netip.ParseAddr(s); e != nil {
 			return e
 		}
+	}
+	if len(v.Interfaces) != 0 {
+		v.MobilePaused = false
 	}
 	// An offline native snapshot is still a valid empty list for the UI.
 	if v.Interfaces == nil {

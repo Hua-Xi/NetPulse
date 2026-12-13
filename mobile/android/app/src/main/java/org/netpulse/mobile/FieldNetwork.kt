@@ -12,6 +12,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkInfo
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -54,10 +55,45 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
             updated()
         }
     }
-    private val publish = Runnable { if (running) networkChanged(links()) }
+    // A suspended cellular bearer may keep its old address, gateway and DNS.
+    // Local Wi-Fi and Ethernet must work even without internet validation.
+    private fun cellularPaused(n: Network, caps: NetworkCapabilities?): Boolean {
+        if (Build.VERSION.SDK_INT >= 28 && caps != null)
+            return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+        return cm.getNetworkInfo(n)?.state == NetworkInfo.State.SUSPENDED
+    }
+
+    // API 23–27 does not reliably signal SUSPENDED via NetworkCallback.
+    // Check only known mobile bearers in the foreground, never send a probe.
+    private var legacyMobile = emptyMap<Network, Boolean>()
+    private var lastLinks: String? = null
+    private val legacyCheck = object : Runnable {
+        override fun run() {
+            if (!running || legacyMobile.isEmpty()) return
+            if (legacyMobile.any { (n, paused) -> cellularPaused(n, null) != paused }) publishNow()
+            else handler.postDelayed(this, 4_000L)
+        }
+    }
+    private fun publishNow() {
+        if (!running) return
+        val watched = mutableMapOf<Network, Boolean>()
+        val data = links(watched)
+        legacyMobile = watched
+        handler.removeCallbacks(legacyCheck)
+        if (watched.isNotEmpty()) handler.postDelayed(legacyCheck, 4_000L)
+        if (lastLinks != data) {
+            lastLinks = data
+            networkChanged(data)
+        }
+    }
+    private val publish = Runnable { publishNow() }
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) { handler.post(publish) }
         override fun onLost(network: Network) { handler.post(publish) }
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            if (Build.VERSION.SDK_INT >= 28 && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+                handler.post(publish)
+        }
         override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) { handler.post(publish) }
     }
 
@@ -78,7 +114,7 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
             }
         }.build()
         cm.registerNetworkCallback(request, callback)
-        networkChanged(links())
+        publishNow()
         updated()
     }
 
@@ -88,6 +124,9 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
         activity.unregisterReceiver(receiver)
         cm.unregisterNetworkCallback(callback)
         handler.removeCallbacks(publish)
+        handler.removeCallbacks(legacyCheck)
+        legacyMobile = emptyMap()
+        lastLinks = null
         synchronized(this) {
             discoveryUntil = 0L
             dropUntil = 0L
@@ -124,11 +163,24 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
         handler.postAtTime(unlock, until)
     }
 
-    fun links(): String {
+    fun links(): String = links(null)
+
+    private fun links(watched: MutableMap<Network, Boolean>?): String {
         val rows = JSONArray()
+        var mobilePaused = false
         val dns = linkedSetOf<String>()
         val active = cm.activeNetwork
         for (network in cm.allNetworks.sortedByDescending { it == active }) {
+            val caps = cm.getNetworkCapabilities(network)
+            if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                val paused = cellularPaused(network, caps)
+                if (Build.VERSION.SDK_INT < 28) watched?.put(network, paused)
+                if (paused) {
+                    mobilePaused = true
+                    continue
+                }
+            }
             val lp = cm.getLinkProperties(network) ?: continue
             val name = lp.interfaceName ?: continue
             // The child process can lack permission to enumerate kernel interfaces
@@ -139,7 +191,6 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
             }.getOrDefault(0)
             val servers = lp.dnsServers.map { addressOnLink(it, name) }
             dns.addAll(servers)
-            val caps = cm.getNetworkCapabilities(network)
             val transport = when {
                 caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true -> "vpn"
                 caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "ethernet"
@@ -194,7 +245,8 @@ internal class FieldNetwork(private val activity: Activity, private val updated:
                 rows.put(row)
             }
         }
-        return JSONObject().put("interfaces", rows).put("dns", JSONArray(dns.toList())).toString()
+        return JSONObject().put("interfaces", rows).put("dns", JSONArray(dns.toList()))
+            .put("mobilePaused", mobilePaused && rows.length() == 0).toString()
     }
 
     private fun wifiIPv4(value: Int) = (0..3).joinToString(".") { ((value ushr (8 * it)) and 255).toString() }

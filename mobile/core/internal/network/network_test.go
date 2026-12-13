@@ -38,7 +38,7 @@ func TestLocalDiagnosticsAndProbe(t *testing.T) {
 }
 func TestNativeLinksAndBoundedScan(t *testing.T) {
 	var n Network
-	v := Links{[]Interface{{Name: "eth0", IP: "192.0.2.1", Prefix: 24, Gateway: "192.0.2.254"}}, []string{"192.0.2.254"}}
+	v := Links{Interfaces: []Interface{{Name: "eth0", IP: "192.0.2.1", Prefix: 24, Gateway: "192.0.2.254"}}, DNS: []string{"192.0.2.254"}}
 	if e := n.SetNative(v); e != nil || n.Links().DNS[0] != v.DNS[0] {
 		t.Fatal(e)
 	}
@@ -76,5 +76,31 @@ func TestEmptyLinksAreSafeForWebView(t *testing.T) {
 	}
 	if v := n.Links(); v.Interfaces == nil || v.DNS == nil || len(v.Interfaces)+len(v.DNS) != 0 {
 		t.Fatal("offline snapshot must be empty arrays", v)
+	}
+}
+
+func TestPausedCellularDoesNotReuseAddressOrBlockLocalLink(t *testing.T) {
+	var n Network
+	phone := Interface{Name: "rmnet0", IP: "192.0.2.11", Prefix: 24, Transport: "cellular"}
+	wifi := Interface{Name: "wlan0", IP: "192.0.2.15", Prefix: 24, Transport: "wifi"}
+	for _, step := range []struct {
+		input  Links
+		paused bool
+		ip     string
+	}{
+		{Links{Interfaces: []Interface{phone}}, false, phone.IP},
+		{Links{MobilePaused: true}, true, ""},
+		{Links{MobilePaused: true, Interfaces: []Interface{wifi}}, false, wifi.IP},
+		{Links{Interfaces: []Interface{phone}}, false, phone.IP},
+	} {
+		if err := n.SetNative(step.input); err != nil {
+			t.Fatal(err)
+		}
+		got := n.Links()
+		if got.MobilePaused != step.paused || got.Interfaces == nil ||
+			(step.ip == "" && (len(got.Interfaces) != 0 || len(got.DNS) != 0)) ||
+			(step.ip != "" && (len(got.Interfaces) != 1 || got.Interfaces[0].IP != step.ip)) {
+			t.Fatalf("unexpected interface during suspension: %+v", got)
+		}
 	}
 }

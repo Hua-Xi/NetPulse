@@ -244,7 +244,10 @@ export default function Diagnostics({
   const gateway = nic?.gateway || "",
     target = host.trim() || gateway;
   const cellular = nic?.transport === "cellular";
-  const guidance = cellular
+  const paused = !nic && network.mobilePaused === true;
+  const guidance = paused
+    ? "手机暂时无法使用移动数据。等信号恢复，或连接现场 Wi-Fi、插上网线后重试。"
+    : cellular
     ? "当前用的是移动数据。要查家里的路由器或摄像头，请先连接它所在的 Wi-Fi 或插上网线。"
     : linkHelp(!!nic);
   const revision = useRef(0);
@@ -360,7 +363,7 @@ export default function Diagnostics({
             <div className="row">
               <span className="tag">
                 <b className={"dot " + (!nic ? "idle" : "")}></b>
-                {nic ? "接口已连接" : "等待网络接口"}
+                {nic ? "接口已连接" : paused ? "移动网络已暂停" : "等待网络接口"}
               </span>
               <button
                 title="重新读取网卡"

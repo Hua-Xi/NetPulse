@@ -30,7 +30,9 @@ export function readFieldNetwork(value: unknown): Network {
         && (item.gateway == null || typeof item.gateway === "string") && validDNS(item.dns))) {
     throw Error("网卡资料不完整，请重新读取网卡。");
   }
-  return {interfaces:data.interfaces, dns:data.dns || []};
+  const links: Network = {interfaces:data.interfaces, dns:data.dns || []};
+  if (!links.interfaces.length && data.mobilePaused === true) links.mobilePaused = true;
+  return links;
 }
 
 export function adapterKey(adapter: Adapter) {

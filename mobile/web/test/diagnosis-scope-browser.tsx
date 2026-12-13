@@ -62,6 +62,12 @@ const count=()=>root.querySelectorAll(".stage").length;
 async function run() {
  await import("../src/main");
  await wait(()=>has("南门")&&has(home.ip),"初始化");
+ document.documentElement.setAttribute("data-theme","light");
+ const ask = document.querySelector(".network-card .hero-content > button")!;
+ const style = getComputedStyle(ask);
+ if(style.color !== "rgb(239, 248, 237)" || style.backgroundColor !== "rgb(39, 69, 64)")
+   throw Error("户外模式首页 AI 按钮在深色网卡区域对比度不足");
+ document.documentElement.setAttribute("data-theme","dark");
  await click("一键轻体检");
  await wait(()=>has("上个目标在线"),"读取轻体检");
  edit("目标 IP","192.0.2.31");
@@ -86,6 +92,9 @@ async function run() {
  await wait(()=>count()===4,"同一网络恢复上次结果");
  publish([{...home,networkId:"other"}]);
  await wait(()=>!count()&&!has("检测于"),"切网串用旧诊断");
+ network={interfaces:[],dns:[],mobilePaused:true};
+ window.dispatchEvent(new Event("netpulse-network"));
+ await wait(()=>has("移动网络已暂停")&&!has(home.ip)&&!has(home.gateway),"移动数据暂停清除旧地址");
  publish(null);
  await wait(()=>has("重试连接")&&!has(home.ip)&&!has("接口已连接"),"断网清空接口");
  publish([{...home,ip:"198.51.100.50",gateway:"198.51.100.1",networkId:"new"}]);

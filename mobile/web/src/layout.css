@@ -277,6 +277,11 @@ main {
 .network-card .field > span {
   color: #c0cec2;
 }
+.network-card .hero-content > button:not(.bare) {
+  color: #eff8ed;
+  background: #274540;
+  border-color: #759589;
+}
 .network-card .hero-content > button:disabled {
   color: #343e39;
   border: 1px solid #68766e;

@@ -11,7 +11,7 @@ export type Adapter = {
   networkId?: string;
   dns?: string[];
 };
-export type Network = { interfaces: Adapter[]; dns: string[] };
+export type Network = { interfaces: Adapter[]; dns: string[]; mobilePaused?: boolean };
 export type Probe = {
   unavailable?: boolean;
   online: boolean;
