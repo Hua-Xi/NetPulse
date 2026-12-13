@@ -862,6 +862,14 @@ summary {
 }
 .task-shortcuts svg { flex: 0 0 18px; }
 .task-shortcuts span { min-width: 0; }
+.task-shortcuts span span { display:inline-block; white-space:nowrap; }
+@media (max-width: 410px) {
+  .task-shortcuts button { padding:7px 2px; font-size:14px; min-height:48px; }
+  .task-shortcuts button svg { display:none; }
+}
+@media (max-width: 350px) {
+  .task-shortcuts button { font-size:13px; }
+}
 .l3-gateway-first {
   display: flex;
   align-items: flex-start;

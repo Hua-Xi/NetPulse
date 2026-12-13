@@ -19,6 +19,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
@@ -31,6 +32,8 @@ class MainActivity : ComponentActivity() {
         if (bitmap != null && !closed) qrMedia.readCamera(bitmap)
     }
     private var web: WebView? = null
+    private var bootCover: LinearLayout? = null
+    private var slowStart: Runnable? = null
     private lateinit var network: FieldNetwork
     private lateinit var core: CoreSession
     private lateinit var legacyPlaybooks: LegacyPlaybooks
@@ -104,9 +107,67 @@ class MainActivity : ComponentActivity() {
         TaskRuntime.start(core, {
             val live = core.connection ?: return@start
             page.addJavascriptInterface(Bridge(), "NetPulseNative")
-            setContentView(page)
+            if (closed || web !== page) return@start
+            showWorkbench(page)
             core.publishNetwork(network.links()) { page.loadUrl(live.origin + "/app/index.html") }
         }, { showStatus("本机核心未能运行\n" + it, true) })
+    }
+
+    private fun statusPanel(message: String): Pair<LinearLayout, TextView> {
+        val density = resources.displayMetrics.density
+        val inset = (20 * density).toInt()
+        val cover = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            setPadding(inset, inset / 2, inset, inset / 2)
+            setBackgroundColor(Color.rgb(15, 27, 28))
+        }
+        val line = TextView(this).apply {
+            text = message
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(217, 233, 232))
+            setPadding(0, inset, 0, inset)
+        }
+        cover.addView(TextView(this).apply {
+            text = "网脉  NetPulse"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(192, 235, 109))
+        })
+        cover.addView(line)
+        return cover to line
+    }
+
+    // The Android core and the WebView have separate startup times, especially
+    // on ARMv7. Keep a native surface until the first React view is mounted.
+    private fun showWorkbench(page: WebView) {
+        val (cover, line) = statusPanel("正在打开现场工具…")
+        bootCover = cover
+        setContentView(FrameLayout(this).apply {
+            addView(page)
+            addView(cover)
+        })
+        val slow = Runnable {
+            if (!closed && bootCover === cover) {
+                line.text = "正在加载本机工具，旧设备可能需要更久。\n可以继续等待，长时间没有变化再重试。"
+                cover.addView(Button(this).apply {
+                    text = "重新打开"
+                    setOnClickListener { if (!closed && bootCover === cover) recreate() }
+                })
+            }
+        }
+        slowStart = slow
+        cover.postDelayed(slow, 20_000)
+    }
+
+    private fun hideBootCover() {
+        val cover = bootCover ?: return
+        slowStart?.let { cover.removeCallbacks(it) }
+        slowStart = null
+        bootCover = null
+        (cover.parent as? FrameLayout)?.removeView(cover)
     }
 
     override fun onNewIntent(incoming: Intent) {
@@ -119,12 +180,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showStatus(text: String, retry: Boolean, retryLabel: String = "重新启动") {
         if (closed) return
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
-        }
-        panel.addView(TextView(this).apply { this.text = text; gravity = Gravity.CENTER })
+        val panel = statusPanel(text).first
         if (retry) panel.addView(Button(this).apply { this.text = retryLabel; setOnClickListener { recreate() } })
         setContentView(panel)
     }
@@ -150,6 +206,10 @@ class MainActivity : ComponentActivity() {
     private fun localPage(): Boolean = !closed && core.connection?.let { web?.url?.substringBefore('#') == it.origin + "/app/index.html" } == true
 
     private inner class Bridge {
+        @JavascriptInterface fun workbenchReady() = runOnUiThread {
+            if (localPage()) hideBootCover()
+        }
+
         @JavascriptInterface fun openDropURL(url: String) = runOnUiThread {
             if (!localPage()) return@runOnUiThread
             val uri = runCatching { java.net.URI(url) }.getOrNull()
@@ -430,6 +490,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         closed = true
+        hideBootCover()
         legacyPlaybooks.close()
         TaskRuntime.detach(this)
         drops.close()

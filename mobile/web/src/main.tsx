@@ -83,6 +83,10 @@ function taskFromURL(): Task | null {
 
 function App() {
   useEffect(keepFocusedInputVisible, []);
+  useEffect(() => {
+    // The native host keeps its loading panel until the first screen commits.
+    window.NetPulseNative?.workbenchReady?.();
+  }, []);
   const [pin,setPin] = useState<DevicePin>();
   const [sharedXML,dismissSharedXML]=useSharedRecoveryXML();
   const openedShare=useRef("");
@@ -488,14 +492,14 @@ function App() {
           <div className="task-shortcuts" aria-label="常用入口">
             <button onClick={()=>openRecovery([])}><KeyRound size={18}/><span>忘记密码</span></button>
             <button onClick={()=>openTask("playbooks")}><GitBranch size={18}/><span>分支排障树</span></button>
-            <button onClick={()=>openTask("watchdiag")}><NetworkIcon size={18}/><span>一键整网监控诊断</span></button>
+            <button aria-label="一键整网监控诊断" onClick={()=>openTask("watchdiag")}><NetworkIcon size={18}/><span><span>一键整网</span><span>监控诊断</span></span></button>
           </div>
           <div className="buttons symptom-quick" aria-label="按症状排查">
             <button onClick={openLayer}>网页打不开</button>
             <button onClick={openCamera}>摄像头没画面</button>
             <button onClick={() => openLoss(0)}>网络一阵一阵卡</button>
           </div>
-          <Tabs labels={["甩锅与寻线","测速与外网","幽灵丢包与黑匣子"]} value={diagnosticTab} onChange={setDiagnosticTab}/>
+          <Tabs labels={["定位与寻线","测速与外网","幽灵丢包与黑匣子"]} value={diagnosticTab} onChange={setDiagnosticTab}/>
           {diagnosticTab === 0
             ? <Diagnostics pinnedTarget={currentPin?.ip} pinConflict={currentPin?.ipConflict} apipaOrigin={localOrigin} onAPIPAOrigin={confirmOrigin} onAPIPATree={openAPIPATree} evidenceEntry={evidenceEntry} key={layerKey + linkKey + ":" + (jumpTarget || currentPin?.ip || "") + ":" + layerEntry} layerKey={layerKey} startLayer={layerEntry > 0} initialTarget={jumpTarget || (!mask && !layerEntry ? currentPin?.ip : "") || ""} network={network} nic={adapter} choose={setChosen}
                 refresh={refresh} masked={mask} log={log} openCamera={openCamera} />

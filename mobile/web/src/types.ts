@@ -161,6 +161,7 @@ export interface Native {
   setPreference?(key: string, value: string): void;
   enableDiscovery?(): void;
   getNetwork?(): string;
+  workbenchReady?(): void;
   getConnection(): string;
   getWifi(): string;
   requestWifiPermission(): void;
