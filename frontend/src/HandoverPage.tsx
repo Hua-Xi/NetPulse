@@ -14,13 +14,21 @@ import type { Mode } from "./types";
 import "./field-review.css";
 type Report = Awaited<ReturnType<typeof api.HandoverView>>;
 type Asset = Report["assets"][number];
-async function assetDigest(project: string, assets: Asset[]) {
+function displayDate(at?: string) {
+   if (!at) return "尚未保存";
+   const date = new Date(at);
+   return isNaN(date.getTime()) ? "时间待核对" : date.toLocaleString();
+ }
+ function addressReading(s:string) {
+   return s === "在线" ? "有响应" : s === "离线" ? "无响应" : s === "疑似休眠/抖动" ? "响应不稳定" : "未记录";
+ }
+ async function assetDigest(project: string, assets: Asset[], exitAt:string) {
   const b = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(
       JSON.stringify([
-        project,
-        assets.map((a) => [a.id, a.name, a.ip, a.mac, a.port, a.area, a.state]),
+        project, exitAt,
+        assets.map((a) => [a.id, a.name, a.ip, a.mac, a.port, a.area, a.state, a.seenAt, a.exitReading]),
       ]),
     ),
   );
@@ -31,17 +39,18 @@ async function assetDigest(project: string, assets: Asset[]) {
 function PrintAssets({
   project,
   assets,
-  hash,
+  hash, exitAt,
 }: {
   project: string;
   assets: Asset[];
   hash: string;
+  exitAt: string;
 }) {
   return (
     <article className="accept-sheet asset-paper">
       <h1>现场资产点位明细</h1>
       <p>
-        {project} · {assets.length} 个点位
+        {project} · {assets.length} 个点位　离场基线 {displayDate(exitAt)}
       </p>
       <table>
         <thead>
@@ -49,7 +58,7 @@ function PrintAssets({
             <th>资产码</th>
             <th>点位 / 区域</th>
             <th>IP / MAC</th>
-            <th>端口备注 / 状态</th>
+            <th>台账留存 / 离场地址读数</th>
           </tr>
         </thead>
         <tbody>
@@ -70,9 +79,9 @@ function PrintAssets({
                 {a.mac}
               </td>
               <td>
-                {a.port}
-                <br />
-                {a.state}
+                {a.port && <small>{a.port}</small>}
+                <small>台账 {a.state} · {displayDate(a.seenAt)}</small>
+                <b>离场 {a.exitReading || "未记录"}</b>
               </td>
             </tr>
           ))}
@@ -208,7 +217,7 @@ export function HandoverPage({ masked, go }: { masked: boolean; go: (page: Mode)
     if (!paper) return;
     let live = true;
     F("");
-    assetDigest(printableProject, rows)
+    assetDigest(printableProject, rows, report?.exitAt || "")
       .then((h) => {
         if (live) F(h);
       })
@@ -305,8 +314,8 @@ export function HandoverPage({ masked, go }: { masked: boolean; go: (page: Mode)
         </div>
         <p>{report.entryAt && !report.exitAt ? "进场已保存。请重新测量，再保存离场基线。" : report.stageNote}</p>
         <small>
-          进场 {report?.entryAt || "尚未保存"}　离场{" "}
-          {report?.exitAt || "尚未保存"}
+          进场 {displayDate(report?.entryAt)}　离场{" "}
+          {displayDate(report?.exitAt)}
         </small>
         {!!report?.comparison?.length && (
           <div className="final-scroll">
@@ -323,8 +332,8 @@ export function HandoverPage({ masked, go }: { masked: boolean; go: (page: Mode)
                 {report.comparison.map((r) => (
                   <tr key={r.ip}>
                     <td>{safe(r.ip)}</td>
-                    <td>{r.before}</td>
-                    <td>{r.after}</td>
+                    <td>{addressReading(r.before)}</td>
+                    <td>{addressReading(r.after)}</td>
                     <td>{r.result}</td>
                   </tr>
                 ))}
@@ -381,6 +390,7 @@ export function HandoverPage({ masked, go }: { masked: boolean; go: (page: Mode)
               <PrintAssets
                 project={printableProject}
                 assets={rows}
+                exitAt={report?.exitAt || ""}
                 hash={finger}
               />
             </div>,

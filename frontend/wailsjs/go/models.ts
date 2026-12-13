@@ -2251,6 +2251,8 @@ export namespace handover {
 	    port: string;
 	    area: string;
 	    state: string;
+	    seenAt: string;
+	    exitReading: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Asset(source);
@@ -2268,6 +2270,8 @@ export namespace handover {
 	        this.port = source["port"];
 	        this.area = source["area"];
 	        this.state = source["state"];
+	        this.seenAt = source["seenAt"];
+	        this.exitReading = source["exitReading"];
 	    }
 	}
 	export class Comparison {
@@ -2346,11 +2350,11 @@ export namespace handover {
 	    ip: string;
 	    issue: string;
 	    action: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Finding(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.ip = source["ip"];
@@ -2397,11 +2401,11 @@ export namespace handover {
 	    hasMosaic: boolean;
 	    addressNotes: number;
 	    hasComparison: boolean;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Review(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.findings = this.convertValues(source["findings"], Finding);
@@ -2413,7 +2417,7 @@ export namespace handover {
 	        this.addressNotes = source["addressNotes"];
 	        this.hasComparison = source["hasComparison"];
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -6877,7 +6881,7 @@ export namespace probeops {
 }
 
 export namespace rectify {
-	
+
 	export class Item {
 	    id: string;
 	    place: string;
@@ -6887,11 +6891,11 @@ export namespace rectify {
 	    proof: string;
 	    createdAt: string;
 	    updatedAt: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Item(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -6907,17 +6911,17 @@ export namespace rectify {
 	export class Board {
 	    revision: string;
 	    items: Item[];
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Board(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.revision = source["revision"];
 	        this.items = this.convertValues(source["items"], Item);
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -6939,17 +6943,17 @@ export namespace rectify {
 	export class Conflict {
 	    local: Item;
 	    incoming: Item;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Conflict(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.local = this.convertValues(source["local"], Item);
 	        this.incoming = this.convertValues(source["incoming"], Item);
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -6974,11 +6978,11 @@ export namespace rectify {
 	    revision: string;
 	    item: Item;
 	    remove: boolean;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Edit(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.transfer = source["transfer"];
@@ -6987,7 +6991,7 @@ export namespace rectify {
 	        this.item = this.convertValues(source["item"], Item);
 	        this.remove = source["remove"];
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -7006,17 +7010,17 @@ export namespace rectify {
 		    return a;
 		}
 	}
-	
+
 	export class Preview {
 	    site: string;
 	    added: Item[];
 	    repeated: number;
 	    conflicts: Conflict[];
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Preview(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.site = source["site"];
@@ -7024,7 +7028,7 @@ export namespace rectify {
 	        this.repeated = source["repeated"];
 	        this.conflicts = this.convertValues(source["conflicts"], Conflict);
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -7151,17 +7155,17 @@ export namespace roster {
 }
 
 export namespace routeload {
-	
+
 	export class Row {
 	    devices: number;
 	    rttMs?: number;
 	    lossPct?: number;
 	    feel: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Row(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.devices = source["devices"];
@@ -7195,11 +7199,11 @@ export namespace routeload {
 	    confirming?: boolean;
 	    // Go type: time
 	    ended?: any;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Measurement(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.downloadedBytes = source["downloadedBytes"];
@@ -7226,7 +7230,7 @@ export namespace routeload {
 	        this.confirming = source["confirming"];
 	        this.ended = this.convertValues(source["ended"], null);
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -7250,11 +7254,11 @@ export namespace routeload {
 	    startedAt?: number;
 	    error?: string;
 	    result?: Measurement;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new ClientStatus(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.running = source["running"];
@@ -7262,7 +7266,7 @@ export namespace routeload {
 	        this.error = source["error"];
 	        this.result = this.convertValues(source["result"], Measurement);
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -7287,11 +7291,11 @@ export namespace routeload {
 	    pin: string;
 	    busy: boolean;
 	    startedAt: number;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new ListenerStatus(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.address = source["address"];
@@ -7301,7 +7305,7 @@ export namespace routeload {
 	        this.startedAt = source["startedAt"];
 	    }
 	}
-	
+
 	export class Request {
 	    limitMbps?: number;
 	    method: string;
@@ -7312,11 +7316,11 @@ export namespace routeload {
 	    mode: string;
 	    guard: string;
 	    confirmed: boolean;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Request(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.limitMbps = source["limitMbps"];
@@ -7330,17 +7334,17 @@ export namespace routeload {
 	        this.confirmed = source["confirmed"];
 	    }
 	}
-	
+
 	export class Status {
 	    client: ClientStatus;
 	    listener?: ListenerStatus;
 	    addresses: string[];
 	    baseline?: Measurement;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new Status(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.client = this.convertValues(source["client"], ClientStatus);
@@ -7348,7 +7352,7 @@ export namespace routeload {
 	        this.addresses = source["addresses"];
 	        this.baseline = this.convertValues(source["baseline"], Measurement);
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;

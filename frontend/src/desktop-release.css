@@ -1,3 +1,6 @@
+.home-workspace[hidden]{display:none}
+.home-workspace:not([hidden]){display:contents}
+.symptom-grid + .home-ai-entry{margin-top:14px;margin-bottom:14px}
 .home-ai-entry,.symptom-verdict>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .home-ai-entry{padding:14px var(--pad-card);border:1px solid var(--accent);color:var(--accent)}
 .home-ai-entry input{flex:1;min-width:14ch}

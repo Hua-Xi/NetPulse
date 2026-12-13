@@ -19,12 +19,12 @@ type sheet struct {
 }
 
 func sheets(r Report) []sheet {
-	a := sheet{"资产与点位台账", [][]string{{"资产编号", "点位名", "IP", "MAC", "所属区域", "端口备注", "状态", "完整序列号", "型号", "点位备注"}}, []int{20, 28, 20, 23, 20, 36, 16, 42, 25, 36}}
+	a := sheet{"资产与点位台账", [][]string{{"资产编号", "点位名", "IP", "MAC", "所属区域", "端口备注", "台账留存状态", "完整序列号", "型号", "点位备注", "台账记录时间", "离场地址读数"}}, []int{20, 28, 20, 23, 20, 36, 19, 42, 25, 36, 31, 22}}
 	b := sheet{"IPAM 254格分配", [][]string{{"末位", "地址", "分配状态", "MAC", "点位名", "备注"}}, []int{10, 20, 18, 23, 24, 40}}
 	c := sheet{"交换机端口与光衰PoE", [][]string{{"交换机 IP", "测量时间", "类别", "端口或索引", "指标", "读数"}}, []int{20, 28, 18, 25, 25, 28}}
 	d := sheet{"监控RTSP与NVR体检", [][]string{{"设备 IP", "测量时间", "类别", "通道或硬盘", "状态", "测量结果"}}, []int{20, 28, 16, 28, 16, 45}}
 	for _, v := range r.Assets {
-		a.rows = append(a.rows, []string{v.ID, v.Name, v.IP, v.MAC, v.Area, v.Port, v.State, v.Serial, v.Model, v.Spot})
+		a.rows = append(a.rows, []string{v.ID, v.Name, v.IP, v.MAC, v.Area, v.Port, v.State, v.Serial, v.Model, v.Spot, fieldTime(v.SeenAt), v.ExitReading})
 	}
 	states := map[string]string{"online": "在线", "gateway": "网关", "historical": "历史占用", "conflict": "地址冲突", "reserved": "已预留", "free": "空闲候选"}
 	for i := 1; i <= 254; i++ {
@@ -37,7 +37,14 @@ func sheets(r Report) []sheet {
 	}
 	c.rows = append(c.rows, r.SwitchRows...)
 	d.rows = append(d.rows, r.CameraRows...)
-	return []sheet{a, b, c, d, {"交付前核对", reviewRows(r), []int{23, 35, 58}}, {"整改与复测", issueRows(r), []int{24, 42, 16, 16, 55, 30, 30}}}
+	comparison := sheet{"进离场对比", [][]string{{"地址", "进场基线保存时间", "进场地址读数", "离场基线保存时间", "离场地址读数", "对比说明"}}, []int{23, 31, 20, 31, 20, 44}}
+	for _, v := range r.Comparison {
+		comparison.rows = append(comparison.rows, []string{v.IP, fieldTime(r.EntryAt), readingLabel(v.Before), fieldTime(r.ExitAt), readingLabel(v.After), v.Result})
+	}
+	if len(r.Comparison) == 0 && r.StageNote != "" {
+		comparison.rows = append(comparison.rows, []string{"", fieldTime(r.EntryAt), "", fieldTime(r.ExitAt), "", r.StageNote})
+	}
+	return []sheet{a, b, c, d, {"交付前核对", reviewRows(r), []int{23, 35, 58}}, {"整改与复测", issueRows(r), []int{24, 42, 16, 16, 55, 31, 31}}, comparison}
 }
 func Labels(r Report) ([]byte, error) {
 	rows := [][]string{{"点位名", "IP", "MAC", "端口备注", "资产编号", "完整序列号", "型号", "点位备注"}}

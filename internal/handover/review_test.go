@@ -126,7 +126,63 @@ func TestStageOrderUsesInstants(t *testing.T) {
 		}
 	}
 	r, e := Collect(ctx, db, "现场", "")
-	if e != nil || !r.Review.HasComparison || r.Comparison[0].Result != "保持在线" {
+	if e != nil || !r.Review.HasComparison || r.Comparison[0].Result != "两次均有响应" {
 		t.Fatal(r.Comparison, e)
+	}
+}
+
+func TestAssetPaperSeparatesLedgerAndExit(t *testing.T) {
+	db := reviewStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	hosts := []scanner.Host{
+		{Address: "192.0.2.2", State: "up", Name: "地库", MAC: "02:00:00:00:00:02"},
+		{Address: "192.0.2.3", State: "up", Name: "南门", MAC: "02:00:00:00:00:03"},
+		{Address: "192.0.2.4", State: "up", Name: "小区", MAC: "02:00:00:00:00:04"},
+		{Address: "192.0.2.5", State: "up", Name: "西门", MAC: "02:00:00:00:00:05"},
+	}
+	if _, e := db.Archive(ctx, hosts, now.Format(time.RFC3339Nano)); e != nil {
+		t.Fatal(e)
+	}
+	if e := SaveStage(ctx, db, "entry"); e != nil {
+		t.Fatal(e)
+	}
+	before, e := Collect(ctx, db, "现场", "")
+	if e != nil || before.Assets[0].ExitReading != "无有效基线" {
+		t.Fatal(e, before.Assets)
+	}
+	if e := SaveStage(ctx, db, "exit"); e == nil {
+		t.Fatal("old inventory accepted as fresh exit readings")
+	}
+	hosts[0].State = "down"
+	hosts[1].State = "flapping"
+	hosts[2].MAC = "02:00:00:00:00:14"
+	if e := db.SaveScan(ctx, scanner.Report{ID: "new", Time: time.Now().UTC().Format(time.RFC3339Nano), Hosts: hosts[:3]}); e != nil {
+		t.Fatal(e)
+	}
+	if e := SaveStage(ctx, db, "exit"); e != nil {
+		t.Fatal(e)
+	}
+	r, e := Collect(ctx, db, "现场", "")
+	if e != nil || len(r.Assets) != 4 {
+		t.Fatal(e, r.Assets)
+	}
+	tables := sheets(r)
+	html := string(acceptance(r))
+	if len(tables) != 7 || len(tables[6].rows) != 5 || tables[6].name != "进离场对比" {
+		t.Fatal("missing before/after table")
+	}
+	byAddress := map[string]string{"192.0.2.2": "无响应", "192.0.2.3": "响应不稳定", "192.0.2.4": "身份待核对", "192.0.2.5": "未记录"}
+	for i, a := range r.Assets {
+		want := byAddress[a.IP]
+		if a.State != "在线" || a.SeenAt == "" || a.ExitReading != want || tables[0].rows[i+1][11] != want || !strings.Contains(html, want) {
+			t.Fatal(a, want)
+		}
+	}
+	if !strings.Contains(html, "台账留存状态与时间") || !strings.Contains(html, "离场地址读数") || !strings.Contains(html, fieldTime(now.Format(time.RFC3339Nano))) {
+		t.Fatal("missing provenance on paper")
+	}
+	if strings.Contains(html, r.EntryAt) || fieldTime("garbage") != "时间待核对" {
+		t.Fatal("timestamp display")
 	}
 }

@@ -24,16 +24,18 @@ import (
 )
 
 type Asset struct {
-	Serial string `json:"serial,omitempty"`
-	Model  string `json:"model,omitempty"`
-	Spot   string `json:"spot,omitempty"`
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	IP     string `json:"ip"`
-	MAC    string `json:"mac"`
-	Port   string `json:"port"`
-	Area   string `json:"area"`
-	State  string `json:"state"`
+	Serial      string `json:"serial,omitempty"`
+	Model       string `json:"model,omitempty"`
+	Spot        string `json:"spot,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	IP          string `json:"ip"`
+	MAC         string `json:"mac"`
+	Port        string `json:"port"`
+	Area        string `json:"area"`
+	State       string `json:"state"`
+	SeenAt      string `json:"seenAt"`
+	ExitReading string `json:"exitReading"`
 }
 type Comparison struct {
 	IP     string `json:"ip"`
@@ -103,7 +105,7 @@ func assets(ctx context.Context, db *storage.Store) ([]Asset, error) {
 		if err := db.Document(ctx, "ipam", a.String(), &note); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		rows = append(rows, Asset{ID: fmt.Sprintf("NP-%X", id[:6]), Name: safe(name), IP: a.String(), MAC: safe(v.Last.MAC), Port: safe(note.Note), Area: safe(v.Area), State: state(v.Last.State), Serial: safe(v.Serial), Model: safe(v.Model), Spot: safe(v.Spot)})
+		rows = append(rows, Asset{ID: fmt.Sprintf("NP-%X", id[:6]), Name: safe(name), IP: a.String(), MAC: safe(v.Last.MAC), Port: safe(note.Note), Area: safe(v.Area), State: state(v.Last.State), SeenAt: safe(v.Seen), Serial: safe(v.Serial), Model: safe(v.Model), Spot: safe(v.Spot)})
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].IP == rows[j].IP {
@@ -252,13 +254,13 @@ func compare(a, b stageView) []Comparison {
 		case y == "疑似休眠/抖动" || x == "疑似休眠/抖动":
 			status = "响应不稳定，请复测"
 		case y == "在线" && (x == "离线" || x == "未记录"):
-			status = "新增上线"
+			status = "离场有响应"
 		case x == "在线" && y == "离线":
-			status = "动工后新增离线"
+			status = "进场有响应，离场无响应"
 		case x == "离线" && y == "离线":
-			status = "进场前已离线"
+			status = "两次均无响应"
 		case x == "在线" && y == "在线":
-			status = "保持在线"
+			status = "两次均有响应"
 		default:
 			status = "记录不足，请复核"
 		}
@@ -330,10 +332,14 @@ func Collect(ctx context.Context, db *storage.Store, name, cidr string, extra ..
 		return r, err
 	}
 	ss := sheets(r)
+	rows := make([][][]string, 0, len(ss))
+	for _, s := range ss {
+		rows = append(rows, s.rows)
+	}
 	data, err := json.Marshal(struct {
 		Report Report
 		Rows   [][][]string
-	}{r, [][][]string{ss[0].rows, ss[1].rows, ss[2].rows, ss[3].rows, ss[4].rows, ss[5].rows}})
+	}{r, rows})
 	if err != nil {
 		return r, err
 	}

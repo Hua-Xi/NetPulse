@@ -17,8 +17,9 @@ const api: WatchAPI = {
   save: go.WatchDiagExport,
 };
 export function WatchDiag({ masked, segment, visible=false }: { masked: boolean; segment?: boolean; visible?: boolean }) {
+  if (!segment) return <WatchDiagPanel api={api} masked={masked}/>;
   return <details open={visible || undefined}>
-    <summary>{segment ? "按位置分组检查丢包" : "一键整网监控诊断"}</summary>
+    <summary>按位置分组检查丢包</summary>
     <WatchDiagPanel api={api} masked={masked} segment={segment} />
   </details>;
 }

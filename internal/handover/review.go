@@ -12,6 +12,7 @@ import (
 	"netpulse/internal/topology"
 	"sort"
 	"strings"
+	"time"
 )
 
 // A finding describes a gap in the evidence, never an automated sign-off.
@@ -73,7 +74,9 @@ func review(ctx context.Context, db *storage.Store, r *Report) error {
 		}
 	}
 	add := func(ip, issue, action string) { v.Findings = append(v.Findings, Finding{ip, issue, action}) }
+	after := map[string]string{}
 	for _, c := range r.Comparison {
+		after[c.IP] = readingLabel(c.After)
 		switch {
 		case c.Result == identityWarning:
 			identity[c.IP] = identityWarning
@@ -85,6 +88,21 @@ func review(ctx context.Context, db *storage.Store, r *Report) error {
 			add(c.IP, "缺少离场读数", "在相同网段复测后重新保存离场基线")
 		case c.After == "离线" && byIP[c.IP] > 0:
 			add(c.IP, "台账设备离场无响应", "核对现场是否已拆机或更改地址")
+		}
+	}
+	// Keep the inventory observation. A response on a reused address cannot
+	// prove that the equipment in a ledger row is the equipment now answering.
+	for i := range r.Assets {
+		asset := &r.Assets[i]
+		switch {
+		case identity[asset.IP] != "":
+			asset.ExitReading = "身份待核对"
+		case !v.HasComparison:
+			asset.ExitReading = "无有效基线"
+		case after[asset.IP] == "":
+			asset.ExitReading = "未记录"
+		default:
+			asset.ExitReading = after[asset.IP]
 		}
 	}
 	for ip, why := range identity {
@@ -119,6 +137,31 @@ func ChangeRectifications(ctx context.Context, db *storage.Store, edit rectify.E
 	}
 	return db.ChangeRectifications(ctx, edit)
 }
+func readingLabel(s string) string {
+	switch s {
+	case "在线":
+		return "有响应"
+	case "离线":
+		return "无响应"
+	case "疑似休眠/抖动":
+		return "响应不稳定"
+	default:
+		return "未记录"
+	}
+}
+
+// Display dates in the exporter's local zone. The original instants remain in
+// the data store, the archive manifest, and the portable issue file.
+func fieldTime(s string) string {
+	if s == "" {
+		return "尚未保存"
+	}
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return "时间待核对"
+	}
+	return t.Local().Format("2006-01-02 15:04:05 -07:00")
+}
 func reviewRows(r Report) [][]string {
 	result := [][]string{{"地址", "待核对事项", "下一步建议"}}
 	for _, f := range r.Review.Findings {
@@ -129,7 +172,7 @@ func reviewRows(r Report) [][]string {
 func issueRows(r Report) [][]string {
 	result := [][]string{{"点位", "问题", "负责人", "状态", "处理与复测说明", "登记时间", "更新时间"}}
 	for _, item := range r.Board.Items {
-		result = append(result, []string{item.Place, item.Issue, item.Owner, item.Label(), item.Proof, item.CreatedAt, item.UpdatedAt})
+		result = append(result, []string{item.Place, item.Issue, item.Owner, item.Label(), item.Proof, fieldTime(item.CreatedAt), fieldTime(item.UpdatedAt)})
 	}
 	return result
 }

@@ -34,7 +34,7 @@ table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.5}td,th{b
 @media print{body{padding:0;font-size:12px}table{font-size:10px}td,th{padding:4px}.metrics div{padding:8px}.details{break-before:page}thead{display:table-header-group}}
 </style><header><small>NETPULSE　/　现场交付</small><h1>工程交付验收单</h1>`)
 	esc := func(s string) string { return html.EscapeString(safe(s)) }
-	fmt.Fprintf(&b, "<p>现场　%s</p><p>生成时间　%s</p></header>", esc(r.Project), esc(r.At))
+	fmt.Fprintf(&b, "<p>现场　%s</p><p>生成时间　%s</p></header>", esc(r.Project), esc(fieldTime(r.At)))
 	todo, waiting, done := 0, 0, 0
 	for _, i := range r.Board.Items {
 		switch i.Stage {
@@ -61,7 +61,7 @@ table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.5}td,th{b
 	if len(manifest) > 0 {
 		fmt.Fprintf(&b, "<p>%s</p>", esc(strings.Join(manifest, " · ")))
 	}
-	fmt.Fprintf(&b, "<p>进场 %s　离场 %s</p><p>%s</p>", esc(orNone(r.EntryAt)), esc(orNone(r.ExitAt)), esc(r.StageNote))
+	fmt.Fprintf(&b, "<p>进场 %s　离场 %s</p><p>%s</p>", esc(fieldTime(r.EntryAt)), esc(fieldTime(r.ExitAt)), esc(r.StageNote))
 	b.WriteString(`<p class="note">台账反映留存记录，不能证明设备此刻在线。待核对项来自已有读数，整改状态由现场人员填写，两者可能涉及同一问题。缺少记录的项目仍需核实，最终结论由双方确认。</p>
     <div class="sign"><strong>现场确认</strong><p>□ 验收通过　　 □ 整改后复验　　 □ 仅确认收到材料</p><p>例外事项、整改期限及约定</p><div class="line"></div><div class="line"></div><p>交付人 ______________　 接收人 ______________　 日期 ______________</p></div>
     <div class="details">`)
@@ -88,11 +88,24 @@ table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.5}td,th{b
 	}
 	table("交付前核对", reviewRows(r))
 	table("整改与复测记录", issueRows(r))
-	table("资产与点位（留存状态）", sheets(r)[0].rows)
+	assets := [][]string{{"资产编号 / 点位", "地址 / MAC", "区域 / 端口 / 备注", "型号 / 序列号", "台账留存状态与时间", "离场地址读数"}}
+	join := func(values ...string) string {
+		var parts []string
+		for _, v := range values {
+			if v != "" {
+				parts = append(parts, v)
+			}
+		}
+		return strings.Join(parts, " · ")
+	}
+	for _, item := range r.Assets {
+		assets = append(assets, []string{join(item.ID, item.Name), join(item.IP, item.MAC), join(item.Area, item.Port, item.Spot), join(item.Model, item.Serial), join(item.State, fieldTime(item.SeenAt)), item.ExitReading})
+	}
+	table("资产与点位（留存状态）", assets)
 	b.WriteString("<p>" + esc(r.StageNote) + "</p>")
-	rows := [][]string{{"IP", "进场 " + r.EntryAt, "离场 " + r.ExitAt, "结果"}}
+	rows := [][]string{{"IP", "进场地址读数", "离场地址读数", "结果"}}
 	for _, v := range r.Comparison {
-		rows = append(rows, []string{v.IP, v.Before, v.After, v.Result})
+		rows = append(rows, []string{v.IP, readingLabel(v.Before), readingLabel(v.After), v.Result})
 	}
 	table("进离场对比", rows)
 	rows = [][]string{{"时间", "操作", "结果"}}
@@ -101,19 +114,13 @@ table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.5}td,th{b
 		if v.OK {
 			s = "成功"
 		}
-		rows = append(rows, []string{v.At, v.Summary, s})
+		rows = append(rows, []string{fieldTime(v.At), v.Summary, s})
 	}
 	table("最近操作流水", rows)
 	b.WriteString("</div>")
 	hash := fingerprint([]byte(b.String()))
 	b.WriteString("<footer>正文 SHA-256（本页开头到 footer 标签之前的 UTF-8 字节） " + hash + "</footer></html>")
 	return []byte(b.String())
-}
-func orNone(s string) string {
-	if s == "" {
-		return "尚未保存"
-	}
-	return s
 }
 func picture(raw string) ([]byte, error) {
 	x, p, ok := strings.Cut(raw, ",")

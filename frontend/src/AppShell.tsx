@@ -159,7 +159,7 @@ function Shell() {
   const [destination, navigateTab]=useState({tab:"",seq:0});
   useEffect(() => {
     if (mode === "home" && destination.tab === "watchdiag") {
-      document.querySelector('[aria-label="一键整网监控诊断"]')?.scrollIntoView({block:"start"});
+      document.querySelector(".watch-start")?.scrollIntoView({block:"start"});
     }
   }, [mode,destination]);
   const [recoveryOrigin, setRecoveryOrigin] = useState<RecoveryOrigin>();
@@ -491,8 +491,12 @@ function Shell() {
               {["scanner","capture","radar","traffic"].includes(mode) && <DriverLinks scanner={mode==="scanner"}/>} 
               {mode!=="netcard" && <RemoteGuard revision={0} refresh={async()=>{}}/>}
               {mode!=="home" && <SentinelNotice open={()=>go("home")}/>}
-              {mode==="home" && <WatchDiag key={destination.seq} visible={destination.tab==="watchdiag"} masked={shareMask}/>}
+              {mode==="home" && destination.tab==="watchdiag" && <>
+                <button className="back-tool watch-start" aria-label="返回首页工具" onClick={()=>go("home")}>← 返回首页工具</button>
+                <WatchDiag masked={shareMask}/>
+              </>}
               {mode === "home" && (
+                <div className="home-workspace" hidden={destination.tab==="watchdiag"}>
                 <Home
                   heal={<HealPanel/>}
                   preferredAdapterID={preferredAdapterID} openAPIPATree={openAPIPATree}
@@ -508,6 +512,7 @@ function Shell() {
                   load={m.loadHistory}
                   active={activity.length}
                 />
+                </div>
               )}
 
               <Suspense fallback={<p role="status">正在打开本机工具…</p>}>

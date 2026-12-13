@@ -195,7 +195,7 @@ func TestStageNeedsNewEvidence(t *testing.T) {
 		t.Fatal(e)
 	}
 	r, e := Collect(ctx, db, "现场", "")
-	if e != nil || len(r.Comparison) != 3 || r.Comparison[0].Result != "动工后新增离线" || r.Comparison[1].Result != "新增上线" || r.Comparison[2].Result != "进场前已离线" {
+	if e != nil || len(r.Comparison) != 3 || r.Comparison[0].Result != "进场有响应，离场无响应" || r.Comparison[1].Result != "离场有响应" || r.Comparison[2].Result != "两次均无响应" {
 		t.Fatal(r, e)
 	}
 }
