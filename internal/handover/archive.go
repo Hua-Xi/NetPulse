@@ -31,6 +31,8 @@ small{font-size:12px;color:#426277;letter-spacing:.12em}h1{font-size:26px;line-h
 .metrics{display:flex;border:1px solid #a9c4c6;margin:18px 0 12px}.metrics div{flex:1;padding:10px 14px}.metrics div+div{border-left:1px solid #a9c4c6}.metrics b{display:block;font-size:24px;line-height:1.3;color:#08655f}
 p{margin:6px 0}.note{padding:12px;border-left:3px solid #137872;background:#eff7f6}.sign{margin:20px 0;border:1px solid #a6bac2;padding:14px;break-inside:avoid}.line{height:30px;border-bottom:1px solid #abc}.sign p:last-child{margin-top:25px}
 table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.5}td,th{border:1px solid #adbcc4;padding:6px;word-break:break-word;text-align:left}th{background:#e4f2ef}tr{break-inside:avoid}footer{font:10px monospace;margin:24px 0 0;overflow-wrap:anywhere}
+.issues{table-layout:fixed}.issues td,.issues th{vertical-align:top}.issues th,.issues td:nth-child(4){white-space:nowrap}.stamp{display:block;margin-top:5px;color:#425e71;font-size:92%;font-variant-numeric:tabular-nums}
+@media screen and (max-width:760px){body{padding:12px}.details{overflow-x:auto}.details table{min-width:690px}.metrics{flex-wrap:wrap}.metrics div{padding:6px;min-width:90px}}
 @media print{body{padding:0;font-size:12px}table{font-size:10px}td,th{padding:4px}.metrics div{padding:8px}.details{break-before:page}thead{display:table-header-group}}
 </style><header><small>NETPULSE　/　现场交付</small><h1>工程交付验收单</h1>`)
 	esc := func(s string) string { return html.EscapeString(safe(s)) }
@@ -87,7 +89,16 @@ table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.5}td,th{b
 		b.WriteString("</tbody></table>")
 	}
 	table("交付前核对", reviewRows(r))
-	table("整改与复测记录", issueRows(r))
+	// Keep both instants next to their respective notes. The wider XLSX and CSV
+	// retain the original seven-column layout for sorting and filtering.
+	if len(r.Board.Items) > 0 {
+		b.WriteString(`<h2>整改与复测记录</h2><table class="issues"><colgroup><col style="width:16%"><col style="width:29%"><col style="width:11%"><col style="width:12%"><col style="width:32%"></colgroup><thead><tr><th>点位</th><th>问题</th><th>负责人</th><th>状态</th><th>处理与复测说明</th></tr></thead><tbody>`)
+		for _, item := range r.Board.Items {
+			fmt.Fprintf(&b, `<tr><td>%s</td><td>%s<span class="stamp">登记时间 %s</span></td><td>%s</td><td>%s</td><td>%s<span class="stamp">更新时间 %s</span></td></tr>`,
+				esc(item.Place), esc(item.Issue), esc(fieldTime(item.CreatedAt)), esc(item.Owner), esc(item.Label()), esc(item.Proof), esc(fieldTime(item.UpdatedAt)))
+		}
+		b.WriteString("</tbody></table>")
+	}
 	assets := [][]string{{"资产编号 / 点位", "地址 / MAC", "区域 / 端口 / 备注", "型号 / 序列号", "台账留存状态与时间", "离场地址读数"}}
 	join := func(values ...string) string {
 		var parts []string

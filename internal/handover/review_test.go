@@ -79,6 +79,13 @@ func TestBoardPersistsInArchiveAndRejectsStaleEdits(t *testing.T) {
 	if strings.Contains(a, "<b>光衰异常</b>") || !strings.Contains(a, "&lt;b&gt;光衰异常") || !strings.Contains(a, "整改后复验") {
 		t.Fatal("unsafe or incomplete receipt")
 	}
+	if !strings.Contains(a, `<table class="issues">`) || !strings.Contains(a, "<td>张工</td><td>待复测</td>") ||
+		!strings.Contains(a, "登记时间 "+fieldTime(v.Items[0].CreatedAt)) || !strings.Contains(a, "更新时间 "+fieldTime(v.Items[0].UpdatedAt)) {
+		t.Fatal("验收单缺少完整的负责人、状态或时间")
+	}
+	if !strings.Contains(string(f["整改与复测.csv"]), "处理与复测说明,登记时间,更新时间") {
+		t.Fatal("验收单排版不能更改导出表格的字段")
+	}
 	var manifest struct{ Files map[string]string }
 	if e = json.Unmarshal(f["校验摘要.json"], &manifest); e != nil || manifest.Files["整改与复测.csv"] != fingerprint(f["整改与复测.csv"]) {
 		t.Fatal("digest", e)
