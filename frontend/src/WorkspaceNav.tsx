@@ -216,7 +216,7 @@ const symptoms: {page: Mode; tab?: string; title: string; detail: string; icon: 
   {page:"discovery",title:"找设备 / 摄像头没画面",detail:"查谁连着网，或打开摄像头体检和看图",icon:"radar"},
   {page:"recovery",title:"忘记密码",detail:"选择摄像头或录像机，找回管理员密码",icon:"shield"},
   {page:"branchTree",title:"分支排障树",detail:"根据每一步的结果继续排查，也能编辑流程",icon:"network"},
-  {page:"playbook",title:"一键排障剧本 / 验收导出",detail:"按步骤检查，整理现场交付材料",icon:"history"},
+  {page:"playbook",title:"一键排障剧本",detail:"按步骤检查，记录每一项结果",icon:"history"},
   {page:"home",tab:"watchdiag",title:"一键整网监控诊断",detail:"查看录像机、摄像头与链路状态",icon:"monitor"},
 ];
 export function Home({
@@ -254,13 +254,14 @@ export function Home({
     return () => { live = false; };
   }, [env?.preferredLink]);
   const nic = env?.preferredLink || local;
-  const gw = nic?.gateway;
-  const address = draft ?? (gw || nic?.source || "");
+  const gw = nic?.gateway && nic.gateway !== nic.source && nic.gateway !== "0.0.0.0" ? nic.gateway : "";
+  const address = draft ?? gw;
   return (
     <>
       {openAPIPATree && <HomeAPIPA preferredID={preferredAdapterID} activeIndex={nic?.index} openTree={openAPIPATree}/>}
       <div className="alpha-controls"><h2 className="section-title">你遇到了什么问题？</h2>
-        <button onClick={()=>go("netcard")}>工程网卡档案</button></div>
+        <button onClick={()=>go("netcard")}>工程网卡档案</button>
+        <button onClick={()=>go("handover")}><Icon name="folder" size={16}/> 现场交付与整改</button></div>
       <div className="quick-grid symptom-grid">
         {symptoms.map(({page, tab, title, detail, icon}) => <button key={page + (tab || "")} onClick={() => {
           if (page === "home" && !tab) {
@@ -298,7 +299,7 @@ export function Home({
       <div className="panel quick-probe">
         <div>
           <h2>快速测延迟</h2>
-          <p>输入 IP 或域名，查看往返延迟与丢包。</p>
+          <p>{gw ? "默认测当前网关，也可输入设备 IP 或域名。" : "未检测到默认网关。直连设备时，请输入对端 IP。"}</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -313,7 +314,7 @@ export function Home({
               placeholder="目标 IP 或域名"
               required
             />
-            <button className="button primary" type="submit">
+            <button className="button primary" type="submit" disabled={!address.trim()}>
               <Icon name="pulse" size={16} />
               开始探测
             </button>
@@ -322,7 +323,7 @@ export function Home({
         <div className="link-path" aria-label="本机接入路径">
           <i>
             <Icon name="monitor" size={28} />
-            <small>本机</small>
+            <small>{masked || !nic?.source ? "本机" : nic.source}</small>
           </i>
           <hr />
           <i>
@@ -332,7 +333,7 @@ export function Home({
           <hr />
           <i>
             <Icon name="radar" size={28} />
-            <small>{gw || "网关待检测"}</small>
+            <small>{gw ? (masked ? "已识别网关" : gw) : "未检测到网关"}</small>
           </i>
         </div>
       </div>

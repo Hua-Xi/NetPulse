@@ -12,6 +12,7 @@ import {playbook} from '../models';
 import {speedtest} from '../models';
 import {toolbox} from '../models';
 import {handover} from '../models';
+import {rectify} from '../models';
 import {envcheck} from '../models';
 import {scanner} from '../models';
 import {baseline} from '../models';
@@ -169,6 +170,8 @@ export function CameraSnapshots(arg1:Array<cctvprov.Device>,arg2:cameradesk.Logi
 export function CameraTemplates():Promise<Array<cameradesk.Template>>;
 
 export function CancelServiceCheck():Promise<void>;
+
+export function ChangeRectification(arg1:rectify.Edit):Promise<rectify.Board>;
 
 export function CheckCameraRecoveryPNG(arg1:string):Promise<void>;
 

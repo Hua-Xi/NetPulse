@@ -230,6 +230,10 @@ export function CancelServiceCheck() {
   return window['go']['main']['App']['CancelServiceCheck']();
 }
 
+export function ChangeRectification(arg1) {
+  return window['go']['main']['App']['ChangeRectification'](arg1);
+}
+
 export function CheckCameraRecoveryPNG(arg1) {
   return window['go']['main']['App']['CheckCameraRecoveryPNG'](arg1);
 }

@@ -1,22 +1,15 @@
 import { summarizeReadings } from "./aiReadings";
 import { AI_HANDOFF_EVENT, AskAIButton, askHandoff, type HandoffDraft } from "./aiHandoff";
 import "./field080.css";
-import { PrinterPage, OfficePage, TimelinePanel, DHCPPanel } from "./OfficeRelease";
 import {GhostPanel} from "./GhostPanel";
 import {TracePanel,AuditPanel} from "./SwitchChecks";
 import {SessionPanel,DNSPanel,CertificatePanel} from "./InternetChecks";
-import { WirelessPage, FirewallPanel } from "./WirelessPage";
-import { LanLinkPanel } from "./LanLinkPanel";
-import { HandoverPage } from "./HandoverPage";
 import "./final070.css";
-import { FiberPage } from "./FiberPage";
 import { HealPanel, SentinelNotice } from "./HealPanel";
 import { RemoteGuard } from "./RemoteGuard";
-import { CapturePage, SwitchPage } from "./ConsolePages";
 import { FieldKit, DriverLinks } from "./FieldKit";
 import { FieldServices, Blackbox, About } from "./OnsitePages";
 import "./share.css";
-import { FieldAudit } from "./FieldAudits";
 import { CableLocator } from "./CableLocator";
 import { SiteSelector, IPAMPage, BlamePage } from "./SiteTools";
 import { ShareActions } from "./ShareActions";
@@ -44,10 +37,8 @@ import { Notices } from "./Notices";
 import { EnvironmentView } from "./EnvironmentPage";
 import { HistoryPage } from "./HistoryPage";
 import { ProbePage } from "./ProbePage";
-import { ProbeOperations } from "./ProbeOperations";
 import { WatchDiag } from "./WatchDiag";
 import { MonitorPage } from "./Advanced";
-import { AssetPage } from "./AssetPage";
 import { NetcardPage } from "./Netcard";
 import {
   MatrixPage,
@@ -62,6 +53,20 @@ import { TableLinks } from "./TableLinks";
 import type { Mode } from "./types";
 
 import type { RecoveryOrigin } from "./CameraRecovery";
+const HandoverPage = lazy(() => import("./HandoverPage").then(({ HandoverPage }) => ({ default: HandoverPage })));
+const AssetPage = lazy(() => import("./AssetPage").then(({ AssetPage }) => ({ default: AssetPage })));
+const CapturePage = lazy(() => import("./ConsolePages").then(({ CapturePage }) => ({ default: CapturePage })));
+const SwitchPage = lazy(() => import("./ConsolePages").then(({ SwitchPage }) => ({ default: SwitchPage })));
+const LanLinkPanel = lazy(() => import("./LanLinkPanel").then(({ LanLinkPanel }) => ({ default: LanLinkPanel })));
+const FiberPage = lazy(() => import("./FiberPage").then(({ FiberPage }) => ({ default: FiberPage })));
+const PrinterPage = lazy(() => import("./OfficeRelease").then(({ PrinterPage }) => ({ default: PrinterPage })));
+const OfficePage = lazy(() => import("./OfficeRelease").then(({ OfficePage }) => ({ default: OfficePage })));
+const TimelinePanel = lazy(() => import("./OfficeRelease").then(({ TimelinePanel }) => ({ default: TimelinePanel })));
+const DHCPPanel = lazy(() => import("./OfficeRelease").then(({ DHCPPanel }) => ({ default: DHCPPanel })));
+const FieldAudit = lazy(() => import("./FieldAudits").then(({ FieldAudit }) => ({ default: FieldAudit })));
+const WirelessPage = lazy(() => import("./WirelessPage").then(({ WirelessPage }) => ({ default: WirelessPage })));
+const FirewallPanel = lazy(() => import("./WirelessPage").then(({ FirewallPanel }) => ({ default: FirewallPanel })));
+const ProbeOperations = lazy(() => import("./ProbeOperations").then(({ ProbeOperations }) => ({ default: ProbeOperations })));
 const CameraRecovery = lazy(() => import("./CameraRecovery").then(({ CameraRecovery }) => ({ default: CameraRecovery })));
 const NetworkTool = lazy(() => import("./NetworkTools").then(({ NetworkTool }) => ({ default: NetworkTool })));
 
@@ -506,6 +511,7 @@ function Shell() {
                 />
               )}
 
+              <Suspense fallback={<p role="status">正在打开本机工具…</p>}>
               {mode==="printer" && <PrinterPage masked={shareMask}/>}
               {mode==="office" && <OfficePage/>}
               {(mode==="inventory" || mode==="matrix") && <TimelinePanel/>}
@@ -569,7 +575,7 @@ function Shell() {
               {mode === "matrix" && <MatrixPage analyze={analyze} />}
               {mode === "baseline" && <BaselinePage />}
               {mode === "inventory" && <button onClick={()=>go("handover")}>进入现场交付</button>}
-              {mode === "handover" && <HandoverPage masked={shareMask}/>}
+              {mode === "handover" && <HandoverPage masked={shareMask} go={go}/>}
               {mode === "wifi" && <WirelessPage masked={shareMask}/>}
               {(mode==="ports"||mode==="traffic")&&<SessionPanel masked={shareMask}/>}
 
@@ -642,6 +648,7 @@ function Shell() {
                 />
               )}
               {mode === "history" && <HistoryPage model={m} />}
+              </Suspense>
             </div>
           {(mode==="cctv"||keepCamera)&&<div className="content-inner" hidden={mode!=="cctv"}><Suspense fallback={<p role="status">正在加载本地诊断工具…</p>}>
                   <NetworkTool destination={cameraDestination.current} masked={shareMask} openNetcard={()=>go("netcard")}

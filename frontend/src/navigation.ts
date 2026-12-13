@@ -234,7 +234,7 @@ export const routes: Record<Mode, Route> = {
     icon: "network",
     group: "maps",
   },
-  handover: {title:"现场交付",sub:"进离场基线、资产标签与工程交付包",icon:"folder",group:"maps"},
+  handover: {title:"现场交付",sub:"进离场基线、整改复测、资产标签与工程交付包",icon:"folder",group:"maps"},
   baseline: {
     title: "健康基线对比",
     sub: "对比网关、路由与资产变化",
@@ -344,7 +344,7 @@ const shortcuts: (SearchDestination & {aliases:string[]})[] = [
  {page:"perf",tab:"broadband",title:"外网 HTTP 测速",aliases:["外网测速","宽带"]},
  {page:"perf",tab:"gateway-speed",title:"单机测速 + 网关带载",aliases:["单机测","网关带载","Bufferbloat"]},
  {page:"perf",tab:"sessionbench",title:"NAT / 宽带会话容量诊断",aliases:["nat","cgnat","会话容量","剩余会话","会话压测"]},
- {page:"handover",title:"现场交付",aliases:["xlsx","excel","验收单"]},
+ {page:"handover",title:"现场交付",aliases:["xlsx","excel","验收单","整改","复测","交接","交付包","签收"]},
  {page:"recovery",title:"忘记密码",aliases:["忘记密码","摄像头忘记密码","找回密码","找回设备密码","密码找回","密码重置","重置密码","新机激活","重置二维码","海康二维码","海康xml","sadp"]},
  {page:"branchTree",title:"分支排障树",aliases:["排障树","排障流程图","排障树编辑器","剧本树"]},
  {page:"cctv",tab:"batch",title:"监控批量配置",aliases:["摄像头批量","批量配置"]},

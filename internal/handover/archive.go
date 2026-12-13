@@ -23,11 +23,53 @@ import (
 func fingerprint(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
 func acceptance(r Report) []byte {
 	var b strings.Builder
-	b.WriteString(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>工程交付验收单</title><style>@page{size:A4;margin:14mm}body{font:14px sans-serif;color:#182b35}table{border-collapse:collapse;width:100%}td,th{border:1px solid #adbcc4;padding:5px;word-break:break-word}th{background:#e4f2ef}tr{break-inside:avoid}footer{font:11px monospace;overflow-wrap:anywhere}</style><h1>工程交付验收单</h1>`)
+	b.WriteString(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>工程交付验收单</title><style>
+@page{size:A4;margin:14mm}
+*{box-sizing:border-box}body{max-width:1100px;margin:auto;padding:30px;font:14px/1.65 "Microsoft YaHei",sans-serif;color:#19344a;overflow-wrap:anywhere}
+header{padding:14px 0;border-top:5px solid #047971;border-bottom:1px solid #98b5bb}header p,h1{margin:4px 0}
+small{font-size:12px;color:#426277;letter-spacing:.12em}h1{font-size:26px;line-height:1.3}h2{font-size:17px;margin:20px 0 7px;break-after:avoid}
+.metrics{display:flex;border:1px solid #a9c4c6;margin:18px 0 12px}.metrics div{flex:1;padding:10px 14px}.metrics div+div{border-left:1px solid #a9c4c6}.metrics b{display:block;font-size:24px;line-height:1.3;color:#08655f}
+p{margin:6px 0}.note{padding:12px;border-left:3px solid #137872;background:#eff7f6}.sign{margin:20px 0;border:1px solid #a6bac2;padding:14px;break-inside:avoid}.line{height:30px;border-bottom:1px solid #abc}.sign p:last-child{margin-top:25px}
+table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.5}td,th{border:1px solid #adbcc4;padding:6px;word-break:break-word;text-align:left}th{background:#e4f2ef}tr{break-inside:avoid}footer{font:10px monospace;margin:24px 0 0;overflow-wrap:anywhere}
+@media print{body{padding:0;font-size:12px}table{font-size:10px}td,th{padding:4px}.metrics div{padding:8px}.details{break-before:page}thead{display:table-header-group}}
+</style><header><small>NETPULSE　/　现场交付</small><h1>工程交付验收单</h1>`)
 	esc := func(s string) string { return html.EscapeString(safe(s)) }
-	fmt.Fprintf(&b, "<p>现场 %s · 生成时间 %s</p>", esc(r.Project), esc(r.At))
+	fmt.Fprintf(&b, "<p>现场　%s</p><p>生成时间　%s</p></header>", esc(r.Project), esc(r.At))
+	todo, waiting, done := 0, 0, 0
+	for _, i := range r.Board.Items {
+		switch i.Stage {
+		case "done":
+			done++
+		case "retest":
+			waiting++
+		default:
+			todo++
+		}
+	}
+	fmt.Fprintf(&b, `<div class="metrics"><div><b>%d</b>台账点位</div><div><b>%d</b>待核对项</div><div><b>%d</b>待处理</div><div><b>%d</b>待复测</div><div><b>%d</b>已复测通过</div></div>`, len(r.Assets), len(r.Review.Findings), todo, waiting, done)
+	manifest := []string{}
+	if r.Review.HasMap {
+		manifest = append(manifest, "现场图或标点")
+	}
+	if r.Review.HasMosaic {
+		manifest = append(manifest, "验收拼图")
+	}
+	if r.CIDR != "" {
+		manifest = append(manifest, "地址分配 "+r.CIDR)
+	}
+	fmt.Fprintf(&b, "<h2>本次交付范围</h2><p>交换机读数 %d 条 · 监控读数 %d 条</p>", len(r.SwitchRows), len(r.CameraRows))
+	if len(manifest) > 0 {
+		fmt.Fprintf(&b, "<p>%s</p>", esc(strings.Join(manifest, " · ")))
+	}
+	fmt.Fprintf(&b, "<p>进场 %s　离场 %s</p><p>%s</p>", esc(orNone(r.EntryAt)), esc(orNone(r.ExitAt)), esc(r.StageNote))
+	b.WriteString(`<p class="note">台账反映留存记录，不能证明设备此刻在线。待核对项来自已有读数，整改状态由现场人员填写，两者可能涉及同一问题。缺少记录的项目仍需核实，最终结论由双方确认。</p>
+    <div class="sign"><strong>现场确认</strong><p>□ 验收通过　　 □ 整改后复验　　 □ 仅确认收到材料</p><p>例外事项、整改期限及约定</p><div class="line"></div><div class="line"></div><p>交付人 ______________　 接收人 ______________　 日期 ______________</p></div>
+    <div class="details">`)
 	table := func(title string, rows [][]string) {
-		b.WriteString("<h2>" + esc(title) + "</h2><table>")
+		if len(rows) < 2 {
+			return
+		}
+		b.WriteString("<h2>" + esc(title) + "</h2><table><thead>")
 		for i, row := range rows {
 			tag := "td"
 			if i == 0 {
@@ -38,10 +80,15 @@ func acceptance(r Report) []byte {
 				fmt.Fprintf(&b, "<%s>%s</%s>", tag, esc(v), tag)
 			}
 			b.WriteString("</tr>")
+			if i == 0 {
+				b.WriteString("</thead><tbody>")
+			}
 		}
-		b.WriteString("</table>")
+		b.WriteString("</tbody></table>")
 	}
-	table("资产与点位", sheets(r)[0].rows)
+	table("交付前核对", reviewRows(r))
+	table("整改与复测记录", issueRows(r))
+	table("资产与点位（留存状态）", sheets(r)[0].rows)
 	b.WriteString("<p>" + esc(r.StageNote) + "</p>")
 	rows := [][]string{{"IP", "进场 " + r.EntryAt, "离场 " + r.ExitAt, "结果"}}
 	for _, v := range r.Comparison {
@@ -57,9 +104,16 @@ func acceptance(r Report) []byte {
 		rows = append(rows, []string{v.At, v.Summary, s})
 	}
 	table("最近操作流水", rows)
+	b.WriteString("</div>")
 	hash := fingerprint([]byte(b.String()))
 	b.WriteString("<footer>正文 SHA-256（本页开头到 footer 标签之前的 UTF-8 字节） " + hash + "</footer></html>")
 	return []byte(b.String())
+}
+func orNone(s string) string {
+	if s == "" {
+		return "尚未保存"
+	}
+	return s
 }
 func picture(raw string) ([]byte, error) {
 	x, p, ok := strings.Cut(raw, ",")
@@ -95,6 +149,12 @@ func Archive(ctx context.Context, db *storage.Store, name, cidr, path string, ex
 			return e
 		}
 		if files["点位标签.csv"], e = Labels(r); e != nil {
+			return e
+		}
+		if files["待核对清单.csv"], e = csvRows(reviewRows(r)); e != nil {
+			return e
+		}
+		if files["整改与复测.csv"], e = csvRows(issueRows(r)); e != nil {
 			return e
 		}
 		files["A4验收单.html"] = acceptance(r)

@@ -2342,6 +2342,22 @@ export namespace handover {
 	        this.conclusion = source["conclusion"];
 	    }
 	}
+	export class Finding {
+	    ip: string;
+	    issue: string;
+	    action: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Finding(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.issue = source["issue"];
+	        this.action = source["action"];
+	    }
+	}
 	export class Input {
 	    cameras: number;
 	    resolution: string;
@@ -2372,7 +2388,54 @@ export namespace handover {
 	        this.budgetW = source["budgetW"];
 	    }
 	}
+	export class Review {
+	    findings: Finding[];
+	    hasContent: boolean;
+	    switchRecords: number;
+	    videoRecords: number;
+	    hasMap: boolean;
+	    hasMosaic: boolean;
+	    addressNotes: number;
+	    hasComparison: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Review(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.findings = this.convertValues(source["findings"], Finding);
+	        this.hasContent = source["hasContent"];
+	        this.switchRecords = source["switchRecords"];
+	        this.videoRecords = source["videoRecords"];
+	        this.hasMap = source["hasMap"];
+	        this.hasMosaic = source["hasMosaic"];
+	        this.addressNotes = source["addressNotes"];
+	        this.hasComparison = source["hasComparison"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Report {
+	    cidr: string;
+	    review: Review;
+	    board: rectify.Board;
 	    project: string;
 	    at: string;
 	    assets: Asset[];
@@ -2387,6 +2450,9 @@ export namespace handover {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cidr = source["cidr"];
+	        this.review = this.convertValues(source["review"], Review);
+	        this.board = this.convertValues(source["board"], rectify.Board);
 	        this.project = source["project"];
 	        this.at = source["at"];
 	        this.assets = this.convertValues(source["assets"], Asset);
@@ -6810,6 +6876,103 @@ export namespace probeops {
 
 }
 
+export namespace rectify {
+	
+	export class Item {
+	    id: string;
+	    place: string;
+	    issue: string;
+	    owner: string;
+	    stage: string;
+	    proof: string;
+	    createdAt: string;
+	    updatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Item(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.place = source["place"];
+	        this.issue = source["issue"];
+	        this.owner = source["owner"];
+	        this.stage = source["stage"];
+	        this.proof = source["proof"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
+	export class Board {
+	    revision: string;
+	    items: Item[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Board(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.revision = source["revision"];
+	        this.items = this.convertValues(source["items"], Item);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Edit {
+	    revision: string;
+	    item: Item;
+	    remove: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Edit(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.revision = source["revision"];
+	        this.item = this.convertValues(source["item"], Item);
+	        this.remove = source["remove"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace remote {
 	
 	export class Status {
@@ -6915,17 +7078,17 @@ export namespace roster {
 }
 
 export namespace routeload {
-
+	
 	export class Row {
 	    devices: number;
 	    rttMs?: number;
 	    lossPct?: number;
 	    feel: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Row(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.devices = source["devices"];
@@ -6959,11 +7122,11 @@ export namespace routeload {
 	    confirming?: boolean;
 	    // Go type: time
 	    ended?: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Measurement(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.downloadedBytes = source["downloadedBytes"];
@@ -6990,7 +7153,7 @@ export namespace routeload {
 	        this.confirming = source["confirming"];
 	        this.ended = this.convertValues(source["ended"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -7014,11 +7177,11 @@ export namespace routeload {
 	    startedAt?: number;
 	    error?: string;
 	    result?: Measurement;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ClientStatus(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.running = source["running"];
@@ -7026,7 +7189,7 @@ export namespace routeload {
 	        this.error = source["error"];
 	        this.result = this.convertValues(source["result"], Measurement);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -7051,11 +7214,11 @@ export namespace routeload {
 	    pin: string;
 	    busy: boolean;
 	    startedAt: number;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ListenerStatus(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.address = source["address"];
@@ -7065,7 +7228,7 @@ export namespace routeload {
 	        this.startedAt = source["startedAt"];
 	    }
 	}
-
+	
 	export class Request {
 	    limitMbps?: number;
 	    method: string;
@@ -7076,11 +7239,11 @@ export namespace routeload {
 	    mode: string;
 	    guard: string;
 	    confirmed: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Request(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.limitMbps = source["limitMbps"];
@@ -7094,17 +7257,17 @@ export namespace routeload {
 	        this.confirmed = source["confirmed"];
 	    }
 	}
-
+	
 	export class Status {
 	    client: ClientStatus;
 	    listener?: ListenerStatus;
 	    addresses: string[];
 	    baseline?: Measurement;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Status(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.client = this.convertValues(source["client"], ClientStatus);
@@ -7112,7 +7275,7 @@ export namespace routeload {
 	        this.addresses = source["addresses"];
 	        this.baseline = this.convertValues(source["baseline"], Measurement);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;

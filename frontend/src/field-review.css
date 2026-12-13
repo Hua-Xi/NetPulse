@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.final-page { grid-template-columns:minmax(0,1fr); }
+.final-page .np-rework,.np-before-send { padding:14px 16px; border:1px solid var(--line); border-radius:10px; }
+.np-before-send .np-evidence-counts {display:flex;flex-wrap:wrap; margin:10px -5px; }
+.np-evidence-counts>div { flex:1 1 130px; padding:10px 14px; margin:4px 5px; background:rgba(37,144,137,.08); border-radius:8px; }
+.np-evidence-counts strong { display:block; color:var(--accent); font-size:22px; line-height:1.35; font-variant-numeric:tabular-nums; }
+.np-before-send p,.final-page .np-rework small {color:var(--secondary)}
+.np-handover-links { display:flex;align-items:center;flex-wrap:wrap; margin:10px 0 0; }
+.np-handover-links>* { margin:4px 10px 0 0; }
+.final-page .np-issue-tools input {max-width:330px}
+.final-page .np-issue-tools {justify-content:flex-start}
+.final-page .np-issue-editor label {box-sizing:border-box}
+.final-page .np-issue-row small {white-space:pre-wrap}
+.final-page input:disabled,.final-page select:disabled {opacity:.65}

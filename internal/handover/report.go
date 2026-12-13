@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"netpulse/internal/auditlog"
 	"netpulse/internal/baseline"
 	"netpulse/internal/ipam"
 	"netpulse/internal/projectio"
+	"netpulse/internal/rectify"
 	"netpulse/internal/storage"
 	"regexp"
 	"sort"
@@ -40,6 +42,9 @@ type Comparison struct {
 	Result string `json:"result"`
 }
 type Report struct {
+	CIDR       string           `json:"cidr"`
+	Review     Review           `json:"review"`
+	Board      rectify.Board    `json:"board"`
 	Project    string           `json:"project"`
 	At         string           `json:"at"`
 	Assets     []Asset          `json:"assets"`
@@ -71,6 +76,8 @@ func state(s string) string {
 	switch strings.ToLower(s) {
 	case "up", "online", "success", "在线":
 		return "在线"
+	case "flapping", "疑似休眠/抖动":
+		return "疑似休眠/抖动"
 	case "down", "offline", "timeout", "离线", "无响应":
 		return "离线"
 	}
@@ -98,13 +105,55 @@ func assets(ctx context.Context, db *storage.Store) ([]Asset, error) {
 		}
 		rows = append(rows, Asset{ID: fmt.Sprintf("NP-%X", id[:6]), Name: safe(name), IP: a.String(), MAC: safe(v.Last.MAC), Port: safe(note.Note), Area: safe(v.Area), State: state(v.Last.State), Serial: safe(v.Serial), Model: safe(v.Model), Spot: safe(v.Spot)})
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].IP < rows[j].IP })
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].IP == rows[j].IP {
+			return rows[i].ID < rows[j].ID
+		}
+		return lessIP(rows[i].IP, rows[j].IP)
+	})
 	return rows, nil
 }
 
 type stageView struct {
-	At     string
-	States map[string]string
+	At       string
+	States   map[string]string
+	MAC      map[string]string `json:",omitempty"`
+	Serial   map[string]string `json:",omitempty"`
+	Conflict map[string]bool   `json:",omitempty"`
+}
+
+const identityWarning = "设备身份变化或不唯一，请核对"
+
+func (v *stageView) observe(ip, status, mac, serial string, conflict bool, t time.Time, dates map[string]time.Time) {
+	if old, ok := dates[ip]; ok {
+		if old.After(t) {
+			return
+		}
+		if old.Before(t) {
+			delete(v.MAC, ip)
+			delete(v.Serial, ip)
+			delete(v.Conflict, ip)
+		} else if v.States[ip] != state(status) {
+			conflict = true
+		}
+	}
+	dates[ip] = t
+	v.States[ip] = state(status)
+	if hw, e := net.ParseMAC(mac); e == nil && len(hw) == 6 && hw[0]&1 == 0 && hw.String() != "00:00:00:00:00:00" {
+		if prev := v.MAC[ip]; prev != "" && prev != hw.String() {
+			conflict = true
+		}
+		v.MAC[ip] = hw.String()
+	}
+	if sn := strings.TrimSpace(serial); sn != "" {
+		if prev := v.Serial[ip]; prev != "" && prev != sn {
+			conflict = true
+		}
+		v.Serial[ip] = sn
+	}
+	if conflict {
+		v.Conflict[ip] = true
+	}
 }
 
 func SaveStage(ctx context.Context, db *storage.Store, stage string) error {
@@ -120,28 +169,27 @@ func SaveStage(ctx context.Context, db *storage.Store, stage string) error {
 			return e
 		}
 	}
-	view := stageView{time.Now().UTC().Format(time.RFC3339Nano), map[string]string{}}
+	if stage == "exit" && since.IsZero() {
+		return errors.New("请先保存进场基线，再复测并保存离场基线")
+	}
+	view := stageView{At: time.Now().UTC().Format(time.RFC3339Nano), States: map[string]string{}, MAC: map[string]string{}, Serial: map[string]string{}, Conflict: map[string]bool{}}
 	dates := map[string]time.Time{}
-	add := func(ip, status, at string) {
+	add := func(ip, status, at, mac, serial string, conflict bool) {
 		if _, e := netip.ParseAddr(ip); e != nil {
 			return
 		}
 		t, _ := time.Parse(time.RFC3339Nano, at)
-		if !since.IsZero() && t.Before(since) {
+		if !since.IsZero() && !t.After(since) {
 			return
 		}
-		if x, ok := dates[ip]; ok && x.After(t) {
-			return
-		}
-		dates[ip] = t
-		view.States[ip] = state(status)
+		view.observe(ip, status, mac, serial, conflict, t, dates)
 	}
 	rows, e := db.Assets(ctx)
 	if e != nil {
 		return e
 	}
 	for _, a := range rows {
-		add(a.Last.Address, a.Last.State, a.Seen)
+		add(a.Last.Address, a.Last.State, a.Seen, a.Last.MAC, a.Last.Serial, a.Last.CameraConflict)
 	}
 	var h baseline.Snapshot
 	if e = db.Document(ctx, "health", "current", &h); e == nil {
@@ -153,7 +201,7 @@ func SaveStage(ctx context.Context, db *storage.Store, stage string) error {
 			case strings.HasPrefix(st, "无响应 "):
 				st = "离线"
 			}
-			add(r.IP, st, h.Time)
+			add(r.IP, st, h.Time, "", "", false)
 		}
 	} else if !errors.Is(e, sql.ErrNoRows) {
 		return e
@@ -164,7 +212,7 @@ func SaveStage(ctx context.Context, db *storage.Store, stage string) error {
 	}
 	for _, scan := range scans {
 		t, _ := time.Parse(time.RFC3339Nano, scan.Time)
-		if !since.IsZero() && t.Before(since) {
+		if !since.IsZero() && !t.After(since) {
 			continue
 		}
 		r, e := db.Scan(ctx, scan.ID)
@@ -172,7 +220,7 @@ func SaveStage(ctx context.Context, db *storage.Store, stage string) error {
 			return e
 		}
 		for _, host := range r.Hosts {
-			add(host.Address, host.State, scan.Time)
+			add(host.Address, host.State, scan.Time, host.MAC, host.Serial, host.CameraConflict)
 		}
 	}
 	if len(view.States) == 0 {
@@ -199,11 +247,15 @@ func compare(a, b stageView) []Comparison {
 		}
 		var status string
 		switch {
+		case a.Conflict[ip] || b.Conflict[ip] || a.MAC[ip] != "" && b.MAC[ip] != "" && a.MAC[ip] != b.MAC[ip] || a.Serial[ip] != "" && b.Serial[ip] != "" && a.Serial[ip] != b.Serial[ip]:
+			status = identityWarning
+		case y == "疑似休眠/抖动" || x == "疑似休眠/抖动":
+			status = "响应不稳定，请复测"
 		case y == "在线" && (x == "离线" || x == "未记录"):
 			status = "新增上线"
 		case x == "在线" && y == "离线":
 			status = "动工后新增离线"
-		case x == "离线":
+		case x == "离线" && y == "离线":
 			status = "进场前已离线"
 		case x == "在线" && y == "在线":
 			status = "保持在线"
@@ -212,7 +264,7 @@ func compare(a, b stageView) []Comparison {
 		}
 		out = append(out, Comparison{ip, x, y, status})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].IP < out[j].IP })
+	sort.Slice(out, func(i, j int) bool { return lessIP(out[i].IP, out[j].IP) })
 	return out
 }
 func Collect(ctx context.Context, db *storage.Store, name, cidr string, extra ...*storage.Store) (Report, error) {
@@ -237,6 +289,7 @@ func Collect(ctx context.Context, db *storage.Store, name, cidr string, extra ..
 			return r, e
 		}
 		r.IPAM = m.Cells
+		r.CIDR = m.CIDR
 	}
 	var a, b stageView
 	for _, kv := range []struct {
@@ -250,13 +303,17 @@ func Collect(ctx context.Context, db *storage.Store, name, cidr string, extra ..
 	}
 	r.EntryAt = a.At
 	r.ExitAt = b.At
+	entry, e1 := time.Parse(time.RFC3339Nano, a.At)
+	exit, e2 := time.Parse(time.RFC3339Nano, b.At)
 	if a.At == "" || b.At == "" {
 		r.StageNote = "请分别保存进场和离场记录，再对比两次测量。"
-	} else if a.At > b.At {
+	} else if e1 != nil || e2 != nil {
+		r.StageNote = "基线时间无法核实，请重新保存进场和离场记录。"
+	} else if !exit.After(entry) {
 		r.StageNote = "进场记录已更新，请重新保存离场记录。"
 	} else {
 		r.Comparison = compare(a, b)
-		r.StageNote = "对比基于保存时已有的测量；未记录的设备需复核。"
+		r.StageNote = "按地址比较两次留存读数。无响应可能是禁 Ping，未记录不等于离线。"
 	}
 	r.Log, err = auditlog.List(ctx, db)
 	if err != nil {
@@ -266,11 +323,17 @@ func Collect(ctx context.Context, db *storage.Store, name, cidr string, extra ..
 	if err != nil {
 		return r, err
 	}
+	if r.Board, err = db.Rectifications(ctx); err != nil {
+		return r, err
+	}
+	if err = review(ctx, db, &r); err != nil {
+		return r, err
+	}
 	ss := sheets(r)
 	data, err := json.Marshal(struct {
 		Report Report
 		Rows   [][][]string
-	}{r, [][][]string{ss[0].rows, ss[1].rows, ss[2].rows, ss[3].rows}})
+	}{r, [][][]string{ss[0].rows, ss[1].rows, ss[2].rows, ss[3].rows, ss[4].rows, ss[5].rows}})
 	if err != nil {
 		return r, err
 	}

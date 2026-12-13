@@ -37,17 +37,20 @@ func sheets(r Report) []sheet {
 	}
 	c.rows = append(c.rows, r.SwitchRows...)
 	d.rows = append(d.rows, r.CameraRows...)
-	return []sheet{a, b, c, d}
+	return []sheet{a, b, c, d, {"交付前核对", reviewRows(r), []int{23, 35, 58}}, {"整改与复测", issueRows(r), []int{24, 42, 16, 16, 55, 30, 30}}}
 }
 func Labels(r Report) ([]byte, error) {
-	var b bytes.Buffer
-	b.WriteString("\ufeff")
-	w := csv.NewWriter(&b)
-	w.UseCRLF = true
 	rows := [][]string{{"点位名", "IP", "MAC", "端口备注", "资产编号", "完整序列号", "型号", "点位备注"}}
 	for _, v := range r.Assets {
 		rows = append(rows, []string{v.Name, v.IP, v.MAC, v.Port, v.ID, v.Serial, v.Model, v.Spot})
 	}
+	return csvRows(rows)
+}
+func csvRows(rows [][]string) ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteString("\ufeff")
+	w := csv.NewWriter(&b)
+	w.UseCRLF = true
 	for _, row := range rows {
 		for i, v := range row {
 			s := safe(v)
